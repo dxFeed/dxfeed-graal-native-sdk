@@ -66,7 +66,7 @@ specification:
 | `--duration <time>`      | end the run after this time; Ctrl+C (SIGINT, SIGTERM) ends it at once, a second Ctrl+C halts the JVM |
 | `--warmup <time>`        | the warm-up from the first grant (`p`) or the first received record (`c`): its intervals are marked `warmup` in the summary and left out of its totals; default 0 |
 | `--summary <file>`       | write the [summary file](#the-summary-file) when the run ends; a path whose directory is missing or not writable exits with 2 at once |
-| `--metrics-port [<host>:]<port>` | serve [`/metrics`](#metrics) on the host, default `127.0.0.1`; port 0 takes a free port. A port that cannot be bound exits with 1 before the first endpoint |
+| `--metrics-port [<host>:]<port>` | serve [`/metrics`](#metrics) on the host, default `127.0.0.1`; port 0 takes a free port. A port that cannot be bound, or a server that cannot start, exits with 1 before the first endpoint |
 | `-D<key>=<value>`        | set a system property before the first endpoint, for example `-Dmonitoring.stat=10s`; `-Ddxscheme.nanoTime` also goes to the builder of every endpoint (see below) |
 | `--help`, `-h`, `-help`  | print the usage with the line `spec_version nettest/1` and exit with 0                        |
 
@@ -188,6 +188,12 @@ the time and the number of the publishing calls and, with `-r`, the schedule sli
 and the records of the connectors, their round-trip time, subscription records and, on `c`, lag (the
 `QDStats.SValue.IO_*` counters of the connectors), and the runtime of the JVM. The default host `127.0.0.1` keeps
 them local; give `0.0.0.0:<port>` for a scrape from another host.
+
+A port in use exits with `--metrics-port cannot bind <host>:<port>: ...`, any other failure to start with
+`--metrics-port cannot start the HTTP server on <host>:<port>: ...`. On Windows the HTTP server may fail to start with
+`Unable to establish loopback connection` although the port is free: its NIO selector opens a Unix domain socket in
+the folder of `jdk.net.unixdomain.tmpdir`, by default the temporary folder, and an antivirus may block sockets there.
+Give the JVM another folder: `java -Djdk.net.unixdomain.tmpdir=C:\nettest\uds -jar ... NetTestApi ...`.
 
 ## Differences from the specification
 

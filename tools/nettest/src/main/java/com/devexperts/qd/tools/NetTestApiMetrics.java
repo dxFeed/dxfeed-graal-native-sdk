@@ -44,7 +44,8 @@ final class NetTestApiMetrics {
     /**
      * Binds {@code host:port} (port 0 takes a free one) and serves the metrics of the side.
      *
-     * @throws IOException when the port cannot be bound, for example when it is in use.
+     * @throws IOException when the port cannot be bound, for example when it is in use ({@link java.net.BindException}),
+     *     or the server cannot start.
      */
     static NetTestApiMetrics start(String host, int port, NetTestApiSide side) throws IOException {
         HttpServer server = HttpServer.create(new InetSocketAddress(host, port), 0);

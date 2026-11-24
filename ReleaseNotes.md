@@ -1,3 +1,8 @@
+* **\[MDAPI-633]\[GRAAL]** NetTestApi says "cannot bind" only for a port that cannot be bound. Any other failure to
+  start the metrics server says `cannot start the HTTP server`, and on Windows, where an antivirus may block the Unix
+  domain socket of the NIO selector in the temporary folder, the message adds the hint to set
+  `-Djdk.net.unixdomain.tmpdir`. See [Metrics](tools/nettest/README.md#metrics).
+
 ## v3.19.0
 
 * **\[MDAPI-626]\[GRAAL]** Build information of the library, and the NetTest tools closer to their specification:

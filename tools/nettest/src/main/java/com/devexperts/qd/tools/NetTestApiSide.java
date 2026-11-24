@@ -13,6 +13,7 @@ import com.devexperts.transport.stats.EndpointStats;
 import com.dxfeed.api.DXEndpoint;
 import com.dxfeed.api.impl.DXEndpointImpl;
 import java.io.IOException;
+import java.net.BindException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -34,6 +35,9 @@ abstract class NetTestApiSide {
 
     /** The property of the nanosecond part of the event time, which the tool sets on the builder of every endpoint. */
     static final String NANO_TIME_PROPERTY = "dxscheme.nanoTime";
+
+    /** The message of the JDK on Windows when a NIO selector cannot open the socket of its wakeup pipe. */
+    static final String SELECTOR_SOCKET_FAILURE = "Unable to establish loopback connection";
 
     static final String STATUS_OK = "ok";
     static final String STATUS_STOPPED_BY_SIGNAL = "stopped_by_signal";
@@ -145,7 +149,10 @@ abstract class NetTestApiSide {
         return finish();
     }
 
-    /** Binds the port of {@code --metrics-port} and prints the metrics line; a port in use fails the start. */
+    /**
+     * Binds the port of {@code --metrics-port} and prints the metrics line; a port in use or a server that cannot
+     * start fails the start.
+     */
     void bindMetrics() {
         if (settings.metricsPort < 0) {
             return;
@@ -154,13 +161,34 @@ abstract class NetTestApiSide {
         try {
             bound = NetTestApiMetrics.start(settings.metricsHost, settings.metricsPort, this);
         } catch (IOException e) {
-            throw new IllegalStateException("--metrics-port cannot bind " + settings.metricsHost + ":" +
-                settings.metricsPort + ": " + e.getMessage(), e);
+            throw new IllegalStateException(metricsFailure(settings.metricsHost, settings.metricsPort, e), e);
         }
         synchronized (this) {
             metrics = bound;
         }
         NetTestApiRuntime.print("{*NetTestMetrics-" + config.name + "*} " + bound.url());
+    }
+
+    /**
+     * The text of a failure to start the metrics server. Only a port that cannot be bound says "cannot bind": the
+     * server also opens a NIO selector, and on Windows the wakeup pipe of the selector is a Unix domain socket in
+     * {@code jdk.net.unixdomain.tmpdir} (by default the temporary folder), which an antivirus may block. That failure
+     * gets the hint to move the socket elsewhere.
+     */
+    static String metricsFailure(String host, int port, IOException e) {
+        String address = host + ":" + port;
+        if (e instanceof BindException) {
+            return "--metrics-port cannot bind " + address + ": " + e.getMessage();
+        }
+        String text = "--metrics-port cannot start the HTTP server on " + address + ": " + e.getMessage();
+        for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+            String message = cause.getMessage();
+            if (message != null && message.contains(SELECTOR_SOCKET_FAILURE)) {
+                return text + " (Java cannot create the Unix domain socket of its NIO selector; set " +
+                    "-Djdk.net.unixdomain.tmpdir to a folder where it may)";
+            }
+        }
+        return text;
     }
 
     /** Waits for the end of the run: {@code --duration} or a stop. */
