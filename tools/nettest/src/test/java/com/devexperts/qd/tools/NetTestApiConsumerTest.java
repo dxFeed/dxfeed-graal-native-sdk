@@ -107,9 +107,10 @@ public class NetTestApiConsumerTest {
         Trade past = trade(now - 3_000_000_123L); // 3 s ago, with a nanosecond part
         Trade future = trade(now + 60_000_000_000L); // a minute ahead: a negative lag
 
-        long before = System.currentTimeMillis() * 1_000_000;
+        // The bounds come from the clock of the tool: currentTimeMillis may lag it by a tick of the system timer.
+        long before = NetTestApiClock.epochNanos();
         listener.eventsReceived(List.of(past, future));
-        long after = (System.currentTimeMillis() + 1) * 1_000_000;
+        long after = NetTestApiClock.epochNanos();
 
         long[] value = new long[NetTestApiStatistics.Counter.SIZE];
         side.counters[0].read(value);

@@ -46,6 +46,13 @@ public class NetTestApi extends AbstractTool {
     /** The version of the NetTest specification that the tool follows. */
     static final String SPEC_VERSION = "nettest/1";
 
+    /** Set to {@code true} to enable the QD {@code TimeSyncTracker}; the same property as in the native SDK. */
+    static final String TIME_SYNC_TRACKER_ENABLE_PROPERTY = "com.dxfeed.sdk.TimeSyncTracker.enable";
+
+    /** The QD switch that skips the service of the {@code TimeSyncTracker} plugin when set to any value. */
+    static final String TIME_SYNC_TRACKER_DISABLE_PROPERTY =
+        "com.devexperts.qd.tools.TimeSyncTracker$PluginFactory.disable";
+
     /** The side of a run. */
     enum Mode {
         PRODUCER, CONSUMER
@@ -145,6 +152,7 @@ public class NetTestApi extends AbstractTool {
 
     @Override
     protected void executeImpl(String[] ignored) {
+        disableTimeSyncTrackerByDefault();
         Stop stop = new Stop();
         installSignalHandlers(stop);
         NetTestApiSide side = settings.mode == Mode.PRODUCER ?
@@ -171,6 +179,21 @@ public class NetTestApi extends AbstractTool {
      */
     static Settings parseArguments(String... args) {
         return NetTestApiCommandLine.parse(args);
+    }
+
+    /**
+     * Disables the QD MARS plugin {@code TimeSyncTracker} unless {@value #TIME_SYNC_TRACKER_ENABLE_PROPERTY} is
+     * {@code true}, as the native SDK does. The plugin starts with the first endpoint and sends UDP multicast
+     * (239.192.51.45:5145 by default) to compare the clocks of the hosts: traffic that a benchmark on loopback must not
+     * send. QD skips a service if {@code <class name>.disable} is set to any value, so an explicit value is kept.
+     * Must be called before the first endpoint and after the {@code -D} arguments are set.
+     */
+    static void disableTimeSyncTrackerByDefault() {
+        if (!Boolean.parseBoolean(System.getProperty(TIME_SYNC_TRACKER_ENABLE_PROPERTY)) &&
+            System.getProperty(TIME_SYNC_TRACKER_DISABLE_PROPERTY) == null)
+        {
+            System.setProperty(TIME_SYNC_TRACKER_DISABLE_PROPERTY, "true");
+        }
     }
 
     // Ctrl+C (SIGINT) and SIGTERM only request the stop: the main thread closes the endpoints and the tool exits with 0.

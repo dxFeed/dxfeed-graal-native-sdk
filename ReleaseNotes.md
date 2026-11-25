@@ -2,6 +2,11 @@
   start the metrics server says `cannot start the HTTP server`, and on Windows, where an antivirus may block the Unix
   domain socket of the NIO selector in the temporary folder, the message adds the hint to set
   `-Djdk.net.unixdomain.tmpdir`. See [Metrics](tools/nettest/README.md#metrics).
+* **\[MDAPI-635]\[GRAAL]** NetTestApi measures the lag with a precise clock on Windows and sends no multicast:
+  * Its clock has the resolution of `System.nanoTime()`. It was `Instant.now()`, which steps by about 1 ms on Windows,
+    so the consumer read the lag about 0.5 ms low, and below zero against the native producers.
+  * The QD `TimeSyncTracker` (UDP multicast to `239.192.51.45:5145`) is disabled as in the native SDK;
+    `-Dcom.dxfeed.sdk.TimeSyncTracker.enable=true` turns it on.
 
 ## v3.19.0
 

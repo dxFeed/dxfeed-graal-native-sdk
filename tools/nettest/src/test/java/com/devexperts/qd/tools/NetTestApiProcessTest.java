@@ -65,6 +65,7 @@ public class NetTestApiProcessTest {
         assertBlocks(process, "Producer");
         assertTrue("the lines go to stdout\n" + process.describe(), PRODUCER_LINE.matcher(process.stdout()).find());
         assertTrue(process.describe(), process.output().contains("Closed 1 endpoint(s)"));
+        assertNoTimeSyncTracker(process);
         JsonNode json = NetTestApiChecks.readSummary(summary);
         assertEquals("ok", json.get("status").asText());
         assertEquals(0, json.get("exit_code").asInt());
@@ -94,6 +95,7 @@ public class NetTestApiProcessTest {
             assertEquals(process.describe(), 0, process.waitForExit());
             assertBlocks(process, "Consumer");
             assertTrue(process.describe(), process.output().contains("Closed 2 endpoint(s)"));
+            assertNoTimeSyncTracker(process);
             JsonNode json = NetTestApiChecks.readSummary(summary);
             assertEquals("ok", json.get("status").asText());
             assertEquals(100, json.get("symbols_seen").asInt());
@@ -268,6 +270,12 @@ public class NetTestApiProcessTest {
         JsonNode json = NetTestApiChecks.readSummary(summary);
         assertEquals("stopped_by_signal", json.get("status").asText());
         assertEquals(0, json.get("exit_code").asInt());
+    }
+
+    /** The MARS plugin TimeSyncTracker would send multicast; MARS itself still starts (JVM self-monitoring). */
+    private static void assertNoTimeSyncTracker(ToolProcess process) {
+        assertTrue(process.describe(), process.output().contains("Started JVM self-monitoring"));
+        assertTrue(process.describe(), !process.output().contains("time synchronization tracker"));
     }
 
     /**

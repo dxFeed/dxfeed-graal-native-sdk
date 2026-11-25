@@ -100,9 +100,14 @@ events, with the nanosecond part 0.
 ## The consumer
 
 Each instance of `NetTestApi c` subscribes to its slice of the symbols: the listener is added first, then the symbols,
-and the endpoint connects last. In each call of the listener the tool reads the clock once (`Instant.now()`); the lag
-of each event is that time minus the event's time with its nanosecond part, and a negative lag (a clock step or skew)
-enters the sum with its sign.
+and the endpoint connects last. In each call of the listener the tool reads the clock once; the lag of each event is
+that time minus the event's time with its nanosecond part, and a negative lag (a clock step or skew) enters the sum
+with its sign.
+
+The clock of the tool (the receive time here, the event time on `p`) has the resolution of `System.nanoTime()`.
+`Instant.now()` alone steps by about 1 ms on Windows, which would read the lag about 0.5 ms low; so the tool anchors
+the wall clock at one of its ticks, counts from there with `System.nanoTime()` and anchors it again every 10 s, which
+also takes in the corrections of the system clock.
 
 The consumer stops with exit code 1 and a line on stderr:
 
@@ -205,7 +210,9 @@ None: the tool follows the whole [NetTest specification](../../docs/wrapper-guid
   bucket.
 - The events are Java objects in a JVM with its JIT and GC, not in a Graal isolate: warm the run up before you read the
   numbers, and set the heap and the GC with JVM options: `java -Xmx2g -XX:+UseParallelGC -jar ... NetTestApi ...`.
-- QD and MARS log their start (`Using QDS-...`, the multicast time synchronization), as every QD tool does.
+- QD and MARS log their start (`Using QDS-...`, the JVM self-monitoring), as every QD tool does. The MARS plugin
+  `TimeSyncTracker`, which sends UDP multicast to `239.192.51.45:5145`, is disabled as in the native SDK;
+  `-Dcom.dxfeed.sdk.TimeSyncTracker.enable=true` turns it on.
 
 ## Running against QD NetTest
 
