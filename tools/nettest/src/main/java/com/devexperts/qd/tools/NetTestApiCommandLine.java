@@ -164,6 +164,9 @@ final class NetTestApiCommandLine {
                     throw error("unsupported QD flag: " + name + " (the wildcard subscription)");
                 case "--legacy":
                     throw error("unsupported option: --legacy (the deprecated publishing function of the C API)");
+                case "--delivery":
+                    throw error("unsupported option: --delivery (the consumer takes the events with a listener " +
+                        "only: this tool has no event queue)");
                 default:
                     throw error("unknown flag " + name);
             }
@@ -375,7 +378,10 @@ final class NetTestApiCommandLine {
         if (given.value.equals("TimeAndSale")) {
             return NetTestApi.EventKind.TIME_AND_SALE;
         }
-        throw error(given.name + " is Trade or TimeAndSale: '" + given.value + "'");
+        if (given.value.equals("Quote")) {
+            return NetTestApi.EventKind.QUOTE;
+        }
+        throw error(given.name + " is Trade, TimeAndSale or Quote: '" + given.value + "'");
     }
 
     private static String parseCollector(Given given) {
@@ -423,15 +429,17 @@ final class NetTestApiCommandLine {
             }
         }
         if ("ticker".equals(collector)) {
-            if (event != NetTestApi.EventKind.TRADE) {
-                throw error("-c ticker needs --event Trade: TimeAndSale has no ticker contract");
+            if (event == NetTestApi.EventKind.TIME_AND_SALE) {
+                throw error("-c ticker needs --event Trade or Quote: TimeAndSale has no ticker contract");
             }
             if (role == DXEndpoint.Role.STREAM_PUBLISHER || role == DXEndpoint.Role.STREAM_FEED) {
-                throw error("--role " + role + " conflicts with -c ticker for Trade");
+                throw error("--role " + role + " conflicts with -c ticker for " + event.text);
             }
         }
-        if ("stream".equals(collector) && role == DXEndpoint.Role.FEED && event == NetTestApi.EventKind.TRADE) {
-            throw error("--role FEED conflicts with -c stream for Trade");
+        if ("stream".equals(collector) && role == DXEndpoint.Role.FEED &&
+            event != NetTestApi.EventKind.TIME_AND_SALE)
+        {
+            throw error("--role FEED conflicts with -c stream for " + event.text);
         }
         return role;
     }

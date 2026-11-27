@@ -5,6 +5,7 @@ package com.devexperts.qd.tools;
 
 import com.dxfeed.api.DXFeedEventListener;
 import com.dxfeed.event.market.MarketEvent;
+import com.dxfeed.event.market.Quote;
 import com.dxfeed.event.market.TimeAndSale;
 import com.dxfeed.event.market.Trade;
 import java.util.HashSet;
@@ -88,10 +89,17 @@ class NetTestApiListener implements DXFeedEventListener<MarketEvent> {
 
     /** The time of the event in nanoseconds since the epoch: its milliseconds and its nanosecond part. */
     static long timeNanos(MarketEvent event) {
+        if (event instanceof Quote) {
+            // getTime() takes the milliseconds within the second from the time-and-sequence field.
+            return ((Quote) event).getTime() * 1_000_000L + ((Quote) event).getTimeNanoPart();
+        }
         return event instanceof Trade ? ((Trade) event).getTimeNanos() : ((TimeAndSale) event).getTimeNanos();
     }
 
     private static int nanoPart(MarketEvent event) {
+        if (event instanceof Quote) {
+            return ((Quote) event).getTimeNanoPart();
+        }
         return event instanceof Trade ? ((Trade) event).getTimeNanoPart() : ((TimeAndSale) event).getTimeNanoPart();
     }
 }

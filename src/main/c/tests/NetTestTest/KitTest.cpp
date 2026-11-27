@@ -256,6 +256,10 @@ std::string settingOf(const Options &options, const std::string &key) {
         return isConflated(options) ? "true" : "false";
     }
 
+    if (key == "delivery") {
+        return producer ? "null" : quoted(deliveryName(options.delivery));
+    }
+
     if (key == "isolate_arguments") {
         std::string text = "[";
 
@@ -428,6 +432,63 @@ TEST_CASE("Kit: the event pool gives the table and the first batch of pool-vecto
             CHECK(pool.prices()[row] == expected["price"].asNumber());
             CHECK(pool.sizes()[row] == expected["size"].asNumber());
         }
+    }
+}
+
+TEST_CASE("Kit: the Quote pool gives the first quotes of pool-vectors.json") {
+    const auto vectors = kitFile("pool-vectors.json");
+    constexpr std::int64_t EPOCH_NANOS = 1'763'380'800'123'456'789LL;
+
+    for (const auto &instance : nonEmpty(vectors["instances"])) {
+        const auto &events = instance["events"];
+        const auto poolSize = static_cast<std::size_t>(events["pool_size"].asInteger());
+        const auto symbols = std::make_shared<const std::vector<std::string>>(
+            generateSymbols(static_cast<std::int64_t>(poolSize)));
+        EventPool pool(EventKind::QUOTE, symbols, hexValue(instance["seed"]));
+        const auto &first = nonEmpty(events["first_quotes"]);
+        EventBatch batch;
+
+        INFO("instance " << instance["instance"].asInteger());
+        pool.fillAt(batch, first.size(), false, EPOCH_NANOS);
+        REQUIRE(batch.size() == first.size());
+
+        for (std::size_t at = 0; at < first.size(); ++at) {
+            const auto &expected = first[at];
+            const auto *quote = reinterpret_cast<const dxfg_quote_t *>(batch.event(at));
+            const auto row = static_cast<std::size_t>(expected["row"].asInteger());
+
+            INFO("quote " << at);
+            CHECK(quote->market_event.event_type.clazz == DXFG_EVENT_QUOTE);
+            CHECK(std::string(quote->market_event.event_symbol) ==
+                  (*symbols)[static_cast<std::size_t>(expected["symbol_index"].asInteger())]);
+            CHECK(static_cast<std::size_t>(expected["ask_row"].asInteger()) == (row + 1) % EventPool::TABLE_SIZE);
+            CHECK(quote->bid_price == expected["bid_price"].asNumber());
+            CHECK(quote->bid_size == expected["bid_size"].asNumber());
+            CHECK(quote->ask_price == expected["ask_price"].asNumber());
+            CHECK(quote->ask_size == expected["ask_size"].asNumber());
+            CHECK(quote->bid_time == EPOCH_NANOS / 1'000'000);
+            CHECK(quote->ask_time == EPOCH_NANOS / 1'000'000);
+            CHECK(quote->time_millis_sequence == static_cast<std::int32_t>((123U << 22) | at));
+            CHECK(quote->time_nano_part == 456'789);
+        }
+    }
+}
+
+TEST_CASE("Kit: the Quote times of pool-vectors.json") {
+    const auto vectors = kitFile("pool-vectors.json");
+
+    for (const auto &entry : nonEmpty(vectors["quote_time"])) {
+        const auto timeMillis = entry["time_ms"].asInteger();
+        const auto field = quoteTimeMillisSequence(timeMillis, static_cast<std::uint32_t>(entry["sequence"].asInteger()));
+
+        INFO("epoch_ns " << entry["epoch_ns"].asInteger());
+        CHECK(entry["epoch_ns"].asInteger() / 1'000'000 == timeMillis);
+        CHECK(entry["bid_time"].asInteger() == timeMillis);
+        CHECK(entry["ask_time"].asInteger() == timeMillis);
+        CHECK(static_cast<std::uint32_t>(field) == hexValue(entry["time_millis_sequence"]));
+        CHECK(quoteTimeMillis(entry["received_bid_time"].asInteger(), entry["received_ask_time"].asInteger(), field) ==
+              entry["received_time_ms"].asInteger());
+        CHECK(quoteTimeMillis(timeMillis, timeMillis, field) == timeMillis);
     }
 }
 

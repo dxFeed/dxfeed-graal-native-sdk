@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import sun.misc.Signal;
 
 /**
- * The NetTest of the dxFeed Java API: publishes generated Trade or TimeAndSale events through
+ * The NetTest of the dxFeed Java API: publishes generated Trade, TimeAndSale or Quote events through
  * {@link com.dxfeed.api.DXPublisher} (mode {@code p}) or receives them through a {@link com.dxfeed.api.DXFeed}
  * subscription (mode {@code c}), prints the statistics lines of the NetTest specification to stdout and, on request,
  * writes the summary file and serves the Prometheus metrics.
@@ -31,7 +31,7 @@ import sun.misc.Signal;
  * for 1 and 2: QD's {@link Tools#main} would log a stack trace first.
  */
 @ToolSummary(
-    info = "Publishes or receives Trade or TimeAndSale events through the dxFeed API and prints NetTest statistics.",
+    info = "Publishes or receives Trade, TimeAndSale or Quote events through the dxFeed API and prints NetTest statistics.",
     argString = "p|c <address>",
     arguments = {
         "p -- the producer mode: publishes through DXPublisher",
@@ -60,7 +60,7 @@ public class NetTestApi extends AbstractTool {
 
     /** The kind of the events. */
     enum EventKind {
-        TRADE("Trade"), TIME_AND_SALE("TimeAndSale");
+        TRADE("Trade"), TIME_AND_SALE("TimeAndSale"), QUOTE("Quote");
 
         final String text;
 
@@ -87,8 +87,8 @@ public class NetTestApi extends AbstractTool {
     private final Option collector = new OptionString('c', "collector", "stream|ticker",
         "The contract that the consumer receives; it selects the roles (p: STREAM_PUBLISHER for stream, PUBLISHER " +
             "for ticker; c: STREAM_FEED for stream, FEED for ticker). Without it p uses PUBLISHER, c STREAM_FEED.");
-    private final Option event = new OptionString(Option.EMPTY_SHORT_NAME, "event", "Trade|TimeAndSale",
-        "The events: Trade (default) or TimeAndSale.");
+    private final Option event = new OptionString(Option.EMPTY_SHORT_NAME, "event", "Trade|TimeAndSale|Quote",
+        "The events: Trade (default), TimeAndSale or Quote.");
     private final Option batch = new OptionString(Option.EMPTY_SHORT_NAME, "batch", "<n>",
         "p only: events per publishing call (default " + NetTestApiCommandLine.DEFAULT_BATCH + ", at most " +
             NetTestApiCommandLine.MAX_BATCH + ").");
@@ -263,9 +263,9 @@ public class NetTestApi extends AbstractTool {
             return mode == Mode.PRODUCER;
         }
 
-        /** Whether the consumer receives conflated events: FEED takes Trade through the ticker contract. */
+        /** Whether the consumer receives conflated events: FEED takes Trade and Quote through the ticker contract. */
         boolean isConflated() {
-            return mode == Mode.CONSUMER && role == DXEndpoint.Role.FEED && event == EventKind.TRADE;
+            return mode == Mode.CONSUMER && role == DXEndpoint.Role.FEED && event != EventKind.TIME_AND_SALE;
         }
 
         /**

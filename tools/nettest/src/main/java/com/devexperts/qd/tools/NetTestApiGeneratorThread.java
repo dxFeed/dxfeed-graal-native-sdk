@@ -5,13 +5,14 @@ package com.devexperts.qd.tools;
 
 import com.dxfeed.api.DXPublisher;
 import com.dxfeed.event.market.MarketEvent;
+import com.dxfeed.event.market.Quote;
 import com.dxfeed.event.market.TimeAndSale;
 import com.dxfeed.event.market.Trade;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The generator of one {@link NetTestApi} instance: publishes batches of Trade or TimeAndSale events on the schedule of
+ * The generator of one {@link NetTestApi} instance: publishes batches of Trade, TimeAndSale or Quote events on the schedule of
  * the side and counts them in the statistics counter of its instance.
  *
  * <p>Each batch, as the NetTest specification orders it (section "Rate limit and schedule"): wait for the batch's time
@@ -20,13 +21,13 @@ import java.util.List;
  * elapsed time. The lag of this side and the publishing time cover the fill and the call only.
  */
 class NetTestApiGeneratorThread extends Thread {
-    /** The largest sequence of Trade and TimeAndSale (22 bits). */
+    /** The largest sequence of Trade, TimeAndSale and Quote (22 bits). */
     static final int MAX_SEQUENCE = (1 << 22) - 1;
 
     final int index;
     private final NetTestApiProducerSide side;
     private final DXPublisher publisher;
-    private final boolean timeAndSale;
+    private final NetTestApi.EventKind kind;
     private final boolean reuse;
     private final int batch;
     private final String[] symbols;
@@ -42,7 +43,7 @@ class NetTestApiGeneratorThread extends Thread {
         this.index = index;
         this.side = side;
         this.publisher = publisher;
-        this.timeAndSale = side.settings.event == NetTestApi.EventKind.TIME_AND_SALE;
+        this.kind = side.settings.event;
         this.reuse = side.settings.reuse;
         this.batch = side.settings.batch;
         this.symbols = side.getSymbols();
@@ -93,7 +94,19 @@ class NetTestApiGeneratorThread extends Thread {
             int symbol = random.symbolIndex(r);
             int row = NetTestApiPool.row(r);
             MarketEvent event = reuse ? pool[symbol] : newEvent(symbols[symbol]);
-            if (timeAndSale) {
+            if (kind == NetTestApi.EventKind.QUOTE) {
+                int askRow = (row + 1) % NetTestApiPool.TABLE_ROWS;
+                Quote quote = (Quote) event;
+                long timeMillis = Math.floorDiv(timeNanos, 1_000_000L);
+                quote.setBidTime(timeMillis);
+                quote.setAskTime(timeMillis);
+                quote.setSequence(sequence); // the bid and ask times have set the milliseconds of the field
+                quote.setTimeNanoPart((int) Math.floorMod(timeNanos, 1_000_000L));
+                quote.setBidPrice(random.price(row));
+                quote.setBidSizeAsDouble(random.size(row));
+                quote.setAskPrice(random.price(askRow));
+                quote.setAskSizeAsDouble(random.size(askRow));
+            } else if (kind == NetTestApi.EventKind.TIME_AND_SALE) {
                 TimeAndSale timeAndSaleEvent = (TimeAndSale) event;
                 timeAndSaleEvent.setTimeNanos(timeNanos);
                 timeAndSaleEvent.setSequence(sequence);
@@ -123,7 +136,14 @@ class NetTestApiGeneratorThread extends Thread {
     }
 
     private MarketEvent newEvent(String symbol) {
-        return timeAndSale ? new TimeAndSale(symbol) : new Trade(symbol);
+        switch (kind) {
+            case TIME_AND_SALE:
+                return new TimeAndSale(symbol);
+            case QUOTE:
+                return new Quote(symbol);
+            default:
+                return new Trade(symbol);
+        }
     }
 
     /** The time of the next batch in nanoseconds since the epoch; a test may shift it. */

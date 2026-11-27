@@ -74,6 +74,7 @@ std::string configOf(const Options &options) {
         .add("duration_ms", number(options.durationMillis))
         .add("nano_time", boolean(isNanoTimeOn(options)))
         .add("isolate_arguments", stringArray(options.isolateArguments))
+        .add("delivery", producer ? "null" : jsonString(deliveryName(options.delivery)))
         .text();
 }
 

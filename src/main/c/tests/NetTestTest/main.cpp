@@ -410,7 +410,9 @@ TEST_CASE("U1: invalid command lines are rejected") {
     requireRejected({"p", ":7000", "-S", "10", "-s", "10"}, "-s");
     requireRejected({"p", ":7000", "-S", "10", "--duration", "0s"}, "--duration");
     requireRejected({"p", ":7000", "-S", "10", "--duration", "5h"}, "--duration");
-    requireRejected({"p", ":7000", "-S", "10", "--event", "Quote"}, "--event");
+    requireRejected({"p", ":7000", "-S", "10", "--event", "Order"}, "--event is Trade, TimeAndSale or Quote");
+    requireRejected({"p", ":7000", "-S", "10", "--delivery", "poll"}, "--delivery is an option of the mode c");
+    requireRejected({"c", "h:1", "-S", "10", "--delivery", "push"}, "--delivery is listener or poll");
     requireRejected({"p", ":7000", "-S", "10", "-C", "0"}, "-C");
     requireRejected({"p", ":7000", "-S", "0"}, "-S");
     requireRejected({"p", ":7000", "-S", "abc"}, "-S");
@@ -630,6 +632,34 @@ Symbols poolSymbols(std::size_t total) {
     return std::make_shared<const std::vector<std::string>>(generateSymbols(static_cast<std::int64_t>(total)));
 }
 
+// The event class of an event kind.
+dxfg_event_clazz_t eventClassOfKind(EventKind kind) {
+    switch (kind) {
+    case EventKind::TRADE:
+        return DXFG_EVENT_TRADE;
+    case EventKind::TIME_AND_SALE:
+        return DXFG_EVENT_TIME_AND_SALE;
+    case EventKind::QUOTE:
+        return DXFG_EVENT_QUOTE;
+    }
+
+    return DXFG_EVENT_TRADE;
+}
+
+// The symbol of an event of the kind.
+const char *symbolOfEvent(EventKind kind, const dxfg_event_type_t *event) {
+    switch (kind) {
+    case EventKind::TRADE:
+        return reinterpret_cast<const dxfg_trade_t *>(event)->trade_base.market_event.event_symbol;
+    case EventKind::TIME_AND_SALE:
+        return reinterpret_cast<const dxfg_time_and_sale_t *>(event)->market_event.event_symbol;
+    case EventKind::QUOTE:
+        return reinterpret_cast<const dxfg_quote_t *>(event)->market_event.event_symbol;
+    }
+
+    return nullptr;
+}
+
 void checkTime(std::int64_t packed, std::int32_t nanoPart, std::int64_t beforeMillis, std::int64_t afterMillis) {
     CHECK(timeMillisOf(packed) >= beforeMillis);
     CHECK(timeMillisOf(packed) <= afterMillis + ALLOWED_SKEW_MILLIS);
@@ -761,7 +791,7 @@ TEST_CASE("U2: the pools of two seeds differ in prices and the same seed gives t
 }
 
 TEST_CASE("U2: with reuse the batch points at the pool events") {
-    for (const auto kind : {EventKind::TRADE, EventKind::TIME_AND_SALE}) {
+    for (const auto kind : {EventKind::TRADE, EventKind::TIME_AND_SALE, EventKind::QUOTE}) {
         const auto symbols = poolSymbols(30);
         EventPool pool(kind, symbols, 4);
         EventBatch batch;
@@ -792,9 +822,7 @@ TEST_CASE("U2: with reuse the batch points at the pool events") {
 
         for (std::size_t index = 0; index < pool.size(); ++index) {
             const auto *event = pool.poolEvent(index);
-            const char *symbol = kind == EventKind::TRADE
-                                     ? reinterpret_cast<const dxfg_trade_t *>(event)->trade_base.market_event.event_symbol
-                                     : reinterpret_cast<const dxfg_time_and_sale_t *>(event)->market_event.event_symbol;
+            const char *symbol = symbolOfEvent(kind, event);
 
             CHECK(std::string(symbol) == (*symbols)[index]);
         }
@@ -816,7 +844,7 @@ TEST_CASE("U2: with reuse a rewritten pool event carries the new time and sequen
 }
 
 TEST_CASE("U2: without reuse the batch owns copies and freeing it leaves the pool intact") {
-    for (const auto kind : {EventKind::TRADE, EventKind::TIME_AND_SALE}) {
+    for (const auto kind : {EventKind::TRADE, EventKind::TIME_AND_SALE, EventKind::QUOTE}) {
         const auto symbols = poolSymbols(30);
         EventPool pool(kind, symbols, 6);
         EventBatch batch;
@@ -839,11 +867,7 @@ TEST_CASE("U2: without reuse the batch owns copies and freeing it leaves the poo
             CHECK(poolEvents.count(batch.event(index)) == 0);
 
             // The symbol string is a copy as well.
-            const char *symbol = kind == EventKind::TRADE
-                                     ? reinterpret_cast<const dxfg_trade_t *>(batch.event(index))
-                                           ->trade_base.market_event.event_symbol
-                                     : reinterpret_cast<const dxfg_time_and_sale_t *>(batch.event(index))
-                                           ->market_event.event_symbol;
+            const char *symbol = symbolOfEvent(kind, batch.event(index));
 
             CHECK(poolSymbolPointers.count(symbol) == 0);
             CHECK(std::find(symbols->begin(), symbols->end(), symbol) != symbols->end());
@@ -859,9 +883,7 @@ TEST_CASE("U2: without reuse the batch owns copies and freeing it leaves the poo
 
         for (std::size_t index = 0; index < pool.size(); ++index) {
             const auto *event = pool.poolEvent(index);
-            const char *symbol = kind == EventKind::TRADE
-                                     ? reinterpret_cast<const dxfg_trade_t *>(event)->trade_base.market_event.event_symbol
-                                     : reinterpret_cast<const dxfg_time_and_sale_t *>(event)->market_event.event_symbol;
+            const char *symbol = symbolOfEvent(kind, event);
 
             CHECK(std::string(symbol) == (*symbols)[index]);
         }
@@ -887,7 +909,7 @@ TEST_CASE("U2: a batch of a pool event list can be published to a LOCAL_HUB endp
 
     REQUIRE(hub.ready);
 
-    for (const auto kind : {EventKind::TRADE, EventKind::TIME_AND_SALE}) {
+    for (const auto kind : {EventKind::TRADE, EventKind::TIME_AND_SALE, EventKind::QUOTE}) {
         for (const bool reuse : {true, false}) {
             EventPool pool(kind, poolSymbols(10), 9);
             EventBatch batch;
@@ -1986,8 +2008,7 @@ struct Collected {
 
 void collectEvents(graal_isolatethread_t *, dxfg_v4_event_type_list *events, void *userData) {
     auto *collected = static_cast<Collected *>(userData);
-    const bool isTrade = collected->kind == EventKind::TRADE;
-    const auto expectedClass = isTrade ? DXFG_EVENT_TRADE : DXFG_EVENT_TIME_AND_SALE;
+    const auto expectedClass = eventClassOfKind(collected->kind);
 
     for (std::int32_t index = 0; index < events->size; ++index) {
         const dxfg_event_type_t *event = events->elements[index];
@@ -1999,20 +2020,26 @@ void collectEvents(graal_isolatethread_t *, dxfg_v4_event_type_list *events, voi
         }
 
         const char *symbol = nullptr;
-        std::int64_t packed = 0;
+        std::int64_t eventMillis = 0;
         std::int32_t nanoPart = 0;
 
-        if (isTrade) {
+        if (collected->kind == EventKind::TRADE) {
             const auto *trade = reinterpret_cast<const dxfg_trade_t *>(event);
 
             symbol = trade->trade_base.market_event.event_symbol;
-            packed = trade->trade_base.time_sequence;
+            eventMillis = timeMillisOf(trade->trade_base.time_sequence);
             nanoPart = trade->trade_base.time_nano_part;
+        } else if (collected->kind == EventKind::QUOTE) {
+            const auto *quote = reinterpret_cast<const dxfg_quote_t *>(event);
+
+            symbol = quote->market_event.event_symbol;
+            eventMillis = quoteTimeMillis(quote->bid_time, quote->ask_time, quote->time_millis_sequence);
+            nanoPart = quote->time_nano_part;
         } else {
             const auto *sale = reinterpret_cast<const dxfg_time_and_sale_t *>(event);
 
             symbol = sale->market_event.event_symbol;
-            packed = sale->index;
+            eventMillis = timeMillisOf(sale->index);
             nanoPart = sale->time_nano_part;
 
             if (sale->event_flags != 0) {
@@ -2025,8 +2052,6 @@ void collectEvents(graal_isolatethread_t *, dxfg_v4_event_type_list *events, voi
         if (symbol == nullptr || collected->poolSymbols.count(symbol) == 0) {
             ++collected->foreignSymbols;
         }
-
-        const auto eventMillis = timeMillisOf(packed);
 
         if (eventMillis < collected->startMillis - ALLOWED_SKEW_MILLIS ||
             eventMillis > nowMillis() + ALLOWED_SKEW_MILLIS) {
@@ -2099,7 +2124,7 @@ class CollectingFeed {
             dxfg_v4_feed_t *feed = nullptr;
             dxfg_v4_subscription_t *subscription = nullptr;
             dxfg_v4_feed_event_listener_t *listener = nullptr;
-            const auto eventClass = collected.kind == EventKind::TRADE ? DXFG_EVENT_TRADE : DXFG_EVENT_TIME_AND_SALE;
+            const auto eventClass = eventClassOfKind(collected.kind);
             std::int32_t code = buildFeedEndpoint(thread, setup, &endpoint);
 
             code = code != 0 ? code : dxfg_v4_DXEndpoint_getFeed(thread, endpoint, &feed);
@@ -2251,6 +2276,20 @@ TEST_CASE("E2E: a feed endpoint receives the published Trade events with the nan
 
 TEST_CASE("E2E: a feed endpoint receives the published TimeAndSale events") {
     const EndToEnd run(EventKind::TIME_AND_SALE, {"--event", "TimeAndSale"}, "3s");
+
+    INFO("the output: " << run.outcome.output);
+    CHECK(run.outcome.result.exitCode == 0);
+    CHECK(run.feedCode == 0);
+    CHECK(run.collected.events >= 100);
+    CHECK(run.collected.wrongClass == 0);
+    CHECK(run.collected.foreignSymbols == 0);
+    CHECK(run.collected.staleTime == 0);
+    CHECK(run.collected.badNanoPart == 0);
+    CHECK(run.collected.withNanoPart > 0);
+}
+
+TEST_CASE("E2E: a feed endpoint receives the published Quote events with their time") {
+    const EndToEnd run(EventKind::QUOTE, {"--event", "Quote"}, "3s");
 
     INFO("the output: " << run.outcome.output);
     CHECK(run.outcome.result.exitCode == 0);
@@ -2526,6 +2565,71 @@ TEST_CASE("Consumer: the e2e lag of the tool on c shows the delay injected betwe
 
     CHECK(producer.result.report.connectors.size() == 1);
     CHECK(producer.result.report.connectors[0].writtenBytes > 0);
+}
+
+TEST_CASE("Consumer: the tool on c receives Quote and polls an event queue with the e2e lag of the injected delay") {
+    constexpr std::int64_t DELAY_MICROS = 50'000;
+    const struct {
+        const char *name;
+        std::vector<std::string> producerFlags;
+        std::vector<std::string> consumerFlags;
+        bool conflated;
+    } cases[] = {
+        {"Quote, listener", {"--event", "Quote"}, {"--event", "Quote"}, false},
+        {"Trade, poll", {}, {"--delivery", "poll"}, false},
+        {"Quote, poll, ticker", {"--event", "Quote", "-c", "ticker"}, {"--event", "Quote", "-c", "ticker",
+                                                                       "--delivery", "poll"}, true},
+    };
+
+    for (const auto &each : cases) {
+        INFO("the case " << each.name);
+
+        const auto port = freePort();
+        RunHooks hooks;
+        StopControl producerStop;
+        Outcome producer;
+        std::vector<std::string> producerArgs{":" + port, "-S", "100", "-r", "*/1k", "-s", "1s", "--duration", "6s"};
+        std::vector<std::string> consumerArgs{"127.0.0.1:" + port, "-S", "100", "-s", "1s", "--duration", "4s"};
+
+        producerArgs.insert(producerArgs.end(), each.producerFlags.begin(), each.producerFlags.end());
+        consumerArgs.insert(consumerArgs.end(), each.consumerFlags.begin(), each.consumerFlags.end());
+        hooks.publishDelay = std::chrono::microseconds(DELAY_MICROS);
+
+        test::Attached producerThread(graal_get_isolate(isolateThread()), [&](graal_isolatethread_t *thread) {
+            producer = runMode(thread, "p", producerArgs, producerStop, hooks);
+
+            return std::int32_t{0};
+        });
+
+        std::this_thread::sleep_for(std::chrono::milliseconds(700));
+
+        StopControl consumerStop;
+        const auto consumer = runMode(isolateThread(), "c", consumerArgs, consumerStop);
+
+        CHECK(producerThread.join() == 0);
+        INFO("the producer: " << producer.result.error << "\n" << producer.output);
+        INFO("the consumer: " << consumer.result.error << "\n" << consumer.output);
+        REQUIRE(producer.result.exitCode == 0);
+        REQUIRE(consumer.result.exitCode == 0);
+        CHECK(consumer.result.status == RunStatus::OK);
+        // A conflating FEED receives fewer records than were published, but every symbol.
+        CHECK(consumer.result.records >= (each.conflated ? 100 : 1000));
+        CHECK(consumer.result.records <= producer.result.records);
+
+        const auto &report = consumer.result.report;
+        const auto delayNanos = DELAY_MICROS * 1000;
+
+        REQUIRE(report.symbolsSeen.has_value());
+        CHECK(*report.symbolsSeen == 100);
+        REQUIRE(report.e2eLag.has_value());
+        CHECK(report.e2eLag->negative == 0);
+        REQUIRE(report.e2eLag->p50Ns.has_value());
+        // A Quote time from the seconds of the wire alone (the milliseconds lost) adds 0 to 999 ms to each lag, about
+        // 500 ms to the median, and misses the upper bound of the median.
+        CHECK(*report.e2eLag->p50Ns >= delayNanos);
+        CHECK(*report.e2eLag->p50Ns < delayNanos + 400'000'000);
+        CHECK(*report.e2eLag->maxNs < delayNanos + 1'000'000'000);
+    }
 }
 
 TEST_CASE("Consumer: --warmup starts at the first record and keeps the warm-up records out of the e2e lag totals") {

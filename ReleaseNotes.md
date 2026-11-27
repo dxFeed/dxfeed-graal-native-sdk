@@ -7,6 +7,9 @@
     so the consumer read the lag about 0.5 ms low, and below zero against the native producers.
   * The QD `TimeSyncTracker` (UDP multicast to `239.192.51.45:5145`) is disabled as in the native SDK;
     `-Dcom.dxfeed.sdk.TimeSyncTracker.enable=true` turns it on.
+* **\[MDAPI-627]\[GRAAL]** NetTest and NetTestApi publish and receive Quote events (`--event Quote`), and the NetTest
+  consumer can take the events from an event queue instead of a listener (`--delivery poll`). The NetTest kit adds the
+  optional features `quote` and `delivery`. See [NetTest](docs/wrapper-guide/nettest.md).
 
 ## v3.19.0
 

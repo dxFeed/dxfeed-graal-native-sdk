@@ -24,8 +24,8 @@ import org.junit.Test;
 public class NetTestApiKitTest {
     /** The sections of {@code cli-vectors.json} that the tool implements. */
     private static final Set<String> SECTIONS = Set.of("cli", "roles", "consumer", "summary", "metrics");
-    /** The optional features of the specification that the tool has: none, so no -X and no --legacy. */
-    private static final Set<String> FEATURES = Set.of();
+    /** The optional features of the specification that the tool has: quote, so no -X, no --legacy and no --delivery. */
+    private static final Set<String> FEATURES = Set.of("quote");
 
     @Test
     public void everyCommandLineOfTheImplementedSectionsGivesItsResult() {

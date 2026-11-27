@@ -68,12 +68,21 @@ class EventBatch {
 // the milliseconds in bits 22 to 31, the sequence in bits 0 to 21.
 std::int64_t packTimeSequence(std::int64_t epochNanos, std::uint32_t sequence);
 
+// The time-and-sequence field of a Quote: the milliseconds within the second in bits 22 to 31, the sequence in bits 0
+// to 21; the seconds go to its bid and ask times.
+std::int32_t quoteTimeMillisSequence(std::int64_t timeMillis, std::uint32_t sequence);
+
+// The time of a received Quote in milliseconds, as Java's Quote.getTime() gives it: the later of the bid and ask times,
+// which the wire carries in seconds, rounded down to the second, plus the milliseconds of the time-and-sequence field.
+std::int64_t quoteTimeMillis(std::int64_t bidTime, std::int64_t askTime, std::int32_t timeMillisSequence);
+
 // Not thread-safe: one pool for each generator thread.
 class EventPool {
     EventKind kind_;
     Symbols symbols_;
     std::vector<dxfg_trade_t> trades_{};
     std::vector<dxfg_time_and_sale_t> sales_{};
+    std::vector<dxfg_quote_t> quotes_{};
     std::vector<double> prices_{};
     std::vector<double> sizes_{};
     std::uint64_t random_;
@@ -111,7 +120,7 @@ class EventPool {
 
     // Fills the batch (clearing it first) with `count` events of random symbols of the pool at the time given in
     // nanoseconds since the Unix epoch: each event gets the time, the nano part, the next sequence of the instance
-    // (22 bits, wrapping), a price and a size from the table. With `reuse` the batch points at the pool events, which
+    // (22 bits, wrapping), a price and a size from the table (a Quote: the bid from the row, the ask from the next row). With `reuse` the batch points at the pool events, which
     // are rewritten in place (a symbol drawn twice appears twice); otherwise the batch owns fresh copies.
     void fillAt(EventBatch &batch, std::size_t count, bool reuse, std::int64_t epochNanos);
 

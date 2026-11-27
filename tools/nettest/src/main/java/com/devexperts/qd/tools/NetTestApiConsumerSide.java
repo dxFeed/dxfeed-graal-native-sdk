@@ -7,6 +7,7 @@ import com.devexperts.logging.Logging;
 import com.dxfeed.api.DXEndpoint;
 import com.dxfeed.api.DXFeedSubscription;
 import com.dxfeed.event.market.MarketEvent;
+import com.dxfeed.event.market.Quote;
 import com.dxfeed.event.market.TimeAndSale;
 import com.dxfeed.event.market.Trade;
 import java.util.ArrayList;
@@ -112,10 +113,11 @@ class NetTestApiConsumerSide extends NetTestApiSide {
     @Override
     public void start() {
         log.info("Receiving " + settings.event.text + " events through " + settings.role + " endpoints" +
-            (settings.isConflated() ? " (conflated: Trade through the ticker contract)" : "") +
+            (settings.isConflated() ? " (conflated: " + settings.event.text + " through the ticker contract)" : "") +
             (nanoCheck ? "" : " without the nanosecond part"));
         Class<? extends MarketEvent> type =
-            settings.event == NetTestApi.EventKind.TRADE ? Trade.class : TimeAndSale.class;
+            settings.event == NetTestApi.EventKind.TRADE ? Trade.class :
+                settings.event == NetTestApi.EventKind.QUOTE ? Quote.class : TimeAndSale.class;
         for (int i = 1; i <= config.instanceCount; i++) {
             DXEndpoint endpoint = createEndpoint(i);
             DXFeedSubscription<MarketEvent> subscription = endpoint.getFeed().createSubscription(type);

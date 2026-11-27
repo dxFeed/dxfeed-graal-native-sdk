@@ -42,7 +42,7 @@ or after `<address>`.
 | `-s`, `--stat <period>` | common | p, c | `10s` | the statistics period |
 | `-n`, `--name <name>` | common | p, c | `NetTest` | the name in the output lines; the endpoints are named `<name>.<i>` |
 | `-c`, `--collector <contract>` | common | p, c | none | the contract, `stream` or `ticker` (@ref wrapper_nettest_roles) |
-| `--event <type>` | common | p, c | `Trade` | `Trade` or `TimeAndSale` |
+| `--event <type>` | common | p, c | `Trade` | `Trade` or `TimeAndSale`; also `Quote` in a tool with the optional feature `quote` |
 | `--batch <n>` | common | p | 100 | events per publishing call, from 1 to 4194304 |
 | `--reuse` | common | p | off | republish the events of the pool instead of new events per batch |
 | `--role <role>` | common | p, c | by `-c` | `PUBLISHER` or `STREAM_PUBLISHER` on `p`, `FEED` or `STREAM_FEED` on `c` |
@@ -54,6 +54,7 @@ or after `<address>`.
 | `--help`, `-h`, `-help` | common | | | print the usage with the line `spec_version nettest/1` to stdout and exit with 0 |
 | `-X<option>`, `-XX:<option>` | optional | p, c | | an option of the runtime of a native tool, for example of a Graal isolate |
 | `--legacy` | optional | p | off | publish through a deprecated entry point of the API |
+| `--delivery <how>` | optional | c | `listener` | `listener` or `poll`: how the consumer takes the events (@ref wrapper_nettest_consumer) |
 | `-w`, `--wildcard` | rejected | | | |
 
 - A time (`-s`, `--duration`, `--warmup`) is a positive integer with the unit `ms`, `s` or `m`: `500ms`, `10s`, `7m`.
@@ -78,7 +79,11 @@ each one for its command line, and the rest of stderr is free. The first error f
   `-r has a bad rate (a positive number with an optional k, M or G): '<value>'`;
 - an option of the class "optional" that the tool does not implement: a text that starts with
   `unsupported option: <option>`;
-- an option of the mode `p` on `c`: `<option> is an option of the mode p`;
+- an option of the mode `p` on `c`: `<option> is an option of the mode p`; an option of the mode `c` on `p`:
+  `<option> is an option of the mode c`;
+- an event that the tool does not take: `--event is Trade or TimeAndSale: '<value>'`, and in a tool with the feature
+  `quote`, `--event is Trade, TimeAndSale or Quote: '<value>'`;
+- a value of `--delivery` other than `listener` and `poll`: `--delivery is listener or poll: '<value>'`;
 - `-w`, `--wildcard`: `unsupported QD flag: <option> (the wildcard subscription)`.
 
 An option that a native runtime rejects (a wrong `-X` value) also exits with 2, after the runtime's own message, with
@@ -98,7 +103,7 @@ which is the same in every tool, whatever its own name; the expression `isolate_
 |---|---|---|---|
 | none | `PUBLISHER` | `STREAM_FEED` | PUBLISHER writes the ticker and the stream contracts, so either consumer receives |
 | `stream` | `STREAM_PUBLISHER` | `STREAM_FEED` | the contract of the benchmark |
-| `ticker` | `PUBLISHER` | `FEED` | the consumer receives conflated Trade events; the rate is not comparable with `stream` |
+| `ticker` | `PUBLISHER` | `FEED` | the consumer receives conflated Trade (or Quote) events; the rate is not comparable with `stream` |
 | `history` | | | reserved: exit code 2 with `-c history is reserved` |
 
 What each role delivers, as checked against the QD of the SDK:
@@ -114,11 +119,15 @@ What each role delivers, as checked against the QD of the SDK:
 - `p -c stream --role PUBLISHER` is valid: PUBLISHER also writes the stream contract.
 - `c -c stream --role FEED` is valid with `--event TimeAndSale` and exits with 2 with `--event Trade`, which FEED
   receives through the ticker contract: `--role FEED conflicts with -c stream for Trade`.
-- `-c ticker` needs `--event Trade` (`-c ticker needs --event Trade: TimeAndSale has no ticker contract`) and the
-  roles PUBLISHER and FEED: `--role STREAM_PUBLISHER conflicts with -c ticker for Trade`,
-  `--role STREAM_FEED conflicts with -c ticker for Trade`.
+- `-c ticker` needs `--event Trade` (`-c ticker needs --event Trade: TimeAndSale has no ticker contract`; in a tool
+  with the feature `quote`, which also takes Quote there:
+  `-c ticker needs --event Trade or Quote: TimeAndSale has no ticker contract`) and the roles PUBLISHER and FEED:
+  `--role STREAM_PUBLISHER conflicts with -c ticker for Trade`, `--role STREAM_FEED conflicts with -c ticker for Trade`.
 - Without `-c`, either role of the mode is valid. The consumer receives conflated events when its role is FEED and
   the event is Trade (`conflated: true` in the summary).
+- Quote, a tool's optional feature `quote`, goes through the contracts and the roles as Trade does: PUBLISHER writes it
+  to the ticker and the stream contracts, FEED receives it conflated through the ticker contract, and the texts above
+  name Quote in place of Trade (`--role FEED conflicts with -c stream for Quote`).
 
 A multiplexor between the tools runs with `-c stream`.
 
@@ -142,21 +151,24 @@ A multiplexor between the tools runs with `-c stream`.
 
 The C API `NetTest`'s algorithm is normative for every tool, so that all tools put the same payload on the wire.
 
-- The events are Trade or TimeAndSale.
+- The events are Trade or TimeAndSale, and Quote in a tool with the feature `quote`.
 - All arithmetic is unsigned 64-bit with wrap-around: logical right shifts and unsigned remainders (Java `>>>` and
   `Long.remainderUnsigned`, .NET `ulong`, Go `uint64`, Rust `u64` with `wrapping_*`). `pool-vectors.json` of the kit
   pins the results.
 - **Pool.** Each publisher instance holds one event per symbol of the whole symbol set; publishers do not slice it.
   A pool event carries only its symbol; the other fields keep their defaults, with NaN in the price, the size and the
   other numeric fields that the event's defaults leave at NaN (Trade: `price`, `change`, `size`, `dayVolume`,
-  `dayTurnover`; TimeAndSale: `price`, `size`, `bidPrice`, `askPrice`).
+  `dayTurnover`; TimeAndSale: `price`, `size`, `bidPrice`, `askPrice`; Quote: `bidPrice`,
+  `bidSize`, `askPrice`, `askSize`).
 - **Random source.** xorshift64* per instance. Instance `i` (from 1) takes `seed = 0x9E3779B97F4A7C15 * i`; the state
   starts at `seed * 0x9E3779B97F4A7C15 + 0x2545F4914F6CDD1D`, or at `0x2545F4914F6CDD1D` when that is 0. Each draw:
   `s ^= s >> 12; s ^= s << 25; s ^= s >> 27; return s * 0x2545F4914F6CDD1D`.
 - **Table.** 1024 rows, built at the start in row order with two draws per row: first
   `price = (100 + r % 100000) / 100.0` (1.00 to 1000.99), then `size = 1 + r % 1000`.
 - **Each event of a batch** takes one draw `r`: the symbol `(r >> 32) % poolSize`, the row `(r >> 8) % 1024`. The
-  event gets the time of the batch, the instance's next sequence, the row's price and size.
+  event gets the time of the batch, the instance's next sequence, the row's price and size. A Quote takes its bid
+  price and size from the row and its ask price and size from the next row, `(row + 1) % 1024`, with no further
+  draw.
 - With `--reuse`, the pool event of the drawn symbol is stamped in place and published: a symbol drawn twice appears
   twice in the batch with the later stamp. Without it, each event is a new copy of the pool event. A tool whose API
   copies the events anyway writes `reuse_effective: false` in its summary.
@@ -174,6 +186,11 @@ The C API `NetTest`'s algorithm is normative for every tool, so that all tools p
   `t % 1000000`, and the sequence, a 22-bit counter per instance that grows by one per event and wraps at `2^22`.
   Trade packs the time and the sequence into its time-and-sequence field, TimeAndSale into its index, as the seconds
   in bits 32 to 63, the milliseconds in bits 22 to 31 and the sequence in bits 0 to 21; both set the nanosecond part.
+  A Quote sets its bid time and ask time to the time in milliseconds and its sequence to the sequence, which puts the
+  milliseconds within the second in bits 22 to 31 of its time-and-sequence field, and sets the nanosecond part. The
+  wire carries the bid and ask times in seconds, so the consumer takes the time of a Quote as
+  `floor(max(bidTime, askTime) / 1000) * 1000 + (timeMillisSequence >>> 22)`, with a logical shift of the 32-bit
+  field (Java `Quote.getTime()`). `pool-vectors.json` of the kit pins the fields and the received time.
 - Every endpoint of a tool is built with `dxscheme.nanoTime=true` through its endpoint builder, or with the value of
   `-Ddxscheme.nanoTime` when the command line sets it (`-Ddxscheme.nanoTime=false` turns it off for a run against
   peers without it). The system property alone is not enough: only the PUBLISHER and FEED endpoints read it, and an
@@ -266,14 +283,22 @@ isolate_rejection:  ^NetTest: the isolate rejected one of the options: ([^ \t\r\
 
 - Each instance subscribes to its slice of the symbols for `--event` with the role of @ref wrapper_nettest_roles. The
   listener is added before the symbols, and the endpoint connects last.
+- With `--delivery poll`, a tool's optional feature `delivery`, each instance takes the events from an event queue of
+  its subscription instead of a listener: the queue is created before the symbols are added, and one thread per
+  instance polls it with a timeout of at most 100 ms and a limit of 4096 events per call. A call of the poll that
+  returns events counts as a call of the listener below. A failed poll, or a polling thread that cannot start, stops
+  the run with the status `error` and exit code 1. The default is `listener`. A tool without the feature rejects
+  `--delivery` with exit code 2; the text of its error is its own.
 - In each call of the listener, the tool reads the clock once; each event's lag is
-  `now_ns - (time_ms * 1000000 + nano_part)`. It enters the histogram (@ref wrapper_nettest_summary) and the sum of the
-  interval. A negative lag (a clock step or skew) enters the sum with its sign, counts in `negative` and enters the
-  histogram as 0; it is never dropped.
+  `now_ns - (time_ms * 1000000 + nano_part)`, with the time of a Quote as @ref wrapper_nettest_time gives it. It
+  enters the histogram (@ref wrapper_nettest_summary) and the sum of the interval. A negative lag (a clock step or
+  skew) enters the sum with its sign, counts in `negative` and enters the histogram as 0; it is never dropped.
 - When the consumer's endpoints have `dxscheme.nanoTime=true` (the default, @ref wrapper_nettest_time) and the first
   1000 received events all have the nanosecond part 0, the consumer stops with the status `nano_missing` and exit
   code 1: a hop of the path lacks `dxscheme.nanoTime`. With `-Ddxscheme.nanoTime=false` the check is off, and the lag
-  is computed with the nanosecond part 0.
+  is computed with the nanosecond part 0. A Quote then also loses its milliseconds: they travel in the `Sequence`
+  field of the Quote record, which QD enables only with `dxscheme.nanoTime=true`, so its lag has a resolution of one
+  second.
 - Starvation: with open connections and no records for 30 s since the last record, once a record has come, or for
   60 s after the connection when no record came at all, the consumer stops with the status `no_data` and exit code 1.
   The connections are the open connections of the connectors, not the state of the endpoint: a listening consumer
@@ -333,6 +358,8 @@ directory that does not exist or cannot be written exits with 2. All keys are al
 }
 ```
 
+- `config.event` is `Trade`, `TimeAndSale` or `Quote`. A tool with the feature `delivery` adds `config.delivery`,
+  `listener` or `poll` on a consumer and `null` on a publisher; a tool without it leaves the key out.
 - A publisher differs in `side: "producer"`, `e2e_lag: null`, `symbols_seen: null`,
   `publish_call: {"calls": n, "events": n, "ns_total": n, "ns_per_event_mean": n}` (steps 3 and 4 of
   @ref wrapper_nettest_rate, the span of the publisher's lag) and
@@ -530,15 +557,16 @@ from there:
 | `lines.json` | the values of statistics blocks and runtime lines with the exact text of each, and lines printed by the SDK tools |
 | `regexes.json` | the expressions of @ref wrapper_nettest_lines |
 | `histogram-vectors.json` | recorded values with their count and percentiles |
-| `pool-vectors.json` | the first draws of instances 1 and 2, table rows, the symbol and row choices, packed times |
+| `pool-vectors.json` | the first draws of instances 1 and 2, table rows, the symbol and row choices, packed times, Quote times |
 | `symbols-generated-10.txt` | the first ten generated symbols, one per line |
 | `symbols-generated-vectors.json` | for 10, 1000 and 100000 generated symbols: the draws, samples and the FNV-1a hash of the list |
 | `metrics-sample-producer.txt`, `metrics-sample-consumer.txt` | a scrape of each side |
 | `monitoring/` | the Prometheus configuration and the Grafana dashboard of @ref wrapper_nettest_monitoring |
 
-An entry of `cli-vectors.json` may list `requires`: the optional features it needs (`isolate` for `-X`, `legacy`), or
-their absence (`!isolate`); a tool skips the entries whose features it does not match. Each entry also names its
-section, so that a tool which does not implement a section yet can skip it by name and list what it skips.
+An entry of `cli-vectors.json` may list `requires`: the optional features it needs (`isolate` for `-X`, `legacy`,
+`quote` for `--event Quote`, `delivery` for `--delivery`), or their absence (`!isolate`); a tool skips the entries
+whose features it does not match, and a feature that a tool does not know is one it does not have. Each entry also
+names its section, so that a tool which does not implement a section yet can skip it by name and list what it skips.
 
 ## Differences from QD NetTest {#wrapper_nettest_qd}
 
@@ -552,7 +580,7 @@ section, so that a tool which does not implement a section yet can skip it by na
 - The publisher's `lag` is the fill and the publishing call without the limiter's wait; QD's includes the wait. The
   consumer's `lag` is in real microseconds from the nanosecond time; QD's is milliseconds times 1000.
 - Added: `--event`, `--batch`, `--reuse`, `--role`, `--duration`, `--warmup`, `--summary`, `--metrics-port`, `-X`,
-  `--legacy`; the runtime and the metrics lines; the last block at the stop.
+  `--legacy`, `--delivery`; the runtime and the metrics lines; the last block at the stop.
 
 ## The SDK tools {#wrapper_nettest_sdk_tools}
 
@@ -571,3 +599,4 @@ README of each tool lists how it differs from this page until then.
 | @ref wrapper_nettest_summary | 3.18.0; `qd_version` and the values of `build` since 3.19.0 | 3.18.0 |
 | @ref wrapper_nettest_metrics | 3.18.0 | 3.18.0 |
 | @ref wrapper_nettest_exit | 3.18.0 | 3.18.0 |
+| optional features | `isolate`, `legacy`; `quote` and `delivery` since 3.19.1 | `quote` since 3.19.1 |

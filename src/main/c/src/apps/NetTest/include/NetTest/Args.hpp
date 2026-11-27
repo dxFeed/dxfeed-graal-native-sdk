@@ -30,6 +30,13 @@ enum class Mode {
 enum class EventKind {
     TRADE,
     TIME_AND_SALE,
+    QUOTE,
+};
+
+// How the consumer takes the events (--delivery): from a listener, or by polling an event queue of the subscription.
+enum class Delivery {
+    LISTENER,
+    POLL,
 };
 
 // The contract of -c: what the consumer receives, and through it the default roles of the endpoints.
@@ -68,6 +75,8 @@ struct Options {
     bool reuse = false;
     // Publish through the deprecated function (--legacy).
     bool legacy = false;
+    // How the consumer takes the events (--delivery).
+    Delivery delivery = Delivery::LISTENER;
     // The length of the run in milliseconds (--duration), unset when it ends on a signal only.
     std::optional<std::int64_t> durationMillis{};
     // The warm-up in milliseconds (--warmup), unset without one: on `c` it starts at the first received record, on `p`
@@ -121,11 +130,17 @@ std::string roleName(dxfg_v4_endpoint_role_t role);
 // The name of a contract (`stream`, `ticker`).
 std::string collectorName(Collector collector);
 
-// The name of an event type (`Trade`, `TimeAndSale`).
+// The name of an event type (`Trade`, `TimeAndSale`, `Quote`).
 std::string eventName(EventKind event);
 
-// Whether the consumer receives conflated events: the role FEED with Trade, which it receives through the ticker
-// contract. Always false on `p`.
+// Whether the event type is lasting (Trade, Quote): FEED receives it conflated through its ticker contract.
+bool isLasting(EventKind event);
+
+// The name of a delivery (`listener`, `poll`).
+std::string deliveryName(Delivery delivery);
+
+// Whether the consumer receives conflated events: the role FEED with Trade or Quote, which it receives through the
+// ticker contract. Always false on `p`.
 bool isConflated(const Options &options);
 
 // The usage text with the line `spec_version nettest/1`.

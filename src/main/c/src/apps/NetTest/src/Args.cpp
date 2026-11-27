@@ -68,6 +68,7 @@ enum class Option {
     SUMMARY,
     METRICS_PORT,
     LEGACY,
+    DELIVERY,
     HELP,
     WILDCARD,
 };
@@ -79,6 +80,8 @@ struct OptionSpec {
     bool hasValue;
     // An option of the mode p only: rejected on `c`.
     bool producerOnly;
+    // An option of the mode c only: rejected on `p`.
+    bool consumerOnly = false;
 };
 
 constexpr OptionSpec OPTIONS[] = {
@@ -92,6 +95,7 @@ constexpr OptionSpec OPTIONS[] = {
     {"--duration", Option::DURATION, true, false}, {"--legacy", Option::LEGACY, false, true},
     {"--warmup", Option::WARMUP, true, false},     {"--summary", Option::SUMMARY, true, false},
     {"--metrics-port", Option::METRICS_PORT, true, false},
+    {"--delivery", Option::DELIVERY, true, false, true},
     {"--help", Option::HELP, false, false},       {"-h", Option::HELP, false, false},
     {"-help", Option::HELP, false, false},        {"-w", Option::WILDCARD, false, false},
     {"--wildcard", Option::WILDCARD, false, false},
@@ -337,8 +341,10 @@ struct Parser {
                 options.event = EventKind::TRADE;
             } else if (value == "TimeAndSale") {
                 options.event = EventKind::TIME_AND_SALE;
+            } else if (value == "Quote") {
+                options.event = EventKind::QUOTE;
             } else {
-                return fail(flag + " is Trade or TimeAndSale: '" + value + "'");
+                return fail(flag + " is Trade, TimeAndSale or Quote: '" + value + "'");
             }
 
             return true;
@@ -395,6 +401,16 @@ struct Parser {
             options.legacy = true;
 
             return true;
+        case Option::DELIVERY:
+            if (value == "listener") {
+                options.delivery = Delivery::LISTENER;
+            } else if (value == "poll") {
+                options.delivery = Delivery::POLL;
+            } else {
+                return fail(flag + " is listener or poll: '" + value + "'");
+            }
+
+            return true;
         case Option::HELP:
             options.help = true;
 
@@ -423,8 +439,8 @@ struct Parser {
 
         const auto event = eventName(options.event);
 
-        if (options.collector == Collector::TICKER && options.event != EventKind::TRADE) {
-            return fail("-c ticker needs --event Trade: " + event + " has no ticker contract");
+        if (options.collector == Collector::TICKER && !isLasting(options.event)) {
+            return fail("-c ticker needs --event Trade or Quote: " + event + " has no ticker contract");
         }
 
         // Without --role, -c selects a role that receives its contract; without -c, either role of the mode is valid.
@@ -439,8 +455,8 @@ struct Parser {
             if (role == DXFG_ENDPOINT_ROLE_STREAM_PUBLISHER || role == DXFG_ENDPOINT_ROLE_STREAM_FEED) {
                 return fail("--role " + roleName(role) + " conflicts with -c ticker for " + event);
             }
-        } else if (role == DXFG_ENDPOINT_ROLE_FEED && options.event == EventKind::TRADE) {
-            // FEED receives Trade through the ticker contract, not the stream contract of -c stream.
+        } else if (role == DXFG_ENDPOINT_ROLE_FEED && isLasting(options.event)) {
+            // FEED receives Trade and Quote through the ticker contract, not the stream contract of -c stream.
             return fail("--role " + roleName(role) + " conflicts with -c stream for " + event);
         }
 
@@ -517,6 +533,10 @@ struct Parser {
 
             if (spec->producerOnly && !producer()) {
                 return fail(flag + " is an option of the mode p");
+            }
+
+            if (spec->consumerOnly && producer()) {
+                return fail(flag + " is an option of the mode c");
             }
 
             std::string value{};
@@ -699,12 +719,29 @@ std::string collectorName(Collector collector) {
 }
 
 std::string eventName(EventKind event) {
-    return event == EventKind::TRADE ? "Trade" : "TimeAndSale";
+    switch (event) {
+    case EventKind::TRADE:
+        return "Trade";
+    case EventKind::TIME_AND_SALE:
+        return "TimeAndSale";
+    case EventKind::QUOTE:
+        return "Quote";
+    }
+
+    return "Trade";
+}
+
+bool isLasting(EventKind event) {
+    return event == EventKind::TRADE || event == EventKind::QUOTE;
+}
+
+std::string deliveryName(Delivery delivery) {
+    return delivery == Delivery::POLL ? "poll" : "listener";
 }
 
 bool isConflated(const Options &options) {
     return options.mode == Mode::CONSUMER && endpointRole(options) == DXFG_ENDPOINT_ROLE_FEED &&
-           options.event == EventKind::TRADE;
+           isLasting(options.event);
 }
 
 ParseResult parseArguments(const std::vector<std::string> &args) {
@@ -738,11 +775,13 @@ std::string usageText() {
                        "  -c, --collector <contract>\n"
                        "                       stream or ticker: the contract that the consumer receives and the\n"
                        "                       default roles (none: PUBLISHER and STREAM_FEED)\n"
-                       "  --event <type>       Trade (default) or TimeAndSale\n"
+                       "  --event <type>       Trade (default), TimeAndSale or Quote\n"
                        "  --role <role>        PUBLISHER or STREAM_PUBLISHER on p, FEED or STREAM_FEED on c\n"
                        "  --batch <n>          p: the events per publishing call, default 100\n"
                        "  --reuse              p: republish the pre-built events in place instead of copying them\n"
                        "  --legacy             p: publish through the deprecated dxfg_DXPublisher_publishEvents\n"
+                       "  --delivery <how>     c: listener (default) or poll: take the events from a listener or poll\n"
+                       "                       them from an event queue of the subscription\n"
                        "  --duration <time>    end the run after the time (ms, s or m); Ctrl+C ends it at once\n"
                        "  --warmup <time>      leave the first <time> out of the e2e lag of the summary; on c it starts\n"
                        "                       at the first record, on p at the first batch\n"

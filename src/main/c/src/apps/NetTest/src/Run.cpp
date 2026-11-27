@@ -357,6 +357,9 @@ class ConsumerState {
     std::atomic<bool> nanoMissing_{false};
     // The steady-clock time of the last listener call with records, 0 before the first one.
     std::atomic<std::int64_t> lastRecordNanos_{0};
+    // The first failure of a polling thread (--delivery poll), empty without one.
+    mutable std::mutex deliveryMutex_{};
+    std::string deliveryFailure_{};
 
   public:
     ConsumerState(LiveCounters &live, StopControl &stop, bool nanoCheck)
@@ -377,6 +380,25 @@ class ConsumerState {
 
     void recordsArrived() {
         lastRecordNanos_.store(steadyNanos(), std::memory_order_relaxed);
+    }
+
+    // Keeps the first failure of a polling thread and stops the run: the endpoint no longer takes its events.
+    void deliveryFailed(const std::string &message) {
+        {
+            std::lock_guard<std::mutex> lock(deliveryMutex_);
+
+            if (deliveryFailure_.empty()) {
+                deliveryFailure_ = message;
+            }
+        }
+
+        stop_.request();
+    }
+
+    std::string deliveryFailure() const {
+        std::lock_guard<std::mutex> lock(deliveryMutex_);
+
+        return deliveryFailure_;
     }
 
     // Counts the nanosecond parts of the events of one listener call, in their order, up to NANO_CHECK_EVENTS events
@@ -407,14 +429,52 @@ class ConsumerState {
     }
 };
 
-// One feed endpoint with its subscription to a slice of the symbols. The listener counts the records, sums their e2e
-// lags, records them and marks their symbols; it runs on the threads of the SDK.
+// A thread attached to the isolate for its whole body: attaches once, detaches at the exit.
+template <typename Function> std::thread attachedThread(graal_isolate_t *isolate, Function function) {
+    return std::thread([isolate, function = std::move(function)] {
+        graal_isolatethread_t *thread = nullptr;
+
+        if (graal_attach_thread(isolate, &thread) != 0) {
+            function(static_cast<graal_isolatethread_t *>(nullptr));
+
+            return;
+        }
+
+        function(thread);
+        graal_detach_thread(thread);
+    });
+}
+
+// The event class of an event type.
+dxfg_event_clazz_t eventClassOf(EventKind kind) {
+    switch (kind) {
+    case EventKind::TRADE:
+        return DXFG_EVENT_TRADE;
+    case EventKind::TIME_AND_SALE:
+        return DXFG_EVENT_TIME_AND_SALE;
+    case EventKind::QUOTE:
+        return DXFG_EVENT_QUOTE;
+    }
+
+    return DXFG_EVENT_TRADE;
+}
+
+// The events that one poll of the queue returns at most, and the longest wait of a poll in milliseconds.
+constexpr std::int32_t POLL_LIMIT = 4096;
+constexpr std::int64_t POLL_TIMEOUT_MS = 100;
+
+// One feed endpoint with its subscription to a slice of the symbols. The listener, or the thread that polls the event
+// queue of the subscription (--delivery poll), counts the records, sums their e2e lags, records them and marks their
+// symbols; the listener runs on the threads of the SDK.
 class Consumer final : public Endpoint {
     EventKind kind_;
+    Delivery delivery_;
     ConsumerState &state_;
     dxfg_v4_feed_t *feed_ = nullptr;
     dxfg_v4_subscription_t *subscription_ = nullptr;
     dxfg_v4_feed_event_listener_t *listener_ = nullptr;
+    dxfg_v4_event_queue_t *queue_ = nullptr;
+    std::thread poller_{};
     // The slice of the symbols and which of them came.
     std::vector<std::string> symbols_{};
     std::unordered_map<std::string_view, std::size_t> symbolIndex_{};
@@ -425,6 +485,33 @@ class Consumer final : public Endpoint {
 
     static void onEvents(graal_isolatethread_t *, dxfg_event_type_list *events, void *userData) {
         static_cast<Consumer *>(userData)->receive(events);
+    }
+
+    // The loop of the polling thread: until the queue closes, which the close of the subscription does. A failure stops
+    // the run with its text.
+    void poll(graal_isolatethread_t *thread, const std::string &name) {
+        if (thread == nullptr) {
+            state_.deliveryFailed("cannot attach the polling thread of the endpoint " + name + " to the isolate");
+
+            return;
+        }
+
+        while (true) {
+            dxfg_v4_event_type_list *events = nullptr;
+            const auto result = dxfg_v4_EventQueue_poll(thread, queue_, POLL_TIMEOUT_MS, POLL_LIMIT, &events);
+
+            if (result == DXFG_EXECUTE_SUCCESSFULLY) {
+                receive(events);
+                dxfg_v4_event_type_list_release(thread, events);
+            } else if (result != DXFG_EVENT_QUEUE_NO_EVENTS) {
+                if (result != DXFG_EVENT_QUEUE_CLOSED) {
+                    state_.deliveryFailed("cannot poll the event queue of the endpoint " + name + ": " +
+                                          takeThreadException(thread));
+                }
+
+                return;
+            }
+        }
     }
 
     // Marks a received symbol; the caller holds seenMutex_.
@@ -451,8 +538,7 @@ class Consumer final : public Endpoint {
     void receive(const dxfg_event_type_list *events) {
         // One clock read per call of the listener.
         const auto now = systemNanos();
-        const bool isTrade = kind_ == EventKind::TRADE;
-        const auto expectedClass = isTrade ? DXFG_EVENT_TRADE : DXFG_EVENT_TIME_AND_SALE;
+        const auto expectedClass = eventClassOf(kind_);
         const bool nanoPending = state_.nanoPending();
         std::vector<std::int32_t> nanoParts{};
         std::vector<std::int64_t> lags{};
@@ -478,27 +564,40 @@ class Consumer final : public Endpoint {
                 continue;
             }
 
-            std::int64_t packed = 0;
+            std::int64_t lag = 0;
             std::int32_t nanoPart = 0;
             const char *symbol = nullptr;
 
-            if (isTrade) {
-                const auto *trade = reinterpret_cast<const dxfg_trade_t *>(event);
-
-                packed = trade->trade_base.time_sequence;
-                nanoPart = trade->trade_base.time_nano_part;
-                symbol = trade->trade_base.market_event.event_symbol;
-            } else {
-                const auto *sale = reinterpret_cast<const dxfg_time_and_sale_t *>(event);
-
-                packed = sale->index;
-                nanoPart = sale->time_nano_part;
-                symbol = sale->market_event.event_symbol;
-            }
-
             // A negative lag (a clock step or skew between the hosts) enters the sum with its sign, the buckets and the
             // histogram as 0.
-            const auto lag = eventLagNanos(now, packed, nanoPart);
+            switch (kind_) {
+            case EventKind::TRADE: {
+                const auto *trade = reinterpret_cast<const dxfg_trade_t *>(event);
+
+                nanoPart = trade->trade_base.time_nano_part;
+                symbol = trade->trade_base.market_event.event_symbol;
+                lag = eventLagNanos(now, trade->trade_base.time_sequence, nanoPart);
+                break;
+            }
+            case EventKind::TIME_AND_SALE: {
+                const auto *sale = reinterpret_cast<const dxfg_time_and_sale_t *>(event);
+
+                nanoPart = sale->time_nano_part;
+                symbol = sale->market_event.event_symbol;
+                lag = eventLagNanos(now, sale->index, nanoPart);
+                break;
+            }
+            case EventKind::QUOTE: {
+                const auto *quote = reinterpret_cast<const dxfg_quote_t *>(event);
+
+                nanoPart = quote->time_nano_part;
+                symbol = quote->market_event.event_symbol;
+                lag = now - (quoteTimeMillis(quote->bid_time, quote->ask_time, quote->time_millis_sequence) *
+                                 1'000'000 +
+                             nanoPart);
+                break;
+            }
+            }
 
             ++records;
             lagSum += lag;
@@ -543,15 +642,25 @@ class Consumer final : public Endpoint {
     }
 
   public:
-    Consumer(graal_isolatethread_t *thread, InstanceCounters &counters, EventKind kind, ConsumerState &state)
-        : Endpoint(thread, counters), kind_(kind), state_(state) {
+    Consumer(graal_isolatethread_t *thread, InstanceCounters &counters, EventKind kind, Delivery delivery,
+             ConsumerState &state)
+        : Endpoint(thread, counters), kind_(kind), delivery_(delivery), state_(state) {
     }
 
     ~Consumer() override {
         // The subscription first, then the listener: its release waits for the calls in progress, after which the
         // function is not called anymore.
+        // The close of the subscription also closes its queue, which ends the polling thread.
         if (subscription_ != nullptr) {
             dxfg_v4_DXFeedSubscription_close(thread_, subscription_);
+        }
+
+        if (poller_.joinable()) {
+            poller_.join();
+        }
+
+        if (queue_ != nullptr) {
+            dxfg_v4_JavaObjectHandler_release(thread_, &queue_->handler);
         }
 
         if (listener_ != nullptr) {
@@ -567,10 +676,11 @@ class Consumer final : public Endpoint {
         }
     }
 
-    // Creates the endpoint of the role, the subscription for the event, its listener and then its symbols; returns
-    // false and fills the error on a failure. The endpoint connects later (Endpoint::connect()).
-    bool create(dxfg_v4_endpoint_role_t role, const std::string &name, const std::string &nanoTime,
-                const std::vector<std::string> &symbols, std::string &error) {
+    // Creates the endpoint of the role, the subscription for the event, its listener or its queue with the polling
+    // thread and then its symbols; returns false and fills the error on a failure. The endpoint connects later
+    // (Endpoint::connect()).
+    bool create(graal_isolate_t *isolate, dxfg_v4_endpoint_role_t role, const std::string &name,
+                const std::string &nanoTime, const std::vector<std::string> &symbols, std::string &error) {
         // The index of the slice before the listener, whose calls read it.
         symbols_ = symbols;
         seen_.assign(symbols_.size(), false);
@@ -584,20 +694,30 @@ class Consumer final : public Endpoint {
             return false;
         }
 
-        const auto eventClass = kind_ == EventKind::TRADE ? DXFG_EVENT_TRADE : DXFG_EVENT_TIME_AND_SALE;
-        const bool subscribed =
+        const bool polled = delivery_ == Delivery::POLL;
+        bool subscribed =
             dxfg_v4_DXEndpoint_getFeed(thread_, endpoint_, &feed_) == DXFG_EXECUTE_SUCCESSFULLY &&
-            dxfg_v4_DXFeed_createSubscription(thread_, feed_, eventClass, &subscription_) ==
-                DXFG_EXECUTE_SUCCESSFULLY &&
-            dxfg_v4_DXFeedEventListener_new(thread_, &Consumer::onEvents, this, &listener_) ==
-                DXFG_EXECUTE_SUCCESSFULLY &&
-            dxfg_v4_DXFeedSubscription_addEventListener(thread_, subscription_, listener_) ==
+            dxfg_v4_DXFeed_createSubscription(thread_, feed_, eventClassOf(kind_), &subscription_) ==
                 DXFG_EXECUTE_SUCCESSFULLY;
+
+        if (subscribed && polled) {
+            subscribed = dxfg_v4_EventQueue_new(thread_, subscription_, &queue_) == DXFG_EXECUTE_SUCCESSFULLY;
+        } else if (subscribed) {
+            subscribed = dxfg_v4_DXFeedEventListener_new(thread_, &Consumer::onEvents, this, &listener_) ==
+                             DXFG_EXECUTE_SUCCESSFULLY &&
+                         dxfg_v4_DXFeedSubscription_addEventListener(thread_, subscription_, listener_) ==
+                             DXFG_EXECUTE_SUCCESSFULLY;
+        }
 
         if (!subscribed) {
             error = "cannot subscribe the endpoint " + name + ": " + takeThreadException(thread_);
 
             return false;
+        }
+
+        if (polled) {
+            poller_ = attachedThread(isolate,
+                                     [this, name](graal_isolatethread_t *pollThread) { poll(pollThread, name); });
         }
 
         std::vector<dxfg_v4_string_symbol_t> strings;
@@ -646,22 +766,6 @@ RuntimeSample readRuntime(graal_isolatethread_t *thread) {
     sample.processCpuTimeNs = stats.process_cpu_time_ns;
 
     return sample;
-}
-
-// A thread attached to the isolate for its whole body: attaches once, detaches at the exit.
-template <typename Function> std::thread attachedThread(graal_isolate_t *isolate, Function function) {
-    return std::thread([isolate, function = std::move(function)] {
-        graal_isolatethread_t *thread = nullptr;
-
-        if (graal_attach_thread(isolate, &thread) != 0) {
-            function(static_cast<graal_isolatethread_t *>(nullptr));
-
-            return;
-        }
-
-        function(thread);
-        graal_detach_thread(thread);
-    });
 }
 
 // The records of the options as the batch of a generator.
@@ -828,10 +932,12 @@ RunResult runNetTest(graal_isolatethread_t *thread, const Options &options, cons
                 return failStart(error);
             }
         } else {
-            // The listener comes before the symbols, and the endpoint connects last.
-            auto consumer = std::make_unique<Consumer>(thread, instanceCounters, options.event, consumerState);
+            // The listener (or the queue) comes before the symbols, and the endpoint connects last.
+            auto consumer =
+                std::make_unique<Consumer>(thread, instanceCounters, options.event, options.delivery, consumerState);
             const bool started =
-                consumer->create(role, name, nanoTime, consumerSlice(*symbols, index, options.instances), error) &&
+                consumer->create(isolate, role, name, nanoTime, consumerSlice(*symbols, index, options.instances),
+                                 error) &&
                 consumer->connect(name, options.address, error);
 
             endpoints.push_back(consumer.get());
@@ -1136,6 +1242,10 @@ RunResult runNetTest(graal_isolatethread_t *thread, const Options &options, cons
 
     if (firstRuntime.has_value() && lastRuntime.has_value()) {
         report.runtime = runtimeSummary(*firstRuntime, firstRuntimeNanos, *lastRuntime, lastRuntimeNanos);
+    }
+
+    if (const auto deliveryFailure = consumerState.deliveryFailure(); !deliveryFailure.empty() && failure.empty()) {
+        failure = deliveryFailure;
     }
 
     if (consumerState.nanoMissing() && failure.empty()) {

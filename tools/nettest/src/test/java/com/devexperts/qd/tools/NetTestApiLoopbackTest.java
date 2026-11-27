@@ -14,6 +14,7 @@ import com.dxfeed.api.DXFeedSubscription;
 import com.dxfeed.api.DXPublisher;
 import com.dxfeed.api.osub.ObservableSubscription;
 import com.dxfeed.event.market.MarketEvent;
+import com.dxfeed.event.market.Quote;
 import com.dxfeed.event.market.TimeAndSale;
 import com.dxfeed.event.market.Trade;
 import com.dxfeed.promise.Promise;
@@ -53,6 +54,18 @@ public class NetTestApiLoopbackTest {
 
         long now = System.currentTimeMillis();
         assertTrue(Math.abs(now - ((TimeAndSale) event).getTime()) < 10_000);
+    }
+
+    @Test
+    public void feedReceivesQuotesWithCurrentTimeAndBothSides() throws InterruptedException {
+        MarketEvent event = receiveFirst(Quote.class, "p", ":0", "-S", "100", "--event", "Quote");
+
+        long now = System.currentTimeMillis();
+        Quote quote = (Quote) event;
+        assertTrue("time " + quote.getTime() + " must be within 10 s of " + now,
+            Math.abs(now - quote.getTime()) < 10_000);
+        assertTrue(quote.getBidPrice() > 0);
+        assertTrue(quote.getAskPrice() > 0);
     }
 
     @Test

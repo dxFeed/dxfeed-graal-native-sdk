@@ -1,10 +1,10 @@
 # NetTest: a publisher and a consumer over the C API
 
-`NetTest p` publishes generated Trade or TimeAndSale events through `dxfg_v4_DXPublisher_publishEvents()` at a fixed
-rate, and `NetTest c` subscribes to them through `dxfg_v4_DXFeed_createSubscription()` and reports their end-to-end
-lag. Both print statistics in the format of the QD tool `NetTest` (qds-tools), so that the C API can be measured with
-the same mux, peers and parsers as the QD API. The tool is written in C++17 and calls only the `dxfg_` functions of
-the SDK headers.
+`NetTest p` publishes generated Trade, TimeAndSale or Quote events through `dxfg_v4_DXPublisher_publishEvents()` at a
+fixed rate, and `NetTest c` subscribes to them through `dxfg_v4_DXFeed_createSubscription()` and reports their
+end-to-end lag. Both print statistics in the format of the QD tool `NetTest` (qds-tools), so that the C API can be
+measured with the same mux, peers and parsers as the QD API. The tool is written in C++17 and calls only the `dxfg_`
+functions of the SDK headers.
 
 The NetTests of all language APIs follow one contract, the [NetTest specification](../../../../../../docs/wrapper-guide/nettest.md)
 (`nettest/1`). Its table of the SDK tools shows the sections this tool follows, and
@@ -47,11 +47,11 @@ when `target/` has no archive of the platform, so run `mvn package` before the C
 
 ```text
 NetTest p <address> -S <symbols> [-C <n>] [-r */<rate>] [-s <period>] [-n <name>] [-c stream|ticker]
-        [--event Trade|TimeAndSale] [--role <role>] [--batch <n>] [--reuse] [--legacy] [--duration <time>]
+        [--event Trade|TimeAndSale|Quote] [--role <role>] [--batch <n>] [--reuse] [--legacy] [--duration <time>]
         [--warmup <time>] [--summary <file>] [--metrics-port [<host>:]<port>]
         [-D<key>=<value>...] [-Xmx<size>] [-Xms<size>] [-Xmn<size>] [-Xss<size>] [-XX:<option>...]
 NetTest c <address> -S <symbols> [-C <n>] [-s <period>] [-n <name>] [-c stream|ticker]
-        [--event Trade|TimeAndSale] [--role <role>] [--duration <time>]
+        [--event Trade|TimeAndSale|Quote] [--role <role>] [--delivery listener|poll] [--duration <time>]
         [--warmup <time>] [--summary <file>] [--metrics-port [<host>:]<port>]
         [-D<key>=<value>...] [-Xmx<size>] [-Xms<size>] [-Xmn<size>] [-Xss<size>] [-XX:<option>...]
 NetTest --help
@@ -68,11 +68,12 @@ NetTest --help
 | `-s`, `--stat <period>`  | the statistics period, default `10s` (`ms`, `s`, `m`)                                         |
 | `-n`, `--name <name>`    | the name in the statistics line, default `NetTest`                                            |
 | `-c`, `--collector <contract>` | `stream` or `ticker`: the contract that the consumer receives and the default roles (see [Roles](#roles)); `history` is reserved |
-| `--event`                | `Trade` (default) or `TimeAndSale`                                                            |
+| `--event`                | `Trade` (default), `TimeAndSale` or `Quote`                                                   |
 | `--role <role>`          | the role of the endpoints: `PUBLISHER` or `STREAM_PUBLISHER` on `p`, `FEED` or `STREAM_FEED` on `c` |
 | `--batch <n>`            | `p`: events per publishing call, default 100                                                  |
 | `--reuse`                | `p`: republish the pre-built events in place; without it every batch is copied into new events, as an application that creates its events would do |
 | `--legacy`               | `p`: publish through the deprecated `dxfg_DXPublisher_publishEvents()`                        |
+| `--delivery <how>`       | `c`: `listener` (default) takes the events in a listener, `poll` polls an event queue of the subscription (see [The consumer](#the-consumer)) |
 | `--duration <time>`      | end the run after this time; Ctrl+C (SIGINT, SIGTERM) ends it at once                         |
 | `--warmup <time>`        | the statistics intervals that start within this time are `warmup` in the summary and stay out of its e2e lag totals; the time counts from the first record on `c` and from the first batch on `p` |
 | `--summary <file>`       | write the JSON summary of the run at the end (see [Summary file](#summary-file)); a directory that does not exist or cannot be written exits with 2 at the start |
@@ -82,11 +83,13 @@ NetTest --help
 | `--help`, `-h`, `-help`  | print the usage text with the line `spec_version nettest/1` and exit with 0                   |
 
 A long option also takes its value after `=`: `--stat=1s`. The options of `p` (`-r`, `--batch`, `--reuse`,
-`--legacy`) are an error on `c`.
+`--legacy`) are an error on `c`, and `--delivery` is an error on `p`.
 
 Every event of `p` carries the current time: Trade in `time_sequence`, TimeAndSale in `index` (seconds, milliseconds
 and a 22-bit sequence per instance), the rest of the nanoseconds in `time_nano_part`. The consumer computes the e2e lag
-from it.
+from it. A Quote carries the milliseconds in `bid_time` and `ask_time` and the milliseconds of the second with the
+sequence in `time_millis_sequence`; the wire keeps `bid_time` and `ask_time` in seconds, so the consumer takes the
+second from the later of the two and the milliseconds from `time_millis_sequence`.
 
 Every endpoint is built with `dxscheme.nanoTime=true` on its builder, so the nanosecond part goes on the wire and is
 read from it without an option; `-Ddxscheme.nanoTime=false` turns it off for a run against peers without it. The
@@ -103,10 +106,10 @@ part 0.
 | `-c stream`            | `STREAM_PUBLISHER` | `STREAM_FEED` |
 | `-c ticker`            | `PUBLISHER`        | `FEED`        |
 
-`--role` replaces the role of the table. `-c ticker` takes only `--event Trade` (TimeAndSale has no ticker contract);
-`-c ticker` with a `STREAM_*` role and `-c stream` with `--role FEED` for Trade are errors. A consumer of the role
-`FEED` for Trade receives the ticker contract, which conflates the events of a symbol: its rate is not the rate of the
-producer.
+`--role` replaces the role of the table. `-c ticker` takes only `--event Trade` or `--event Quote` (TimeAndSale has
+no ticker contract); `-c ticker` with a `STREAM_*` role and `-c stream` with `--role FEED` for Trade or Quote are
+errors. A consumer of the role `FEED` for Trade or Quote receives the ticker contract, which conflates the events of a
+symbol: its rate is not the rate of the producer.
 
 ### The schedule
 
@@ -120,7 +123,10 @@ no schedule and no slip.
 ### The consumer
 
 Each instance of `c` creates its subscription and its listener, adds the listener, then its symbols, and connects
-last. In each call of the listener the tool reads the clock once, and each event's lag is
+last. With `--delivery poll` it creates an event queue of the subscription instead of the listener
+(`dxfg_v4_EventQueue_new()`) and polls it from a thread of its own with `dxfg_v4_EventQueue_poll()`, up to 4096 events
+and 100 ms per call, until closing the subscription closes the queue. In each call of the listener, or for each polled
+list, the tool reads the clock once, and each event's lag is
 `now_ns - (time_ms * 1000000 + nano_part)`. A negative lag (a clock step or skew between the hosts) enters the mean
 with its sign. Two checks stop the consumer with exit code 1 and a line on stderr:
 

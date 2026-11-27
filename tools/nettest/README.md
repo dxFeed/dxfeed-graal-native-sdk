@@ -1,6 +1,6 @@
 # NetTestApi: the NetTest of the dxFeed Java API
 
-`NetTestApi p` publishes generated Trade or TimeAndSale events through the `DXPublisher` of a dxFeed `DXEndpoint`;
+`NetTestApi p` publishes generated Trade, TimeAndSale or Quote events through the `DXPublisher` of a dxFeed `DXEndpoint`;
 `NetTestApi c` receives them through a `DXFeed` subscription and measures their end-to-end lag. It is the Java
 counterpart of the C tool [NetTest](../../src/main/c/src/apps/NetTest/README.md) and takes the same command line, so
 that the same publishing can be measured three ways with one mux, consumer and parsers: QD NetTest (records), this
@@ -39,7 +39,7 @@ The all-in-one jar holds the other QD tools as well (`Help contents` lists them)
 ## Command line
 
 ```text
-NetTestApi p|c <address> -S <symbols> [-C <n>] [-s <period>] [-n <name>] [-c stream|ticker] [--event Trade|TimeAndSale]
+NetTestApi p|c <address> -S <symbols> [-C <n>] [-s <period>] [-n <name>] [-c stream|ticker] [--event Trade|TimeAndSale|Quote]
            [--role <role>] [--duration <time>] [--warmup <time>] [--summary <file>]
            [--metrics-port [<host>:]<port>] [-D<key>=<value>...]
            p only: [-r */<rate>] [--batch <n>] [--reuse]
@@ -59,7 +59,7 @@ specification:
 | `-s <period>`            | the statistics period, default `10s` (`ms`, `s`, `m`)                                         |
 | `-n <name>`              | the name in the statistics lines, default `NetTest`                                           |
 | `-c <contract>`          | the contract that the consumer receives, `stream` or `ticker`, and through it the roles (below) |
-| `--event`                | `Trade` (default) or `TimeAndSale`                                                            |
+| `--event`                | `Trade` (default), `TimeAndSale` or `Quote`                                                   |
 | `--batch <n>`            | `p` only: events per `publishEvents` call, default 100                                        |
 | `--reuse`                | `p` only: republish the pre-built events; without it every batch is made of new event objects, as an application that creates its events would do |
 | `--role <role>`          | the role of the endpoints instead of the one of `-c`: `PUBLISHER` or `STREAM_PUBLISHER` on `p`, `FEED` or `STREAM_FEED` on `c` |
@@ -76,19 +76,23 @@ The roles, as the specification sets them:
 |----------|--------------------|---------------|--------------------------------------------------------------------------|
 | none     | `PUBLISHER`        | `STREAM_FEED` | PUBLISHER writes the ticker and the stream contracts                     |
 | `stream` | `STREAM_PUBLISHER` | `STREAM_FEED` | the contract of the benchmark; a mux between the tools runs with `-c stream` |
-| `ticker` | `PUBLISHER`        | `FEED`        | the consumer receives conflated Trade events; needs `--event Trade`     |
+| `ticker` | `PUBLISHER`        | `FEED`        | the consumer receives conflated Trade or Quote events; needs `--event Trade` or `Quote` |
 
 `--role` replaces the role of `-c` only when the consumer still receives the contract of `-c`: `p -c stream --role
 PUBLISHER` is valid, `c -c stream --role FEED` is valid only with `--event TimeAndSale`, and `-c ticker` takes only
 PUBLISHER and FEED. `-c history` is reserved.
 
-Not taken: `--legacy` (the C tool's deprecated publishing call), the `-X` and `-XX:` options (JVM options: put them
+Not taken: `--legacy` (the C tool's deprecated publishing call), `--delivery` (the tool has no event queue: the consumer
+always takes the events with a listener), the `-X` and `-XX:` options (JVM options: put them
 before `-jar`, see [Differences from the C tool](#differences-from-the-c-tool)), `-w` and the QD NetTest syntax that
 the specification does not have (`{len,max}` and `/r`, `/s` in `-S`, a bucket `;<time>` in `-r`). An invalid command
 line exits with 2 and prints the text of the specification first, for example `NetTestApi: unknown flag --foo`.
 
 Every published event carries the current time: `setTimeNanos()` and a 22-bit sequence per instance
-(`setSequence()`), as the C tool fills `time_sequence` (Trade) or `index` (TimeAndSale) and `time_nano_part`.
+(`setSequence()`), as the C tool fills `time_sequence` (Trade) or `index` (TimeAndSale) and `time_nano_part`. A Quote
+gets the time in `setBidTime()` and `setAskTime()`, the milliseconds within the second and the sequence in
+`setTimeMillisSequence()` and the nanosecond part in `setTimeNanoPart()`; the consumer reads its time with
+`Quote.getTime()`.
 
 Every endpoint is built with `dxscheme.nanoTime=true` on its builder, so the nanosecond part goes on the wire without
 an option; `-Ddxscheme.nanoTime=false` (or the same JVM option before `-jar`) turns it off for a run against peers
@@ -202,7 +206,9 @@ Give the JVM another folder: `java -Djdk.net.unixdomain.tmpdir=C:\nettest\uds -j
 
 ## Differences from the specification
 
-None: the tool follows the whole [NetTest specification](../../docs/wrapper-guide/nettest.md).
+The tool has the optional feature `quote` of the [NetTest specification](../../docs/wrapper-guide/nettest.md) and lacks
+`delivery`, `isolate` and `legacy`: `--delivery`, `-X` and `--legacy` are rejected as unsupported options. It follows
+the rest of the specification.
 
 ## Differences from the C tool
 

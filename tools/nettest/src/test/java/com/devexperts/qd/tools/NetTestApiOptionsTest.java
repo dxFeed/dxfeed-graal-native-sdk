@@ -251,7 +251,9 @@ public class NetTestApiOptionsTest {
         assertRejected("--duration needs a positive time with ms, s or m", "p", ":1", "-S", "1", "--duration", "0s");
         assertRejected("--duration needs a positive time with ms, s or m", "p", ":1", "-S", "1", "--duration", "ms");
         assertRejected("-n needs a non-empty name", "p", ":1", "-S", "1", "-n", "");
-        assertRejected("--event is Trade or TimeAndSale", "p", ":1", "-S", "1", "--event", "Quote");
+        assertRejected("--event is Trade, TimeAndSale or Quote: 'Order'", "p", ":1", "-S", "1", "--event", "Order");
+        assertRejected("unsupported option: --delivery", "c", "h:1", "-S", "1", "--delivery", "poll");
+        assertRejected("unsupported option: --delivery", "c", "h:1", "-S", "1", "--delivery=listener");
         assertRejected("--role is PUBLISHER or STREAM_PUBLISHER", "p", ":1", "-S", "1", "--role", "FEED");
     }
 

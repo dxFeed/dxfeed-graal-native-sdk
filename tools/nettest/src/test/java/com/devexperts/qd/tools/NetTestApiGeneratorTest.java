@@ -10,6 +10,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import com.dxfeed.event.market.MarketEvent;
+import com.dxfeed.event.market.Quote;
 import com.dxfeed.event.market.TimeAndSale;
 import com.dxfeed.event.market.Trade;
 import java.util.Arrays;
@@ -50,6 +51,24 @@ public class NetTestApiGeneratorTest {
             assertEquals(TIME_NANOS, timeAndSale.getTimeNanos());
             assertEquals(i, timeAndSale.getSequence());
             assertTrue(timeAndSale.getPrice() > 0);
+        }
+    }
+
+    @Test
+    public void quoteBatchCarriesTheBidAndAskOfTheRowAndTheNextRow() {
+        NetTestApiGeneratorThread generator = generator("p", ":1", "-S", "100", "--event", "Quote");
+
+        List<MarketEvent> batch = generator.fill(5, TIME_NANOS);
+
+        for (int i = 0; i < batch.size(); i++) {
+            Quote quote = (Quote) batch.get(i);
+            assertEquals(TIME_NANOS / 1_000_000, quote.getBidTime());
+            assertEquals(TIME_NANOS / 1_000_000, quote.getAskTime());
+            assertEquals(i, quote.getSequence());
+            assertEquals(TIME_NANOS / 1_000_000, quote.getTime());
+            assertEquals(TIME_NANOS % 1_000_000, quote.getTimeNanoPart());
+            assertTrue(quote.getBidPrice() > 0);
+            assertTrue(quote.getAskPrice() > 0);
         }
     }
 
