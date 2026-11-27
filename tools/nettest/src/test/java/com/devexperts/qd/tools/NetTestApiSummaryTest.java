@@ -56,6 +56,7 @@ public class NetTestApiSummaryTest {
         assertTrue(text, growth > TimeUnit.MILLISECONDS.toNanos(100));
         assertTrue(text, slip.get("max_ns").asLong() >= slip.get("end_ns").asLong() - BATCH_MILLIS * 1_000_000);
         List<Long> ends = new ArrayList<>();
+        boolean endsWithLastInterval = false;
         JsonNode intervals = json.get("intervals");
         for (int i = 0; i < intervals.size(); i++) {
             JsonNode interval = intervals.get(i);
@@ -64,6 +65,7 @@ public class NetTestApiSummaryTest {
                 continue;
             }
             ends.add(interval.get("slip_end_ns").asLong());
+            endsWithLastInterval = i == intervals.size() - 1;
             // The stop cuts the sleep of the last call, which may weigh in a short last interval.
             if (i < intervals.size() - 1) {
                 assertTrue(text, interval.get("publish_ns_per_event").asLong() >=
@@ -72,7 +74,13 @@ public class NetTestApiSummaryTest {
         }
         assertTrue(text, ends.size() >= 2);
         for (int i = 1; i < ends.size(); i++) {
-            assertTrue("the slip grows: " + ends, ends.get(i) > ends.get(i - 1));
+            // The slip of an interval is that of its last started batch. The records of a call cut by the stop may
+            // land in a short last interval that starts no batch, so the slip there may repeat the previous one.
+            if (endsWithLastInterval && i == ends.size() - 1) {
+                assertTrue("the slip does not shrink: " + ends, ends.get(i) >= ends.get(i - 1));
+            } else {
+                assertTrue("the slip grows: " + ends, ends.get(i) > ends.get(i - 1));
+            }
         }
         JsonNode call = json.get("publish_call");
         assertEquals(text, call.get("events").asLong(), call.get("calls").asLong() * 100);
