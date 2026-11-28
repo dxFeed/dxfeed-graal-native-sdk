@@ -311,6 +311,7 @@ final class NetTestApiSummary {
         json.field("gc_time_ms", growth(start == null ? -1 : start.gcTimeMillis, end.gcTimeMillis));
         Long cpu = growth(start == null ? -1 : start.processCpuNanos, end.processCpuNanos);
         json.field("cpu_percent_mean", cpu != null && elapsed > 0 ? cpu * 100 / elapsed : null);
+        json.field("cpu_ns", cpu);
         json.end();
     }
 

@@ -570,6 +570,7 @@ RunReport producerReport() {
     report.runtime.gcCount = 2;
     report.runtime.gcTimeMs = 15;
     report.runtime.cpuPercentMean = 37;
+    report.runtime.cpuNs = 1'480'000'000;
 
     return report;
 }
@@ -636,6 +637,8 @@ TEST_CASE("Kit: the summary of a producer has every key that nettest-summary.sch
     CHECK(value["symbols_seen"].isNull());
     CHECK(value["schedule_slip"]["max_ns"].asInteger() == 30'000);
     CHECK(value["schedule_slip"]["growth_ns_per_s"].isNull());
+    CHECK(value["runtime"]["cpu_percent_mean"].asInteger() == 37);
+    CHECK(value["runtime"]["cpu_ns"].asInteger() == 1'480'000'000);
     CHECK(value["intervals"].array.at(0)["phase"].asString() == "warmup");
     CHECK(value["intervals"].array.at(1)["phase"].asString() == "measure");
 
@@ -852,6 +855,7 @@ TEST_CASE("Summary: the runtime is the heap at the end and the collections and t
     CHECK(runtime.gcCount == 8);
     CHECK(runtime.gcTimeMs == 105);
     CHECK(runtime.cpuPercentMean == 150);
+    CHECK(runtime.cpuNs == 3'000'000'000);
 
     // An absent value, a decreasing count and an empty period leave the values absent.
     last.heapUsedBytes = RUNTIME_VALUE_ABSENT;
@@ -865,6 +869,8 @@ TEST_CASE("Summary: the runtime is the heap at the end and the collections and t
     CHECK_FALSE(partial.gcCount.has_value());
     CHECK_FALSE(partial.gcTimeMs.has_value());
     CHECK_FALSE(partial.cpuPercentMean.has_value());
+    // The CPU time does not need the period.
+    CHECK(partial.cpuNs == 3'000'000'000);
 }
 
 } // namespace nettest

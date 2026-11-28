@@ -105,6 +105,21 @@ public class NetTestApiSummaryTest {
     }
 
     @Test
+    public void theRuntimeHasTheCpuTimeBesideItsPercent() throws Exception {
+        NetTestApiProducerSide side = new NetTestApiProducerSide(NetTestApi.parseArguments("p", ":0", "-S", "10",
+            "-s", "1s", "--duration", "1500ms"), new NetTestApi.Stop());
+
+        assertNull(side.run());
+
+        String text = side.summary().toJson();
+        JsonNode runtime = NetTestApiChecks.checkSummary(text).get("runtime");
+        // A producer without a rate keeps a core busy, so both are there; the percent is the CPU time over the run.
+        long cpuNanos = runtime.get("cpu_ns").asLong();
+        assertTrue(text, cpuNanos > 0);
+        assertTrue(text, runtime.get("cpu_percent_mean").isIntegralNumber());
+    }
+
+    @Test
     public void theWarmupIntervalsAreLeftOutOfTheTotals() {
         NetTestApiProducerSide side = new NetTestApiProducerSide(NetTestApi.parseArguments("p", ":0", "-S", "10",
             "--warmup", "1s"), new NetTestApi.Stop());

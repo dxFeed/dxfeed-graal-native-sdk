@@ -350,7 +350,7 @@ directory that does not exist or cannot be written exits with 2. All keys are al
   "schedule_slip": null,
   "symbols_seen": 100000,
   "runtime": {"heap_used_mb": 310, "heap_committed_mb": 1024, "gc_count": 41, "gc_time_ms": 380,
-              "cpu_percent_mean": 87},
+              "cpu_percent_mean": 87, "cpu_ns": 348000000000},
   "connectors": [{"address": "127.0.0.1:7002", "v1": {"read_bytes": 0, "written_bytes": 0,
                   "read_data_records": 0, "written_data_records": 0, "active_connections": 1,
                   "closed_connections": 0}, "v2": {"read_sub_records": 0, "written_sub_records": 100000,
@@ -374,7 +374,9 @@ directory that does not exist or cannot be written exits with 2. All keys are al
 - `runtime`: the heap values are those of the end; `gc_count`, `gc_time_ms` and the CPU time are their growth from the
   start of the run (the first sample of the statistics, before the first tick) to the end, `null` when a counter went
   back or the runtime does not give it; `cpu_percent_mean` is that CPU time over the same span, in percent of one
-  core, divided toward zero.
+  core, divided toward zero; `cpu_ns` is the CPU time itself in nanoseconds, which a tool may leave out. The percent
+  has a resolution of one percent of a core, so the CPU time per record is `cpu_ns / records` where `cpu_ns` is
+  there (at 100k records per second one percent is 100 ns per record).
 - The percentiles come from an HdrHistogram with the lowest value 1 ns, the highest 3600 s and 3 significant digits:
   a percentile is the value that Java's HdrHistogram 2.1 gives for it (`getValueAtPercentile`, the highest value
   equivalent to its bucket); `histogram-vectors.json` of the kit has recorded values and their percentiles. A lag
@@ -596,7 +598,7 @@ README of each tool lists how it differs from this page until then.
 | @ref wrapper_nettest_time | 3.18.0 | 3.18.0 |
 | @ref wrapper_nettest_lines | 3.17.0 for `p`, 3.18.0 for `c` and the `NetTestMetrics` line | 3.18.0 |
 | @ref wrapper_nettest_consumer | 3.18.0 | 3.18.0 |
-| @ref wrapper_nettest_summary | 3.18.0; `qd_version` and the values of `build` since 3.19.0 | 3.18.0 |
+| @ref wrapper_nettest_summary | 3.18.0; `qd_version` and the values of `build` since 3.19.0; `runtime.cpu_ns` since 3.19.1 | 3.18.0; `runtime.cpu_ns` since 3.19.1 |
 | @ref wrapper_nettest_metrics | 3.18.0 | 3.18.0 |
 | @ref wrapper_nettest_exit | 3.18.0 | 3.18.0 |
 | optional features | `isolate`, `legacy`; `quote` and `delivery` since 3.19.1 | `quote` since 3.19.1 |

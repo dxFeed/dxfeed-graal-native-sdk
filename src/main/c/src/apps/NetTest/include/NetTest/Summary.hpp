@@ -98,6 +98,7 @@ struct RuntimeSummary {
     std::optional<std::int64_t> gcCount{};
     std::optional<std::int64_t> gcTimeMs{};
     std::optional<std::int64_t> cpuPercentMean{};
+    std::optional<std::int64_t> cpuNs{};
 };
 
 // What a run collects for the summary.

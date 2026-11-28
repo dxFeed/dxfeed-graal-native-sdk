@@ -153,7 +153,8 @@
         "heap_committed_mb": {"type": ["integer", "null"], "minimum": 0},
         "gc_count": {"type": ["integer", "null"], "minimum": 0},
         "gc_time_ms": {"type": ["integer", "null"], "minimum": 0},
-        "cpu_percent_mean": {"type": ["integer", "null"], "minimum": 0}
+        "cpu_percent_mean": {"type": ["integer", "null"], "minimum": 0},
+        "cpu_ns": {"type": ["integer", "null"], "minimum": 0}
       }
     },
     "connectors": {

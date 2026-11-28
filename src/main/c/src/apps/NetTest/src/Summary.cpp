@@ -154,6 +154,7 @@ std::string runtimeOf(const RuntimeSummary &runtime) {
         .add("gc_count", number(runtime.gcCount))
         .add("gc_time_ms", number(runtime.gcTimeMs))
         .add("cpu_percent_mean", number(runtime.cpuPercentMean))
+        .add("cpu_ns", number(runtime.cpuNs))
         .text();
 }
 
@@ -379,6 +380,8 @@ RuntimeSummary runtimeSummary(const RuntimeSample &first, std::int64_t firstNano
         both(growth(first.youngGcCount, last.youngGcCount), growth(first.fullGcCount, last.fullGcCount));
     runtime.gcTimeMs =
         both(growth(first.youngGcTimeMs, last.youngGcTimeMs), growth(first.fullGcTimeMs, last.fullGcTimeMs));
+
+    runtime.cpuNs = cpu;
 
     if (cpu.has_value() && period > 0) {
         runtime.cpuPercentMean = *cpu * 100 / period;

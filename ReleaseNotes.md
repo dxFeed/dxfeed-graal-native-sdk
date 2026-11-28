@@ -7,9 +7,13 @@
     so the consumer read the lag about 0.5 ms low, and below zero against the native producers.
   * The QD `TimeSyncTracker` (UDP multicast to `239.192.51.45:5145`) is disabled as in the native SDK;
     `-Dcom.dxfeed.sdk.TimeSyncTracker.enable=true` turns it on.
-* **\[MDAPI-627]\[GRAAL]** NetTest and NetTestApi publish and receive Quote events (`--event Quote`), and the NetTest
-  consumer can take the events from an event queue instead of a listener (`--delivery poll`). The NetTest kit adds the
-  optional features `quote` and `delivery`. See [NetTest](docs/wrapper-guide/nettest.md).
+* **\[MDAPI-627]\[GRAAL]** NetTest and NetTestApi: Quote events, events from a queue and the CPU time in the summary:
+  * They publish and receive Quote events (`--event Quote`), and the NetTest consumer can take the events from an
+    event queue instead of a listener (`--delivery poll`). The NetTest kit adds the optional features `quote` and
+    `delivery`. See [NetTest](docs/wrapper-guide/nettest.md).
+  * The summary adds `runtime.cpu_ns`, the CPU time of the run in nanoseconds. `cpu_percent_mean` is a whole percent,
+    which is 100 ns per record at 100k records per second; the CPU time per record is `cpu_ns / records`. A wrapper's
+    tool may leave the key out.
 
 ## v3.19.0
 
