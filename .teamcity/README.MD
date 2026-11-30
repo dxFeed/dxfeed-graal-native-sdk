@@ -532,7 +532,8 @@ build (Etc.) with `jira-sync/net_api_jira_sync.py`: the Jira versions `graal-net
 `dxfeed-graal-net-api`, the issue property `net-api-github-sync`, the release mail `[release][DXFNET]` with the link to
 its documentation. Its releases up to `3.0.1` are tagged without `v` and are not seen by the sync; the Jira versions of
 them are there and released by hand, and the first `v` release (the placeholder `graal-net-api v3.1.0`) has no
-previous release to compare its commits with. The build is not scheduled until its dry run has been checked.
+previous release to compare its commits with. Its dry run was checked before it was scheduled: the last released
+Jira version it found was `graal-net-api v3.0.1`.
 
 The code that the build shares with `Release in Jira` (below) is in `jira-sync/jira_sync_common.py`: the clients of
 GitHub and Jira, the log, the mail, the dry run and the transitions.

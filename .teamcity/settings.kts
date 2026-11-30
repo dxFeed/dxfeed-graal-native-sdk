@@ -1940,13 +1940,13 @@ object RustApiGitHubJiraSync : BuildType({
 
 /**
  * The same for the .NET API (dxfeed-graal-net-api on GitHub), with the Jira versions graal-net-api vX.Y.Z (see
- * .teamcity/jira-sync/net_api_jira_sync.py). Not scheduled until a dry run has been checked.
+ * .teamcity/jira-sync/net_api_jira_sync.py).
  */
 object NetApiGitHubJiraSync : BuildType({
     name = "[DXFNET]: GitHub -> Jira Sync & EMail On Release"
     description = "The MDAPI tickets of the pull requests and the Jira versions of the releases of dxfeed-graal-net-api"
 
-    gitHubJiraSync("net_api_jira_sync.py", resendExample = "v3.1.0", scheduled = false)
+    gitHubJiraSync("net_api_jira_sync.py", resendExample = "v3.1.0")
 })
 
 object ListDockerImages : BuildType({
