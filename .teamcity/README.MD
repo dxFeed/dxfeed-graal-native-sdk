@@ -527,6 +527,13 @@ build (Etc.) with `jira-sync/rust_api_jira_sync.py`: the Jira versions `graal-ru
 docs.rs. Its dry run was checked before it was scheduled: `graal-rust-api v0.5.0` is there and released, and the
 tickets of the next major release have the fix version `graal-rust-api v1.0.0` already, which a merge keeps.
 
+The .NET API (`dxfeed-graal-net-api`) is synced the same way by the `[DXFNET]: GitHub -> Jira Sync & EMail On Release`
+build (Etc.) with `jira-sync/net_api_jira_sync.py`: the Jira versions `graal-net-api vX.Y.Z`, the component
+`dxfeed-graal-net-api`, the issue property `net-api-github-sync`, the release mail `[release][DXFNET]` with the link to
+its documentation. Its releases up to `3.0.1` are tagged without `v` and are not seen by the sync; the Jira versions of
+them are there and released by hand, and the first `v` release (the placeholder `graal-net-api v3.1.0`) has no
+previous release to compare its commits with. The build is not scheduled until its dry run has been checked.
+
 The code that the build shares with `Release in Jira` (below) is in `jira-sync/jira_sync_common.py`: the clients of
 GitHub and Jira, the log, the mail, the dry run and the transitions.
 
