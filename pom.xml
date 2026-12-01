@@ -198,6 +198,15 @@
       <artifactId>dxlink-websocket</artifactId>
       <version>${qd.version}</version>
     </dependency>
+    <!-- The reflections library of dxlink-websocket logs through SLF4J 1.7. Without a binding, SLF4J prints
+         "Failed to load class org.slf4j.impl.StaticLoggerBinder" to stderr when a dxlink endpoint starts. The version
+         follows the slf4j-api that reflections brings; optional keeps the binding out of the users' classpath. -->
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-nop</artifactId>
+      <version>1.7.32</version>
+      <optional>true</optional>
+    </dependency>
     <dependency>
       <groupId>com.devexperts.qd</groupId>
       <artifactId>dxfeed-ondemand</artifactId>

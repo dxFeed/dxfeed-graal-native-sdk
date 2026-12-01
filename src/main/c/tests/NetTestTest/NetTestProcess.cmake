@@ -22,6 +22,8 @@
 #    run has the series of the producer, a second tool on the same port exits with 1 and a summary of the status error,
 #    and the summary of the run is read with string(JSON). The summary of `c` of the pair 6 is read the same way.
 #    --summary to a missing directory exits with 2.
+# 10. `c` against a dxlink address without a listener: the exit code is 0, the dxlink connector starts and stderr has
+#    no SLF4J warning.
 
 # string(JSON).
 cmake_minimum_required(VERSION 3.19)
@@ -484,4 +486,22 @@ message("exit code: ${code}\nstdout:\n${output}\nstderr:\n${errors}")
 
 if (NOT "${code}" STREQUAL "2" OR NOT errors MATCHES "--summary cannot write to the directory of")
     message(FATAL_ERROR "--summary to a missing directory exited with ${code}, expected 2 with its message")
+endif ()
+
+# 10. The dxlink address. Its endpoint loads the reflections library, which logs through SLF4J: without a binding in the
+# library, SLF4J prints "Failed to load class org.slf4j.impl.StaticLoggerBinder" to stderr.
+execute_process(COMMAND "${NETTEST}" c dxlink:ws://127.0.0.1:1 -S 10 --duration 1s
+        -Ddxfeed.experimental.dxlink.enable=true
+        RESULT_VARIABLE code
+        OUTPUT_VARIABLE output
+        ERROR_VARIABLE errors
+        TIMEOUT 40)
+message("exit code: ${code}\nstdout:\n${output}\nstderr:\n${errors}")
+
+if (NOT "${code}" STREQUAL "0" OR NOT errors MATCHES "DxLinkClientWebSocketConnector")
+    message(FATAL_ERROR "c against a dxlink address exited with ${code} or started no dxlink connector")
+endif ()
+
+if (errors MATCHES "SLF4J")
+    message(FATAL_ERROR "c against a dxlink address printed an SLF4J warning")
 endif ()
