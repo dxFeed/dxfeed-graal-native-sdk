@@ -114,6 +114,24 @@ public final class NativeLoginHandler extends NativeListener implements QDLoginH
         }
     }
 
+    /**
+     * The current token and its version, which changes with every replacement of the token (also by the same value).
+     *
+     * @param token   The current token or {@code null}.
+     * @param version The version of the current token.
+     */
+    record Current(AuthToken token, long version) {
+    }
+
+    /**
+     * @return The current token and its version, read together.
+     */
+    Current current() {
+        synchronized (tokenLock) {
+            return new Current(token, version);
+        }
+    }
+
     @Override
     public Promise<AuthToken> login(final String reason) {
         final Promise<AuthToken> promise = new Promise<>();

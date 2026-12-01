@@ -4,8 +4,11 @@
   the function when it has none or the server rejected it; the application answers with
   `dxfg_v4_LoginRequest_complete` or `dxfg_v4_LoginRequest_fail`, during the call or later from another thread.
   `dxfg_v4_LoginHandler_setToken` replaces the token before it expires: the next connection and the next login request
-  of the server use it, and `dxfg_v4_DXEndpoint_reconnect` switches a live connection at once. QTP addresses only; see
+  of the server use it, and `dxfg_v4_DXEndpoint_reconnect` switches a live connection at once. See
   [Authentication](README.md#authentication).
+  * `dxlink:` addresses take `[login=callback:<name>]` too: the value of the token goes as the dxLink AUTH token. A
+    dxLink server gives the same reason to a new connection and after a rejected token, so each connector sends each
+    current token once without a call and calls the function on the next request with the same token.
 * **\[MDAPI-659]\[GRAAL]** Migrated to QDS 3.359
   (see the [QD release notes](https://github.com/devexperts/QD/blob/master/ReleaseNotes.txt)) for its default trading
   schedules. US equities trade 23/5 from Sunday 2026-12-06 21:00 ET, which opens the trade date 2026-12-07: the trading

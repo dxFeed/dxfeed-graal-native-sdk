@@ -839,6 +839,7 @@ gets a token on another thread (an HTTP request) and then calls `onTokenFetched`
 static void onLogin(graal_isolatethread_t *thread, dxfg_v4_login_request_t *request, const char *reason,
                     void *userData) {
     // reason: "LOGIN Required" at the first login, "Access denied" when the server rejected the token
+    // ("UNAUTHORIZED" in both cases for a dxlink: address)
     fetchTokenAsync(request); // keeps the request handle and answers it later
 }
 
@@ -890,7 +891,16 @@ void connectWithHandler(graal_isolatethread_t *thread, dxfg_v4_endpoint_t *endpo
   called again, so the user data can be freed; the pending requests fail. The connections that still use the handler
   send its current token when they connect again and fail every later login request; clear the token before the release
   to stop that.
-- dxLink. `dxlink:` addresses do not take `callback:` yet.
+- dxLink. A `dxlink:` address takes `[login=callback:<name>]` too and sends the value of the tokens as the dxLink AUTH
+  token: the bearer token `abc` goes as `abc`. A dxLink server asks for a login on every connection and gives the same
+  reason, `UNAUTHORIZED`, after a rejected token, so the handler cannot tell a rejection from a new connection. Each
+  connector of the address therefore sends each current token once without a call: the next login request with the same
+  current token, whether a new connection or a rejection, calls the function. A rejected token is thus never sent
+  again by itself, and a connect again with an unchanged token costs one call. The function cannot tell whether the
+  server rejected the token it has: answer with that token only when it is known to be still valid, otherwise fetch a
+  new one or fail the request. An answer with a rejected token is rejected again and calls the function again, so the
+  connection keeps sending it until the function answers otherwise. `dxfg_v4_LoginHandler_setToken` arms a send
+  without a call again, also with the same value.
 
 ### Shutdown
 

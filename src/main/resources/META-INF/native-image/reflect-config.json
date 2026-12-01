@@ -6711,6 +6711,19 @@
     ]
   },
   {
+    "name": "com.dxfeed.sdk.login.CallbackDxLinkLoginHandlerFactory",
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      },
+      {
+        "name": "getInstance",
+        "parameterTypes": []
+      }
+    ]
+  },
+  {
     "name": "com.dxfeed.sdk.login.CallbackLoginHandlerFactory",
     "methods": [
       {

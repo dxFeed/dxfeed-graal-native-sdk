@@ -3162,6 +3162,15 @@
       ]
     },
     {
+      "type": "com.dxfeed.sdk.login.CallbackDxLinkLoginHandlerFactory",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
       "type": "com.dxfeed.sdk.login.CallbackLoginHandlerFactory",
       "methods": [
         {

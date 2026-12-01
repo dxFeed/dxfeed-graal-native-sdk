@@ -740,7 +740,8 @@ typedef struct dxfg_v4_login_request_t {
  * @param[in] request The new request. The function owns the handle: release it with dxfg_v4_JavaObjectHandler_release()
  * when it is no longer needed, before or after answering the request.
  * @param[in] reason The text of the server, a NUL-terminated UTF-8 string valid during the call only, e.g.
- * `LOGIN Required` for the first login or `Access denied` when the server rejected the token.
+ * `LOGIN Required` for the first login or `Access denied` when the server rejected the token; `UNAUTHORIZED` for a
+ * dxLink server (`dxlink:` addresses), which sends it both at the first login and after a rejected token.
  * @param[in] user_data The user data given to dxfg_v4_LoginHandler_new().
  * @experimental
  * @since 3.20.0
@@ -764,13 +765,22 @@ typedef void (*dxfg_v4_login_handler_func)(graal_isolatethread_t *thread, dxfg_v
  * already authorized does not switch to a new token until it connects again: call dxfg_v4_DXEndpoint_reconnect() after
  * dxfg_v4_LoginHandler_setToken() to switch at once.
  *
+ * A `dxlink:` address selects the handler the same way and sends the value of its tokens as the dxLink AUTH token. A
+ * dxLink server asks for a login on every connection and gives the same reason after a rejected token, so each
+ * connector of such an address sends each current token once without calling the function: a later login request with
+ * the same current token (a new connection or a rejection) calls the function. A connect again with an unchanged token
+ * thus costs one call. The function cannot tell whether the server rejected the token it has: it answers with that
+ * token only when it is known to be still valid, otherwise it fetches a new one or fails the request. An answer with a
+ * rejected token is rejected again and calls the function again, until the function answers otherwise.
+ *
  * Releasing the last handle of the handler with dxfg_v4_JavaObjectHandler_release() (or
  * dxfg_v4_NativeListener_deactivate()) frees its name for a new handler and fails its pending requests; after the
  * release returns the function is not running and is not called anymore, so the user data can be freed. The connections
  * bound to a released handler still send its current token when they connect again, and every later login request of
  * a server fails; clear the token with dxfg_v4_LoginHandler_setToken() before the release to stop that.
  *
- * Java: `com.devexperts.qd.qtp.auth.QDLoginHandler`, which the SDK selects with a `QDLoginHandlerFactory`.
+ * Java: `com.devexperts.qd.qtp.auth.QDLoginHandler`, which the SDK selects with a `QDLoginHandlerFactory` (QTP) and a
+ * `DxLinkLoginHandlerFactory` (dxLink).
  *
  * @param[in] thread The current GraalVM Isolate's thread.
  * @param[in] name The name of the handler, a NUL-terminated UTF-8 string that is not empty and has no white space and
