@@ -607,9 +607,10 @@ with `dxfg_v4_system_is_feature_supported()` first.
 `dxfg_v4_system_get_build_info()` (`dxfg_v4_system.h`, since 3.19.0) tells how the library was built and
 what runs it, for a benchmark to record next to its results: the QDS version (`DXFG_V4_BUILD_INFO_QD_VERSION`), the
 vendor and version of the runtime (`DXFG_V4_BUILD_INFO_VENDOR`, e.g. `GraalVM CE 25.0.1+8.1`), the target machine of
-the build (`DXFG_V4_BUILD_INFO_MARCH`, e.g. `compatibility`) and the garbage collectors (`DXFG_V4_BUILD_INFO_GC`). The
-build-info file of the archive (`docs/graal-native-sdk-build-info.properties`) has the same values and more; the
-function gives them to a program that has only the library. The values are text for display and records, not for
+the build (`DXFG_V4_BUILD_INFO_MARCH`, e.g. `compatibility`) and the garbage collectors (`DXFG_V4_BUILD_INFO_GC`; the
+G1 GC of the `oracle-g1` variant names none, so the value is then the GC of the variant, `G1 GC`). The build-info file
+of the archive (`docs/graal-native-sdk-build-info.properties`) has the same values and more; the function gives them
+to a program that has only the library. The values are text for display and records, not for
 parsing; new keys may come in any release. A wrapper checks `DXFG_V4_FEATURE_BUILD_INFO` first.
 
 ### Listeners

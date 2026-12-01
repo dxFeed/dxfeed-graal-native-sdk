@@ -852,6 +852,8 @@
                 </buildArg>
                 <buildArg>${march.buildArg}</buildArg>
                 <buildArg>-Ddxfg.sdk.march=${march}</buildArg>
+                <!-- The GC of the variant, empty in the regular build: the build info when the runtime names none. -->
+                <buildArg>-Ddxfg.sdk.gc=${variant.garbage.collector}</buildArg>
                 <buildArg>-H:BuildOutputJSONFile=${native.image.build.report}</buildArg>
                 <buildArg>-H:NativeLinkerOption=${project.build.directory}\version.res</buildArg>
                 <buildArg>${debug.buildArg1}</buildArg>
@@ -1448,6 +1450,8 @@
             </buildArg>
             <buildArg>${march.buildArg}</buildArg>
             <buildArg>-Ddxfg.sdk.march=${march}</buildArg>
+            <!-- The GC of the variant, empty in the regular build: the build info when the runtime names none. -->
+            <buildArg>-Ddxfg.sdk.gc=${variant.garbage.collector}</buildArg>
             <buildArg>-H:BuildOutputJSONFile=${native.image.build.report}</buildArg>
             <buildArg>${debug.buildArg1}</buildArg>
             <buildArg>${debug.buildArg2}</buildArg>

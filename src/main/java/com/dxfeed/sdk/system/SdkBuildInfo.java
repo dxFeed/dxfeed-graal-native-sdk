@@ -10,10 +10,10 @@ import java.util.StringJoiner;
 /**
  * How the library was built and what runs it, which {@code dxfg_v4_system_get_build_info} reports (see
  * dxfg_v4_system.h): the QDS version and the target machine come from the build, the vendor and the garbage collectors
- * from the runtime.
+ * from the runtime, else the garbage collector of the build variant.
  *
- * <p>The class is initialized when the native image is built, so the QDS version and the target machine are the ones
- * of the build; the vendor and the garbage collectors are read on each call.
+ * <p>The class is initialized when the native image is built, so the QDS version, the target machine and the garbage
+ * collector of the variant are the ones of the build; the vendor and the garbage collectors are read on each call.
  */
 public final class SdkBuildInfo {
 
@@ -29,6 +29,13 @@ public final class SdkBuildInfo {
      */
     public static final String MARCH_PROPERTY = "dxfg.sdk.march";
 
+    /**
+     * The system property with the garbage collector of the build variant, as native-image names it (e.g.
+     * {@code G1 GC}): a build argument set to {@code variant.garbage.collector}, empty in the regular build and absent
+     * from the builds without variants (iOS) and from the tests.
+     */
+    public static final String GC_PROPERTY = "dxfg.sdk.gc";
+
     /** {@code DXFG_V4_BUILD_INFO_QD_VERSION}: the QDS version, e.g. {@code 3.358}. */
     public static final String QD_VERSION = "qd_version";
 
@@ -38,11 +45,15 @@ public final class SdkBuildInfo {
     /** {@code DXFG_V4_BUILD_INFO_MARCH}: the target machine of native-image, e.g. {@code compatibility}. */
     public static final String MARCH = "march";
 
-    /** {@code DXFG_V4_BUILD_INFO_GC}: the garbage collectors of the runtime. */
+    /**
+     * {@code DXFG_V4_BUILD_INFO_GC}: the garbage collectors of the runtime, else the garbage collector of the build
+     * variant (the G1 runtime of native image names none).
+     */
     public static final String GC = "gc";
 
     private static final String QD_VERSION_VALUE = emptyToNull(System.getProperty(QD_VERSION_PROPERTY));
     private static final String MARCH_VALUE = emptyToNull(System.getProperty(MARCH_PROPERTY));
+    private static final String GC_VALUE = emptyToNull(System.getProperty(GC_PROPERTY));
 
     private SdkBuildInfo() {
     }
@@ -67,7 +78,7 @@ public final class SdkBuildInfo {
             case MARCH:
                 return MARCH_VALUE;
             case GC:
-                return garbageCollectors();
+                return runtimeOrBuild(garbageCollectors(), GC_VALUE);
             default:
                 return null;
         }
@@ -99,6 +110,11 @@ public final class SdkBuildInfo {
         }
 
         return names.length() == 0 ? null : names.toString();
+    }
+
+    /** The value of the runtime, else the one of the build; null when neither is known. */
+    static String runtimeOrBuild(final String runtimeValue, final String buildValue) {
+        return runtimeValue != null ? runtimeValue : buildValue;
     }
 
     private static String emptyToNull(final String value) {

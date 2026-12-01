@@ -43,6 +43,14 @@ public class SdkBuildInfoTest {
     }
 
     @Test
+    public void garbageCollectorOfTheBuildIsTheFallback() {
+        // The G1 runtime of native image names no collectors: the build info then gives the GC of the variant.
+        assertEquals("young generation scavenger", SdkBuildInfo.runtimeOrBuild("young generation scavenger", "G1 GC"));
+        assertEquals("G1 GC", SdkBuildInfo.runtimeOrBuild(null, "G1 GC"));
+        assertNull(SdkBuildInfo.runtimeOrBuild(null, null));
+    }
+
+    @Test
     public void unknownKeyHasNoValue() {
         assertNull(SdkBuildInfo.get("unknown"));
         assertNull(SdkBuildInfo.get(""));
@@ -60,5 +68,13 @@ public class SdkBuildInfoTest {
         assertEquals("vendor", SdkBuildInfo.VENDOR);
         assertEquals("march", SdkBuildInfo.MARCH);
         assertEquals("gc", SdkBuildInfo.GC);
+    }
+
+    @Test
+    public void propertiesAreTheOnesOfTheBuildArguments() {
+        // The names that the native-image build arguments of pom.xml set (-Ddxfg.sdk.qd.version=..., and so on).
+        assertEquals("dxfg.sdk.qd.version", SdkBuildInfo.QD_VERSION_PROPERTY);
+        assertEquals("dxfg.sdk.march", SdkBuildInfo.MARCH_PROPERTY);
+        assertEquals("dxfg.sdk.gc", SdkBuildInfo.GC_PROPERTY);
     }
 }

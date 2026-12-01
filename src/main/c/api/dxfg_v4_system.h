@@ -269,7 +269,9 @@ int32_t dxfg_v4_system_shutdown(graal_isolatethread_t *thread);
 
 /**
  * @brief The key of dxfg_v4_system_get_build_info() for the garbage collectors of the runtime, separated by `, `
- * (Java: the names of `ManagementFactory.getGarbageCollectorMXBeans()`).
+ * (Java: the names of `ManagementFactory.getGarbageCollectorMXBeans()`). When the runtime names none, as the G1 GC of
+ * the `oracle-g1` build variant, the value is the garbage collector of the build variant, e.g. `G1 GC` (the
+ * `native-image.garbage-collector` value of the build-info file).
  * @since 3.19.0
  */
 #define DXFG_V4_BUILD_INFO_GC "gc"

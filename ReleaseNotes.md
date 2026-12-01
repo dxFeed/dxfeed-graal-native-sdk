@@ -9,6 +9,10 @@
 * **\[MDAPI-133]\[GRAAL]** A dxlink endpoint no longer prints `SLF4J: Failed to load class
   "org.slf4j.impl.StaticLoggerBinder"` and two more lines to stderr. The library has the no-operation SLF4J binding
   for the reflections library of dxlink, so the messages that reflections logs through SLF4J are dropped.
+* **\[MDAPI-648]\[GRAAL]** `dxfg_v4_system_get_build_info()` with `DXFG_V4_BUILD_INFO_GC` gives `G1 GC` in the
+  `oracle-g1` build variant instead of NULL: when the runtime names no garbage collectors, the value is the GC of the
+  build variant. The `SystemNativeTest` cases run in a process each, so the build info and runtime statistics cases
+  run in `oracle-g1` too.
 * **\[MDAPI-657]\[GRAAL]** The experimental `dxfg_v4_tape.h` starts a writer of QD tapes that runs in C++ code of the
   library, without an isolate and without the QD pipeline. This release has its scheme (the records of the default
   dxFeed scheme with their fields and QD serial types, and the QD version of a tape) and the life cycle of a writer:

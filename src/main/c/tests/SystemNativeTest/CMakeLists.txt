@@ -147,9 +147,45 @@ target_link_options(${target}
 # Testing
 #
 
-add_test(NAME ${target} COMMAND $<TARGET_FILE:${target}>)
-# Uses a second isolate or one created after a teardown: not run with the G1 GC (one isolate per process).
-set_tests_properties(${target} PROPERTIES LABELS multi-isolate)
+# Each case creates an isolate of its own, and the G1 GC allows one isolate per process: each case runs in a process of
+# its own, as an entry <name>=<pattern of the case name> (no commas: doctest splits the filter there).
+set(cases
+        UnsetProperty=Check*reads*unset*property
+        Property=Check*write/read*property
+        Version=The*version*is*the*one*of*the*build
+        AdvancedRevision=The*advanced*revision*
+        Features=The*features*of*the*headers*
+        BuildInfo=The*build*info*
+        RuntimeStatistics.Fresh=The*runtime*statistics*of*a*fresh*isolate*
+        RuntimeStatistics.Allocation=The*runtime*statistics*count*the*collections*
+        RuntimeStatistics.AttachedThread=The*runtime*statistics*count*an*attached*thread*
+        RuntimeStatistics.Closed=The*runtime*statistics*fail*on*a*NULL*
+        Experimental=DXFG_EXPERIMENTAL*defined*by*the*application*
+        )
+# The case with two isolates in one process: not run with the G1 GC.
+set(multi_isolate_cases
+        DifferentIsolates=Check*in*different*isolate
+        )
+
+set(patterns)
+
+foreach (case IN LISTS cases multi_isolate_cases)
+    string(REGEX MATCH "^([^=]+)=(.+)$" matched "${case}")
+    add_test(NAME ${target}.${CMAKE_MATCH_1} COMMAND $<TARGET_FILE:${target}> "--test-case=${CMAKE_MATCH_2}")
+    list(APPEND patterns "${CMAKE_MATCH_2}")
+endforeach ()
+
+foreach (case IN LISTS multi_isolate_cases)
+    string(REGEX MATCH "^([^=]+)=" matched "${case}")
+    set_tests_properties(${target}.${CMAKE_MATCH_1} PROPERTIES LABELS multi-isolate)
+endforeach ()
+
+# A case that no pattern matches would not run (doctest passes when a filter matches nothing): this entry passes when
+# the patterns leave no case out.
+list(JOIN patterns "," patterns)
+add_test(NAME ${target}.AllCasesNamed COMMAND $<TARGET_FILE:${target}> --count "--test-case-exclude=${patterns}")
+set_tests_properties(${target}.AllCasesNamed PROPERTIES
+        PASS_REGULAR_EXPRESSION "passing the current filters: 0[\r\n]")
 
 # A call of an experimental function with DXFG_EXPERIMENTAL defined as a deprecation attribute: the test builds it
 # with the deprecation warning as an error and passes when the compiler names the function and the message.
