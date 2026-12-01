@@ -1,0 +1,5 @@
+// A fixture of CheckApiHeaders.java --self-test.
+/**
+ * Gets the value.
+ */
+int dxfg_v4_basic_get(void *thread, int *value);

@@ -258,7 +258,10 @@ fun BuildType.mainRepository() {
     }
 }
 
-/** Runs the step in the Docker image (see Images). */
+/**
+ * Runs the step in the Docker image (see Images). The image is pulled before the step: the Build & Push builds may
+ * rebuild an image under the same tag, and an agent would otherwise keep running its old copy.
+ */
 fun ScriptBuildStep.inDocker(
     image: String,
     runParameters: String,
@@ -266,6 +269,7 @@ fun ScriptBuildStep.inDocker(
 ) {
     dockerImage = image
     dockerImagePlatform = platform
+    dockerPull = true
     dockerRunParameters = runParameters
 }
 

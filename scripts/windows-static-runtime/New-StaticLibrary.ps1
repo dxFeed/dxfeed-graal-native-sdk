@@ -9,7 +9,7 @@ The windowsStaticRuntime profile of pom.xml builds the DLL with -H:TempDirectory
   1. archives with lib.exe the image object and the libraries native-image links it with: libchelper and jvm of
      Substrate VM, the static JDK libraries extnet, nio, net, management_ext, java, zip, security.obj of sunmscapi, and
      crt_shim.obj (New-CrtShim.ps1), which binds the CRT import pointers of the JDK objects to the C runtime of the
-     application;
+     application, and the tape writer (dxfg_v4_tape_mt.lib of scripts/tape-writer/BuildTapeWriter.java);
   2. hides its internal symbols and its export and C runtime directives (Hide-StaticLibrarySymbols.ps1): one library for
      the applications with /MT, /MTd, /MD and /MDd;
   3. writes link-flags.txt, the Windows libraries the application links with it, one per line;
@@ -27,6 +27,9 @@ The temporary directory of native-image (-H:TempDirectory); removed at the end.
 .PARAMETER CrtShim
 crt_shim.obj of New-CrtShim.ps1.
 
+.PARAMETER TapeWriter
+dxfg_v4_tape_mt.lib of BuildTapeWriter.java: the tape writer built with /MT, as the image.
+
 .PARAMETER OutputDirectory
 Where DxFeedGraalNativeSdk_static.lib and link-flags.txt are written.
 #>
@@ -34,6 +37,7 @@ param(
     [Parameter(Mandatory = $true)][string]$GraalVmHome,
     [Parameter(Mandatory = $true)][string]$TempDirectory,
     [Parameter(Mandatory = $true)][string]$CrtShim,
+    [Parameter(Mandatory = $true)][string]$TapeWriter,
     [Parameter(Mandatory = $true)][string]$OutputDirectory
 )
 
@@ -92,7 +96,7 @@ try {
             @('extnet', 'nio', 'net', 'management_ext', 'java' |
                     ForEach-Object { Get-File (Join-Path $static "$_.lib") }) +
             @($securityObject, (Get-File (Join-Path $static 'zip.lib')), (Get-File (Join-Path $clibraries 'jvm.lib')),
-            (Get-File $CrtShim))
+            (Get-File $CrtShim), (Get-File $TapeWriter))
     $original = Join-Path $work 'original.lib'
     & $lib /NOLOGO /MACHINE:X64 "/OUT:$original" @inputs | Out-Host
     if ($LASTEXITCODE -ne 0) {

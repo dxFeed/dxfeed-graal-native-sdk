@@ -20,7 +20,9 @@ import java.util.stream.Stream;
 /**
  * Checks that the C API headers declare the functions that the library exports: the same {@code dxfg_*} names with the
  * same numbers of parameters in {@code src/main/c/api/dxfg_*.h} and in the header that native-image generates. Without
- * it a declaration with no entry point (or an entry point with no declaration) fails only when a consumer links.
+ * it a declaration with no entry point (or an entry point with no declaration) fails only when a consumer links. The
+ * functions of the native headers ({@code ApiModel.NATIVE_HEADERS}) are implemented in C++, not by entry points: the
+ * generated header must not have them.
  *
  * <p>It also checks that the v4 API is complete: every older function is marked {@code DXFG_DEPRECATED} with a message
  * that names only declared {@code dxfg_v4_*} functions, {@code dxfg_v4_api.h} includes every {@code dxfg_v4_*.h}
@@ -38,8 +40,9 @@ import java.util.stream.Stream;
  *
  * <p>Self-test: {@code java CheckApiHeaders.java --self-test <directory of fixtures>}. Each subdirectory of it is a
  * fixture: {@code api/} with the headers, {@code generated.h}, {@code advanced.txt} with the names of its advanced
- * headers (one per line) and {@code expected.txt} with the errors the check must report (a part of each error, one per
- * line; an empty file when the check must pass). The self-test fails if a fixture reports another set of errors.
+ * headers (one per line), optionally {@code native.txt} with the names of its native headers, and {@code expected.txt}
+ * with the errors the check must report (a part of each error, one per line; an empty file when the check must pass).
+ * The self-test fails if a fixture reports another set of errors.
  */
 public final class CheckApiHeaders {
 
@@ -73,7 +76,8 @@ public final class CheckApiHeaders {
         }
 
         final List<String> summary = new ArrayList<>();
-        final List<String> errors = check(Path.of(args[0]), Path.of(args[1]), ApiModel.ADVANCED_HEADERS, summary);
+        final List<String> errors = check(Path.of(args[0]), Path.of(args[1]), ApiModel.ADVANCED_HEADERS,
+                ApiModel.NATIVE_HEADERS, summary);
 
         if (!errors.isEmpty()) {
             errors.forEach(error -> System.err.println("ERROR: " + error));
@@ -101,9 +105,11 @@ public final class CheckApiHeaders {
 
         for (final Path fixture : directories) {
             final Set<String> advanced = new TreeSet<>(lines(fixture.resolve("advanced.txt")));
+            final Set<String> nativeHeaders = Files.exists(fixture.resolve("native.txt"))
+                    ? new TreeSet<>(lines(fixture.resolve("native.txt"))) : Set.of();
             final List<String> expected = lines(fixture.resolve("expected.txt"));
             final List<String> errors = check(fixture.resolve("api"), fixture.resolve("generated.h"), advanced,
-                    new ArrayList<>());
+                    nativeHeaders, new ArrayList<>());
             final List<String> unexpected = new ArrayList<>(errors);
             final List<String> missing = new ArrayList<>();
 
@@ -138,9 +144,11 @@ public final class CheckApiHeaders {
             final Path directory,
             final Path generatedHeader,
             final Set<String> advancedHeaders,
+            final Set<String> nativeHeaders,
             final List<String> summary
     ) throws IOException {
         final Map<String, Integer> declared = new TreeMap<>();
+        final Map<String, String> nativeFunctions = new TreeMap<>();
         final Map<String, String> deprecations = new TreeMap<>();
         final Set<String> experimental = new TreeSet<>();
         final Set<String> v4Headers = new TreeSet<>();
@@ -156,6 +164,10 @@ public final class CheckApiHeaders {
                 final Map<String, Integer> functions = functions(model);
 
                 declared.putAll(functions);
+
+                if (nativeHeaders.contains(name)) {
+                    functions.keySet().forEach(function -> nativeFunctions.put(function, name));
+                }
 
                 for (final ApiModel.Function function : model.functions()) {
                     if (function.deprecation() != null) {
@@ -180,10 +192,22 @@ public final class CheckApiHeaders {
 
         final Map<String, Integer> generated = functions(ApiModel.parse(generatedHeader));
 
+        for (final String header : nativeHeaders) {
+            if (!functionsByHeader.containsKey(header)) {
+                errors.add("the native header " + header + " does not exist");
+            }
+        }
+
         for (final Map.Entry<String, Integer> function : declared.entrySet()) {
             final Integer count = generated.get(function.getKey());
+            final String nativeHeader = nativeFunctions.get(function.getKey());
 
-            if (count == null) {
+            if (nativeHeader != null) {
+                if (count != null) {
+                    errors.add(function.getKey() + " is implemented natively (" + nativeHeader
+                            + "), but the library also has it as an entry point");
+                }
+            } else if (count == null) {
                 errors.add(function.getKey() + " is declared, but the library has no such function");
             } else if (!count.equals(function.getValue())) {
                 errors.add(function.getKey() + " is declared with " + function.getValue()

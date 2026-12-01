@@ -1,3 +1,10 @@
+* **\[MDAPI-657]\[GRAAL]** The experimental `dxfg_v4_tape.h` starts a writer of QD tapes that runs in C++ code of the
+  library, without an isolate and without the QD pipeline. This release has its scheme (the records of the default
+  dxFeed scheme with their fields and QD serial types, and the QD version of a tape) and the life cycle of a writer:
+  `dxfg_v4_tape_writer_open()` takes a tape address (`file.qds[format=binary,time=none]`) and creates the file,
+  `close`, `release` and `get_error`. It writes no records yet: `dxfg_v4_tape_is_available()` answers 0. The library
+  needs no C++ runtime library for it. Building the SDK on Linux needs a C++17 compiler (devtoolset-10 on Oracle
+  Linux 7, found by itself, or `TAPE_WRITER_CXX`).
 * **\[MDAPI-633]\[GRAAL]** NetTestApi says "cannot bind" only for a port that cannot be bound. Any other failure to
   start the metrics server says `cannot start the HTTP server`, and on Windows, where an antivirus may block the Unix
   domain socket of the NIO selector in the temporary folder, the message adds the hint to set

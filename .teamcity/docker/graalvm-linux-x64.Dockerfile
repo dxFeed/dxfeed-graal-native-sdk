@@ -47,6 +47,8 @@ ARG GRAALVM_VERSION="java11-22.3.1"
 ARG TARGETPLATFORM="linux-x64"
 
 # Update and install dependencies.
+# devtoolset-10-gcc-c++ (Software Collections, not in PATH): the C++17 compiler of the tape writer
+# (scripts/tape-writer/BuildTapeWriter.java), the newest devtoolset of Oracle Linux 7 on aarch64.
 RUN yum update -y oraclelinux-release-el7 && \
     yum install -y oraclelinux-developer-release-el7 oracle-softwarecollection-release-el7 && \
     yum-config-manager --enable ol7_developer && \
@@ -54,6 +56,7 @@ RUN yum update -y oraclelinux-release-el7 && \
     yum-config-manager --enable ol7_optional_latest && \
     yum install -y bzip2-devel bsdtar doxygen ed gcc gcc-c++ gcc-gfortran git grep gzip file fontconfig less libcurl-devel make openssl openssl-devel readline-devel tar vi which xz-devel zlib-devel && \
     yum install -y glibc-static libcxx libcxx-devel libstdc++-static zlib-static && \
+    yum install -y devtoolset-10-gcc-c++ && \
     rm -rf /var/cache/yum
 
 # Update font cache.

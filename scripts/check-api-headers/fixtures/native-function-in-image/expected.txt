@@ -1,0 +1,1 @@
+dxfg_v4_native_get is implemented natively (dxfg_v4_native.h), but the library also has it as an entry point

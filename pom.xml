@@ -94,6 +94,17 @@
     <windows.static.runtime.buildArg6>-DDXFG1=0</windows.static.runtime.buildArg6>
     <windows.static.runtime.buildArg7>-DDXFG1=0</windows.static.runtime.buildArg7>
     <windows.static.runtime.buildArg8>-DDXFG1=0</windows.static.runtime.buildArg8>
+    <!--
+      The tape writer (src/main/cpp/tape, src/main/c/api/dxfg_v4_tape.h): its scheme tables are generated from the QD of
+      the build (src/build/GenerateTapeScheme.java, generate-sources), it is built into a static library before the
+      image (scripts/tape-writer/BuildTapeWriter.java, compile), the link of the image takes it (tape.writer.buildArg1
+      and 2, set by the unix, windows and windowsStaticRuntime profiles) and the library must export it
+      (check-tape-exports, package). The iOS builds have no writer.
+    -->
+    <tape.writer.dir>${project.build.directory}/tape-writer</tape.writer.dir>
+    <tape.writer.skip>false</tape.writer.skip>
+    <tape.writer.buildArg1>-DDXFG1=0</tape.writer.buildArg1>
+    <tape.writer.buildArg2>-DDXFG1=0</tape.writer.buildArg2>
     <initialize-at-build-time>
       org.slf4j.helpers.NOPLoggerFactory,org.slf4j.helpers.SubstituteLoggerFactory,com.dxfeed.schedule.SessionType,com.dxfeed.api.DXEndpoint$Role,com.dxfeed.api.DXEndpoint$State,com.dxfeed.ipf.live.InstrumentProfileConnection$State,org.slf4j.LoggerFactory,sun.instrument.InstrumentationImpl,com.dxfeed.event.market.Scope,com.dxfeed.model.market.OrderBookModelFilter,com.dxfeed.schedule.SessionFilter,com.dxfeed.schedule.DayFilter,com.dxfeed.sdk.candlewebservice.HistoryEndpoint$Compression,com.dxfeed.sdk.candlewebservice.HistoryEndpoint$Format,com.dxfeed.sdk.model.tx.TimeSeriesTxModel$SortOrder,com.dxfeed.sdk.system.SdkFeatures,com.dxfeed.sdk.system.SdkBuildInfo
     </initialize-at-build-time>
@@ -657,6 +668,11 @@
         -->
         <signal.buildArg1>-R:+EnableSignalHandling</signal.buildArg1>
         <signal.buildArg2>-R:-InstallSegfaultHandler</signal.buildArg2>
+        <!--
+          The C compiler of native-image that BuildTapeWriter.java generates: the one of the system, which at the link
+          of the image adds the tape writer to the link and its functions to the export list of native-image.
+        -->
+        <tape.writer.buildArg1>-H:CCompilerPath=${tape.writer.dir}/cc</tape.writer.buildArg1>
       </properties>
       <dependencies>
         <dependency>
@@ -675,6 +691,9 @@
       </activation>
       <properties>
         <native.image.name>DxFeedGraalNativeSdk</native.image.name>
+        <!-- The tape writer for the dynamic C runtime, whole: nothing in the image refers to its exported functions. -->
+        <tape.writer.buildArg1>-H:NativeLinkerOption=${tape.writer.dir}/dxfg_v4_tape_md.lib</tape.writer.buildArg1>
+        <tape.writer.buildArg2>-H:NativeLinkerOption=/WHOLEARCHIVE:${tape.writer.dir}/dxfg_v4_tape_md.lib</tape.writer.buildArg2>
       </properties>
       <dependencies>
         <dependency>
@@ -838,6 +857,8 @@
                 <buildArg>${windows.static.runtime.buildArg6}</buildArg>
                 <buildArg>${windows.static.runtime.buildArg7}</buildArg>
                 <buildArg>${windows.static.runtime.buildArg8}</buildArg>
+                <buildArg>${tape.writer.buildArg1}</buildArg>
+                <buildArg>${tape.writer.buildArg2}</buildArg>
                 <buildArg>${variant.buildArg1}</buildArg>
                 <buildArg>${variant.buildArg2}</buildArg>
                 <buildArg>${optimize.buildArg}</buildArg>
@@ -885,6 +906,9 @@
         <!-- The image object stays there for the static library, which removes the directory. -->
         <windows.static.temp.dir>${project.build.directory}/tmp_windows</windows.static.temp.dir>
         <windows.static.runtime.buildArg8>-H:TempDirectory=${windows.static.temp.dir}</windows.static.runtime.buildArg8>
+        <!-- The tape writer for the static C runtime: the DLL and the static library of the SDK take it. -->
+        <tape.writer.buildArg1>-H:NativeLinkerOption=${tape.writer.dir}/dxfg_v4_tape_mt.lib</tape.writer.buildArg1>
+        <tape.writer.buildArg2>-H:NativeLinkerOption=/WHOLEARCHIVE:${tape.writer.dir}/dxfg_v4_tape_mt.lib</tape.writer.buildArg2>
         <windows.static.library.dir>${windows.static.runtime.dir}/static-lib</windows.static.library.dir>
       </properties>
       <build>
@@ -935,6 +959,8 @@
                     <argument>${windows.static.temp.dir}</argument>
                     <argument>-CrtShim</argument>
                     <argument>${windows.static.runtime.dir}/crt_shim.obj</argument>
+                    <argument>-TapeWriter</argument>
+                    <argument>${tape.writer.dir}/dxfg_v4_tape_mt.lib</argument>
                     <argument>-OutputDirectory</argument>
                     <argument>${windows.static.library.dir}</argument>
                   </arguments>
@@ -1037,6 +1063,7 @@
         <macos.manifest.skip>true</macos.manifest.skip>
         <assembly.cmake.component>src/assembly/no-cmake.xml</assembly.cmake.component>
         <arch.name>ios-simulator</arch.name>
+        <tape.writer.skip>true</tape.writer.skip>
         <!-- Both slices of the simulator libraries, each from its GraalVM. -->
         <sbom.graalvm.source>jre-ios:${project.basedir}/jre-ios/build-info.txt:simulator-</sbom.graalvm.source>
         <!-- The native image of this build is the x86_64 one (jdk-25.0.1), see the mac-x86_64 profile. -->
@@ -1133,6 +1160,7 @@
         <macos.manifest.skip>true</macos.manifest.skip>
         <assembly.cmake.component>src/assembly/no-cmake.xml</assembly.cmake.component>
         <arch.name>aarch64-ios</arch.name>
+        <tape.writer.skip>true</tape.writer.skip>
         <sbom.graalvm.source>jre-ios:${project.basedir}/jre-ios/build-info.txt:ios-</sbom.graalvm.source>
         <notMacIos>false</notMacIos>
         <qdMonitoring>false</qdMonitoring>
@@ -1424,6 +1452,8 @@
             <buildArg>${svm-core.buildArg4}</buildArg>
             <buildArg>${macos.buildArg}</buildArg>
             <buildArg>${macos.x64.buildArg}</buildArg>
+            <buildArg>${tape.writer.buildArg1}</buildArg>
+            <buildArg>${tape.writer.buildArg2}</buildArg>
             <!-- The variant and then -O0: native-image takes the last -O. -->
             <buildArg>${variant.buildArg1}</buildArg>
             <buildArg>${variant.buildArg2}</buildArg>
@@ -1548,6 +1578,60 @@
         <artifactId>maven-antrun-plugin</artifactId>
         <version>3.1.0</version>
         <executions>
+          <execution>
+            <!--
+              The scheme tables of the tape writer from the default dxFeed scheme of the QD of the build: a new QD
+              regenerates them (src/build/GenerateTapeScheme.java). The report lists the records the writer leaves out.
+            -->
+            <id>generate-tape-scheme</id>
+            <phase>generate-sources</phase>
+            <goals>
+              <goal>run</goal>
+            </goals>
+            <configuration>
+              <skip>${tape.writer.skip}</skip>
+              <target>
+                <property name="tape.scheme.classpath" refid="maven.compile.classpath" />
+                <exec executable="${java.home}/bin/java" failonerror="true">
+                  <arg value="-cp" />
+                  <arg value="${tape.scheme.classpath}" />
+                  <arg file="${project.basedir}/src/build/GenerateTapeScheme.java" />
+                  <arg file="${tape.writer.dir}/generated/tape_scheme.cpp" />
+                  <arg file="${tape.writer.dir}/scheme-report.txt" />
+                </exec>
+              </target>
+            </configuration>
+          </execution>
+          <execution>
+            <!--
+              The static library of the tape writer, before the image that links it (see tape.writer.dir). The
+              self-test of the tool runs first: its checks of the objects and of the library (check-tape-exports) on
+              samples of every platform.
+            -->
+            <id>build-tape-writer</id>
+            <phase>compile</phase>
+            <goals>
+              <goal>run</goal>
+            </goals>
+            <configuration>
+              <skip>${tape.writer.skip}</skip>
+              <target>
+                <exec executable="${java.home}/bin/java" failonerror="true">
+                  <arg file="${project.basedir}/scripts/tape-writer/BuildTapeWriter.java" />
+                  <arg value="--self-test" />
+                </exec>
+                <exec executable="${java.home}/bin/java" failonerror="true">
+                  <arg file="${project.basedir}/scripts/tape-writer/BuildTapeWriter.java" />
+                  <arg value="build" />
+                  <arg value="${os.detected.name}" />
+                  <arg file="${project.basedir}" />
+                  <arg file="${tape.writer.dir}/generated/tape_scheme.cpp" />
+                  <arg file="${tape.writer.dir}" />
+                  <arg value="${macos.min.version}" />
+                </exec>
+              </target>
+            </configuration>
+          </execution>
           <execution>
             <id>copy-ios-lib</id>
             <phase>package</phase>
@@ -1783,8 +1867,11 @@
                     <linecontainsregexp negate="true">
                       <regexp pattern="^(-o|-cp|--class-path|-p|--module-path|--exclude-config|-DDXFG1=0)\s*$|^(-H:Name|-Dproject\.path|-H:CLibraryPath|-H:Path|-H:ConfigurationFileDirectories|-H:BuildOutputJSONFile|-H:TempDirectory)=" />
                     </linecontainsregexp>
-                    <!-- A linker input given by a path (version.res, crt_shim.obj) keeps only its file name. -->
-                    <replaceregex pattern="^(-H:NativeLinkerOption=)(?:[A-Za-z]:)?[\\/].*[\\/]" replace="\1" />
+                    <!--
+                      A linker input given by a path (version.res, crt_shim.obj, the tape writer) and the C compiler of
+                      the tape writer keep only their file names.
+                    -->
+                    <replaceregex pattern="^(-H:NativeLinkerOption=(?:/WHOLEARCHIVE:)?|-H:CCompilerPath=)(?:[A-Za-z]:)?[\\/].*[\\/]" replace="\1" />
 
                     <prefixlines prefix=" " />
                     <striplinebreaks />
@@ -1954,6 +2041,38 @@
                 </macrodef>
                 <check-header name="graal_isolate.h" />
                 <check-header name="graal_isolate_dynamic.h" />
+              </target>
+            </configuration>
+          </execution>
+          <execution>
+            <!--
+              The library exports the tape writer functions and the entry points of the image, no internal symbol of the
+              writer, and needs no C++ runtime library; on Linux, its exports have no symbol versions
+              (scripts/tape-writer/BuildTapeWriter.java).
+            -->
+            <id>check-tape-exports</id>
+            <phase>package</phase>
+            <goals>
+              <goal>run</goal>
+            </goals>
+            <configuration>
+              <skip>${tape.writer.skip}</skip>
+              <target>
+                <condition property="tape.library.suffix" value=".dll">
+                  <os family="windows" />
+                </condition>
+                <condition property="tape.library.suffix" value=".dylib">
+                  <os family="mac" />
+                </condition>
+                <property name="tape.library.suffix" value=".so" />
+                <exec executable="${java.home}/bin/java" failonerror="true">
+                  <arg file="${project.basedir}/scripts/tape-writer/BuildTapeWriter.java" />
+                  <arg value="check" />
+                  <arg value="${os.detected.name}" />
+                  <arg file="${native.image.path}/${native.image.name}${tape.library.suffix}" />
+                  <arg file="${native.image.path}/${native.image.name}.h" />
+                  <arg file="${tape.writer.dir}/exports.txt" />
+                </exec>
               </target>
             </configuration>
           </execution>

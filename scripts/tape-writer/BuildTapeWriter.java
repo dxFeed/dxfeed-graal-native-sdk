@@ -1,0 +1,949 @@
+// Copyright (c) 2026 Devexperts LLC.
+// SPDX-License-Identifier: MPL-2.0
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+
+/**
+ * Builds the tape writer (src/main/cpp/tape and its generated scheme tables) into a static library that the native
+ * image links, before native-image runs, and checks the exports of the built library. It is called from Maven on every
+ * platform, so the build needs no CMake.
+ *
+ * <p>The writer uses no part of the C++ runtime library: no exceptions, no RTTI, no operator new, no standard library
+ * that is not header-only; it calls the C runtime and the system only. So the SDK library needs no C++ runtime it did
+ * not need before (Windows: no msvcp140.dll; Linux: no libstdc++; macOS: no libc++), and the static library of the SDK
+ * stays one library for any C runtime of the application. The build checks it: an object of the writer that refers to
+ * a C++ runtime symbol, or on Windows names the C++ standard library as a default library, fails the build.
+ *
+ * <p>{@code build} writes to the output directory:
+ * <ul>
+ *   <li>Windows: {@code dxfg_v4_tape_md.lib} (/MD, the default DLL) and {@code dxfg_v4_tape_mt.lib} (/MT, the DLL with
+ *   the static C runtime and the static library of the SDK); the image link takes the whole archive
+ *   ({@code /WHOLEARCHIVE}), and the /EXPORT directives of the objects export the functions;</li>
+ *   <li>Linux and macOS: {@code libdxfg_v4_tape.a} and {@code cc}, the C compiler of native-image
+ *   ({@code -H:CCompilerPath}): it runs the compiler of the system unchanged, except for the link of the image, where
+ *   it adds the writer functions to the export list of native-image and the archive to the link. So the exports keep
+ *   their form (on Linux one anonymous version script, no symbol versions);</li>
+ *   <li>{@code exports.txt}: the writer functions, one per line (the ones of src/main/c/api/dxfg_v4_tape.h).</li>
+ * </ul>
+ *
+ * <p>{@code check} fails the build unless the library exports every writer function and every function of the header
+ * that native-image generates, exports no internal symbol of the writer and needs no C++ runtime library; on Linux,
+ * its exports have no symbol versions either (an application linked against it would then need those versions from
+ * every later SDK).
+ *
+ * <p>Usage:
+ * <pre>
+ * java BuildTapeWriter.java build &lt;platform&gt; &lt;project directory&gt; &lt;generated scheme .cpp&gt; &lt;output directory&gt;
+ *     [&lt;minimum macOS version&gt;]
+ * java BuildTapeWriter.java check &lt;platform&gt; &lt;library&gt; &lt;generated header of the image&gt; &lt;exports.txt&gt;
+ * java BuildTapeWriter.java --self-test
+ * </pre>
+ * {@code --self-test} runs the parsers of the tool output and the rules of {@code build} and {@code check} on samples
+ * of every platform: each broken sample must fail, each clean one pass.
+ * The platform is windows, linux, or macos (osx as os-maven-plugin names it). The compiler is cl.exe on Windows (from
+ * PATH, else from the vcvars64.bat of the Visual Studio that vswhere finds), else {@code $TAPE_WRITER_CXX}, the newest
+ * devtoolset g++ of Oracle Linux 7 (its system g++ 4.8 has no C++17), or {@code c++}.
+ */
+public final class BuildTapeWriter {
+
+    private static final Pattern DECLARATION = Pattern.compile("\\b(dxfg_v4_tape_\\w+)\\s*\\(");
+    private static final Pattern FUNCTION = Pattern.compile("\\b(dxfg_\\w+)\\s*\\(");
+    private static final Pattern COMMENTS = Pattern.compile("/\\*.*?\\*/|//[^\\n]*", Pattern.DOTALL);
+
+    // C++ runtime symbols an object must not need. ELF and Mach-O (with or without the leading underscore): mangled
+    // names (operator new, std::), the C++ ABI (__cxa_*, __gxx_personality_*) and the unwinder of exceptions.
+    private static final Pattern UNIX_CXX_RUNTIME = Pattern.compile("^_?(_Z|__cxa_|__gxx_|_Unwind_).*");
+    // MSVC: mangled names (operator new is ??2@..., std:: functions are ?...@std@@...) and the exception helpers.
+    private static final Pattern WINDOWS_CXX_RUNTIME = Pattern.compile("^(\\?.*|__CxxFrameHandler.*|_CxxThrowException|"
+            + "__std_.*|__RTDynamicCast|__RTtypeid)$");
+    // MSVC: the C++ standard library as a default library.
+    private static final Pattern WINDOWS_CXX_LIBRARY = Pattern.compile("(?i)/DEFAULTLIB:\"?(msvcprt?d?|libcpmtd?)\\b");
+    // The internal symbols of the writer (namespace dxfg::tape), which the library must not export. Itanium names (ELF;
+    // Mach-O with one more leading underscore): functions _ZN4dxfg4tape..., const member functions _ZNK4dxfg4tape...,
+    // local statics _ZZN4dxfg4tape..., vtables _ZTVN4dxfg4tape.... MSVC names: ?function@tape@dxfg@@...,
+    // ?method@Class@tape@dxfg@@..., constructors and destructors ??0Class@tape@dxfg@@... and ??1Class@tape@dxfg@@....
+    private static final Pattern ITANIUM_WRITER_INTERNAL = Pattern.compile("^_?_Z.*4dxfg4tape.*");
+    private static final Pattern MSVC_WRITER_INTERNAL = Pattern.compile("^\\?.*@tape@dxfg@@.*");
+    // A line of dumpbin /exports: ordinal, hint, RVA, name.
+    private static final Pattern WINDOWS_EXPORT = Pattern.compile("^\\s+\\d+\\s+[0-9A-Fa-f]+\\s+[0-9A-Fa-f]{8}\\s+(\\S+)");
+    // The C++ runtime libraries that the library must not need.
+    private static final Pattern CXX_LIBRARY = Pattern.compile("(?i)(libstdc\\+\\+|libc\\+\\+|msvcp\\d+)");
+
+    private BuildTapeWriter() {
+    }
+
+    public static void main(final String[] args) throws IOException, InterruptedException {
+        if (args.length >= 5 && args[0].equals("build")) {
+            build(platform(args[1]), Path.of(args[2]).toAbsolutePath(), Path.of(args[3]).toAbsolutePath(),
+                    Path.of(args[4]).toAbsolutePath(), args.length > 5 ? args[5].trim() : "");
+        } else if (args.length == 5 && args[0].equals("check")) {
+            check(platform(args[1]), Path.of(args[2]).toAbsolutePath(), Path.of(args[3]).toAbsolutePath(),
+                    Path.of(args[4]).toAbsolutePath());
+        } else if (args.length == 1 && args[0].equals("--self-test")) {
+            selfTest();
+        } else {
+            System.err.println("Usage: java BuildTapeWriter.java build <platform> <project directory> "
+                    + "<generated scheme .cpp> <output directory> [<minimum macOS version>]");
+            System.err.println("       java BuildTapeWriter.java check <platform> <library> "
+                    + "<generated header of the image> <exports.txt>");
+            System.err.println("       java BuildTapeWriter.java --self-test");
+            System.exit(2);
+        }
+    }
+
+    private static String platform(final String name) {
+        return switch (name) {
+            case "windows", "linux", "macos" -> name;
+            case "osx" -> "macos";
+            default -> {
+                fail("unknown platform " + name + ": windows, linux or macos");
+                yield name;
+            }
+        };
+    }
+
+    private static void build(
+            final String platform,
+            final Path project,
+            final Path scheme,
+            final Path output,
+            final String macosMinimum
+    ) throws IOException, InterruptedException {
+        final Path sourceDirectory = project.resolve("src/main/cpp/tape");
+        final Path apiDirectory = project.resolve("src/main/c/api");
+        final List<Path> sources = new ArrayList<>();
+
+        try (Stream<Path> files = Files.list(sourceDirectory)) {
+            files.filter(file -> file.toString().endsWith(".cpp")).sorted().forEach(sources::add);
+        }
+
+        sources.add(scheme);
+        Files.createDirectories(output);
+
+        final Set<String> exports = exports(apiDirectory.resolve("dxfg_v4_tape.h"));
+        Files.writeString(output.resolve("exports.txt"), String.join("\n", exports) + "\n", StandardCharsets.UTF_8);
+        // The objects of the writer get the minimum macOS version of the library, else the linker warns of them.
+        final List<String> extra = platform.equals("macos") && !macosMinimum.isEmpty()
+                ? List.of("-mmacosx-version-min=" + macosMinimum) : List.of();
+
+        if (platform.equals("windows")) {
+            final Map<String, String> environment = msvcEnvironment();
+            buildWindows(environment, "md", "/MD", sources, sourceDirectory, apiDirectory, output, exports, extra);
+            buildWindows(environment, "mt", "/MT", sources, sourceDirectory, apiDirectory, output, exports, extra);
+        } else {
+            final Path archive = buildUnix(platform, sources, sourceDirectory, apiDirectory, output, exports, extra);
+            writeCompilerWrapper(platform, output, archive, exports);
+        }
+
+        System.out.println("[INFO] The tape writer (" + exports.size() + " functions) for " + platform + ": " + output);
+    }
+
+    private static void check(final String platform, final Path library, final Path header, final Path exportsFile)
+            throws IOException, InterruptedException {
+        final Set<String> writer = new TreeSet<>(Files.readAllLines(exportsFile, StandardCharsets.UTF_8).stream()
+                .map(String::trim).filter(line -> !line.isEmpty()).toList());
+        final Set<String> entryPoints = new TreeSet<>();
+        final Matcher matcher = FUNCTION.matcher(
+                COMMENTS.matcher(Files.readString(header, StandardCharsets.UTF_8)).replaceAll(" "));
+
+        while (matcher.find()) {
+            entryPoints.add(matcher.group(1));
+        }
+
+        if (entryPoints.isEmpty()) {
+            fail("no dxfg_ function is declared in " + header);
+        }
+
+        for (final String name : writer) {
+            if (entryPoints.contains(name)) {
+                fail(name + " is both a writer function and an entry point of the image (" + header + ")");
+            }
+        }
+
+        final Set<String> exported = new TreeSet<>();
+        final List<String> problems = new ArrayList<>();
+
+        switch (platform) {
+            case "windows" -> {
+                final Map<String, String> environment = msvcEnvironment();
+                exported.addAll(windowsExports(run(environment, List.of("dumpbin.exe", "/nologo", "/exports",
+                        library.toString()))));
+                dependencies(run(environment, List.of("dumpbin.exe", "/nologo", "/dependents", library.toString())),
+                        problems);
+            }
+            case "linux" -> {
+                final Map<String, String> environment = System.getenv();
+                linuxSymbols(run(environment, List.of("readelf", "-W", "--dyn-syms", library.toString())), exported,
+                        problems);
+                linuxSections(run(environment, List.of("readelf", "-W", "-S", library.toString())), problems);
+                dependencies(run(environment, List.of("readelf", "-d", library.toString())), problems);
+            }
+            default -> {
+                final Map<String, String> environment = System.getenv();
+                exported.addAll(macosExports(run(environment, List.of("nm", "-gU", library.toString()))));
+                dependencies(run(environment, List.of("otool", "-L", library.toString())), problems);
+            }
+        }
+
+        exportProblems(writer, entryPoints, exported, problems);
+
+        if (!problems.isEmpty()) {
+            problems.forEach(problem -> System.err.println("ERROR: " + library.getFileName() + " " + problem));
+            System.exit(1);
+        }
+
+        System.out.println("[INFO] " + library.getFileName() + " exports the " + writer.size() + " writer functions and "
+                + "the " + entryPoints.size() + " entry points, no internal symbol of the writer, and needs no C++ "
+                + "runtime library");
+    }
+
+    // The parsers and rules below take the text of the tools, so that the self-test runs them on samples.
+
+    // The names that dumpbin /exports lists.
+    private static Set<String> windowsExports(final String text) {
+        final Set<String> exported = new TreeSet<>();
+
+        for (final String line : text.split("\\R")) {
+            final Matcher name = WINDOWS_EXPORT.matcher(line);
+
+            if (name.find()) {
+                exported.add(name.group(1));
+            }
+        }
+
+        return exported;
+    }
+
+    // readelf -W --dyn-syms: the defined symbols are the exports, none with a symbol version; no undefined symbol of the
+    // C++ runtime (GLIBCXX_*, CXXABI_* versions of libstdc++).
+    private static void linuxSymbols(final String text, final Set<String> exported, final List<String> problems) {
+        for (final String line : text.split("\\R")) {
+            final String[] parts = line.trim().split("\\s+");
+
+            if (parts.length < 8 || !parts[0].endsWith(":")) {
+                continue;
+            }
+
+            final String name = parts[7];
+
+            if (parts[6].equals("UND")) {
+                if (name.contains("@GLIBCXX") || name.contains("@CXXABI")) {
+                    problems.add("needs the C++ runtime symbol " + name);
+                }
+            } else if (name.contains("@")) {
+                problems.add("exports " + name + " with a symbol version");
+            } else {
+                exported.add(name);
+            }
+        }
+    }
+
+    // readelf -W -S: no section of symbol version definitions.
+    private static void linuxSections(final String text, final List<String> problems) {
+        if (text.contains(".gnu.version_d")) {
+            problems.add("defines symbol versions (.gnu.version_d)");
+        }
+    }
+
+    // nm -gU (macOS): address, type, name with the leading underscore of Mach-O.
+    private static Set<String> macosExports(final String text) {
+        final Set<String> exported = new TreeSet<>();
+
+        for (final String line : text.split("\\R")) {
+            final String[] parts = line.trim().split("\\s+");
+
+            if (parts.length == 3) {
+                exported.add(parts[2].replaceFirst("^_", ""));
+            }
+        }
+
+        return exported;
+    }
+
+    // The libraries that the library loads (dumpbin /dependents, readelf -d, otool -L): none of the C++ runtime.
+    private static void dependencies(final String text, final List<String> problems) {
+        final Matcher matcher = CXX_LIBRARY.matcher(text);
+
+        if (matcher.find()) {
+            problems.add("needs the C++ runtime library " + matcher.group(1));
+        }
+    }
+
+    // Every writer function and every entry point is exported, no internal symbol of the writer is.
+    private static void exportProblems(
+            final Set<String> writer,
+            final Set<String> entryPoints,
+            final Set<String> exported,
+            final List<String> problems
+    ) {
+        for (final String name : writer) {
+            if (!exported.contains(name)) {
+                problems.add("does not export the writer function " + name);
+            }
+        }
+
+        for (final String name : entryPoints) {
+            if (!exported.contains(name)) {
+                problems.add("does not export the entry point " + name);
+            }
+        }
+
+        for (final String name : exported) {
+            if (ITANIUM_WRITER_INTERNAL.matcher(name).matches() || MSVC_WRITER_INTERNAL.matcher(name).matches()) {
+                problems.add("exports the internal symbol " + name + " of the writer");
+            }
+        }
+    }
+
+    // dumpbin /symbols of an object: the external symbols, undefined (UNDEF) or defined (in a section).
+    private static void windowsSymbols(final String text, final Set<String> defined, final Set<String> undefined) {
+        for (final String line : text.split("\\R")) {
+            final int bar = line.indexOf("| ");
+
+            if (bar < 0 || !line.contains(" External ")) {
+                continue;
+            }
+
+            final String name = line.substring(bar + 2).trim().split("\\s")[0];
+            (line.contains(" UNDEF ") ? undefined : defined).add(name);
+        }
+    }
+
+    // nm -u of an object: "U name", weak ones "w name" or "v name" (some nm print the name alone).
+    private static Set<String> nmUndefined(final String text) {
+        final Set<String> undefined = new TreeSet<>();
+
+        for (final String line : text.split("\\R")) {
+            final String symbol = line.replaceFirst("^\\s*[Uwv]\\s+", "").trim();
+
+            if (!symbol.isEmpty()) {
+                undefined.add(symbol);
+            }
+        }
+
+        return undefined;
+    }
+
+    // nm -g --defined-only of an object: address, type, name.
+    private static Set<String> nmDefined(final String text) {
+        final Set<String> defined = new TreeSet<>();
+
+        for (final String line : text.split("\\R")) {
+            final String[] parts = line.trim().split("\\s+");
+
+            if (parts.length == 3) {
+                defined.add(parts[2]);
+            }
+        }
+
+        return defined;
+    }
+
+    // The undefined symbols that no object of the writer defines and that belong to the C++ runtime.
+    private static List<String> runtimeSymbols(
+            final Set<String> undefined,
+            final Set<String> defined,
+            final Pattern runtime
+    ) {
+        return new TreeSet<>(undefined).stream()
+                .filter(name -> !defined.contains(name) && runtime.matcher(name).matches()).toList();
+    }
+
+    // The C++ standard library that the directives of an object (dumpbin /directives) name as a default library.
+    private static String cxxLibrary(final String directives) {
+        final Matcher library = WINDOWS_CXX_LIBRARY.matcher(directives);
+
+        return library.find() ? library.group(1) : null;
+    }
+
+    // The writer functions that the header declares, in the order of the names.
+    private static Set<String> exports(final Path header) throws IOException {
+        final String text = COMMENTS.matcher(Files.readString(header, StandardCharsets.UTF_8)).replaceAll(" ");
+        final Set<String> names = new TreeSet<>();
+        final Matcher matcher = DECLARATION.matcher(text);
+
+        while (matcher.find()) {
+            names.add(matcher.group(1));
+        }
+
+        if (names.isEmpty()) {
+            fail("no dxfg_v4_tape_ function is declared in " + header);
+        }
+
+        return names;
+    }
+
+    private static void buildWindows(
+            final Map<String, String> environment,
+            final String flavor,
+            final String runtime,
+            final List<Path> sources,
+            final Path sourceDirectory,
+            final Path apiDirectory,
+            final Path output,
+            final Set<String> exports,
+            final List<String> extra
+    ) throws IOException, InterruptedException {
+        final Path objects = clean(output.resolve(flavor));
+        final List<String> compile = new ArrayList<>(List.of("cl.exe", "/nologo", "/c", "/std:c++17", "/O2", "/W4",
+                "/WX", "/permissive-", "/utf-8", runtime, "/EHs-c-", "/GR-", "/D_HAS_EXCEPTIONS=0",
+                "/Zc:threadSafeInit-", "/Z7", "/I" + sourceDirectory, "/I" + apiDirectory, "/Fo" + objects + "\\"));
+        compile.addAll(extra);
+        sources.forEach(source -> compile.add(source.toString()));
+        run(environment, compile);
+
+        final List<Path> objectFiles = list(objects, ".obj");
+        final Set<String> defined = new TreeSet<>();
+        final Map<String, Path> undefined = new HashMap<>();
+
+        for (final Path object : objectFiles) {
+            final Set<String> objectUndefined = new TreeSet<>();
+            windowsSymbols(run(environment, List.of("dumpbin.exe", "/nologo", "/symbols", object.toString())), defined,
+                    objectUndefined);
+            objectUndefined.forEach(name -> undefined.putIfAbsent(name, object));
+            final String library = cxxLibrary(run(environment,
+                    List.of("dumpbin.exe", "/nologo", "/directives", object.toString())));
+
+            if (library != null) {
+                fail(object.getFileName() + " (" + runtime + ") names the C++ standard library " + library
+                        + ": the writer may use the C runtime and Win32 only");
+            }
+        }
+
+        checkRuntime(undefined, defined, WINDOWS_CXX_RUNTIME, runtime);
+        checkDefined(exports, defined, runtime);
+        final Path archive = output.resolve("dxfg_v4_tape_" + flavor + ".lib");
+        final List<String> lib = new ArrayList<>(List.of("lib.exe", "/nologo", "/MACHINE:X64", "/OUT:" + archive));
+        objectFiles.forEach(object -> lib.add(object.toString()));
+        run(environment, lib);
+    }
+
+    private static Path buildUnix(
+            final String platform,
+            final List<Path> sources,
+            final Path sourceDirectory,
+            final Path apiDirectory,
+            final Path output,
+            final Set<String> exports,
+            final List<String> extra
+    ) throws IOException, InterruptedException {
+        final Map<String, String> environment = System.getenv();
+        final String compiler = unixCompiler();
+        System.out.println("The C++17 compiler of the tape writer: " + compiler + " (TAPE_WRITER_CXX sets another one;"
+                + " on Oracle Linux 7 it is g++ of devtoolset-10-gcc-c++, the system g++ 4.8 has no C++17)");
+        final Path objects = clean(output.resolve("obj"));
+        final List<Path> objectFiles = new ArrayList<>();
+
+        for (final Path source : sources) {
+            final Path object = objects.resolve(source.getFileName().toString().replaceAll("\\.cpp$", ".o"));
+            final List<String> compile = new ArrayList<>(List.of(compiler, "-c", "-std=c++17", "-O2", "-g", "-fPIC",
+                    "-fvisibility=hidden", "-fno-exceptions", "-fno-rtti", "-fno-threadsafe-statics", "-Wall",
+                    "-Wextra", "-Werror", "-I" + sourceDirectory, "-I" + apiDirectory, "-o", object.toString()));
+            compile.addAll(extra);
+            compile.add(source.toString());
+            run(environment, compile);
+            objectFiles.add(object);
+        }
+
+        final Set<String> defined = new TreeSet<>();
+        final Map<String, Path> undefined = new HashMap<>();
+        final boolean mac = platform.equals("macos");
+
+        for (final Path object : objectFiles) {
+            nmUndefined(run(environment, List.of("nm", "-u", object.toString())))
+                    .forEach(name -> undefined.putIfAbsent(name, object));
+            defined.addAll(nmDefined(run(environment, List.of("nm", "-g", "--defined-only", object.toString()))));
+        }
+
+        checkRuntime(undefined, defined, UNIX_CXX_RUNTIME, platform);
+        final Set<String> names = new TreeSet<>();
+        defined.forEach(name -> names.add(mac ? name.replaceFirst("^_", "") : name));
+        checkDefined(exports, names, platform);
+        final Path archive = output.resolve("libdxfg_v4_tape.a");
+        Files.deleteIfExists(archive);
+        final List<String> ar = new ArrayList<>(List.of("ar", "rcs", archive.toString()));
+        objectFiles.forEach(object -> ar.add(object.toString()));
+        run(environment, ar);
+        return archive;
+    }
+
+    // A symbol that no object of the writer defines comes from a library; it must not be one of the C++ runtime.
+    private static void checkRuntime(
+            final Map<String, Path> undefined,
+            final Set<String> defined,
+            final Pattern runtime,
+            final String what
+    ) {
+        for (final String name : runtimeSymbols(undefined.keySet(), defined, runtime)) {
+            fail(undefined.get(name).getFileName() + " (" + what + ") needs the C++ runtime symbol " + name
+                    + ": the writer may use the C runtime and the system only");
+        }
+    }
+
+    // Every declared function is defined by the writer, and the writer defines no other dxfg_ function.
+    private static void checkDefined(final Set<String> exports, final Set<String> defined, final String what) {
+        for (final String name : exports) {
+            if (!defined.contains(name)) {
+                fail(name + " is declared in dxfg_v4_tape.h, but the writer (" + what + ") does not define it");
+            }
+        }
+
+        for (final String name : defined) {
+            if (name.startsWith("dxfg_") && !exports.contains(name)) {
+                fail("the writer (" + what + ") defines " + name + ", which dxfg_v4_tape.h does not declare");
+            }
+        }
+    }
+
+    // The C compiler of native-image on Linux and macOS: the compiler of the system, plus the writer at the link of the
+    // image. native-image links a shared library with an export list: on Linux an anonymous version script
+    // (-Wl,--version-script,<file>, "global:" then the symbols, then "local: *;"), on macOS -exported_symbols_list.
+    private static void writeCompilerWrapper(
+            final String platform,
+            final Path output,
+            final Path archive,
+            final Set<String> exports
+    ) throws IOException {
+        final boolean mac = platform.equals("macos");
+        final Path names = output.resolve(mac ? "exports-macos.list" : "exports-linux.list");
+        final StringBuilder list = new StringBuilder();
+        exports.forEach(name -> list.append(mac ? "_" + name + "\n" : "\"" + name + "\";\n"));
+        Files.writeString(names, list.toString(), StandardCharsets.UTF_8);
+
+        final String script = """
+                #!/bin/sh
+                # Generated by scripts/tape-writer/BuildTapeWriter.java: the C compiler of native-image
+                # (-H:CCompilerPath). It runs %1$s unchanged, except for the link of the image (the call with the
+                # export list of native-image): it adds the tape writer functions to that list and the writer archive
+                # to the link, so the library exports them next to the entry points, in the same form.
+                real='%1$s'
+                archive='%2$s'
+                names='%3$s'
+                list=
+                previous=
+                for argument in "$@"; do
+                    case "$argument" in
+                        -Wl,--version-script,*) list="${argument#-Wl,--version-script,}" ;;
+                        -Wl,-exported_symbols_list,*) list="${argument#-Wl,-exported_symbols_list,}" ;;
+                        -Wl,*) [ "$previous" = "-Wl,-exported_symbols_list" ] && list="${argument#-Wl,}" ;;
+                    esac
+                    previous="$argument"
+                done
+                if [ -z "$list" ]; then
+                    exec "$real" "$@"
+                fi
+                if [ ! -f "$list" ]; then
+                    echo "tape writer: the export list $list of the link is not a file" >&2
+                    exit 1
+                fi
+                %4$s
+                """.formatted(mac ? "cc" : "gcc", archive, names, mac ? """
+                cat "$names" >> "$list" || exit 1
+                exec "$real" "$@" "-Wl,-force_load,$archive"
+                """ : """
+                merged="$list.tape"
+                found=
+                : > "$merged" || exit 1
+                while IFS= read -r line || [ -n "$line" ]; do
+                    printf '%s\\n' "$line" >> "$merged"
+                    case "$line" in
+                        *global:*) [ -z "$found" ] && cat "$names" >> "$merged" && found=yes ;;
+                    esac
+                done < "$list"
+                if [ -z "$found" ]; then
+                    echo "tape writer: no global: in the version script $list of the link" >&2
+                    exit 1
+                fi
+                mv "$merged" "$list" || exit 1
+                exec "$real" "$@" -Wl,--whole-archive "$archive" -Wl,--no-whole-archive
+                """);
+        final Path wrapper = output.resolve("cc");
+        Files.writeString(wrapper, script, StandardCharsets.UTF_8);
+        Files.setPosixFilePermissions(wrapper, PosixFilePermissions.fromString("rwxr-xr-x"));
+    }
+
+    // $TAPE_WRITER_CXX, else the newest devtoolset g++ (Oracle Linux 7: the system g++ 4.8 has no C++17), else c++.
+    private static String unixCompiler() throws IOException {
+        final String configured = System.getenv("TAPE_WRITER_CXX");
+
+        if (configured != null && !configured.isBlank()) {
+            return configured;
+        }
+
+        final Path scl = Path.of("/opt/rh");
+
+        if (Files.isDirectory(scl)) {
+            try (Stream<Path> toolsets = Files.list(scl)) {
+                final List<Path> compilers = toolsets
+                        .filter(path -> path.getFileName().toString().matches("devtoolset-\\d+"))
+                        .sorted((a, b) -> Integer.compare(number(b), number(a)))
+                        .map(path -> path.resolve("root/usr/bin/g++")).filter(Files::isExecutable).toList();
+
+                if (!compilers.isEmpty()) {
+                    return compilers.get(0).toString();
+                }
+            }
+        }
+
+        return "c++";
+    }
+
+    private static int number(final Path toolset) {
+        return Integer.parseInt(toolset.getFileName().toString().replaceAll("\\D", ""));
+    }
+
+    // The environment of cl.exe: this one when cl.exe is in PATH, else the one of vcvars64.bat.
+    private static Map<String, String> msvcEnvironment() throws IOException, InterruptedException {
+        final Map<String, String> current = System.getenv();
+
+        if (onPath(current, "cl.exe")) {
+            return current;
+        }
+
+        final Path vcvars = vcvars();
+        final String set = run(current, List.of("cmd.exe", "/c", "call \"" + vcvars + "\" >nul && set"));
+        final Map<String, String> environment = new HashMap<>();
+
+        for (final String line : set.split("\\R")) {
+            final int equals = line.indexOf('=');
+
+            if (equals > 0) {
+                environment.put(line.substring(0, equals), line.substring(equals + 1));
+            }
+        }
+
+        if (!onPath(environment, "cl.exe")) {
+            fail("cl.exe is not in PATH after " + vcvars);
+        }
+
+        return environment;
+    }
+
+    private static Path vcvars() throws IOException, InterruptedException {
+        final Path vswhere = Path.of(System.getenv().getOrDefault("ProgramFiles(x86)", "C:\\Program Files (x86)"),
+                "Microsoft Visual Studio", "Installer", "vswhere.exe");
+
+        if (Files.isRegularFile(vswhere)) {
+            final String installation = run(System.getenv(), List.of(vswhere.toString(), "-latest", "-products", "*",
+                    "-requires", "Microsoft.VisualStudio.Component.VC.Tools.x86.x64", "-property",
+                    "installationPath")).trim();
+
+            if (!installation.isEmpty()) {
+                final Path vcvars = Path.of(installation.lines().findFirst().orElseThrow(),
+                        "VC", "Auxiliary", "Build", "vcvars64.bat");
+
+                if (Files.isRegularFile(vcvars)) {
+                    return vcvars;
+                }
+            }
+        }
+
+        final Path buildTools = Path.of("C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools\\VC\\"
+                + "Auxiliary\\Build\\vcvars64.bat");
+
+        if (!Files.isRegularFile(buildTools)) {
+            fail("cl.exe is not in PATH and no vcvars64.bat is found: run in the MSVC environment");
+        }
+
+        return buildTools;
+    }
+
+    private static boolean onPath(final Map<String, String> environment, final String tool) {
+        final String path = environment.entrySet().stream().filter(entry -> entry.getKey().equalsIgnoreCase("PATH"))
+                .map(Map.Entry::getValue).findFirst().orElse("");
+
+        for (final String directory : path.split(";")) {
+            if (!directory.isBlank() && Files.isRegularFile(Path.of(directory.trim(), tool))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static Path clean(final Path directory) throws IOException {
+        if (Files.isDirectory(directory)) {
+            try (Stream<Path> files = Files.list(directory)) {
+                for (final Path file : files.toList()) {
+                    Files.delete(file);
+                }
+            }
+        }
+
+        return Files.createDirectories(directory);
+    }
+
+    private static List<Path> list(final Path directory, final String extension) throws IOException {
+        try (Stream<Path> files = Files.list(directory)) {
+            return files.filter(file -> file.toString().toLowerCase(Locale.ROOT).endsWith(extension)).sorted()
+                    .toList();
+        }
+    }
+
+    // Runs a tool and returns its output; a failure prints the output and fails the build.
+    private static String run(final Map<String, String> environment, final List<String> command)
+            throws IOException, InterruptedException {
+        final List<String> resolved = new ArrayList<>(command);
+
+        if (resolved.get(0).endsWith(".exe") && !resolved.get(0).contains("\\")) {
+            resolved.set(0, resolve(environment, resolved.get(0)));
+        }
+
+        final ProcessBuilder builder = new ProcessBuilder(resolved).redirectErrorStream(true);
+        builder.environment().clear();
+        builder.environment().putAll(environment);
+
+        final Process process = builder.start();
+        final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+
+        try (InputStream input = process.getInputStream()) {
+            input.transferTo(bytes);
+        }
+
+        final String text = bytes.toString(StandardCharsets.UTF_8);
+
+        if (process.waitFor() != 0) {
+            System.err.print(text);
+            fail(String.join(" ", command) + " failed with exit code " + process.exitValue());
+        }
+
+        return text;
+    }
+
+    // ProcessBuilder looks a tool up in the PATH of this process, not of the given environment.
+    private static String resolve(final Map<String, String> environment, final String tool) {
+        final String path = environment.entrySet().stream().filter(entry -> entry.getKey().equalsIgnoreCase("PATH"))
+                .map(Map.Entry::getValue).findFirst().orElse("");
+
+        for (final String directory : path.split(";")) {
+            if (!directory.isBlank() && Files.isRegularFile(Path.of(directory.trim(), tool))) {
+                return Path.of(directory.trim(), tool).toString();
+            }
+        }
+
+        return tool;
+    }
+
+    // The parsers and rules of build and check on samples of the tools: every broken sample must give a problem and every
+    // clean one none, so that a parser that stops matching cannot pass a broken library. pom.xml runs it before build.
+    private static void selfTest() {
+        final List<String> failures = new ArrayList<>();
+        final List<String> cases = new ArrayList<>();
+        final Set<String> writer = Set.of("dxfg_v4_tape_writer_open");
+        final Set<String> entryPoints = Set.of("dxfg_v4_system_get_build_info");
+
+        // check, Windows: dumpbin /exports and /dependents.
+        final String windowsExports = lines(
+                "    ordinal hint RVA      name",
+                "",
+                "       3026  BD1 01A1BC40 dxfg_v4_tape_writer_open",
+                "       3027  BD2 006C0CA0 dxfg_v4_system_get_build_info",
+                "       3032  BD7 006C0CB0 graal_create_isolate");
+        final String windowsDependents = lines(
+                "  Image has the following dependencies:",
+                "",
+                "    KERNEL32.dll",
+                "    WS2_32.dll");
+        expect(cases, failures, "check, Windows: a clean library", false, problems -> {
+            exportProblems(writer, entryPoints, windowsExports(windowsExports), problems);
+            dependencies(windowsDependents, problems);
+        });
+        expect(cases, failures, "check, Windows: an exported method of the writer", true, problems ->
+                exportProblems(writer, entryPoints, windowsExports(windowsExports
+                        + "       3040  BDF 01A1BD00 ?close@Writer@tape@dxfg@@QEAAHXZ\n"), problems));
+        expect(cases, failures, "check, Windows: an exported constructor of the writer", true, problems ->
+                exportProblems(writer, entryPoints, windowsExports(windowsExports
+                        + "       3041  BE0 01A1BD80 ??0Writer@tape@dxfg@@AEAA@XZ\n"), problems));
+        expect(cases, failures, "check, Windows: a writer function not exported", true, problems ->
+                exportProblems(writer, entryPoints, windowsExports(windowsExports
+                        .replace("dxfg_v4_tape_writer_open", "dxfg_v4_tape_writer_close")), problems));
+        expect(cases, failures, "check, Windows: an entry point not exported", true, problems ->
+                exportProblems(writer, entryPoints, windowsExports(windowsExports
+                        .replace("dxfg_v4_system_get_build_info", "dxfg_v4_system_other")), problems));
+        expect(cases, failures, "check, Windows: msvcp140.dll", true, problems ->
+                dependencies(windowsDependents + "    MSVCP140.dll\n", problems));
+
+        // check, Linux: readelf -W --dyn-syms, -W -S and -d.
+        final String linuxSymbols = lines(
+                "Symbol table '.dynsym' contains 4 entries:",
+                "   Num:    Value          Size Type    Bind   Vis      Ndx Name",
+                "     0: 0000000000000000     0 NOTYPE  LOCAL  DEFAULT  UND ",
+                "     1: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND free@GLIBC_2.2.5 (2)",
+                "     2: 00000000001a2b30   120 FUNC    GLOBAL DEFAULT   12 dxfg_v4_tape_writer_open",
+                "     3: 00000000001a2c00    64 FUNC    GLOBAL DEFAULT   12 dxfg_v4_system_get_build_info");
+        final String linuxSections = lines(
+                "  [ 5] .gnu.version      VERSYM          0000000000004a1c 004a1c 0016aa 02   A  3   0  2",
+                "  [ 6] .gnu.version_r    VERNEED         00000000000060c8 0060c8 0000a0 00   A  4   3  8");
+        final String linuxDependencies = lines(
+                " 0x0000000000000001 (NEEDED)             Shared library: [libz.so.1]",
+                " 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]");
+        expect(cases, failures, "check, Linux: a clean library", false, problems -> {
+            final Set<String> exported = new TreeSet<>();
+            linuxSymbols(linuxSymbols, exported, problems);
+            linuxSections(linuxSections, problems);
+            dependencies(linuxDependencies, problems);
+            exportProblems(writer, entryPoints, exported, problems);
+        });
+        expect(cases, failures, "check, Linux: an export with a symbol version", true, problems ->
+                linuxSymbols(linuxSymbols.replace(" dxfg_v4_tape_writer_open", " dxfg_v4_tape_writer_open@@DXFG_1"),
+                        new TreeSet<>(), problems));
+        expect(cases, failures, "check, Linux: a GLIBCXX symbol", true, problems -> linuxSymbols(linuxSymbols
+                + "     4: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND _ZdlPvm@GLIBCXX_3.4.9 (3)\n",
+                new TreeSet<>(), problems));
+        expect(cases, failures, "check, Linux: a CXXABI symbol", true, problems -> linuxSymbols(linuxSymbols
+                + "     4: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND __gxx_personality_v0@CXXABI_1.3 (4)\n",
+                new TreeSet<>(), problems));
+        expect(cases, failures, "check, Linux: symbol version definitions", true, problems -> linuxSections(
+                linuxSections + "  [ 7] .gnu.version_d    VERDEF          0000000000006168 006168 000038 00   A  4"
+                        + "   2  8\n", problems));
+        expect(cases, failures, "check, Linux: libstdc++", true, problems -> dependencies(linuxDependencies
+                + " 0x0000000000000001 (NEEDED)             Shared library: [libstdc++.so.6]\n", problems));
+        expect(cases, failures, "check, Linux: an exported function of the writer", true, problems -> {
+            final Set<String> exported = new TreeSet<>();
+            linuxSymbols(linuxSymbols + "     4: 00000000001a3000    80 FUNC    GLOBAL DEFAULT   12 "
+                    + "_ZN4dxfg4tape6Writer4openEPKcRNS0_5ErrorE\n", exported, problems);
+            exportProblems(writer, entryPoints, exported, problems);
+        });
+        expect(cases, failures, "check, Linux: an exported const method of the writer", true, problems ->
+                exportProblems(writer, entryPoints, Set.of("dxfg_v4_tape_writer_open", "dxfg_v4_system_get_build_info",
+                        "_ZNK4dxfg4tape6Writer6activeEv"), problems));
+
+        // check, macOS: nm -gU and otool -L.
+        final String macosSymbols = lines(
+                "0000000000012340 T _dxfg_v4_tape_writer_open",
+                "0000000000012400 T _dxfg_v4_system_get_build_info");
+        final String macosDependencies = lines(
+                "libDxFeedGraalNativeSdk.dylib:",
+                "\t@rpath/libDxFeedGraalNativeSdk.dylib (compatibility version 0.0.0, current version 0.0.0)",
+                "\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1351.0.0)");
+        expect(cases, failures, "check, macOS: a clean library", false, problems -> {
+            exportProblems(writer, entryPoints, macosExports(macosSymbols), problems);
+            dependencies(macosDependencies, problems);
+        });
+        expect(cases, failures, "check, macOS: an exported function of the writer", true, problems ->
+                exportProblems(writer, entryPoints, macosExports(macosSymbols
+                        + "0000000000012500 T __ZN4dxfg4tape6Writer5closeEv\n"), problems));
+        expect(cases, failures, "check, macOS: libc++", true, problems -> dependencies(macosDependencies
+                + "\t/usr/lib/libc++.1.dylib (compatibility version 1.0.0, current version 1700.255.0)\n", problems));
+
+        // build, Windows: dumpbin /symbols and /directives of the objects. ??1File is undefined in this object and
+        // defined in another one of the writer.
+        final String windowsObject = lines(
+                "045 00000000 SECT1B notype ()    External     | ?set@Error@tape@dxfg@@QEAAXHPEBDZZ (public: void "
+                        + "__cdecl dxfg::tape::Error::set(int,char const *,...))",
+                "048 00000000 UNDEF  notype ()    External     | ??1File@tape@dxfg@@QEAA@XZ (public: __cdecl "
+                        + "dxfg::tape::File::~File(void))",
+                "052 00000000 UNDEF  notype       External     | __imp_free",
+                "05B 00000000 UNDEF  notype ()    External     | memcpy",
+                "0FA 00000000 UNDEF  notype       External     | __security_cookie");
+        final String windowsOtherObject = lines(
+                "012 00000000 SECT5  notype ()    External     | ??1File@tape@dxfg@@QEAA@XZ (public: __cdecl "
+                        + "dxfg::tape::File::~File(void))");
+        expect(cases, failures, "build, Windows: clean objects", false, problems ->
+                problems.addAll(windowsRuntime(windowsObject, windowsOtherObject)));
+        expect(cases, failures, "build, Windows: operator new", true, problems ->
+                problems.addAll(windowsRuntime(windowsObject + "05F 00000000 UNDEF  notype ()    External     | "
+                        + "??2@YAPEAX_K@Z (void * __cdecl operator new(unsigned __int64))\n", windowsOtherObject)));
+        expect(cases, failures, "build, Windows: the exception handler", true, problems ->
+                problems.addAll(windowsRuntime(windowsObject + "060 00000000 UNDEF  notype ()    External     | "
+                        + "__CxxFrameHandler4\n", windowsOtherObject)));
+        final String directives = lines("   Linker Directives", "   -----------------", "   /DEFAULTLIB:\"MSVCRT\"",
+                "   /DEFAULTLIB:\"OLDNAMES\"");
+        expect(cases, failures, "build, Windows: the default libraries of the C runtime", false, problems -> {
+            if (cxxLibrary(directives) != null) {
+                problems.add(cxxLibrary(directives));
+            }
+        });
+        for (final String library : List.of("/DEFAULTLIB:\"msvcprt\"", "/DEFAULTLIB:msvcprtd", "/DEFAULTLIB:libcpmt",
+                "/DEFAULTLIB:\"LIBCPMTD\"")) {
+            expect(cases, failures, "build, Windows: " + library, true, problems -> {
+                final String found = cxxLibrary(directives + "   " + library + "\n");
+
+                if (found != null) {
+                    problems.add(found);
+                }
+            });
+        }
+
+        // build, Linux and macOS: nm -u and nm -g --defined-only of the objects.
+        final String unixUndefined = lines(
+                "                 U _ZN4dxfg4tape4FileD1Ev",
+                "                 U __memcpy_chk",
+                "                 U open");
+        final String unixDefined = lines(
+                "0000000000000000 T _ZN4dxfg4tape4FileD1Ev",
+                "0000000000000630 T dxfg_v4_tape_writer_open");
+        expect(cases, failures, "build, Linux: clean objects", false, problems ->
+                problems.addAll(runtimeSymbols(nmUndefined(unixUndefined), nmDefined(unixDefined), UNIX_CXX_RUNTIME)));
+        for (final String symbol : List.of("_Znwm", "__cxa_guard_acquire", "__gxx_personality_v0", "_Unwind_Resume",
+                "__Znwm", "___cxa_guard_acquire")) {
+            expect(cases, failures, "build, Linux and macOS: " + symbol, true, problems ->
+                    problems.addAll(runtimeSymbols(nmUndefined(unixUndefined + "                 U " + symbol + "\n"),
+                            nmDefined(unixDefined), UNIX_CXX_RUNTIME)));
+        }
+        expect(cases, failures, "build, Linux: a weak C++ runtime symbol", true, problems ->
+                problems.addAll(runtimeSymbols(nmUndefined(unixUndefined + "                 w _ZdlPvm\n"),
+                        nmDefined(unixDefined), UNIX_CXX_RUNTIME)));
+
+        if (!failures.isEmpty()) {
+            failures.forEach(failure -> System.err.println("ERROR: self-test: " + failure));
+            System.exit(1);
+        }
+
+        System.out.println("[INFO] The self-test of BuildTapeWriter passed (" + cases.size() + " cases)");
+    }
+
+    // The C++ runtime symbols that objects with these dumpbin /symbols texts need.
+    private static List<String> windowsRuntime(final String... objects) {
+        final Set<String> defined = new TreeSet<>();
+        final Set<String> undefined = new TreeSet<>();
+
+        for (final String object : objects) {
+            windowsSymbols(object, defined, undefined);
+        }
+
+        return runtimeSymbols(undefined, defined, WINDOWS_CXX_RUNTIME);
+    }
+
+    private static void expect(
+            final List<String> cases,
+            final List<String> failures,
+            final String name,
+            final boolean broken,
+            final Consumer<List<String>> check
+    ) {
+        final List<String> problems = new ArrayList<>();
+        check.accept(problems);
+        cases.add(name);
+
+        if (problems.isEmpty() == broken) {
+            failures.add(name + (broken ? ": no problem found" : ": " + problems));
+        }
+    }
+
+    private static String lines(final String... lines) {
+        return String.join("\n", lines) + "\n";
+    }
+
+    private static void fail(final String message) {
+        System.err.println("ERROR: " + message);
+        System.exit(1);
+    }
+}

@@ -1,7 +1,7 @@
 /*
  * Checks the SDK (DxFeedGraalNativeSdk.dll or the static library) without the network: a local hub publishes a profile,
  * a listener receives it, the last event is read back, a system property is set and read, the isolate is torn down.
- * Prints OK and exits with 0, or prints the failed step and exits with 1.
+ * The tape writer, C++ code of the library that runs without an isolate, writes an empty tape. Prints OK and exits with 0, or prints the failed step and exits with 1.
  */
 #include <stdio.h>
 #include <string.h>
@@ -12,11 +12,40 @@
 static const char *SYMBOL = "STATIC-RUNTIME-CHECK";
 static const char *DESCRIPTION = "published by static-runtime-check";
 static volatile LONG receivedEvents = 0;
+static const char TAPE_FILE[] = "static-runtime-check.qds";
 
 static void countEvents(graal_isolatethread_t *thread, dxfg_event_type_list *events, void *userData) {
     (void)thread;
     (void)userData;
     InterlockedExchangeAdd(&receivedEvents, events->size);
+}
+
+// The tape writer: its scheme and the life cycle of a writer on a file of the temporary directory.
+static const char *checkTapeWriter(void) {
+    int32_t records = 0;
+    char path[MAX_PATH + 32];
+    char error[256] = "";
+    dxfg_v4_tape_writer_t *writer = NULL;
+
+    if (dxfg_v4_tape_get_record_count(&records) != DXFG_EXECUTE_SUCCESSFULLY || records <= 0) {
+        return "dxfg_v4_tape_get_record_count";
+    }
+    DWORD length = GetTempPathA(MAX_PATH, path);
+    if (length == 0 || length > MAX_PATH) {
+        return "GetTempPathA";
+    }
+    memcpy(path + length, TAPE_FILE, sizeof(TAPE_FILE));
+    if (dxfg_v4_tape_writer_open(path, error, sizeof(error), &writer) != DXFG_EXECUTE_SUCCESSFULLY) {
+        fprintf(stderr, "%s\n", error);
+        return "dxfg_v4_tape_writer_open";
+    }
+    int closed = dxfg_v4_tape_writer_close(writer);
+    dxfg_v4_tape_writer_release(writer);
+    if (closed != DXFG_EXECUTE_SUCCESSFULLY || !DeleteFileA(path)) {
+        return "dxfg_v4_tape_writer_close";
+    }
+
+    return NULL;
 }
 
 static int fail(graal_isolatethread_t *thread, const char *step) {
@@ -35,6 +64,11 @@ static int fail(graal_isolatethread_t *thread, const char *step) {
 int main(void) {
     graal_isolate_t *isolate = NULL;
     graal_isolatethread_t *thread = NULL;
+    const char *tapeStep = checkTapeWriter();
+
+    if (tapeStep != NULL) {
+        return fail(NULL, tapeStep);
+    }
 
     if (graal_create_isolate(NULL, &isolate, &thread) != 0) {
         return fail(NULL, "graal_create_isolate");

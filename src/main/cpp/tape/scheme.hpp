@@ -1,0 +1,46 @@
+// Copyright (c) 2026 Devexperts LLC.
+// SPDX-License-Identifier: MPL-2.0
+
+#ifndef DXFG_TAPE_SCHEME_HPP
+#define DXFG_TAPE_SCHEME_HPP
+
+#include <cstdint>
+
+/// The default dxFeed scheme of the bundled QD: tables that src/build/GenerateTapeScheme.java generates from QD at
+/// build time (target/tape-writer/generated/tape_scheme.cpp). Nothing here is written by hand.
+namespace dxfg::tape::scheme {
+
+/// A field of a record that a tape carries (the VOID halves of the 64-bit fields are left out).
+struct Field {
+    /// The property name of QD, the name of the header of a text tape, e.g. "BidPrice".
+    const char *name;
+    /// The identifier of the QD serial type (SerialFieldType.getId()).
+    std::int32_t serialType;
+    /// The index of the field among the int fields of QD, or among the object fields when isObject is set.
+    std::int32_t qdIndex;
+    /// Whether it is an object field of QD (UTF_CHAR_ARRAY), else an int field.
+    bool isObject;
+};
+
+/// A record of the scheme that the writer supports.
+struct Record {
+    /// The name of QD, e.g. "Quote&Q".
+    const char *name;
+    /// The identifier of the record in the scheme of QD (DataRecord.getId()).
+    std::int32_t qdId;
+    /// Whether the record has the time fields of QD (DataRecord.hasTime()).
+    bool hasTime;
+    const Field *fields;
+    std::int32_t fieldCount;
+};
+
+/// The version of QD as written into the header of a tape (QDFactory.getVersion()), e.g. "QDS-3.358".
+extern const char QD_VERSION[];
+
+/// The records that the writer supports, in the order of the scheme.
+extern const Record RECORDS[];
+extern const std::int32_t RECORD_COUNT;
+
+} // namespace dxfg::tape::scheme
+
+#endif // DXFG_TAPE_SCHEME_HPP
