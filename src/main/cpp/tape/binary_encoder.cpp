@@ -1,0 +1,380 @@
+// Copyright (c) 2026 Devexperts LLC.
+// SPDX-License-Identifier: MPL-2.0
+
+#include "binary_encoder.hpp"
+
+#include "dxfg_v4_tape.h"
+#include "encoding.hpp"
+
+#include <cstdlib>
+#include <cstring>
+
+namespace dxfg::tape {
+
+namespace {
+
+namespace enc = encoding;
+
+// MessageType ids.
+constexpr int HEARTBEAT = 0;
+constexpr int DESCRIBE_PROTOCOL = 1;
+constexpr int DESCRIBE_RECORDS = 2;
+constexpr int RAW_DATA = 5;
+
+// AbstractQTPComposer: a data message ends before a record once its payload has this many bytes.
+constexpr std::size_t COMPOSER_THRESHOLD = 8000;
+
+// The room for the length of a message in front of its type id (a compact long).
+constexpr std::size_t TYPE_START = enc::MAX_COMPACT_LONG;
+
+constexpr std::size_t INITIAL_CAPACITY = std::size_t{64} << 10;
+
+// EventFlag.getSupportedEventFlags for RAW_DATA with the option "hs": TX_PENDING, REMOVE_EVENT, SNAPSHOT_BEGIN,
+// SNAPSHOT_END, SNAPSHOT_SNIP and SNAPSHOT_MODE; nothing without the option.
+constexpr std::int32_t HISTORY_SNAPSHOT_FLAGS = 0x01 | qd::REMOVE_EVENT | 0x04 | 0x08 | 0x10 | 0x40;
+
+// The bytes of the flags of a record: F9 and a compact int.
+constexpr std::size_t MAX_FLAGS = 1 + enc::MAX_COMPACT_INT;
+
+
+unsigned char *putUtfString(unsigned char *p, const char *text, std::size_t size) {
+    // BufferedOutput.writeUTFString of ASCII (the generator checks the names): the length and the bytes.
+    p = enc::putCompactLong(p, static_cast<std::int64_t>(size));
+    std::memcpy(p, text, size);
+    return p + size;
+}
+
+unsigned char *putUtfString(unsigned char *p, const char *text) {
+    return putUtfString(p, text, std::strlen(text));
+}
+
+std::size_t utfStringBound(const char *text) {
+    return enc::MAX_COMPACT_LONG + std::strlen(text);
+}
+
+} // namespace
+
+BinaryEncoder::~BinaryEncoder() {
+    std::free(message_);
+    std::free(described_);
+}
+
+bool BinaryEncoder::init(const Config &config, Error &error) {
+    config_ = config;
+    historySnapshot_ = std::strcmp(config.opt, "hs") == 0;
+    rawDataFlags_ = historySnapshot_ ? HISTORY_SNAPSHOT_FLAGS : 0;
+    // TimestampsType: usingEmbeddedTime and slipMessageOnTime; the composer writes heartbeats for MESSAGE only.
+    heartbeats_ = config.time == TapeTime::MESSAGE;
+    embeddedTime_ = config.time != TapeTime::NONE;
+    slipMessageOnTime_ = config.time == TapeTime::MESSAGE;
+    described_ = static_cast<unsigned char *>(std::calloc(static_cast<std::size_t>(scheme::RECORD_COUNT), 1));
+
+    if (described_ == nullptr || !reserve(INITIAL_CAPACITY)) {
+        error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the encoder");
+        return false;
+    }
+
+    return true;
+}
+
+bool BinaryEncoder::grow(std::size_t capacity) {
+    std::size_t newCapacity = capacity_ * 2;
+
+    if (newCapacity < capacity) {
+        newCapacity = capacity;
+    }
+
+    auto *grown = static_cast<unsigned char *>(std::realloc(message_, newCapacity));
+
+    if (grown == nullptr) {
+        return false;
+    }
+
+    message_ = grown;
+    capacity_ = newCapacity;
+    return true;
+}
+
+bool BinaryEncoder::writeRecord(const EncodedRecord &input) {
+    const std::int32_t cipher = input.cipher;
+    // All the memory first, so that a failure changes nothing: the record goes into the current message or into a
+    // new one, after a description of the record in a message of its own.
+    const std::size_t recordBound = MAX_FLAGS + (cipher != 0 ? enc::MAX_PENTA : input.symbolSize) +
+                                    enc::MAX_COMPACT_INT + 2 * enc::MAX_COMPACT_LONG + input.fieldsSize;
+    std::size_t start = position_ > TYPE_START + 1 ? position_ : TYPE_START + 1;
+
+    if (described_[input.record] == 0) {
+        const scheme::Record &record = scheme::RECORDS[input.record];
+        std::size_t describeBound = 2 * enc::MAX_COMPACT_INT + utfStringBound(record.name) +
+                                    utfStringBound(qd::EVENT_TIME) + utfStringBound(qd::EVENT_SEQUENCE) +
+                                    2 * enc::MAX_COMPACT_INT;
+
+        for (std::int32_t i = 0; i < record.fieldCount; i++) {
+            describeBound += utfStringBound(record.fields[i].name) + enc::MAX_COMPACT_INT;
+        }
+
+        start = position_ > TYPE_START + 1 + describeBound ? position_ : TYPE_START + 1 + describeBound;
+    }
+
+    if (!reserve(start + recordBound)) {
+        return false;
+    }
+
+    // Most records go on with the message, where placeRecord() would change nothing.
+    const std::int64_t eventTimeSequence = input.eventTimeSequence;
+
+    if (!inBatch_ || first_ || position_ - payloadStart_ >= COMPOSER_THRESHOLD ||
+        eventTimeSequence != lastEventTimeSequence_ ||
+        (eventTimeSequence != 0 && lastIncomingTime_ != lastEventTimeMillis_) || described_[input.record] == 0) {
+        placeRecord(input.record, eventTimeSequence);
+    }
+
+    // BinaryQTPComposer.writeRecordHeader and writeRecordPayload.
+    const std::int32_t eventFlags = input.eventFlags & supportedFlags_;
+    unsigned char *p = message_ + position_;
+
+    if (eventFlags != 0) {
+        if (eventFlags == mruEventFlags_) {
+            *p++ = 0xF8;
+        } else {
+            *p++ = 0xF9;
+            p = enc::putCompactInt(p, eventFlags);
+            mruEventFlags_ = eventFlags;
+        }
+    }
+
+    // PentaCodec.WriterImpl.writeSymbol: FF repeats the last symbol of the message. The encoded forms of two symbols
+    // without a cipher are equal when the symbols are.
+    if (cipher == lastCipher_ &&
+        (cipher != 0 || (hasLastSymbol_ && lastSymbolSize_ == input.symbolSize &&
+                         enc::equalShort(message_ + lastSymbolOffset_, input.symbol, input.symbolSize)))) {
+        *p++ = 0xFF;
+    } else if (cipher != 0) {
+        p = enc::putPenta(p, cipher);
+        lastCipher_ = cipher;
+        hasLastSymbol_ = false;
+    } else {
+        lastSymbolOffset_ = static_cast<std::size_t>(p - message_);
+        enc::copyShort(p, input.symbol, input.symbolSize);
+        p += input.symbolSize;
+        lastCipher_ = 0;
+        hasLastSymbol_ = true;
+        lastSymbolSize_ = input.symbolSize;
+    }
+
+    // The bound has the room of a compact long here (the time fields and the fields follow).
+    p = enc::putCompactWide(p, scheme::RECORDS[input.record].qdId);
+
+    // BinaryRecordDesc.writeFields: the virtual time fields first.
+    if (config_.time == TapeTime::FIELD) {
+        const std::int64_t timeSequence =
+            input.eventTimeSequence != 0 ? input.eventTimeSequence : lastPayloadTimeSequence_;
+        p = enc::putCompactLong(p, static_cast<std::int32_t>(static_cast<std::uint64_t>(timeSequence) >> 32));
+        p = enc::putCompactLong(p, static_cast<std::int32_t>(static_cast<std::uint32_t>(timeSequence)));
+    }
+
+    enc::copyShort(p, input.fields, input.fieldsSize);
+    position_ = static_cast<std::size_t>(p - message_) + input.fieldsSize;
+    return true;
+}
+
+void BinaryEncoder::placeRecord(std::int32_t record, std::int64_t eventTimeSequence) {
+    // The record provider of QD checks the capacity of the composer before each record.
+    if (!inBatch_) {
+        inBatch_ = true;
+        first_ = true;
+        beginMessage(RAW_DATA);
+    } else if (position_ - payloadStart_ >= COMPOSER_THRESHOLD) {
+        endBatch();
+        inBatch_ = true;
+        first_ = true;
+        beginMessage(RAW_DATA);
+    }
+
+    // FileWriterImpl.TimestampedSink.append.
+    if (eventTimeSequence != lastEventTimeSequence_) {
+        lastEventTimeSequence_ = eventTimeSequence;
+        lastEventTimeMillis_ = enc::millisOfTimeSequence(eventTimeSequence);
+    }
+
+    if (eventTimeSequence != 0 && lastIncomingTime_ != lastEventTimeMillis_) {
+        lastIncomingTime_ = lastEventTimeMillis_;
+
+        if (slipMessageOnTime_ && curTime_ != lastIncomingTime_) {
+            endMessage();
+            writeData();
+            updateCurTime();
+            beginMessage(RAW_DATA);
+        }
+    } else if (first_) {
+        endMessage(); // an empty message collapses
+        updateCurTime();
+        beginMessage(RAW_DATA);
+    }
+
+    first_ = false;
+
+    // AbstractQTPComposer.beginRecord and BinaryQTPComposer.describeRecord.
+    if (described_[record] == 0) {
+        endMessage();
+        beginMessage(DESCRIBE_RECORDS);
+        putDescription(scheme::RECORDS[record]);
+        endMessage();
+        beginMessage(RAW_DATA);
+        described_[record] = 1;
+    }
+}
+
+void BinaryEncoder::putDescription(const scheme::Record &record) {
+    const bool timeFields = config_.time == TapeTime::FIELD;
+    unsigned char *p = message_ + position_;
+    p = enc::putCompactInt(p, record.qdId);
+    p = putUtfString(p, record.name);
+    p = enc::putCompactInt(p, record.fieldCount + (timeFields ? 2 : 0));
+
+    if (timeFields) {
+        p = putUtfString(p, qd::EVENT_TIME);
+        p = enc::putCompactInt(p, qd::TIME_SECONDS);
+        p = putUtfString(p, qd::EVENT_SEQUENCE);
+        p = enc::putCompactInt(p, qd::SEQUENCE);
+    }
+
+    for (std::int32_t i = 0; i < record.fieldCount; i++) {
+        p = putUtfString(p, record.fields[i].name);
+        p = enc::putCompactInt(p, record.fields[i].serialType);
+    }
+
+    position_ = static_cast<std::size_t>(p - message_);
+}
+
+void BinaryEncoder::beginMessage(int type) {
+    position_ = TYPE_START;
+    message_[position_++] = static_cast<unsigned char>(type);
+    payloadStart_ = position_;
+    inMessage_ = true;
+    // BinaryQTPComposer.writeMessageHeader resets the symbol writer and takes the flags of the message type.
+    supportedFlags_ = type == RAW_DATA && historySnapshot_ ? HISTORY_SNAPSHOT_FLAGS : 0;
+    lastCipher_ = 0;
+    hasLastSymbol_ = false;
+    mruEventFlags_ = 1;
+}
+
+void BinaryEncoder::endMessage() {
+    if (!inMessage_) {
+        return;
+    }
+
+    inMessage_ = false;
+
+    if (position_ == payloadStart_) {
+        return; // an empty message collapses
+    }
+
+    if (!headerWritten_) {
+        writeHeader();
+    }
+
+    const auto body = static_cast<std::int64_t>(position_ - TYPE_START);
+    unsigned char length[enc::MAX_COMPACT_LONG];
+    const auto lengthSize = static_cast<std::size_t>(enc::putCompactLong(length, body) - length);
+    unsigned char *start = message_ + TYPE_START - lengthSize;
+    std::memcpy(start, length, lengthSize);
+    config_.output.write(config_.output.context, start, lengthSize + static_cast<std::size_t>(body));
+    composed_ = true;
+}
+
+void BinaryEncoder::writeData() {
+    // FileWriterImpl.writeData: the first bytes open the file, and opening it resets lastTime, so the next
+    // updateCurTime repeats the heartbeat.
+    if (!composed_) {
+        return;
+    }
+
+    composed_ = false;
+
+    if (!opened_) {
+        opened_ = true;
+        lastTime_ = 0;
+    }
+}
+
+void BinaryEncoder::writeHeader() {
+    // FileWriterImpl.writeHeader: DESCRIBE_PROTOCOL with the properties type, version, opt and time (none for
+    // time=none), RAW_DATA to send and nothing to receive.
+    unsigned char payload[512];
+    unsigned char *p = payload;
+    *p++ = DESCRIBE_PROTOCOL;
+    std::memcpy(p, "DXP3", 4);
+    p += 4;
+    p = enc::putCompactInt(p, config_.time == TapeTime::NONE ? 3 : 4);
+    p = putUtfString(p, "type");
+    p = putUtfString(p, "tape");
+    p = putUtfString(p, "version");
+    p = putUtfString(p, scheme::QD_VERSION);
+    p = putUtfString(p, "opt");
+    p = putUtfString(p, config_.opt);
+
+    if (config_.time != TapeTime::NONE) {
+        p = putUtfString(p, "time");
+        p = putUtfString(p, config_.time == TapeTime::MESSAGE ? "message" : "field");
+    }
+
+    p = enc::putCompactInt(p, 1);
+    p = enc::putCompactInt(p, RAW_DATA);
+    p = putUtfString(p, "RAW_DATA");
+    p = enc::putCompactInt(p, 0);
+    p = enc::putCompactInt(p, 0);
+    headerWritten_ = true;
+    unsigned char length[enc::MAX_COMPACT_LONG];
+    const auto body = static_cast<std::size_t>(p - payload);
+    const auto lengthSize =
+        static_cast<std::size_t>(enc::putCompactLong(length, static_cast<std::int64_t>(body)) - length);
+    config_.output.write(config_.output.context, length, lengthSize);
+    config_.output.write(config_.output.context, payload, body);
+}
+
+void BinaryEncoder::updateCurTime() {
+    // FileWriterImpl.updateCurTime: the time of the last record, else the wall clock; a new time goes to the composer
+    // (AbstractQTPComposer.visitHeartbeat), which writes a heartbeat for time=message.
+    curTime_ = lastIncomingTime_;
+
+    if (curTime_ == 0) {
+        curTime_ = config_.clock();
+    }
+
+    if (embeddedTime_ && curTime_ != lastTime_) {
+        lastPayloadTimeSequence_ = enc::timeSequenceOfMillis(curTime_);
+
+        if (heartbeats_) {
+            beginMessage(HEARTBEAT);
+            unsigned char *p = message_ + position_;
+            *p++ = 1; // HeartbeatPayload: the time in milliseconds follows
+            p = enc::putCompactLong(p, curTime_);
+            position_ = static_cast<std::size_t>(p - message_);
+            endMessage();
+        }
+
+        lastTime_ = curTime_;
+    }
+}
+
+void BinaryEncoder::endBatch() {
+    if (!inBatch_) {
+        return;
+    }
+
+    endMessage();
+    writeData();
+    inBatch_ = false;
+}
+
+void BinaryEncoder::finish() {
+    endBatch();
+
+    if (headerWritten_) {
+        const unsigned char footer = 0; // composeEmptyHeartbeat
+        config_.output.write(config_.output.context, &footer, 1);
+    }
+}
+
+} // namespace dxfg::tape

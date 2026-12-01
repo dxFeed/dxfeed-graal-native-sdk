@@ -20,6 +20,11 @@
   `close`, `release` and `get_error`. It writes no records yet: `dxfg_v4_tape_is_available()` answers 0. The library
   needs no C++ runtime library for it. Building the SDK on Linux needs a C++17 compiler (devtoolset-10 on Oracle
   Linux 7, found by itself, or `TAPE_WRITER_CXX`).
+  * The writer writes binary tapes record by record: `dxfg_v4_tape_find_record()`, `dxfg_v4_tape_writer_find_field()`,
+    `dxfg_v4_tape_writer_begin_record()`, the setters of the field values (`set_int`, `set_long`, `set_wide_decimal`,
+    `set_string`), `end_record()` and `end_batch()`. The tapes are byte for byte the ones QD writes (`time=message`,
+    `time=field`, `time=none`, event flags), and a file thread of the writer writes them to disk. The text format comes
+    later, and `dxfg_v4_tape_is_available()` still answers 0. The new `TapeBench` app measures the writer.
 * **\[MDAPI-633]\[GRAAL]** NetTestApi says "cannot bind" only for a port that cannot be bound. Any other failure to
   start the metrics server says `cannot start the HTTP server`, and on Windows, where an antivirus may block the Unix
   domain socket of the NIO selector in the temporary folder, the message adds the hint to set

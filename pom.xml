@@ -1634,6 +1634,30 @@
           </execution>
           <execution>
             <!--
+              The golden tapes of the tape writer: QD's own tape writer of the build writes the tapes of the spec that
+              TapeWriterGoldenTest writes through the C API and compares byte for byte (src/build/GenerateTapeGolden.java).
+            -->
+            <id>generate-tape-golden</id>
+            <phase>generate-sources</phase>
+            <goals>
+              <goal>run</goal>
+            </goals>
+            <configuration>
+              <skip>${tape.writer.skip}</skip>
+              <target>
+                <property name="tape.golden.classpath" refid="maven.compile.classpath" />
+                <exec executable="${java.home}/bin/java" failonerror="true">
+                  <arg value="-cp" />
+                  <arg value="${tape.golden.classpath}" />
+                  <arg file="${project.basedir}/src/build/GenerateTapeGolden.java" />
+                  <arg file="${project.basedir}/src/main/c/tests/TapeWriterGoldenTest/golden-spec.txt" />
+                  <arg file="${tape.writer.dir}/golden" />
+                </exec>
+              </target>
+            </configuration>
+          </execution>
+          <execution>
+            <!--
               The static library of the tape writer, before the image that links it (see tape.writer.dir). The
               self-test of the tool runs first: its checks of the objects and of the library (check-tape-exports) on
               samples of every platform.

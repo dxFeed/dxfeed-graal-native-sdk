@@ -1,0 +1,183 @@
+// Copyright (c) 2026 Devexperts LLC.
+// SPDX-License-Identifier: MPL-2.0
+
+#ifndef DXFG_TAPE_BINARY_ENCODER_HPP
+#define DXFG_TAPE_BINARY_ENCODER_HPP
+
+#include "error.hpp"
+#include "qd_constants.hpp"
+#include "scheme.hpp"
+
+#include <cstddef>
+#include <cstdint>
+
+namespace dxfg::tape {
+
+/// Where the encoder puts the bytes of the tape; the call never fails (the file layer keeps its own errors).
+struct Output {
+    void *context = nullptr;
+    void (*write)(void *context, const unsigned char *data, std::size_t size) = nullptr;
+};
+
+/// A record whose symbol and fields are encoded already (the writer encodes them as its calls come): the encoder adds
+/// the header and copies them.
+struct EncodedRecord {
+    /// The number of the record in scheme::RECORDS.
+    std::int32_t record = 0;
+    /// The event flags as given; the encoder masks them as QD does (see BinaryEncoder::recordFlags()).
+    std::int32_t eventFlags = 0;
+    /// The time sequence of the event, 0 without a time.
+    std::int64_t eventTimeSequence = 0;
+    /// The cipher of the symbol (encoding::pentaCipher), or 0 for a symbol written as a string.
+    std::int32_t cipher = 0;
+    /// A symbol written as a string: FD, its length in UTF-16 units and its CESU-8 bytes (PentaCodec.WriterImpl).
+    const unsigned char *symbol = nullptr;
+    std::size_t symbolSize = 0;
+    /// The fields after the virtual time fields of time=field, encoded: all of them, or with REMOVE_EVENT the leading
+    /// "Event..." ones and the time of the record (BinaryRecordDesc.writeFields).
+    const unsigned char *fields = nullptr;
+    std::size_t fieldsSize = 0;
+};
+
+/// RecordCursor.getTime(): the long of the int fields 0 and 1 of QD, 0 for a record without time; valueOf(i) is the
+/// value of the field i of the record (an int sign-extended, or a long).
+template <typename ValueOf>
+std::int64_t recordTime(const scheme::Record &record, ValueOf valueOf) {
+    if (!record.hasTime) {
+        return 0;
+    }
+
+    std::uint32_t high = 0;
+    std::uint32_t low = 0;
+
+    for (std::int32_t i = 0; i < record.fieldCount; i++) {
+        const scheme::Field &field = record.fields[i];
+
+        if (field.isObject) {
+            continue;
+        }
+
+        const bool isLong = qd::isLongType(field.serialType);
+        const std::int64_t value = valueOf(i);
+
+        if (field.qdIndex == 0) {
+            if (isLong) {
+                return value;
+            }
+
+            high = static_cast<std::uint32_t>(value);
+        } else if (field.qdIndex == 1) {
+            // The high half of a long field that starts at 1, else the int.
+            const auto bits = static_cast<std::uint64_t>(value);
+            low = static_cast<std::uint32_t>(isLong ? bits >> 32 : bits);
+        }
+    }
+
+    return static_cast<std::int64_t>(static_cast<std::uint64_t>(high) << 32 | low);
+}
+
+/// How the times of the records go into the tape (QD TimestampsType): heartbeat messages, nothing, or the virtual
+/// fields EventTime and EventSequence in front of the fields of each record.
+enum class TapeTime : std::uint8_t { MESSAGE, NONE, FIELD };
+
+/// The number of the virtual time fields (EventTime and EventSequence) in front of the fields of a record.
+constexpr std::int32_t virtualFieldCountOf(TapeTime time) {
+    return time == TapeTime::FIELD ? 2 : 0;
+}
+
+/// The binary QTP format of a QD tape, byte for byte as QD's FileWriterImpl with BinaryQTPComposer writes it: the
+/// header (DESCRIBE_PROTOCOL) in front of the first message, DESCRIBE_RECORDS before the first record of each record,
+/// RAW_DATA messages ended at the end of a batch or before a record once 8000 bytes are composed, heartbeats by the
+/// time rules of FileWriterImpl and the empty heartbeat as the footer.
+class BinaryEncoder {
+  public:
+    struct Config {
+        TapeTime time = TapeTime::MESSAGE;
+        /// The value of the property "opt" of the header ("hs" or empty); "hs" lets the event flags through.
+        const char *opt = "hs";
+        Output output;
+        /// The wall clock in milliseconds, read when a batch has no time (FileWriterImpl.updateCurTime).
+        std::int64_t (*clock)() = nullptr;
+    };
+
+    BinaryEncoder() = default;
+    BinaryEncoder(const BinaryEncoder &) = delete;
+    BinaryEncoder &operator=(const BinaryEncoder &) = delete;
+    ~BinaryEncoder();
+
+    bool init(const Config &config, Error &error);
+
+    /// Writes a record whose symbol and fields are encoded; false (out of memory) leaves the tape and the state as
+    /// they were.
+    bool writeRecord(const EncodedRecord &record);
+
+    /// The event flags that a record keeps in the tape: with the option "hs" those of EventFlag for RAW_DATA, else
+    /// none.
+    std::int32_t recordFlags(std::int32_t eventFlags) const {
+        return eventFlags & rawDataFlags_;
+    }
+
+    /// The end of a batch (one FileWriterImpl.visitData): the open data message goes to the output.
+    void endBatch();
+
+    /// The end of the tape: the batch ends and the footer follows the header.
+    void finish();
+
+    /// The number of the fields of a record in the tape: the virtual time fields of time=field and its own fields.
+    std::int32_t virtualFieldCount() const {
+        return virtualFieldCountOf(config_.time);
+    }
+
+  private:
+    bool reserve(std::size_t capacity) {
+        return capacity <= capacity_ || grow(capacity);
+    }
+
+    bool grow(std::size_t capacity);
+    void placeRecord(std::int32_t record, std::int64_t eventTimeSequence);
+    void beginMessage(int type);
+    void endMessage();
+    void writeData();
+    void writeHeader();
+    void updateCurTime();
+    void putDescription(const scheme::Record &record);
+
+    Config config_;
+    bool historySnapshot_ = true;
+    bool heartbeats_ = true;
+    bool embeddedTime_ = true;
+    bool slipMessageOnTime_ = true;
+    std::int32_t rawDataFlags_ = 0;
+    // The message being composed; its type id starts at TYPE_START, after room for its length.
+    unsigned char *message_ = nullptr;
+    std::size_t capacity_ = 0;
+    std::size_t position_ = 0;
+    std::size_t payloadStart_ = 0;
+    bool inMessage_ = false;
+    std::int32_t supportedFlags_ = 0;
+    // The symbol writer (PentaCodec.WriterImpl), reset at every message: the last symbol written as a string is the
+    // encoded one at lastSymbolOffset_ in the message.
+    std::int32_t lastCipher_ = 0;
+    std::int32_t mruEventFlags_ = 1;
+    std::size_t lastSymbolOffset_ = 0;
+    std::size_t lastSymbolSize_ = 0;
+    bool hasLastSymbol_ = false;
+    // Records described in the tape so far, by the number of scheme::RECORDS.
+    unsigned char *described_ = nullptr;
+    // FileWriterImpl and AbstractQTPComposer.
+    bool headerWritten_ = false;
+    bool composed_ = false;
+    bool opened_ = false;
+    bool inBatch_ = false;
+    bool first_ = false;
+    std::int64_t lastEventTimeSequence_ = 0;
+    std::int64_t lastEventTimeMillis_ = 0;
+    std::int64_t lastIncomingTime_ = 0;
+    std::int64_t curTime_ = 0;
+    std::int64_t lastTime_ = 0;
+    std::int64_t lastPayloadTimeSequence_ = 0;
+};
+
+} // namespace dxfg::tape
+
+#endif // DXFG_TAPE_BINARY_ENCODER_HPP

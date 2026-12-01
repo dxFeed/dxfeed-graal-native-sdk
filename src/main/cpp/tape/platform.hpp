@@ -9,10 +9,18 @@
 #include <cstddef>
 #include <cstdint>
 
+#ifdef _WIN32
+#    include <intrin.h>
+#else
+#    include <pthread.h>
+#endif
+
+/// The parts of the writer over the API of the system (Win32 or POSIX): the file, the file thread, its lock and its
+/// condition variable, the clocks and the atomic flag. The writer uses no part of the C++ runtime library (on Windows
+/// nothing of msvcp, see BuildTapeWriter.java), so they live here instead of std::thread, std::mutex and std::chrono.
 namespace dxfg::tape {
 
-/// The file of a tape over the API of the system (Win32 or POSIX). The writer uses no part of the C++ runtime library
-/// (on Windows nothing of msvcp, see BuildTapeWriter.java): the platform parts live here.
+/// The file of a tape.
 class File {
   public:
     File() = default;
@@ -20,7 +28,7 @@ class File {
     File &operator=(const File &) = delete;
     ~File();
 
-    /// Creates the file or truncates an existing one; the path is UTF-8.
+    /// Creates the file or truncates an existing one; the path is UTF-8 (a wide path on Windows).
     bool create(const char *path, Error &error);
 
     /// Writes all the bytes, retrying short writes and interrupted calls.
@@ -38,6 +46,128 @@ class File {
 
     std::intptr_t handle_ = INVALID;
 };
+
+class Condition;
+
+/// A lock that is not recursive.
+class Mutex {
+  public:
+    Mutex() = default;
+    Mutex(const Mutex &) = delete;
+    Mutex &operator=(const Mutex &) = delete;
+    ~Mutex();
+
+    void lock();
+    void unlock();
+
+  private:
+    friend class Condition;
+
+#ifdef _WIN32
+    // An SRWLOCK: one pointer, zero when unlocked (SRWLOCK_INIT).
+    void *lock_ = nullptr;
+#else
+    pthread_mutex_t mutex_ = PTHREAD_MUTEX_INITIALIZER;
+#endif
+};
+
+/// Locks a mutex for a scope.
+class Lock {
+  public:
+    explicit Lock(Mutex &mutex) : mutex_(mutex) {
+        mutex_.lock();
+    }
+
+    Lock(const Lock &) = delete;
+    Lock &operator=(const Lock &) = delete;
+
+    ~Lock() {
+        mutex_.unlock();
+    }
+
+  private:
+    Mutex &mutex_;
+};
+
+/// A condition variable for a Mutex.
+class Condition {
+  public:
+    Condition() = default;
+    Condition(const Condition &) = delete;
+    Condition &operator=(const Condition &) = delete;
+    ~Condition();
+
+    /// Waits until notified (or a spurious wake-up): the caller holds the mutex and checks its condition in a loop.
+    void wait(Mutex &mutex);
+    void notifyAll();
+
+  private:
+#ifdef _WIN32
+    // A CONDITION_VARIABLE: one pointer, zero initially (CONDITION_VARIABLE_INIT).
+    void *condition_ = nullptr;
+#else
+    pthread_cond_t condition_ = PTHREAD_COND_INITIALIZER;
+#endif
+};
+
+/// A thread of the system that runs a function.
+class Thread {
+  public:
+    using Function = void (*)(void *argument);
+
+    Thread() = default;
+    Thread(const Thread &) = delete;
+    Thread &operator=(const Thread &) = delete;
+
+    /// Starts the thread; false with the error when the system cannot start it.
+    bool start(Function function, void *argument, Error &error);
+
+    /// Waits for the end of a started thread; does nothing for a thread that is not started or already joined.
+    void join();
+
+    bool isStarted() const {
+        return started_;
+    }
+
+  private:
+    Function function_ = nullptr;
+    void *argument_ = nullptr;
+    bool started_ = false;
+#ifdef _WIN32
+    void *handle_ = nullptr;
+#else
+    pthread_t thread_{};
+#endif
+
+#ifdef _WIN32
+    static unsigned long __stdcall run(void *self);
+#else
+    static void *run(void *self);
+#endif
+};
+
+/// The time of the system in milliseconds since the epoch (System.currentTimeMillis()).
+std::int64_t wallClockMillis();
+
+/// A clock that only goes forward, in milliseconds from an unspecified start.
+std::int64_t monotonicMillis();
+
+/// A flag read without a lock: set by one thread under its mutex, read by another thread at any time.
+inline std::int32_t loadRelaxed(const std::int32_t *value) {
+#ifdef _MSC_VER
+    return __iso_volatile_load32(reinterpret_cast<const volatile int *>(value));
+#else
+    return __atomic_load_n(value, __ATOMIC_RELAXED);
+#endif
+}
+
+inline void storeRelease(std::int32_t *value, std::int32_t newValue) {
+#ifdef _MSC_VER
+    _InterlockedExchange(reinterpret_cast<volatile long *>(value), newValue);
+#else
+    __atomic_store_n(value, newValue, __ATOMIC_RELEASE);
+#endif
+}
 
 } // namespace dxfg::tape
 

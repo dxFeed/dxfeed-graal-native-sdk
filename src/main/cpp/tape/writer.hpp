@@ -4,10 +4,21 @@
 #ifndef DXFG_TAPE_WRITER_HPP
 #define DXFG_TAPE_WRITER_HPP
 
+#include "binary_encoder.hpp"
+#include "encoding.hpp"
 #include "error.hpp"
-#include "platform.hpp"
+#include "file_sink.hpp"
+#include "qd_constants.hpp"
 
+#include <cstddef>
 #include <cstdint>
+#include <cstring>
+
+#if defined(__GNUC__) || defined(__clang__)
+#    define DXFG_TAPE_LIKELY(condition) __builtin_expect(!!(condition), 1)
+#else
+#    define DXFG_TAPE_LIKELY(condition) (condition)
+#endif
 
 namespace dxfg::tape {
 
@@ -17,11 +28,12 @@ enum class TimeMode : std::uint8_t { DEFAULT, MESSAGE, NONE, FIELD };
 
 /// The options of a tape address.
 struct Options {
-    static constexpr int OPT_SIZE = 32;
+    static constexpr int OPT_SIZE = 8;
 
     Format format = Format::BINARY;
     TimeMode time = TimeMode::DEFAULT;
-    /// The value of "opt", empty when it is not given.
+    /// Whether "opt" is given, and its value: "hs" or empty.
+    bool optGiven = false;
     char opt[OPT_SIZE] = {};
 };
 
@@ -29,31 +41,304 @@ struct Options {
 /// On success path gets the file name allocated with malloc (the caller frees it).
 bool parseAddress(const char *address, char *&path, Options &options, Error &error);
 
+/// The settings of a writer that only the tests change.
+struct WriterConfig {
+    /// The size of each of the two buffers of the file, 0 for the default.
+    std::size_t bufferSize = 0;
+    /// The seam on the file layer.
+    WriteHook hook;
+    /// The wall clock in milliseconds, nullptr for the clock of the system.
+    std::int64_t (*clock)() = nullptr;
+};
+
 /// A writer of a tape. It is allocated with malloc and constructed in place, so the writer needs no C++ runtime
-/// library (operator new lives there).
+/// library (operator new lives there). Each function that returns int32_t returns DXFG_EXECUTE_SUCCESSFULLY,
+/// DXFG_EXECUTE_FAIL with the error in error(), or a documented positive code.
+///
+/// The calls of a record encode it as they come, into the stage: the symbol first, then each field set in the order
+/// of the record, so that the end of the record only adds the header and copies the bytes into the message. The
+/// common calls are inline (the exported functions call them), the rest is in writer.cpp. A field set out of order
+/// (or twice) turns the record to the stored form: the values are kept by field and encoded at the end of the record.
 class Writer {
   public:
-    static Writer *open(const char *address, Error &error);
+    static Writer *open(const char *address, Error &error, const WriterConfig *config = nullptr);
     static void release(Writer *writer);
 
     int32_t close();
+
+    int32_t findField(int32_t record, const char *name, int32_t *field);
+
+    DXFG_TAPE_INLINE int32_t beginRecord(int32_t record, const char *symbol, int32_t symbolLength, int32_t eventFlags,
+                        int64_t timeMillis) {
+        const auto size = static_cast<std::uint32_t>(symbolLength);
+
+        if (DXFG_TAPE_LIKELY(state_ == State::IDLE && binary_ && static_cast<std::uint32_t>(record) < recordCount_ &&
+                             size <= FAST_SYMBOL_SIZE && (symbol != nullptr || size == 0) && !sink_.failed()) &&
+            DXFG_TAPE_LIKELY(stageSymbol(symbol, size))) {
+            openRecord(record, eventFlags, timeMillis);
+            return DXFG_TAPE_SUCCESS;
+        }
+
+        return beginRecordSlow(record, symbol, symbolLength, eventFlags, timeMillis);
+    }
+
+    DXFG_TAPE_INLINE int32_t setInt(int32_t field, int32_t value) {
+        const auto index = static_cast<std::uint32_t>(field);
+
+        if (DXFG_TAPE_LIKELY(index == next_ && !sink_.failed())) {
+            const FieldInfo info = fields_[index];
+
+            if (DXFG_TAPE_LIKELY((info.setters & SET_INT) != 0)) {
+                unsigned char *p = stage_ + stageSize_;
+
+                if (info.kind != Kind::UTF_CHAR) {
+                    p = encoding::putCompactWide(p, value);
+                } else if (static_cast<std::uint32_t>(value) <= 0x7F) {
+                    *p++ = static_cast<unsigned char>(value); // an ASCII char; the others take the slow path
+                } else {
+                    return setSlow(field, value, Setter::INT);
+                }
+
+                values_[index] = value;
+                stageSize_ = static_cast<std::size_t>(p - stage_);
+                next_ = index + 1;
+                return DXFG_TAPE_SUCCESS;
+            }
+        }
+
+        return setSlow(field, value, Setter::INT);
+    }
+
+    DXFG_TAPE_INLINE int32_t setLong(int32_t field, int64_t value) {
+        return setLongField(field, value, SET_LONG, Setter::LONG);
+    }
+
+    DXFG_TAPE_INLINE int32_t setWideDecimal(int32_t field, int64_t raw) {
+        return setLongField(field, raw, SET_WIDE_DECIMAL, Setter::WIDE_DECIMAL);
+    }
+
+    int32_t setString(int32_t field, const char *value, int32_t length);
+
+    DXFG_TAPE_INLINE int32_t endRecord() {
+        if (DXFG_TAPE_LIKELY(next_ != NO_FIELD && encoder_.recordFlags(eventFlags_ & qd::REMOVE_EVENT) == 0 &&
+                             !sink_.failed())) {
+            // The fields that are not set: 0, a null string (-1) for a string.
+            unsigned char *p = stage_ + stageSize_;
+
+            for (auto i = static_cast<std::uint32_t>(next_); i < fieldEnd_; i++) {
+                *p++ = fields_[i].kind == Kind::CHAR_ARRAY ? qd::NULL_STRING_BYTE : 0x00;
+            }
+
+            stageSize_ = static_cast<std::size_t>(p - stage_);
+            return writeStaged(fieldStart_);
+        }
+
+        return endRecordSlow();
+    }
+
+    int32_t endBatch();
 
     const Error &error() const {
         return error_;
     }
 
-    Error &error() {
-        return error_;
+  private:
+    enum class State : std::uint8_t { IDLE, IN_RECORD, FAILED, CLOSED };
+
+    // The kind of a call that sets a field.
+    enum class Setter : std::uint8_t { INT, LONG, WIDE_DECIMAL, STRING };
+
+    // How a field is encoded: a compact number (a SHORT_STRING too, which a string can also set), a UTF char, a char
+    // array, or one of the virtual time fields of time=field (not encoded with the fields).
+    enum class Kind : std::uint8_t { NUMBER, SHORT_STRING, UTF_CHAR, CHAR_ARRAY, VIRTUAL };
+
+    // The setters that a field takes.
+    static constexpr std::uint8_t SET_INT = 1;
+    static constexpr std::uint8_t SET_LONG = 2;
+    static constexpr std::uint8_t SET_WIDE_DECIMAL = 4;
+    static constexpr std::uint8_t SET_STRING = 8;
+
+    struct FieldInfo {
+        Kind kind;
+        std::uint8_t setters;
+    };
+
+    // The fields of a record for the writer (with the virtual ones first) at fieldStart in fieldInfo_, then a field
+    // that no setter takes (the end).
+    struct RecordInfo {
+        std::uint32_t fieldStart;
+        std::uint16_t fieldEnd;
+        std::uint16_t eventFieldEnd;
+    };
+
+    static constexpr int32_t DXFG_TAPE_SUCCESS = 0;
+    // Wider than a field index, so that no index (not even that of the field -1) matches it.
+    static constexpr std::uint64_t NO_FIELD = ~std::uint64_t{0};
+    // The longest symbol that beginRecord() stages without the slow path; the stage always has room for it.
+    static constexpr std::uint32_t FAST_SYMBOL_SIZE = 256;
+    // The room of the stage for the end of a record (the time of the record of REMOVE_EVENT), with slack.
+    static constexpr std::size_t STAGE_TAIL = 32;
+    static constexpr std::size_t NULL_STRING = SIZE_MAX;
+
+    Writer() = default;
+    ~Writer();
+
+    bool init(const char *path, const Options &options, const WriterConfig &config, Error &error);
+
+    // The virtual time fields of time=field come first in the fields of a writer.
+    int32_t virtualFieldCount() const {
+        return virtualFieldCountOf(time_);
     }
 
-  private:
-    Writer() = default;
+    DXFG_TAPE_INLINE int32_t setLongField(int32_t field, int64_t value, std::uint8_t setter, Setter kind) {
+        const auto index = static_cast<std::uint32_t>(field);
 
-    File file_;
+        if (DXFG_TAPE_LIKELY(index == next_ && !sink_.failed() && (fields_[index].setters & setter) != 0)) {
+            values_[index] = value;
+            stageSize_ = static_cast<std::size_t>(encoding::putCompactWide(stage_ + stageSize_, value) - stage_);
+            next_ = index + 1;
+            return DXFG_TAPE_SUCCESS;
+        }
+
+        return setSlow(field, value, kind);
+    }
+
+    // Stages the symbol when it has a cipher or is ASCII: FD, the length and the chars (CESU-8 of ASCII is ASCII).
+    DXFG_TAPE_INLINE bool stageSymbol(const char *symbol, std::uint32_t size) {
+        const std::int32_t cipher = size <= 7 ? encoding::pentaCipher(symbol, size) : 0;
+        cipher_ = cipher;
+
+        if (cipher != 0) {
+            stageSize_ = 0;
+            return true;
+        }
+
+        unsigned char *p = stage_;
+        *p++ = 0xFD;
+        p = encoding::putCompactInt(p, static_cast<std::int32_t>(size));
+        stageSize_ = static_cast<std::size_t>(p - stage_) + size;
+        return encoding::copyAscii(p, symbol, size);
+    }
+
+    DXFG_TAPE_INLINE void openRecord(int32_t record, int32_t eventFlags, int64_t timeMillis) {
+        const RecordInfo &info = records_[record];
+        record_ = record;
+        eventFlags_ = eventFlags;
+        timeMillis_ = timeMillis;
+        fields_ = fieldInfo_ + info.fieldStart;
+        fieldEnd_ = info.fieldEnd;
+        eventFieldEnd_ = info.eventFieldEnd;
+        fieldStart_ = stageSize_;
+        recordFailed_ = false;
+        direct_ = true;
+        state_ = State::IN_RECORD;
+
+        if (time_ == TapeTime::FIELD) {
+            // time=field: the virtual fields start with the time of the record (TimeSequenceUtil).
+            eventTime_ = encoding::secondsOf(timeMillis);
+            eventSequence_ = encoding::millisOf(timeMillis) << 22;
+            next_ = 2;
+        } else {
+            next_ = 0;
+        }
+    }
+
+    // The time sequence of the event: from the virtual fields with time=field, else from the time of the record.
+    int64_t eventTimeSequence() {
+        if (time_ == TapeTime::FIELD) {
+            return encoding::timeSequence(eventTime_, eventSequence_);
+        }
+
+        if (timeMillis_ != lastTimeMillis_) {
+            lastTimeMillis_ = timeMillis_;
+            lastTimeSequence_ = timeMillis_ != 0 ? encoding::timeSequenceOfMillis(timeMillis_) : 0;
+        }
+
+        return lastTimeSequence_;
+    }
+
+    // Writes the open record: the symbol at the start of the stage, the fields from fieldsStart to its end.
+    int32_t writeStaged(std::size_t fieldsStart) {
+        state_ = State::IDLE;
+        next_ = NO_FIELD;
+        EncodedRecord record;
+        record.record = record_;
+        record.eventFlags = eventFlags_;
+        record.eventTimeSequence = eventTimeSequence();
+        record.cipher = cipher_;
+        record.symbol = stage_;
+        record.symbolSize = cipher_ != 0 ? 0 : fieldStart_;
+        record.fields = stage_ + fieldsStart;
+        record.fieldsSize = stageSize_ - fieldsStart;
+
+        if (DXFG_TAPE_LIKELY(encoder_.writeRecord(record))) {
+            return DXFG_TAPE_SUCCESS;
+        }
+
+        return failEncode();
+    }
+
+#if defined(__GNUC__) || defined(__clang__)
+    __attribute__((format(printf, 3, 4)))
+#endif
+    int32_t fail(int32_t code, const char *format, ...);
+
+    bool checkIo();
+    int32_t checkCall(const char *call, bool inRecord);
+    int32_t failRecord();
+    int32_t failEncode();
+    int32_t prepareField(int32_t field, Setter setter, Kind &kind);
+    int32_t beginRecordSlow(int32_t record, const char *symbol, int32_t symbolLength, int32_t eventFlags,
+                            int64_t timeMillis);
+    int32_t setSlow(int32_t field, int64_t value, Setter setter);
+    int32_t storeValue(std::uint32_t field, int64_t value);
+    void toStored();
+    bool reserveStage(std::size_t size);
+    int32_t endRecordSlow();
+    void leaveRecord(State state);
+
+    // The fast path of the calls inside a record (keep these together): the field that the next set may encode in
+    // order, NO_FIELD when the calls go to the slow path (no record open, the stored form, a failed call).
+    std::uint64_t next_ = NO_FIELD;
+    std::uint32_t fieldEnd_ = 0;
+    std::uint32_t eventFieldEnd_ = 0;
+    int32_t eventFlags_ = 0;
+    // The stage of the open record: the symbol (when it has no cipher) up to fieldStart_, the fields after it.
+    unsigned char *stage_ = nullptr;
+    std::size_t stageSize_ = 0;
+    std::size_t fieldStart_ = 0;
+    const FieldInfo *fields_ = nullptr;
+    // The values of the fields set (by the number of the writer): an int sign-extended, a long, a char.
+    int64_t *values_ = nullptr;
+    State state_ = State::IDLE;
+    bool binary_ = false;
+    bool recordFailed_ = false;
+    // Whether the fields of the open record are encoded in order in the stage, else stored by field.
+    bool direct_ = false;
+    TapeTime time_ = TapeTime::MESSAGE;
+    std::uint32_t recordCount_ = 0;
+    int32_t record_ = 0;
+    int32_t cipher_ = 0;
+    int64_t timeMillis_ = 0;
+    int32_t eventTime_ = 0;
+    int32_t eventSequence_ = 0;
+    int64_t lastTimeMillis_ = 0;
+    int64_t lastTimeSequence_ = 0;
+    std::size_t stageCapacity_ = 0;
+    // The strings set: where their encoded bytes are in the stage and their size, NULL_STRING for null.
+    std::size_t *stringOffsets_ = nullptr;
+    std::size_t *stringSizes_ = nullptr;
+    const RecordInfo *records_ = nullptr;
+    const FieldInfo *fieldInfo_ = nullptr;
+    void *tables_ = nullptr;
+    std::size_t maxFieldEnd_ = 0;
+
     Options options_;
+    FileSink sink_;
+    BinaryEncoder encoder_;
     Error error_;
-    bool closed_ = false;
     int32_t closeResult_ = 0;
+    Error recordError_;
 };
 
 } // namespace dxfg::tape

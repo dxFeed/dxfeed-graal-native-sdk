@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 import com.devexperts.qd.DataField;
+import com.devexperts.qd.DataIntField;
 import com.devexperts.qd.DataRecord;
 import com.devexperts.qd.DataScheme;
 import com.devexperts.qd.QDFactory;
@@ -41,6 +42,12 @@ public final class GenerateTapeScheme {
             SerialFieldType.SEQUENCE, SerialFieldType.DATE, SerialFieldType.DECIMAL, SerialFieldType.SHORT_STRING,
             SerialFieldType.WIDE_DECIMAL, SerialFieldType.LONG, SerialFieldType.TIME_MILLIS);
 
+    // The prefix of the names of the event fields (com.devexperts.qd.kit.BuiltinFields.EVENT_FIELDS_PREFIX).
+    private static final String EVENT_FIELDS_PREFIX = "Event";
+
+    // The longest version of QD that the header of a tape can name (binary_encoder.cpp).
+    private static final int MAX_VERSION_LENGTH = 64;
+
     private GenerateTapeScheme() {
     }
 
@@ -56,12 +63,14 @@ public final class GenerateTapeScheme {
         final StringBuilder records = new StringBuilder();
         final List<String> unsupported = new ArrayList<>();
         final Set<String> unknownTypes = new TreeSet<>();
+        final List<String> nameErrors = new ArrayList<>();
         int recordCount = 0;
         int fieldCount = 0;
 
         for (int r = 0; r < scheme.getRecordCount(); r++) {
             final DataRecord record = scheme.getRecord(r);
             final List<String> recordFields = new ArrayList<>();
+            final List<String> recordFieldNames = new ArrayList<>();
             String reason = null;
 
             for (int i = 0; i < record.getIntFieldCount() + record.getObjFieldCount(); i++) {
@@ -84,8 +93,14 @@ public final class GenerateTapeScheme {
                     continue;
                 }
 
+                if (!isPrintableAscii(field.getPropertyName())) {
+                    nameErrors.add("the name of the field " + record.getName() + "." + field.getPropertyName()
+                            + " is not printable ASCII");
+                }
+
                 recordFields.add("    {" + literal(field.getPropertyName()) + ", " + type.getId() + ", " + qdIndex
                         + ", " + object + "},\n");
+                recordFieldNames.add(field.getPropertyName());
             }
 
             if (reason != null) {
@@ -93,18 +108,43 @@ public final class GenerateTapeScheme {
                 continue;
             }
 
+            // The writer applies none of the conversions of BinaryRecordDesc: QD converts only a Profile.Shares
+            // of the DECIMAL type (to the shares of the old format), and the scheme has WIDE_DECIMAL there.
+            if (record.getName().equals("Profile")) {
+                for (int i = 0; i < record.getIntFieldCount(); i++) {
+                    final DataIntField field = record.getIntField(i);
+
+                    if (field.getPropertyName().equals("Shares")
+                            && field.getSerialType().getId() == SerialFieldType.DECIMAL.getId()) {
+                        nameErrors.add("Profile.Shares is DECIMAL: QD writes it converted, the writer does not");
+                    }
+                }
+            }
+
+            // The names go into the tape as they are: the writer writes them byte by byte.
+            if (!isPrintableAscii(record.getName())) {
+                nameErrors.add("the name of the record " + literal(record.getName()) + " is not printable ASCII");
+            }
+
+            final int eventFields = countEventFields(recordFieldNames);
             fields.append("const Field FIELDS_").append(recordCount).append("[] = {\n");
             recordFields.forEach(fields::append);
             fields.append("};\n\n");
             records.append("    {").append(literal(record.getName())).append(", ").append(record.getId()).append(", ")
                     .append(record.hasTime()).append(", FIELDS_").append(recordCount).append(", ")
-                    .append(recordFields.size()).append("},\n");
+                    .append(recordFields.size()).append(", ").append(eventFields).append("},\n");
             recordCount++;
             fieldCount += recordFields.size();
         }
 
-        final List<String> errors = new ArrayList<>();
+        final List<String> errors = new ArrayList<>(nameErrors);
         unknownTypes.forEach(type -> errors.add("the serial type " + type + " is unknown to the writer"));
+
+        // The writer composes the header of a tape in a fixed buffer (binary_encoder.cpp).
+        if (!isPrintableAscii(version) || version.length() > MAX_VERSION_LENGTH) {
+            errors.add("the version of QD " + literal(version) + " is not printable ASCII of at most "
+                    + MAX_VERSION_LENGTH + " chars");
+        }
         unsupported.stream().filter(line -> OPRA_RECORDS.contains(line.split("[:#&.]")[0]))
                 .forEach(line -> errors.add("the OPRA record " + line + " is not supported"));
 
@@ -132,6 +172,22 @@ public final class GenerateTapeScheme {
         write(Path.of(args[0]), source);
         write(Path.of(args[1]), report);
         System.out.print(report);
+    }
+
+    // BinaryRecordDesc.countEventFields: the number of the leading fields named "Event..." (BuiltinFields), the fields
+    // that a record with the REMOVE_EVENT flag keeps.
+    private static int countEventFields(final List<String> names) {
+        int count = 0;
+
+        while (count < names.size() && names.get(count).startsWith(EVENT_FIELDS_PREFIX)) {
+            count++;
+        }
+
+        return count;
+    }
+
+    private static boolean isPrintableAscii(final String text) {
+        return text.chars().allMatch(c -> c >= 0x20 && c < 0x7F);
     }
 
     // A C string literal; the names of the scheme are ASCII, anything else is escaped.

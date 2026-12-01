@@ -4,7 +4,12 @@
 #include "writer.hpp"
 
 #include "dxfg_v4_tape.h"
+#include "encoding.hpp"
+#include "qd_constants.hpp"
+#include "scheme.hpp"
 
+#include <cstdarg>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 
@@ -92,24 +97,17 @@ bool applyOption(Span item, Options &options, unsigned &seen, Error &error) {
     } else if (key.is("opt")) {
         bit = 8;
 
-        if (value.size >= sizeof(options.opt)) {
-            error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The value of opt is too long: %.*s",
+        // The protocol options of QD (ProtocolOption): "hs" (HISTORY_SNAPSHOT) is the only one; QD ignores an
+        // unknown one, the writer rejects it.
+        if (!value.is("hs") && value.size != 0) {
+            error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "Unsupported opt=%.*s: hs or empty",
                       static_cast<int>(value.size), value.begin);
             return false;
         }
 
-        for (std::size_t i = 0; i < value.size; i++) {
-            const char c = value.begin[i];
-
-            if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'))) {
-                error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "Unsupported opt=%.*s: letters only",
-                          static_cast<int>(value.size), value.begin);
-                return false;
-            }
-        }
-
         std::memcpy(options.opt, value.begin, value.size);
         options.opt[value.size] = '\0';
+        options.optGiven = true;
     } else {
         error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
                   "Unsupported option \"%.*s\" of the address: format, time, saveAs or opt",
@@ -124,6 +122,48 @@ bool applyOption(Span item, Options &options, unsigned &seen, Error &error) {
     }
 
     seen |= bit;
+    return true;
+}
+
+bool endsWithIgnoringCase(Span text, const char *suffix) {
+    const std::size_t size = std::strlen(suffix);
+
+    if (text.size < size) {
+        return false;
+    }
+
+    for (std::size_t i = 0; i < size; i++) {
+        char c = text.begin[text.size - size + i];
+        c = c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+
+        if (c != suffix[i]) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+// The names that QD's FileWriterImpl treats in its own way: it compresses a .gz or .zip file
+// (StreamCompression.detectCompressionByExtension) and needs the option "split" for a name with the timestamp marker.
+bool checkFileName(Span path, const char *address, Error &error) {
+    if (endsWithIgnoringCase(path, ".gz") || endsWithIgnoringCase(path, ".zip")) {
+        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "Compressed tapes (.gz, .zip) are not supported: %s", address);
+        return false;
+    }
+
+    std::size_t name = path.size;
+
+    while (name > 0 && path.begin[name - 1] != '/' && path.begin[name - 1] != '\\') {
+        name--;
+    }
+
+    if (std::memchr(path.begin + name, '~', path.size - name) != nullptr) {
+        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+                  "The file name has the timestamp marker '~' of split tapes, which are not supported: %s", address);
+        return false;
+    }
+
     return true;
 }
 
@@ -178,6 +218,10 @@ bool parseAddress(const char *address, char *&path, Options &options, Error &err
         return false;
     }
 
+    if (!checkFileName(Span{begin, end}, address, error)) {
+        return false;
+    }
+
     path = static_cast<char *>(std::malloc(end + 1));
 
     if (path == nullptr) {
@@ -190,7 +234,45 @@ bool parseAddress(const char *address, char *&path, Options &options, Error &err
     return true;
 }
 
-Writer *Writer::open(const char *address, Error &error) {
+
+namespace {
+
+const char *serialTypeName(int32_t serialType) {
+    switch (serialType) {
+    case qd::UTF_CHAR:
+        return "UTF_CHAR";
+    case qd::COMPACT_INT:
+        return "COMPACT_INT";
+    case qd::UTF_CHAR_ARRAY:
+        return "UTF_CHAR_ARRAY";
+    case qd::DECIMAL:
+        return "DECIMAL";
+    case qd::SHORT_STRING:
+        return "SHORT_STRING";
+    case qd::TIME_SECONDS:
+        return "TIME_SECONDS";
+    case qd::SEQUENCE:
+        return "SEQUENCE";
+    case qd::DATE:
+        return "DATE";
+    case qd::LONG:
+        return "LONG";
+    case qd::WIDE_DECIMAL:
+        return "WIDE_DECIMAL";
+    case qd::TIME_MILLIS:
+        return "TIME_MILLIS";
+    default:
+        return "unknown";
+    }
+}
+
+void writeToSink(void *sink, const unsigned char *data, std::size_t size) {
+    static_cast<FileSink *>(sink)->write(data, size);
+}
+
+} // namespace
+
+Writer *Writer::open(const char *address, Error &error, const WriterConfig *config) {
     Options options;
     char *path = nullptr;
 
@@ -206,17 +288,135 @@ Writer *Writer::open(const char *address, Error &error) {
         return nullptr;
     }
 
+    const WriterConfig defaults;
     auto *writer = new (memory, InPlace{}) Writer();
-    writer->options_ = options;
-    const bool created = writer->file_.create(path, error);
+    const bool initialized = writer->init(path, options, config != nullptr ? *config : defaults, error);
     std::free(path);
 
-    if (!created) {
+    if (!initialized) {
         release(writer);
         return nullptr;
     }
 
     return writer;
+}
+
+bool Writer::init(const char *path, const Options &options, const WriterConfig &config, Error &error) {
+    options_ = options;
+    binary_ = options.format == Format::BINARY;
+
+    switch (options.time) {
+    case TimeMode::MESSAGE:
+        time_ = TapeTime::MESSAGE;
+        break;
+    case TimeMode::NONE:
+        time_ = TapeTime::NONE;
+        break;
+    case TimeMode::FIELD:
+        time_ = TapeTime::FIELD;
+        break;
+    case TimeMode::DEFAULT:
+        // FileFormat.getTimestampsType: heartbeats in a binary tape, the time fields in a text one.
+        time_ = options.format == Format::BINARY ? TapeTime::MESSAGE : TapeTime::FIELD;
+        break;
+    }
+
+    // The fields of each record for the writer: the virtual ones, the fields of the record and the end.
+    const auto virtualCount = static_cast<std::size_t>(virtualFieldCount());
+    const auto recordCount = static_cast<std::size_t>(scheme::RECORD_COUNT);
+    std::size_t fieldCount = 0;
+    std::size_t maxFieldCount = 0;
+
+    for (std::size_t record = 0; record < recordCount; record++) {
+        const auto count = static_cast<std::size_t>(scheme::RECORDS[record].fieldCount);
+        fieldCount += virtualCount + count + 1;
+        maxFieldCount = count > maxFieldCount ? count : maxFieldCount;
+    }
+
+    recordCount_ = static_cast<std::uint32_t>(recordCount);
+    maxFieldEnd_ = virtualCount + maxFieldCount;
+    tables_ = std::malloc(recordCount * sizeof(RecordInfo) + fieldCount * sizeof(FieldInfo));
+    values_ = static_cast<int64_t *>(std::calloc(maxFieldEnd_ + 1, sizeof(int64_t)));
+    stringOffsets_ = static_cast<std::size_t *>(std::calloc(maxFieldEnd_ + 1, sizeof(std::size_t)));
+    stringSizes_ = static_cast<std::size_t *>(std::calloc(maxFieldEnd_ + 1, sizeof(std::size_t)));
+    stageCapacity_ = 1 + encoding::MAX_COMPACT_INT + FAST_SYMBOL_SIZE +
+                     encoding::MAX_COMPACT_LONG * (maxFieldEnd_ + 1) + STAGE_TAIL;
+    stage_ = static_cast<unsigned char *>(std::malloc(stageCapacity_));
+
+    if (tables_ == nullptr || values_ == nullptr || stringOffsets_ == nullptr || stringSizes_ == nullptr ||
+        stage_ == nullptr) {
+        error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for a writer");
+        return false;
+    }
+
+    auto *records = static_cast<RecordInfo *>(tables_);
+    auto *fields = reinterpret_cast<FieldInfo *>(records + recordCount);
+    std::size_t next = 0;
+
+    for (std::size_t record = 0; record < recordCount; record++) {
+        const scheme::Record &found = scheme::RECORDS[record];
+        records[record].fieldStart = static_cast<std::uint32_t>(next);
+        records[record].fieldEnd = static_cast<std::uint16_t>(virtualCount + static_cast<std::size_t>(found.fieldCount));
+        records[record].eventFieldEnd =
+            static_cast<std::uint16_t>(virtualCount + static_cast<std::size_t>(found.eventFieldCount));
+
+        for (std::size_t i = 0; i < virtualCount; i++) {
+            fields[next++] = FieldInfo{Kind::VIRTUAL, SET_INT};
+        }
+
+        for (int32_t i = 0; i < found.fieldCount; i++) {
+            switch (found.fields[i].serialType) {
+            case qd::UTF_CHAR:
+                fields[next++] = FieldInfo{Kind::UTF_CHAR, SET_INT | SET_STRING};
+                break;
+            case qd::UTF_CHAR_ARRAY:
+                fields[next++] = FieldInfo{Kind::CHAR_ARRAY, SET_STRING};
+                break;
+            case qd::SHORT_STRING:
+                fields[next++] = FieldInfo{Kind::SHORT_STRING, SET_INT | SET_STRING};
+                break;
+            case qd::WIDE_DECIMAL:
+                fields[next++] = FieldInfo{Kind::NUMBER, SET_LONG | SET_WIDE_DECIMAL};
+                break;
+            case qd::LONG:
+            case qd::TIME_MILLIS:
+                fields[next++] = FieldInfo{Kind::NUMBER, SET_LONG};
+                break;
+            default:
+                fields[next++] = FieldInfo{Kind::NUMBER, SET_INT};
+                break;
+            }
+        }
+
+        fields[next++] = FieldInfo{Kind::NUMBER, 0};
+    }
+
+    records_ = records;
+    fieldInfo_ = fields;
+
+    if (options_.format == Format::BINARY) {
+        BinaryEncoder::Config encoderConfig;
+        encoderConfig.time = time_;
+        // TapeConnector: opt is the supported set of QD ("hs") unless given.
+        encoderConfig.opt = options_.optGiven ? options_.opt : "hs";
+        encoderConfig.output.context = &sink_;
+        encoderConfig.output.write = &writeToSink;
+        encoderConfig.clock = config.clock != nullptr ? config.clock : &wallClockMillis;
+
+        if (!encoder_.init(encoderConfig, error)) {
+            return false;
+        }
+    }
+
+    return sink_.open(path, config.bufferSize, config.hook, error);
+}
+
+Writer::~Writer() {
+    std::free(stage_);
+    std::free(values_);
+    std::free(stringOffsets_);
+    std::free(stringSizes_);
+    std::free(tables_);
 }
 
 void Writer::release(Writer *writer) {
@@ -230,14 +430,471 @@ void Writer::release(Writer *writer) {
     std::free(writer);
 }
 
+int32_t Writer::fail(int32_t code, const char *format, ...) {
+    // An error of the file stays: it is the reason why the writer cannot write anymore.
+    if (error_.code != DXFG_V4_TAPE_ERROR_IO) {
+        va_list arguments;
+        va_start(arguments, format);
+        error_.setV(code, format, arguments);
+        va_end(arguments);
+    }
+
+    return DXFG_EXECUTE_FAIL;
+}
+
+void Writer::leaveRecord(State state) {
+    state_ = state;
+    next_ = NO_FIELD;
+    direct_ = false;
+}
+
+bool Writer::checkIo() {
+    if (state_ == State::FAILED) {
+        return false;
+    }
+
+    if (sink_.failed()) {
+        sink_.copyError(error_);
+        leaveRecord(State::FAILED);
+        return false;
+    }
+
+    return true;
+}
+
+int32_t Writer::checkCall(const char *call, bool inRecord) {
+    if (state_ == State::CLOSED) {
+        return fail(DXFG_V4_TAPE_ERROR_INVALID_STATE, "Cannot %s: the writer is closed", call);
+    }
+
+    if (!checkIo()) {
+        return DXFG_EXECUTE_FAIL;
+    }
+
+    if (inRecord && state_ != State::IN_RECORD) {
+        return fail(DXFG_V4_TAPE_ERROR_INVALID_STATE, "Cannot %s: no record is open", call);
+    }
+
+    if (!inRecord && state_ == State::IN_RECORD) {
+        fail(DXFG_V4_TAPE_ERROR_INVALID_STATE, "Cannot %s: a record is open, end it first", call);
+        return failRecord();
+    }
+
+    return DXFG_EXECUTE_SUCCESSFULLY;
+}
+
+int32_t Writer::failRecord() {
+    // The first error inside a record is the one that its end returns; the rest of the record takes the slow path.
+    if (!recordFailed_) {
+        recordFailed_ = true;
+        recordError_ = error_;
+    }
+
+    next_ = NO_FIELD;
+    direct_ = false;
+    return DXFG_EXECUTE_FAIL;
+}
+
+int32_t Writer::failEncode() {
+    return fail(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory to encode a record of %s", scheme::RECORDS[record_].name);
+}
+
 int32_t Writer::close() {
-    if (closed_) {
+    if (state_ == State::CLOSED) {
         return closeResult_;
     }
 
-    closed_ = true;
-    closeResult_ = file_.close(error_) ? DXFG_EXECUTE_SUCCESSFULLY : DXFG_EXECUTE_FAIL;
+    const bool discarded = state_ == State::IN_RECORD;
+
+    if (checkIo() && options_.format == Format::BINARY) {
+        encoder_.finish();
+    }
+
+    Error ioError;
+    const bool closed = sink_.close(ioError);
+    leaveRecord(State::CLOSED);
+
+    if (!closed) {
+        error_ = ioError;
+        closeResult_ = DXFG_EXECUTE_FAIL;
+    } else {
+        closeResult_ = discarded ? DXFG_V4_TAPE_RECORD_DISCARDED : DXFG_EXECUTE_SUCCESSFULLY;
+    }
+
     return closeResult_;
+}
+
+int32_t Writer::findField(int32_t record, const char *name, int32_t *field) {
+    if (record < 0 || record >= scheme::RECORD_COUNT) {
+        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "There is no record %d", record);
+    }
+
+    if (name == nullptr || field == nullptr) {
+        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The name of the field and the result must not be NULL");
+    }
+
+    const scheme::Record &found = scheme::RECORDS[record];
+    const int32_t virtualCount = virtualFieldCount();
+
+    if (virtualCount != 0 && std::strcmp(name, qd::EVENT_TIME) == 0) {
+        *field = 0;
+        return DXFG_EXECUTE_SUCCESSFULLY;
+    }
+
+    if (virtualCount != 0 && std::strcmp(name, qd::EVENT_SEQUENCE) == 0) {
+        *field = 1;
+        return DXFG_EXECUTE_SUCCESSFULLY;
+    }
+
+    for (int32_t i = 0; i < found.fieldCount; i++) {
+        if (std::strcmp(name, found.fields[i].name) == 0) {
+            *field = virtualCount + i;
+            return DXFG_EXECUTE_SUCCESSFULLY;
+        }
+    }
+
+    return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The record %s has no field %s", found.name, name);
+}
+
+bool Writer::reserveStage(std::size_t size) {
+    // The room for the size asked and for the rest of the fields of a record, so that a set in order never checks.
+    const std::size_t reserve = encoding::MAX_COMPACT_LONG * (maxFieldEnd_ + 1) + STAGE_TAIL;
+
+    if (size > SIZE_MAX / 2 - reserve) {
+        return false;
+    }
+
+    const std::size_t needed = size + reserve;
+
+    if (needed <= stageCapacity_) {
+        return true;
+    }
+
+    const std::size_t capacity = needed > stageCapacity_ * 2 ? needed : stageCapacity_ * 2;
+    auto *grown = static_cast<unsigned char *>(std::realloc(stage_, capacity));
+
+    if (grown == nullptr) {
+        return false;
+    }
+
+    stage_ = grown;
+    stageCapacity_ = capacity;
+    return true;
+}
+
+int32_t Writer::beginRecordSlow(int32_t record, const char *symbol, int32_t symbolLength, int32_t eventFlags,
+                                int64_t timeMillis) {
+    if (const int32_t result = checkCall("begin a record", false); result != DXFG_EXECUTE_SUCCESSFULLY) {
+        return result;
+    }
+
+    if (options_.format == Format::TEXT) {
+        return fail(DXFG_V4_TAPE_ERROR_INVALID_STATE, "The text format does not write records yet");
+    }
+
+    if (record < 0 || record >= scheme::RECORD_COUNT) {
+        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "There is no record %d", record);
+    }
+
+    if (symbolLength < 0 || (symbol == nullptr && symbolLength > 0)) {
+        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "Wrong symbol: %s with the length %d",
+                    symbol == nullptr ? "NULL" : "a string", symbolLength);
+    }
+
+    const auto size = static_cast<std::size_t>(symbolLength);
+    encoding::Utf16Measure measure;
+
+    if (!encoding::measureUtf8(symbol, size, measure)) {
+        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The symbol is not valid UTF-8");
+    }
+
+    // The symbol staged: its cipher, or FD, its length and its CESU-8 bytes.
+    const int32_t cipher = encoding::pentaCipher(symbol, size);
+
+    if (!reserveStage(cipher != 0 ? 0 : 1 + encoding::MAX_COMPACT_INT + measure.bytes)) {
+        return fail(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for a symbol of %zu bytes", size);
+    }
+
+    cipher_ = cipher;
+    stageSize_ = 0;
+
+    if (cipher == 0) {
+        unsigned char *p = stage_;
+        *p++ = 0xFD;
+        p = encoding::putCompactInt(p, static_cast<int32_t>(measure.units));
+        p = encoding::putCesu8(p, symbol, size);
+        stageSize_ = static_cast<std::size_t>(p - stage_);
+    }
+
+    openRecord(record, eventFlags, timeMillis);
+    return DXFG_EXECUTE_SUCCESSFULLY;
+}
+
+int32_t Writer::prepareField(int32_t field, Setter setter, Kind &kind) {
+    static constexpr const char *SETTERS[] = {"an int", "a long", "a WideDecimal", "a string"};
+    static constexpr std::uint8_t BITS[] = {SET_INT, SET_LONG, SET_WIDE_DECIMAL, SET_STRING};
+
+    if (const int32_t result = checkCall("set a field", true); result != DXFG_EXECUTE_SUCCESSFULLY) {
+        return result;
+    }
+
+    const scheme::Record &record = scheme::RECORDS[record_];
+    const int32_t virtualCount = virtualFieldCount();
+
+    if (field < 0 || static_cast<std::uint32_t>(field) >= fieldEnd_) {
+        fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The record %s has no field %d", record.name, field);
+        return failRecord();
+    }
+
+    const FieldInfo info = fields_[field];
+
+    if ((info.setters & BITS[static_cast<int>(setter)]) == 0) {
+        const char *name;
+        int32_t serialType;
+
+        if (field < virtualCount) {
+            name = field == 0 ? qd::EVENT_TIME : qd::EVENT_SEQUENCE;
+            serialType = field == 0 ? qd::TIME_SECONDS : qd::SEQUENCE;
+        } else {
+            name = record.fields[field - virtualCount].name;
+            serialType = record.fields[field - virtualCount].serialType;
+        }
+
+        fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The field %s.%s is %s: it cannot be set from %s", record.name, name,
+             serialTypeName(serialType), SETTERS[static_cast<int>(setter)]);
+        return failRecord();
+    }
+
+    kind = info.kind;
+    return DXFG_EXECUTE_SUCCESSFULLY;
+}
+
+void Writer::toStored() {
+    if (!direct_) {
+        return;
+    }
+
+    // The fields after the ones set in order are not set yet.
+    for (auto i = static_cast<std::uint32_t>(next_); i < fieldEnd_; i++) {
+        values_[i] = 0;
+        stringOffsets_[i] = NULL_STRING;
+    }
+
+    direct_ = false;
+    next_ = NO_FIELD;
+}
+
+int32_t Writer::storeValue(std::uint32_t field, int64_t value) {
+    if (field < static_cast<std::uint32_t>(virtualFieldCount())) {
+        (field == 0 ? eventTime_ : eventSequence_) = static_cast<int32_t>(value);
+        return DXFG_EXECUTE_SUCCESSFULLY;
+    }
+
+    if (field == next_) {
+        unsigned char *p = stage_ + stageSize_;
+        p = fields_[field].kind == Kind::UTF_CHAR ? encoding::putUtfChar(p, static_cast<std::uint32_t>(value))
+                                                  : encoding::putCompactLong(p, value);
+        stageSize_ = static_cast<std::size_t>(p - stage_);
+        next_ = field + 1;
+    } else {
+        toStored();
+    }
+
+    values_[field] = value;
+    return DXFG_EXECUTE_SUCCESSFULLY;
+}
+
+int32_t Writer::setSlow(int32_t field, int64_t value, Setter setter) {
+    Kind kind = Kind::NUMBER;
+
+    if (const int32_t result = prepareField(field, setter, kind); result != DXFG_EXECUTE_SUCCESSFULLY) {
+        return result;
+    }
+
+    // BufferedOutput.writeUTFChar takes a code point.
+    if (kind == Kind::UTF_CHAR && static_cast<std::uint64_t>(value) > encoding::MAX_CODE_POINT) {
+        fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The value %d of a UTF_CHAR field is not a code point",
+             static_cast<int32_t>(value));
+        return failRecord();
+    }
+
+    return storeValue(static_cast<std::uint32_t>(field), value);
+}
+
+int32_t Writer::setString(int32_t field, const char *value, int32_t length) {
+    Kind kind = Kind::NUMBER;
+
+    if (const int32_t result = prepareField(field, Setter::STRING, kind); result != DXFG_EXECUTE_SUCCESSFULLY) {
+        return result;
+    }
+
+    if (length < 0 || (value == nullptr && length > 0)) {
+        fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "Wrong string: %s with the length %d",
+             value == nullptr ? "NULL" : "a string", length);
+        return failRecord();
+    }
+
+    const auto size = static_cast<std::size_t>(length);
+    const auto *bytes = reinterpret_cast<const unsigned char *>(value);
+    encoding::Utf16Measure measure;
+
+    if (!encoding::measureUtf8(value, size, measure)) {
+        fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The string is not valid UTF-8");
+        return failRecord();
+    }
+
+    const auto index = static_cast<std::uint32_t>(field);
+
+    if (kind == Kind::UTF_CHAR) {
+        // A char: the empty string is 0.
+        uint32_t codePoint = 0;
+
+        if (size != 0 && encoding::decodeUtf8(bytes, size, codePoint) != size) {
+            fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "A UTF_CHAR field takes one char, not %zu", measure.units);
+            return failRecord();
+        }
+
+        return storeValue(index, static_cast<int32_t>(codePoint));
+    }
+
+    if (kind == Kind::SHORT_STRING) {
+        // ShortString.encode: up to 4 chars of 0..0xFF in an int, the zero chars skipped.
+        uint32_t code = 0;
+        std::size_t chars = 0;
+
+        for (std::size_t i = 0; i < size; chars++) {
+            uint32_t codePoint = 0;
+            i += encoding::decodeUtf8(bytes + i, size - i, codePoint);
+
+            if (codePoint > 0xFF || chars == 4) {
+                fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+                     "A SHORT_STRING field takes up to 4 chars from U+0000 to U+00FF");
+                return failRecord();
+            }
+
+            if (codePoint != 0) {
+                code = code << 8 | codePoint;
+            }
+        }
+
+        return storeValue(index, static_cast<int32_t>(code));
+    }
+
+    // UTF_CHAR_ARRAY (IOUtil.writeCharArray): -1 for the null string of QD (NULL), else the length in UTF-16 units and
+    // each unit as a UTF char, encoded now into the stage.
+    const bool inOrder = index == next_;
+
+    if (!inOrder) {
+        toStored();
+    }
+
+    if (value == nullptr) {
+        stringOffsets_[index] = NULL_STRING;
+
+        if (inOrder) {
+            stage_[stageSize_++] = qd::NULL_STRING_BYTE;
+            next_ = index + 1;
+        }
+
+        return DXFG_EXECUTE_SUCCESSFULLY;
+    }
+
+    if (measure.bytes > SIZE_MAX / 2 || !reserveStage(stageSize_ + encoding::MAX_COMPACT_INT + measure.bytes)) {
+        fail(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for a string of %zu bytes", size);
+        return failRecord();
+    }
+
+    unsigned char *start = stage_ + stageSize_;
+    unsigned char *p = encoding::putCompactInt(start, static_cast<int32_t>(measure.units));
+    p = encoding::putCesu8(p, value, size);
+    stringOffsets_[index] = stageSize_;
+    stringSizes_[index] = static_cast<std::size_t>(p - start);
+    stageSize_ = static_cast<std::size_t>(p - stage_);
+
+    if (inOrder) {
+        next_ = index + 1;
+    }
+
+    return DXFG_EXECUTE_SUCCESSFULLY;
+}
+
+int32_t Writer::endRecordSlow() {
+    if (const int32_t result = checkCall("end a record", true); result != DXFG_EXECUTE_SUCCESSFULLY) {
+        return result;
+    }
+
+    if (recordFailed_) {
+        leaveRecord(State::IDLE);
+
+        if (error_.code != DXFG_V4_TAPE_ERROR_IO) {
+            error_ = recordError_;
+        }
+
+        return DXFG_EXECUTE_FAIL;
+    }
+
+    // The stored form (REMOVE_EVENT turns a record to it): the fields encoded at the end of the stage, after the
+    // strings; BinaryRecordDesc.writeFields with REMOVE_EVENT keeps only the leading "Event..." fields and adds the
+    // time of the record.
+    toStored();
+    const bool removeEvent = (encoder_.recordFlags(eventFlags_) & qd::REMOVE_EVENT) != 0;
+    const std::uint32_t end = removeEvent ? eventFieldEnd_ : fieldEnd_;
+    const auto virtualCount = static_cast<std::uint32_t>(virtualFieldCount());
+    std::size_t bound = encoding::MAX_COMPACT_LONG * (end + 1);
+
+    for (std::uint32_t i = virtualCount; i < end; i++) {
+        if (fields_[i].kind == Kind::CHAR_ARRAY && stringOffsets_[i] != NULL_STRING) {
+            bound += stringSizes_[i];
+        }
+    }
+
+    if (bound > SIZE_MAX / 2 - stageSize_ || !reserveStage(stageSize_ + bound)) {
+        leaveRecord(State::IDLE);
+        return failEncode();
+    }
+
+    const std::size_t fieldsStart = stageSize_;
+    unsigned char *p = stage_ + fieldsStart;
+
+    for (std::uint32_t i = virtualCount; i < end; i++) {
+        switch (fields_[i].kind) {
+        case Kind::UTF_CHAR:
+            p = encoding::putUtfChar(p, static_cast<std::uint32_t>(values_[i]));
+            break;
+        case Kind::CHAR_ARRAY:
+            if (stringOffsets_[i] == NULL_STRING) {
+                *p++ = qd::NULL_STRING_BYTE;
+            } else {
+                std::memcpy(p, stage_ + stringOffsets_[i], stringSizes_[i]);
+                p += stringSizes_[i];
+            }
+            break;
+        default:
+            p = encoding::putCompactLong(p, values_[i]);
+            break;
+        }
+    }
+
+    if (removeEvent) {
+        const int64_t *values = values_ + virtualCount;
+        p = encoding::putCompactLong(p, recordTime(scheme::RECORDS[record_], [values](int32_t i) { return values[i]; }));
+    }
+
+    stageSize_ = static_cast<std::size_t>(p - stage_);
+    return writeStaged(fieldsStart);
+}
+
+int32_t Writer::endBatch() {
+    if (const int32_t result = checkCall("end a batch", false); result != DXFG_EXECUTE_SUCCESSFULLY) {
+        return result;
+    }
+
+    if (options_.format == Format::BINARY) {
+        encoder_.endBatch();
+        sink_.endBatch();
+    }
+
+    return checkIo() ? DXFG_EXECUTE_SUCCESSFULLY : DXFG_EXECUTE_FAIL;
 }
 
 } // namespace dxfg::tape

@@ -27,11 +27,15 @@ struct Error {
     __attribute__((format(printf, 3, 4)))
 #endif
     void set(int32_t errorCode, const char *format, ...) {
-        code = errorCode;
         va_list arguments;
         va_start(arguments, format);
-        std::vsnprintf(message, sizeof(message), format, arguments);
+        setV(errorCode, format, arguments);
         va_end(arguments);
+    }
+
+    void setV(int32_t errorCode, const char *format, va_list arguments) {
+        code = errorCode;
+        std::vsnprintf(message, sizeof(message), format, arguments);
     }
 
     /// Copies the message into a caller buffer, truncated and NUL-terminated; does nothing without a buffer.

@@ -11,6 +11,8 @@
 #include "scheme.hpp"
 #include "writer.hpp"
 
+#include <cstring>
+
 #ifdef _WIN32
 // The header declares the functions without __declspec(dllexport), and MSVC rejects a definition that adds it, so the
 // object asks the linker to export them. The static library of the SDK drops these directives (an application that
@@ -23,10 +25,19 @@
 #    pragma comment(linker, "/EXPORT:dxfg_v4_tape_get_field_count")
 #    pragma comment(linker, "/EXPORT:dxfg_v4_tape_get_field_name")
 #    pragma comment(linker, "/EXPORT:dxfg_v4_tape_get_field_serial_type")
+#    pragma comment(linker, "/EXPORT:dxfg_v4_tape_find_record")
 #    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_open")
 #    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_close")
 #    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_release")
 #    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_get_error")
+#    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_find_field")
+#    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_begin_record")
+#    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_set_int")
+#    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_set_long")
+#    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_set_wide_decimal")
+#    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_set_string")
+#    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_end_record")
+#    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_end_batch")
 #else
 #    define DXFG_TAPE_EXPORT extern "C" __attribute__((visibility("default")))
 #endif
@@ -37,7 +48,7 @@ using dxfg::tape::Error;
 using dxfg::tape::Writer;
 namespace scheme = dxfg::tape::scheme;
 
-// The writer does not write records yet (see dxfg_v4_tape_is_available()).
+// The writer does not write every format yet (see dxfg_v4_tape_is_available()).
 constexpr int32_t AVAILABLE = 0;
 
 Writer *toWriter(dxfg_v4_tape_writer_t *writer) {
@@ -170,4 +181,88 @@ DXFG_TAPE_EXPORT int32_t dxfg_v4_tape_writer_get_error(dxfg_v4_tape_writer_t *wr
     error.copyMessage(message, messageSize);
     *code = error.code;
     return DXFG_EXECUTE_SUCCESSFULLY;
+}
+
+DXFG_TAPE_EXPORT int32_t dxfg_v4_tape_find_record(const char *name, int32_t *record) {
+    if (name == nullptr || record == nullptr) {
+        return DXFG_EXECUTE_FAIL;
+    }
+
+    for (int32_t i = 0; i < scheme::RECORD_COUNT; i++) {
+        if (std::strcmp(scheme::RECORDS[i].name, name) == 0) {
+            *record = i;
+            return DXFG_EXECUTE_SUCCESSFULLY;
+        }
+    }
+
+    return DXFG_EXECUTE_FAIL;
+}
+
+DXFG_TAPE_EXPORT int32_t dxfg_v4_tape_writer_find_field(dxfg_v4_tape_writer_t *writer, int32_t record,
+                                                        const char *name, int32_t *field) {
+    if (writer == nullptr) {
+        return DXFG_EXECUTE_FAIL;
+    }
+
+    return toWriter(writer)->findField(record, name, field);
+}
+
+DXFG_TAPE_EXPORT int32_t dxfg_v4_tape_writer_begin_record(dxfg_v4_tape_writer_t *writer, int32_t record,
+                                                          const char *symbol, int32_t symbolLength,
+                                                          int32_t eventFlags, int64_t timeMillis) {
+    if (writer == nullptr) {
+        return DXFG_EXECUTE_FAIL;
+    }
+
+    return toWriter(writer)->beginRecord(record, symbol, symbolLength, eventFlags, timeMillis);
+}
+
+DXFG_TAPE_EXPORT int32_t dxfg_v4_tape_writer_set_int(dxfg_v4_tape_writer_t *writer, int32_t field, int32_t value) {
+    if (writer == nullptr) {
+        return DXFG_EXECUTE_FAIL;
+    }
+
+    return toWriter(writer)->setInt(field, value);
+}
+
+DXFG_TAPE_EXPORT int32_t dxfg_v4_tape_writer_set_long(dxfg_v4_tape_writer_t *writer, int32_t field, int64_t value) {
+    if (writer == nullptr) {
+        return DXFG_EXECUTE_FAIL;
+    }
+
+    return toWriter(writer)->setLong(field, value);
+}
+
+DXFG_TAPE_EXPORT int32_t dxfg_v4_tape_writer_set_wide_decimal(dxfg_v4_tape_writer_t *writer, int32_t field,
+                                                              int64_t raw) {
+    if (writer == nullptr) {
+        return DXFG_EXECUTE_FAIL;
+    }
+
+    return toWriter(writer)->setWideDecimal(field, raw);
+}
+
+DXFG_TAPE_EXPORT int32_t dxfg_v4_tape_writer_set_string(dxfg_v4_tape_writer_t *writer, int32_t field,
+                                                        const char *value, int32_t length) {
+    if (writer == nullptr) {
+        return DXFG_EXECUTE_FAIL;
+    }
+
+    return toWriter(writer)->setString(field, value, length);
+}
+
+DXFG_TAPE_EXPORT int32_t dxfg_v4_tape_writer_end_record(dxfg_v4_tape_writer_t *writer) {
+    if (writer == nullptr) {
+        return DXFG_EXECUTE_FAIL;
+    }
+
+    return toWriter(writer)->endRecord();
+}
+
+DXFG_TAPE_EXPORT int32_t dxfg_v4_tape_writer_end_batch(dxfg_v4_tape_writer_t *writer) {
+    if (writer == nullptr) {
+        return DXFG_EXECUTE_FAIL;
+    }
+
+    return toWriter(writer)->endBatch();
 }

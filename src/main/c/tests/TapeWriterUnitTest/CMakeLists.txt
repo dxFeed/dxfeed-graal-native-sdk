@@ -1,0 +1,134 @@
+#
+# Executable name and options
+#
+
+# Target name
+set(target TapeWriterUnitTest)
+
+# Output name
+set(output_name ${target})
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CXX_EXTENSIONS OFF)
+
+# The internals of the tape writer, compiled into the test with the scheme that the Maven build generates.
+set(tape_source_path "${CMAKE_CURRENT_SOURCE_DIR}/../../../cpp/tape")
+set(tape_scheme_source "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../target/tape-writer/generated/tape_scheme.cpp")
+
+if (NOT EXISTS "${tape_scheme_source}")
+    message(STATUS "Test ${target} is skipped: no ${tape_scheme_source} (run the Maven build first)")
+    return()
+endif ()
+
+# Print status
+message(STATUS "Test ${target}")
+
+
+#
+# Sources
+#
+
+set(source_path "${CMAKE_CURRENT_SOURCE_DIR}/")
+
+file(GLOB sources CONFIGURE_DEPENDS
+        "${source_path}/*.cpp"
+        "${source_path}/*.hpp"
+        )
+# The writer without the exported functions of the library (dxfg_v4_tape.cpp): the test calls its classes.
+file(GLOB tape_sources CONFIGURE_DEPENDS
+        "${tape_source_path}/*.hpp"
+        "${tape_source_path}/*.cpp"
+        )
+list(FILTER tape_sources EXCLUDE REGEX ".*/dxfg_v4_tape\\.cpp$")
+
+
+#
+# Create executable
+#
+
+# Build executable
+add_executable(${target})
+
+# Add sources to target
+target_sources(${target}
+        PRIVATE
+        "${sources}"
+        "${tape_sources}"
+        "${tape_scheme_source}"
+        )
+
+
+#
+# Project options
+#
+
+set_target_properties(${target}
+        PROPERTIES
+        ${DEFAULT_PROJECT_OPTIONS}
+        FOLDER "${IDE_FOLDER}"
+        OUTPUT_NAME "${output_name}"
+        )
+
+
+#
+# Include directories
+#
+
+target_include_directories(${target}
+        PRIVATE
+        ${DEFAULT_INCLUDE_DIRECTORIES}
+        "${tape_source_path}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../api"
+        )
+
+
+#
+# Libraries
+#
+
+find_package(Threads REQUIRED)
+
+target_link_libraries(${target}
+        PRIVATE
+        ${DEFAULT_LIBRARIES}
+        doctest::doctest_with_main
+        Threads::Threads
+        )
+
+
+#
+# Compile definitions
+#
+
+target_compile_definitions(${target}
+        PRIVATE
+        ${DEFAULT_COMPILE_DEFINITIONS}
+        )
+
+
+#
+# Compile options
+#
+
+target_compile_options(${target}
+        PRIVATE
+        ${DEFAULT_COMPILE_OPTIONS}
+        )
+
+
+#
+# Linker options
+#
+
+target_link_options(${target}
+        PRIVATE
+        ${DEFAULT_LINKER_OPTIONS}
+        )
+
+
+#
+# Testing
+#
+
+add_test(NAME ${target} COMMAND $<TARGET_FILE:${target}>)

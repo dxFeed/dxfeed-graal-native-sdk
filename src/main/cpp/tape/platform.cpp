@@ -18,6 +18,7 @@
 #else
 #    include <cerrno>
 #    include <cstring>
+#    include <ctime>
 #    include <fcntl.h>
 #    include <unistd.h>
 #endif
@@ -136,6 +137,75 @@ bool File::close(Error &error) {
     return true;
 }
 
+static_assert(sizeof(SRWLOCK) == sizeof(void *), "SRWLOCK is one pointer");
+static_assert(sizeof(CONDITION_VARIABLE) == sizeof(void *), "CONDITION_VARIABLE is one pointer");
+
+Mutex::~Mutex() = default; // an SRWLOCK needs no cleanup
+
+void Mutex::lock() {
+    AcquireSRWLockExclusive(reinterpret_cast<PSRWLOCK>(&lock_));
+}
+
+void Mutex::unlock() {
+    ReleaseSRWLockExclusive(reinterpret_cast<PSRWLOCK>(&lock_));
+}
+
+Condition::~Condition() = default; // a CONDITION_VARIABLE needs no cleanup
+
+void Condition::wait(Mutex &mutex) {
+    SleepConditionVariableSRW(reinterpret_cast<PCONDITION_VARIABLE>(&condition_),
+                              reinterpret_cast<PSRWLOCK>(&mutex.lock_), INFINITE, 0);
+}
+
+void Condition::notifyAll() {
+    WakeAllConditionVariable(reinterpret_cast<PCONDITION_VARIABLE>(&condition_));
+}
+
+unsigned long __stdcall Thread::run(void *self) {
+    auto *thread = static_cast<Thread *>(self);
+    thread->function_(thread->argument_);
+    return 0;
+}
+
+bool Thread::start(Function function, void *argument, Error &error) {
+    function_ = function;
+    argument_ = argument;
+    const HANDLE handle = CreateThread(nullptr, 0, &Thread::run, this, 0, nullptr);
+
+    if (handle == nullptr) {
+        setSystemError(error, "Cannot start", "the file thread", GetLastError());
+        return false;
+    }
+
+    handle_ = handle;
+    started_ = true;
+    return true;
+}
+
+void Thread::join() {
+    if (!started_) {
+        return;
+    }
+
+    WaitForSingleObject(static_cast<HANDLE>(handle_), INFINITE);
+    CloseHandle(static_cast<HANDLE>(handle_));
+    handle_ = nullptr;
+    started_ = false;
+}
+
+std::int64_t wallClockMillis() {
+    FILETIME time;
+    GetSystemTimePreciseAsFileTime(&time);
+    const auto ticks = static_cast<std::int64_t>(static_cast<std::uint64_t>(time.dwHighDateTime) << 32 |
+                                                 time.dwLowDateTime);
+    // FILETIME counts 100 ns from 1601-01-01; the epoch is 11644473600 seconds later.
+    return (ticks - 116444736000000000LL) / 10000;
+}
+
+std::int64_t monotonicMillis() {
+    return static_cast<std::int64_t>(GetTickCount64());
+}
+
 #else
 
 namespace {
@@ -216,6 +286,71 @@ bool File::close(Error &error) {
     }
 
     return true;
+}
+
+Mutex::~Mutex() {
+    pthread_mutex_destroy(&mutex_);
+}
+
+void Mutex::lock() {
+    pthread_mutex_lock(&mutex_);
+}
+
+void Mutex::unlock() {
+    pthread_mutex_unlock(&mutex_);
+}
+
+Condition::~Condition() {
+    pthread_cond_destroy(&condition_);
+}
+
+void Condition::wait(Mutex &mutex) {
+    pthread_cond_wait(&condition_, &mutex.mutex_);
+}
+
+void Condition::notifyAll() {
+    pthread_cond_broadcast(&condition_);
+}
+
+void *Thread::run(void *self) {
+    auto *thread = static_cast<Thread *>(self);
+    thread->function_(thread->argument_);
+    return nullptr;
+}
+
+bool Thread::start(Function function, void *argument, Error &error) {
+    function_ = function;
+    argument_ = argument;
+    const int result = pthread_create(&thread_, nullptr, &Thread::run, this);
+
+    if (result != 0) {
+        setSystemError(error, "Cannot start", "the file thread", result);
+        return false;
+    }
+
+    started_ = true;
+    return true;
+}
+
+void Thread::join() {
+    if (!started_) {
+        return;
+    }
+
+    pthread_join(thread_, nullptr);
+    started_ = false;
+}
+
+std::int64_t wallClockMillis() {
+    timespec time{};
+    clock_gettime(CLOCK_REALTIME, &time);
+    return static_cast<std::int64_t>(time.tv_sec) * 1000 + time.tv_nsec / 1000000;
+}
+
+std::int64_t monotonicMillis() {
+    timespec time{};
+    clock_gettime(CLOCK_MONOTONIC, &time);
+    return static_cast<std::int64_t>(time.tv_sec) * 1000 + time.tv_nsec / 1000000;
 }
 
 #endif

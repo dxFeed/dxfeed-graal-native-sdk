@@ -1,0 +1,168 @@
+# The spec of the golden tapes of the tape writer (src/main/cpp/tape). src/build/GenerateTapeGolden.java writes each
+# tape with QD's own tape writer (FileWriterImpl) into target/tape-writer/golden/<name>.qds during the Maven build;
+# TapeWriterGoldenTest writes the same tape through the dxfg_v4_tape_ functions of the SDK, compares the bytes and reads
+# its tape back through the feed of the SDK. A change here regenerates the golden tapes with the next Maven build.
+#
+# Lines (tokens separated by spaces; '#' starts a comment line):
+#   tape <name>:<options> [<name>:<options>...]
+#       starts a block: the lines up to the next tape line are written into each of the tapes <name>.qds, with the
+#       options of the tape: address (e.g. "time=none,opt=", or nothing after the colon for the defaults).
+#   R <record> <symbol> <flags> <timeMillis> [<field>=<value>...]
+#       a record. <symbol> is "-" for the empty symbol. <flags> are the event flags. <timeMillis> is the time of the
+#       event (0 for none). A <value> is an int or a long (decimal or 0x hex), N (null) or S<text> (a string; on a
+#       UTF_CHAR or SHORT_STRING field the C API takes it as a string too). EventTime and EventSequence set the time
+#       of the event with time=field. Symbols and texts escape a byte as %XX (UTF-8), a space as %20.
+#   repeat <count> R ...
+#       the record <count> times; "{i}" in its tokens is the number of the repetition from 0.
+#   B
+#       the end of a batch (one visitData of QD; dxfg_v4_tape_writer_end_batch()). Each block ends with one.
+#   records <variant> <flags> <timeMillis>
+#       one record of each record of the scheme that the writer supports, with edge values of the serial types
+#       picked by the variant (the EdgeValues of the generator).
+#   quotes <records> <symbols> <seed> <batch> <recordsPerMs>
+#       deterministic Quote records (random symbols, prices, sizes and exchanges), a batch ended after each <batch>
+#       records.
+#   opra <records> <symbols> <seed> <batch> <tickMillis> <recordsPerTick>
+#       the OPRA-like mix of TapeBench: option symbols in random order with repeats, regional records, TimeAndSale and
+#       OptionSale, event flags; the time grows by <tickMillis> after each <recordsPerTick> records.
+
+# The symbol forms, the fields of each kind, the event flags and a message split at 8000 bytes, in each time mode
+# and without the event flags (opt empty).
+tape basic-message: basic-field:time=field basic-none:time=none basic-noopt:opt=
+R Quote AAPL 0 1796040000123 BidTime=1796040000 BidExchangeCode=81 BidPrice=78187493530 BidSize=-1 AskTime=-2147483648 AskExchangeCode=233 AskPrice=-9223372036854775808 AskSize=128512
+R Quote AAPL 0 1796040000123 BidPrice=5
+R Quote IBM 1 1796040000124 AskPrice=7
+R Trade AAPL 0 1796040000124 Time=1796040000 Sequence=6 ExchangeCode=78 TradeId=123456789012 Price=15025 Size=300 DayId=20400 Flags=3
+R Quote /ES 4 1796040000124
+R Quote /ABCDEF 4 1796040000124
+R Quote $ABCDEF 0 1796040000124
+R Quote ABCDEFG 0 1796040000124
+R Quote AAPL1234 4 1796040001123
+R Quote AAPL1234 2 1796040001123 BidPrice=9
+R Quote - 0x40 1796040001123
+R Quote %C3%A9 0x80 1796040001123
+R Quote %F0%9F%98%80 0 1796040001123
+R TextMessage IBM 0 1796040001123 Time=5 Sequence=6 Text=Sa%C3%A9%F0%9F%98%80
+R TextMessage IBM 0 1796040001123 Text=N
+R TextMessage IBM 0 1796040001123 Text=S
+R Order IBM 3 1796040001123 Index=-5 Time=1796040000 Sequence=9 MarketMaker=4276803
+R Candle IBM 2 1796040001123 Time=1796040000 Sequence=5 Count=7
+R Candle IBM 0 1796040001123 Time=1796040000 Sequence=5 Count=7 Open=1099511627775
+B
+R Quote MSFT 0 1796040002623
+R Profile IBM 0 1796040002623 Beta=11 ExdDivDate=20400 HaltStartTime=1796040000 Flags=5 Description=S%CE%94%20text StatusReason=N
+B
+repeat 900 R Quote IBM 0 1796040003123 BidSize={i}
+R Quote IBM 0 1796040003123
+
+# Each record of the scheme that the writer supports: edge values of each serial type, with and without event flags,
+# REMOVE_EVENT, and flags that the tape does not carry (0x20, 0x80).
+tape records-message: records-field:time=field records-none:time=none records-noopt:opt=
+records 0 0 1796040000000
+B
+records 1 0x45 1796040000001
+B
+records 2 0x02 1796040001000
+records 3 0xB8 1796040001000
+B
+records 4 0x11 1796040002500
+records 5 0 1796040002500
+records 6 0x08 1796040002501
+
+# The OPRA records in depth: every kind with its fields, each symbol form, the event flags of the indexed and time
+# series records (REMOVE_EVENT, the snapshot flags, TX_PENDING, the flags the tape drops), records without a time
+# after a record with one, a time going back, and batches of one record.
+tape opra-message: opra-field:time=field opra-none:time=none opra-noopt:opt=
+R Quote F 0 1796040000000 BidTime=1796040000 BidExchangeCode=SQ BidPrice=0x5DC82 BidSize=0x6480 AskTime=1796040000 AskExchangeCode=SZ AskPrice=0x5DD82 AskSize=0x3280
+R Quote GE 0 1796040000000 BidPrice=0x5DC82
+R Quote IBM 0 1796040000000 BidPrice=0x5DC82
+R Quote AAPL 0 1796040000000 BidPrice=0x5DC82
+R Quote GOOGL 0 1796040000000 BidPrice=0x5DC82
+R Quote GOOGL 0 1796040000000 AskPrice=0x5DC82
+R Quote ABCDEF 0 1796040000000 BidPrice=0x5DC82
+R Quote aapl 0 1796040000000 BidPrice=0x5DC82
+R Quote A1 0 1796040000000 BidPrice=0x5DC82
+R Quote $SPX 0 1796040000000 BidPrice=0x5DC82
+R Quote $SPX 0 1796040000000 BidPrice=0x5DC83
+R Quote $ 0 1796040000000
+R Quote .AAPL261218C150 0 1796040000001 BidPrice=0x5DC82 AskPrice=0x5DD82
+R Quote .SPXW261218P5000.25 0 1796040000001 BidPrice=0x5DC82
+R Quote .SPXW261218P5000.25 0 1796040000001 AskPrice=0x5DC82
+R Quote .VERYLONGROOTSYMBOL261218C123456.789 0 1796040000001 BidPrice=0x5DC82
+R Quote %C3%89TF 0 1796040000001 BidPrice=0x5DC82
+R Quote BRK%20A 0 1796040000001 BidPrice=0x5DC82
+R Quote - 0 1796040000001 BidPrice=0x5DC82
+R Quote&Q .AAPL261218C150 0 1796040000001 BidTime=1796040000 BidPrice=0x5DC82 BidSize=0x6480 AskTime=1796040000 AskPrice=0x5DD82 AskSize=0x3280
+R Quote&Z .AAPL261218C150 0 1796040000001 BidPrice=0x5DC82
+R Trade .AAPL261218C150 0 1796040000002 Time=1796040000 Sequence=12 ExchangeCode=SC TradeId=987654321 Price=0x5DC82 Size=0x6480 Tick=1 Change=0x6481 DayId=20422 DayVolume=0x64080 DayTurnover=0x7FFFFF80 Flags=0x24
+R Trade&C .AAPL261218C150 0 1796040000002 Time=1796040000 Price=0x5DC82 Size=0x6480 Flags=4
+R TimeAndSale .AAPL261218C150 0 1796040000002 Time=1796040000 Sequence=13 ExchangeCode=SC TradeId=987654322 Price=0x5DC82 Size=0x6480 BidPrice=0x5DB82 AskPrice=0x5DD82 SaleConditions=SFT Flags=0x80
+R TimeAndSale&W .AAPL261218C150 0x01 1796040000002 Time=1796040000 Sequence=14 Price=0x5DC82 SaleConditions=0x4654
+R TimeAndSale .AAPL261218C150 0x02 1796040000002 Time=1796040000 Sequence=13 Price=0x5DC82 Size=0x6480
+R TimeAndSale .AAPL261218C150 0x04 1796040000003 Time=1796040000 Sequence=15 Price=0x5DC82
+R TimeAndSale .AAPL261218C150 0x08 1796040000003 Time=1796040000 Sequence=16 Price=0x5DC82
+R TimeAndSale .AAPL261218C150 0x10 1796040000003 Time=1796040000 Sequence=17 Price=0x5DC82
+R TimeAndSale .AAPL261218C150 0x40 1796040000003 Time=1796040000 Sequence=18 Price=0x5DC82
+R TimeAndSale .AAPL261218C150 0x09 1796040000003 Time=1796040000 Sequence=19 Price=0x5DC82
+R TimeAndSale .AAPL261218C150 0xA0 1796040000003 Time=1796040000 Sequence=20 Price=0x5DC82
+R OptionSale .AAPL261218C150 0 1796040000004 Index=1 Time=1796040000 Sequence=21 ExchangeCode=SC Price=0x5DC82 Size=0x6480 BidPrice=0x5DB82 AskPrice=0x5DD82 ExchangeSaleConditions=S@FTI Flags=0x40000 UnderlyingPrice=0x2DC6C82 Volatility=0x1882 Delta=0x3282 OptionSymbol=S.AAPL261218C150
+R OptionSale AAPL 0x02 1796040000004 Index=1 OptionSymbol=S.AAPL261218C150
+R OptionSale AAPL 0x05 1796040000004 Index=2 OptionSymbol=S
+R OptionSale AAPL 0x08 1796040000004 Index=3 OptionSymbol=N
+R Summary .AAPL261218C150 0 1796040000005 DayId=20422 DayOpenPrice=0x5DC82 DayHighPrice=0x5E082 DayLowPrice=0x5D882 DayClosePrice=0x5DC82 PrevDayId=20421 PrevDayClosePrice=0x5DA82 PrevDayVolume=0x64080 OpenInterest=0x3E880 Flags=5
+R Summary&B .AAPL261218C150 0 1796040000005 DayId=20422 DayOpenPrice=0x5DC82 Flags=5
+R Profile AAPL 0 1796040000005 Beta=0x7882 Description=SApple%20Inc. StatusReason=S HaltStartTime=0 Flags=0x3
+R Profile .AAPL261218C150 0 1796040000005 Description=S%E2%82%AC%20option
+R Greeks .AAPL261218C150 0 1796040000006 Time=1796040000 Sequence=22 Price=0x5DC82 Volatility=0x1882 Delta=0x3282 Gamma=0x182 Theta=-0x582 Rho=0x282 Vega=0x382
+R Greeks .AAPL261218C150 0x02 1796040000006 Time=1796040000 Sequence=22
+R Greeks .AAPL261218C150 0x44 1796040000006 Time=1796040000 Sequence=23 Price=0x5DC82
+R TheoPrice .AAPL261218C150 0 1796040000006 Time=1796040000 Sequence=24 Price=0x5DC82 UnderlyingPrice=0x2DC6C82 Delta=0x3282 Gamma=0x182 Dividend=0 Interest=0x582
+R TheoPrice .AAPL261218C150 0x0A 1796040000006 Time=1796040000 Sequence=25
+R Underlying AAPL 0 1796040000007 Time=1796040000 Sequence=26 Volatility=0x1882 FrontVolatility=0x1982 BackVolatility=0x1782 CallVolume=0x64080 PutVolume=0x32080 PutCallRatio=0x582
+R Underlying AAPL 0x02 1796040000007 Time=1796040000 Sequence=26
+R Series AAPL 0 1796040000007 Index=7 Time=1796040000 Sequence=27 Expiration=20805 Volatility=0x1882 CallVolume=0x64080 PutVolume=0x32080 PutCallRatio=0x582 ForwardPrice=0x5DC82 Dividend=0x182 Interest=0x582
+R Series AAPL 0x06 1796040000007 Index=8
+R Series AAPL 0x09 1796040000007 Index=9 Volatility=0x1882
+B
+R Quote .AAPL261218C150 0 0 BidPrice=0x5DC82
+R Trade .AAPL261218C150 0 0 Price=0x5DC82
+B
+R Quote .AAPL261218C150 0 1796040000500 BidPrice=0x5DC82
+B
+R Quote .AAPL261218C150 0 1796040000400 BidPrice=0x5DC82
+B
+R Quote .AAPL261218C150 0 1796040000400 BidPrice=0x5DC82
+B
+B
+R TimeAndSale .AAPL261218C150 0x02 1796040002000 Time=1796040002 Sequence=1
+R Quote .AAPL261218C150 0 1796040002000 BidPrice=0x5DC82
+
+# The virtual time fields of time=field set by the caller.
+tape field-times:time=field
+R Quote IBM 0 1796040000123 EventSequence=77 BidPrice=0x5DC82
+R TimeAndSale IBM 0 1796040000124 EventTime=1796040001 EventSequence=0x12345678 Time=1796040001 Price=0x5DC82
+R Greeks IBM 0x02 1796040000125 EventTime=1796040002
+
+# The OPRA-like mix: batches of 1, 7 and 8000 records with the time in milliseconds (a heartbeat and a message for
+# each new millisecond, messages split at 8000 bytes), the time in seconds, and no time (time=none).
+tape opra-b1-ms:
+opra 3000 2000 11 1 1 1
+tape opra-b7-ms:
+opra 20000 20000 12 7 1 5
+tape opra-b8000-ms:
+opra 40000 50000 13 8000 1 50
+tape opra-b7-s: opra-b7-none:time=none opra-b7-field:time=field opra-b7-noopt:opt=
+opra 20000 20000 14 7 1000 3000
+tape opra-b8000-s: opra-b8000-none:time=none
+opra 40000 50000 15 8000 1000 20000
+
+# Long Quote streams of 30000 records: one record per millisecond, 50 and 500 per millisecond, batches of 1000 and
+# 777 records, 1000 and 5000 symbols.
+tape quotes-1-none:time=none quotes-1-message:
+quotes 30000 1000 1 1000 1
+tape quotes-50-message:
+quotes 30000 1000 1 1000 50
+tape quotes-500-message:
+quotes 30000 1000 1 1000 500
+tape quotes-300-message: quotes-300-none:time=none
+quotes 30000 5000 7 777 300

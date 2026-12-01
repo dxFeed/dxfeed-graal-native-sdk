@@ -32,10 +32,15 @@ struct Record {
     bool hasTime;
     const Field *fields;
     std::int32_t fieldCount;
+    /// The number of the leading fields named "Event..." (BinaryRecordDesc.countEventFields), the fields that a
+    /// record with the REMOVE_EVENT flag keeps.
+    std::int32_t eventFieldCount;
 };
 
-/// The version of QD as written into the header of a tape (QDFactory.getVersion()), e.g. "QDS-3.358".
+/// The version of QD as written into the header of a tape (QDFactory.getVersion()), e.g. "QDS-3.358": printable
+/// ASCII of at most MAX_VERSION_LENGTH chars (the generator checks it).
 extern const char QD_VERSION[];
+constexpr int MAX_VERSION_LENGTH = 64;
 
 /// The records that the writer supports, in the order of the scheme.
 extern const Record RECORDS[];

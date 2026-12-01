@@ -1,0 +1,1438 @@
+// Copyright (c) 2026 Devexperts LLC.
+// SPDX-License-Identifier: MPL-2.0
+
+// The internals of the tape writer, compiled into the test: the byte forms of QD, the binary encoder byte for byte,
+// the file thread with its two buffers and its errors, and the states and errors of a writer.
+//
+// The expected bytes come from a small reference written here from the code of QD (BufferedOutput, PentaCodec,
+// BinaryQTPComposer, FileWriterImpl), apart from encoding.hpp; the literal tables anchor that reference.
+
+#include <doctest.h>
+
+#include "binary_encoder.hpp"
+#include "dxfg_v4_tape.h"
+#include "encoding.hpp"
+#include "file_sink.hpp"
+#include "qd_constants.hpp"
+#include "scheme.hpp"
+#include "writer.hpp"
+
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <cstdint>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <initializer_list>
+#include <iterator>
+#include <mutex>
+#include <string>
+#include <system_error>
+#include <thread>
+#include <vector>
+
+namespace dxfg::tape::test {
+
+namespace {
+
+using Bytes = std::vector<unsigned char>;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The reference: the byte forms of QD.
+
+void putByte(Bytes &out, std::uint32_t value) {
+    out.push_back(static_cast<unsigned char>(value & 0xFF));
+}
+
+void putShort(Bytes &out, std::uint32_t value) {
+    putByte(out, value >> 8);
+    putByte(out, value);
+}
+
+void putInt(Bytes &out, std::uint32_t value) {
+    putShort(out, value >> 16);
+    putShort(out, value);
+}
+
+// BufferedOutput.writeCompactInt.
+void putCompactInt(Bytes &out, std::int32_t v) {
+    const auto u = static_cast<std::uint32_t>(v);
+
+    if (v >= 0) {
+        if (v < 0x40) {
+            putByte(out, u);
+        } else if (v < 0x2000) {
+            putShort(out, 0x8000 | u);
+        } else if (v < 0x100000) {
+            putByte(out, 0xC0 | u >> 16);
+            putShort(out, u);
+        } else if (v < 0x08000000) {
+            putInt(out, 0xE0000000 | u);
+        } else {
+            putByte(out, 0xF0);
+            putInt(out, u);
+        }
+    } else {
+        if (v >= -0x40) {
+            putByte(out, 0x7F & u);
+        } else if (v >= -0x2000) {
+            putShort(out, 0xBFFF & u);
+        } else if (v >= -0x100000) {
+            putByte(out, 0xDF & u >> 16);
+            putShort(out, u);
+        } else if (v >= -0x08000000) {
+            putInt(out, 0xEFFFFFFF & u);
+        } else {
+            putByte(out, 0xF7);
+            putInt(out, u);
+        }
+    }
+}
+
+// BufferedOutput.writeCompactLong.
+void putCompactLong(Bytes &out, std::int64_t v) {
+    if (v == static_cast<std::int32_t>(v)) {
+        putCompactInt(out, static_cast<std::int32_t>(v));
+        return;
+    }
+
+    const auto hi = static_cast<std::int32_t>(static_cast<std::uint64_t>(v) >> 32);
+    const auto h = static_cast<std::uint32_t>(hi);
+
+    if (hi >= 0) {
+        if (hi < 0x04) {
+            putByte(out, 0xF0 | h);
+        } else if (hi < 0x0200) {
+            putShort(out, 0xF800 | h);
+        } else if (hi < 0x010000) {
+            putByte(out, 0xFC);
+            putShort(out, h);
+        } else if (hi < 0x800000) {
+            putInt(out, 0xFE000000 | h);
+        } else {
+            putByte(out, 0xFF);
+            putInt(out, h);
+        }
+    } else {
+        if (hi >= -0x04) {
+            putByte(out, 0xF7 & h);
+        } else if (hi >= -0x0200) {
+            putShort(out, 0xFBFF & h);
+        } else if (hi >= -0x010000) {
+            putByte(out, 0xFD);
+            putShort(out, h);
+        } else if (hi >= -0x800000) {
+            putInt(out, 0xFEFFFFFF & h);
+        } else {
+            putByte(out, 0xFF);
+            putInt(out, h);
+        }
+    }
+
+    putInt(out, static_cast<std::uint32_t>(v));
+}
+
+Bytes operator+(Bytes left, const Bytes &right) {
+    left.insert(left.end(), right.begin(), right.end());
+    return left;
+}
+
+Bytes text(const std::string &value) {
+    return {value.begin(), value.end()};
+}
+
+Bytes compactLong(std::int64_t value) {
+    Bytes out;
+    putCompactLong(out, value);
+    return out;
+}
+
+Bytes repeat(const Bytes &bytes, int count) {
+    Bytes out;
+
+    for (int i = 0; i < count; i++) {
+        out = out + bytes;
+    }
+
+    return out;
+}
+
+// BufferedOutput.writeUTFString of ASCII.
+Bytes utf(const std::string &value) {
+    Bytes out;
+    putCompactInt(out, static_cast<std::int32_t>(value.size()));
+    return out + text(value);
+}
+
+// A message: its length, its type and its payload (AbstractQTPComposer).
+Bytes frame(int type, const Bytes &payload) {
+    Bytes out;
+    putCompactLong(out, static_cast<std::int64_t>(payload.size()) + 1);
+    putByte(out, static_cast<std::uint32_t>(type));
+    return out + payload;
+}
+
+constexpr int HEARTBEAT = 0;
+constexpr int DESCRIBE_PROTOCOL = 1;
+constexpr int DESCRIBE_RECORDS = 2;
+constexpr int RAW_DATA = 5;
+
+// FileWriterImpl.writeHeader: time is nullptr for time=none.
+Bytes header(const char *time, const char *opt = "hs") {
+    Bytes payload = text("DXP3");
+    putCompactInt(payload, time == nullptr ? 3 : 4);
+    payload = payload + utf("type") + utf("tape") + utf("version") + utf(scheme::QD_VERSION) + utf("opt") + utf(opt);
+
+    if (time != nullptr) {
+        payload = payload + utf("time") + utf(time);
+    }
+
+    payload = payload + Bytes{0x01, 0x05} + utf("RAW_DATA") + Bytes{0x00, 0x00};
+    return frame(DESCRIBE_PROTOCOL, payload);
+}
+
+int32_t recordIndex(const char *name) {
+    for (int32_t i = 0; i < scheme::RECORD_COUNT; i++) {
+        if (std::strcmp(scheme::RECORDS[i].name, name) == 0) {
+            return i;
+        }
+    }
+
+    FAIL("no record " << name);
+    return -1;
+}
+
+// BinaryQTPComposer.describeRecord.
+Bytes describe(int32_t record, bool timeFields = false) {
+    const scheme::Record &r = scheme::RECORDS[record];
+    Bytes payload;
+    putCompactInt(payload, r.qdId);
+    payload = payload + utf(r.name);
+    putCompactInt(payload, r.fieldCount + (timeFields ? 2 : 0));
+
+    if (timeFields) {
+        payload = payload + utf("EventTime") + Bytes{0x38} + utf("EventSequence") + Bytes{0x80, 0x48};
+    }
+
+    for (int32_t i = 0; i < r.fieldCount; i++) {
+        payload = payload + utf(r.fields[i].name);
+        putCompactInt(payload, r.fields[i].serialType);
+    }
+
+    return frame(DESCRIBE_RECORDS, payload);
+}
+
+Bytes heartbeat(std::int64_t millis) {
+    return frame(HEARTBEAT, Bytes{0x01} + compactLong(millis));
+}
+
+const Bytes FOOTER = {0x00};
+
+// TimeSequenceUtil.getTimeSequenceFromTimeMillis.
+std::int64_t timeSequenceOf(std::int64_t millis) {
+    return static_cast<std::int64_t>(static_cast<std::uint64_t>(millis / 1000) << 32 |
+                                     static_cast<std::uint64_t>(millis % 1000) << 22);
+}
+
+// The symbol forms used below, from PentaCodec (A..Z are 1..26, '/' 28, '$' 29, '1' 0x3CD).
+const Bytes IBM = {0x24, 0x4D};
+const Bytes AAPL = {0xE0, 0x86, 0x0C};
+const Bytes SAME = {0xFF};
+
+// The body of a Quote record whose fields are all 0: the symbol, the record and eight zeros.
+Bytes zeroQuote(const Bytes &symbol, const Bytes &flags = {}) {
+    return flags + symbol + Bytes{0x00} + Bytes(8, 0x00);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The encoder with its output in memory and a clock of the test.
+
+std::atomic<std::int64_t> clockMillis{0};
+
+std::int64_t testClock() {
+    return clockMillis.load();
+}
+
+void captureWrite(void *context, const unsigned char *data, std::size_t size) {
+    auto *bytes = static_cast<Bytes *>(context);
+    bytes->insert(bytes->end(), data, data + size);
+}
+
+// The value of a field for Encoder::add(): an int field keeps its value (an int of QD sign-extended, or a long); a
+// string field (UTF_CHAR_ARRAY) keeps valid UTF-8 at text and its measures, or no text (null) when isNull.
+struct FieldValue {
+    std::int64_t value = 0;
+    const char *text = nullptr;
+    std::size_t size = 0;
+    std::size_t units = 0;
+    std::size_t bytes = 0;
+    bool isNull = true;
+};
+
+// The encoder gets its records encoded already (EncodedRecord), as the writer encodes them; add() encodes the symbol
+// and the fields here with the byte forms of encoding.hpp, so that these cases test what the encoder adds: the
+// headers, the descriptions, the flags, the repeats, the messages and the times. The fields that the writer encodes
+// are tested through the writer below and by the golden tapes.
+struct Encoder {
+    Bytes bytes;
+    BinaryEncoder encoder;
+
+    explicit Encoder(TapeTime time, const char *opt = "hs") {
+        BinaryEncoder::Config config;
+        config.time = time;
+        config.opt = opt;
+        config.output.context = &bytes;
+        config.output.write = &captureWrite;
+        config.clock = &testClock;
+        Error error;
+        REQUIRE(encoder.init(config, error));
+    }
+
+    void add(int32_t record, const std::string &symbol, int32_t eventFlags = 0, std::int64_t eventTimeSequence = 0,
+             std::vector<FieldValue> values = {}) {
+        const scheme::Record &desc = scheme::RECORDS[record];
+        values.resize(static_cast<std::size_t>(desc.fieldCount));
+        encoding::Utf16Measure measure;
+        REQUIRE(encoding::measureUtf8(symbol.data(), symbol.size(), measure));
+        const std::int32_t cipher = encoding::pentaCipher(symbol.data(), symbol.size());
+        // BinaryRecordDesc.writeFields: REMOVE_EVENT keeps only the leading "Event..." fields and adds the time of
+        // the record.
+        const bool removeEvent = (encoder.recordFlags(eventFlags) & qd::REMOVE_EVENT) != 0;
+        const std::int32_t count = removeEvent ? desc.eventFieldCount : desc.fieldCount;
+        std::size_t bound = 1 + encoding::MAX_COMPACT_INT + measure.bytes + encoding::MAX_COMPACT_LONG;
+
+        for (const FieldValue &value : values) {
+            bound += encoding::MAX_COMPACT_LONG + (value.isNull ? 0 : value.bytes);
+        }
+
+        Bytes encoded(bound);
+        unsigned char *p = encoded.data();
+
+        // PentaCodec.WriterImpl.writeSymbol of a symbol without a cipher: FD, the length and the chars.
+        if (cipher == 0) {
+            *p++ = 0xFD;
+            p = encoding::putCompactInt(p, static_cast<std::int32_t>(measure.units));
+            p = encoding::putCesu8(p, symbol.data(), symbol.size());
+        }
+
+        const auto symbolSize = static_cast<std::size_t>(p - encoded.data());
+
+        for (std::int32_t i = 0; i < count; i++) {
+            const std::int32_t serialType = desc.fields[i].serialType;
+            const FieldValue &value = values[static_cast<std::size_t>(i)];
+
+            if (serialType == qd::UTF_CHAR) {
+                p = encoding::putUtfChar(p, static_cast<std::uint32_t>(value.value));
+            } else if (serialType == qd::UTF_CHAR_ARRAY) {
+                // IOUtil.writeCharArray: -1 for null, else the length in UTF-16 units and each unit as a UTF char.
+                if (value.isNull) {
+                    p = encoding::putCompactInt(p, -1);
+                } else {
+                    p = encoding::putCompactInt(p, static_cast<std::int32_t>(value.units));
+                    p = encoding::putCesu8(p, value.text, value.size);
+                }
+            } else {
+                p = encoding::putCompactLong(p, value.value);
+            }
+        }
+
+        if (removeEvent) {
+            p = encoding::putCompactLong(
+                p, recordTime(desc, [&values](std::int32_t i) { return values[static_cast<std::size_t>(i)].value; }));
+        }
+
+        EncodedRecord input;
+        input.record = record;
+        input.eventFlags = eventFlags;
+        input.eventTimeSequence = eventTimeSequence;
+        input.cipher = cipher;
+        input.symbol = encoded.data();
+        input.symbolSize = symbolSize;
+        input.fields = encoded.data() + symbolSize;
+        input.fieldsSize = static_cast<std::size_t>(p - input.fields);
+        REQUIRE(encoder.writeRecord(input));
+    }
+};
+
+FieldValue intValue(std::int64_t value) {
+    FieldValue result;
+    result.value = value;
+    return result;
+}
+
+FieldValue stringValue(const char *value) {
+    FieldValue result;
+    result.text = value;
+    result.size = std::strlen(value);
+    encoding::Utf16Measure measure;
+    REQUIRE(encoding::measureUtf8(value, result.size, measure));
+    result.units = measure.units;
+    result.bytes = measure.bytes;
+    result.isNull = false;
+    return result;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Writers on files.
+
+struct TempDirectory {
+    std::filesystem::path path;
+
+    explicit TempDirectory(const char *name) {
+        path = std::filesystem::temp_directory_path() /
+               (std::string("dxfg-tape-unit-") + name + "-" +
+                std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        std::error_code ignored;
+        std::filesystem::remove_all(path, ignored);
+        std::filesystem::create_directories(path);
+    }
+
+    ~TempDirectory() {
+        std::error_code ignored;
+        std::filesystem::remove_all(path, ignored);
+    }
+
+    std::string file(const char *name) const {
+        return (path / name).string();
+    }
+};
+
+Bytes readFile(const std::string &path) {
+    std::ifstream in(path, std::ios::binary);
+    REQUIRE(in.good());
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+// A writer released at the end of the scope.
+struct OpenWriter {
+    Writer *writer = nullptr;
+
+    explicit OpenWriter(const std::string &address, const WriterConfig *config = nullptr) {
+        Error error;
+        writer = Writer::open(address.c_str(), error, config);
+        REQUIRE_MESSAGE(writer != nullptr, error.message);
+    }
+
+    OpenWriter(const OpenWriter &) = delete;
+    OpenWriter &operator=(const OpenWriter &) = delete;
+
+    ~OpenWriter() {
+        Writer::release(writer);
+    }
+
+    Writer *operator->() const {
+        return writer;
+    }
+
+    int32_t code() const {
+        return writer->error().code;
+    }
+
+    std::string message() const {
+        return writer->error().message;
+    }
+};
+
+int32_t fieldOf(OpenWriter &writer, int32_t record, const char *name) {
+    int32_t field = -1;
+    REQUIRE(writer->findField(record, name, &field) == DXFG_EXECUTE_SUCCESSFULLY);
+    return field;
+}
+
+int32_t openError(const std::string &address, std::string &message) {
+    Error error;
+    Writer *writer = Writer::open(address.c_str(), error);
+    CHECK(writer == nullptr);
+    Writer::release(writer);
+    message = error.message;
+    return error.code;
+}
+
+bool contains(const std::string &text, const char *part) {
+    return text.find(part) != std::string::npos;
+}
+
+} // namespace
+
+// =====================================================================================================================
+// The byte forms.
+
+TEST_CASE("Compact ints and longs have the byte forms of QD") {
+    struct Case {
+        std::int64_t value;
+        Bytes bytes;
+    };
+
+    const Case cases[] = {
+        {0, {0x00}},
+        {63, {0x3F}},
+        {64, {0x80, 0x40}},
+        {-1, {0x7F}},
+        {-64, {0x40}},
+        {-65, {0xBF, 0xBF}},
+        {0x1FFF, {0x9F, 0xFF}},
+        {0x2000, {0xC0, 0x20, 0x00}},
+        {-0x2000, {0xA0, 0x00}},
+        {-0x2001, {0xDF, 0xDF, 0xFF}},
+        {0xFFFFF, {0xCF, 0xFF, 0xFF}},
+        {0x100000, {0xE0, 0x10, 0x00, 0x00}},
+        {-0x100000, {0xD0, 0x00, 0x00}},
+        {-0x100001, {0xEF, 0xEF, 0xFF, 0xFF}},
+        {0x7FFFFFF, {0xE7, 0xFF, 0xFF, 0xFF}},
+        {0x8000000, {0xF0, 0x08, 0x00, 0x00, 0x00}},
+        {INT32_MAX, {0xF0, 0x7F, 0xFF, 0xFF, 0xFF}},
+        {-0x8000000, {0xE8, 0x00, 0x00, 0x00}},
+        {-0x8000001, {0xF7, 0xF7, 0xFF, 0xFF, 0xFF}},
+        {INT32_MIN, {0xF7, 0x80, 0x00, 0x00, 0x00}},
+        // The longs beyond an int: the high int picks the form, the low int follows.
+        {0x80000000LL, {0xF0, 0x80, 0x00, 0x00, 0x00}},
+        {0x3FFFFFFFFLL, {0xF3, 0xFF, 0xFF, 0xFF, 0xFF}},
+        {0x400000000LL, {0xF8, 0x04, 0x00, 0x00, 0x00, 0x00}},
+        {0x1FFFFFFFFFFLL, {0xF9, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}},
+        {0x20000000000LL, {0xFC, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00}},
+        {0xFFFF00000001LL, {0xFC, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x01}},
+        {0x1000000000000LL, {0xFE, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}},
+        {0x7FFFFF00000000LL, {0xFE, 0x7F, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00}},
+        {0x80000000000000LL, {0xFF, 0x00, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}},
+        {INT64_MAX, {0xFF, 0x7F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}},
+        {-0x80000001LL, {0xF7, 0x7F, 0xFF, 0xFF, 0xFF}},
+        {-0x400000000LL, {0xF4, 0x00, 0x00, 0x00, 0x00}},
+        {-0x400000001LL, {0xFB, 0xFB, 0xFF, 0xFF, 0xFF, 0xFF}},
+        {-0x20000000000LL, {0xFA, 0x00, 0x00, 0x00, 0x00, 0x00}},
+        {-0x20000000001LL, {0xFD, 0xFD, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}},
+        {-0x1000000000000LL, {0xFD, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}},
+        {-0x1000000000001LL, {0xFE, 0xFE, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}},
+        {-0x80000000000000LL, {0xFE, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}},
+        {-0x80000000000001LL, {0xFF, 0xFF, 0x7F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}},
+        {INT64_MIN, {0xFF, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}},
+    };
+
+    for (const Case &c : cases) {
+        CAPTURE(c.value);
+        unsigned char buffer[encoding::MAX_COMPACT_LONG + 1] = {};
+        const auto size = static_cast<std::size_t>(encoding::putCompactLong(buffer, c.value) - buffer);
+
+        CHECK(Bytes(buffer, buffer + size) == c.bytes);
+        CHECK(encoding::compactLength(c.value) == c.bytes.size());
+        CHECK(compactLong(c.value) == c.bytes);
+
+        if (c.value == static_cast<std::int32_t>(c.value)) {
+            const auto intSize = static_cast<std::size_t>(
+                encoding::putCompactInt(buffer, static_cast<std::int32_t>(c.value)) - buffer);
+
+            CHECK(Bytes(buffer, buffer + intSize) == c.bytes);
+        }
+    }
+}
+
+TEST_CASE("The compact numbers without branches are those of putCompactLong") {
+    // Every length and both signs: the values next to each power of two, then pseudo-random values of every size.
+    std::vector<std::int64_t> values{INT64_MIN, INT64_MAX};
+
+    for (int shift = 0; shift < 64; shift++) {
+        const std::uint64_t power = std::uint64_t{1} << shift;
+
+        for (std::int64_t delta = -2; delta <= 2; delta++) {
+            const auto offset = static_cast<std::uint64_t>(delta);
+            values.push_back(static_cast<std::int64_t>(power + offset));
+            values.push_back(static_cast<std::int64_t>(0 - power + offset));
+        }
+    }
+
+    std::uint64_t random = 0x9E3779B97F4A7C15u;
+
+    for (int i = 0; i < 100000; i++) {
+        random ^= random << 13;
+        random ^= random >> 7;
+        random ^= random << 17;
+        values.push_back(static_cast<std::int64_t>(random) >> (random & 63));
+    }
+
+    for (const std::int64_t value : values) {
+        unsigned char expected[encoding::MAX_COMPACT_LONG] = {};
+        unsigned char actual[encoding::MAX_COMPACT_LONG] = {};
+        const auto size = encoding::putCompactLong(expected, value) - expected;
+
+        REQUIRE(encoding::putCompactWide(actual, value) - actual == size);
+        REQUIRE(std::memcmp(actual, expected, static_cast<std::size_t>(size)) == 0);
+
+        if (value == static_cast<std::int32_t>(value)) {
+            unsigned char actualInt[8] = {};
+
+            REQUIRE(encoding::putCompactWide(actualInt, static_cast<std::int32_t>(value)) - actualInt == size);
+            REQUIRE(std::memcmp(actualInt, expected, static_cast<std::size_t>(size)) == 0);
+        }
+    }
+}
+
+TEST_CASE("The short copies copy, compare and check ASCII as memcpy and memcmp") {
+    for (std::size_t size = 0; size <= 80; size++) {
+        CAPTURE(size);
+        unsigned char source[96];
+        unsigned char copy[96];
+        unsigned char expected[96];
+
+        for (std::size_t i = 0; i < sizeof(source); i++) {
+            source[i] = static_cast<unsigned char>('A' + i % 26);
+            copy[i] = expected[i] = static_cast<unsigned char>(i);
+        }
+
+        encoding::copyShort(copy + 1, source + 2, size);
+        std::memcpy(expected + 1, source + 2, size);
+        CHECK(std::memcmp(copy, expected, sizeof(copy)) == 0);
+        CHECK(encoding::equalShort(copy + 1, source + 2, size));
+
+        if (size > 0) {
+            copy[1 + size - 1] ^= 1;
+            CHECK_FALSE(encoding::equalShort(copy + 1, source + 2, size));
+        }
+
+        CHECK(encoding::copyAscii(copy + 3, source + 2, size));
+        CHECK(std::memcmp(copy + 3, source + 2, size) == 0);
+
+        if (size > 0) {
+            source[2 + size / 2] = 0xC3;
+            CHECK_FALSE(encoding::copyAscii(copy + 3, source + 2, size));
+        }
+    }
+}
+
+TEST_CASE("UTF chars, CESU-8 strings and the check of UTF-8") {
+    const std::pair<std::uint32_t, Bytes> chars[] = {
+        {0x00, {0x00}},
+        {0x41, {0x41}},
+        {0x7F, {0x7F}},
+        {0x80, {0xC2, 0x80}},
+        {0x7FF, {0xDF, 0xBF}},
+        {0x800, {0xE0, 0xA0, 0x80}},
+        {0xFFFF, {0xEF, 0xBF, 0xBF}},
+        {0x10000, {0xF0, 0x90, 0x80, 0x80}},
+        {0x10FFFF, {0xF4, 0x8F, 0xBF, 0xBF}},
+    };
+
+    for (const auto &[codePoint, bytes] : chars) {
+        CAPTURE(codePoint);
+        unsigned char buffer[8] = {};
+        const auto size = static_cast<std::size_t>(encoding::putUtfChar(buffer, codePoint) - buffer);
+
+        CHECK(Bytes(buffer, buffer + size) == bytes);
+    }
+
+    // IOUtil.writeCharArray writes each UTF-16 unit as a UTF char: a pair of surrogates for U+1F600, 00 for U+0000.
+    const std::string sample = "a\xC3\xA9\xF0\x9F\x98\x80" + std::string(1, '\0') + "z";
+    encoding::Utf16Measure measure;
+
+    REQUIRE(encoding::measureUtf8(sample.data(), sample.size(), measure));
+    CHECK(measure.units == 6);
+    CHECK(measure.bytes == 11);
+
+    unsigned char buffer[32] = {};
+    const auto size = static_cast<std::size_t>(encoding::putCesu8(buffer, sample.data(), sample.size()) - buffer);
+
+    CHECK(Bytes(buffer, buffer + size) ==
+          Bytes{0x61, 0xC3, 0xA9, 0xED, 0xA0, 0xBD, 0xED, 0xB8, 0x80, 0x00, 0x7A});
+
+    for (const char *invalid : {"\xC3", "\xC0\x80", "\xE0\x80\x80", "\xED\xA0\x80", "\xF4\x90\x80\x80", "\x80",
+                                "\xFF", "a\xF0\x9F\x98"}) {
+        CAPTURE(invalid);
+        CHECK_FALSE(encoding::measureUtf8(invalid, std::strlen(invalid), measure));
+    }
+}
+
+// =====================================================================================================================
+// The encoder.
+
+TEST_CASE("An empty tape and an empty batch write nothing") {
+    Encoder tape(TapeTime::MESSAGE);
+    tape.encoder.endBatch();
+    tape.encoder.finish();
+
+    CHECK(tape.bytes.empty());
+}
+
+TEST_CASE("The header of each time mode and opt") {
+    const int32_t quote = recordIndex("Quote");
+
+    // The literal header of time=none: anchors the reference.
+    Encoder none(TapeTime::NONE);
+    none.add(quote, "IBM");
+    none.encoder.finish();
+
+    const Bytes literal = Bytes{0x01, 'D', 'X', 'P', '3', 0x03, 0x04, 't', 'y', 'p', 'e', 0x04, 't', 'a', 'p', 'e',
+                                0x07, 'v', 'e', 'r', 's', 'i', 'o', 'n'} +
+                          utf(scheme::QD_VERSION) +
+                          Bytes{0x03, 'o', 'p', 't', 0x02, 'h', 's', 0x01, 0x05, 0x08, 'R', 'A', 'W', '_', 'D', 'A',
+                                'T', 'A', 0x00, 0x00};
+
+    REQUIRE(none.bytes.size() > literal.size() + 1);
+    CHECK(none.bytes[0] == literal.size());
+    CHECK(Bytes(none.bytes.begin() + 1, none.bytes.begin() + 1 + static_cast<std::ptrdiff_t>(literal.size())) ==
+          literal);
+    CHECK(none.bytes == header(nullptr) + describe(quote) + frame(RAW_DATA, zeroQuote(IBM)) + FOOTER);
+
+    clockMillis = 1700000000000;
+    Encoder message(TapeTime::MESSAGE, "");
+    message.add(quote, "IBM");
+    message.encoder.finish();
+
+    CHECK(message.bytes == header("message", "") + heartbeat(1700000000000) + describe(quote) +
+                               frame(RAW_DATA, zeroQuote(IBM)) + FOOTER);
+}
+
+TEST_CASE("The symbols: the penta forms, the strings and the repeats") {
+    const int32_t quote = recordIndex("Quote");
+    const std::pair<std::string, Bytes> symbols[] = {
+        {"", {0xFE}},                                          // 0-bit penta
+        {"", SAME},                                            //
+        {"A", {0x00, 0x01}},                                   // 15-bit
+        {"AAPL", AAPL},                                        // 20-bit
+        {"AAPL", SAME},                                        //
+        {"IBM", IBM},                                          //
+        {"/ES", {0x70, 0xB3}},                                 //
+        {"A1", {0x07, 0xCD}},                                  // a 10-bit char
+        {"ABCDEF", {0x82, 0x21, 0x90, 0xA6}},                  // 30-bit
+        {"/ABCDEF", {0xF7, 0x02, 0x21, 0x90, 0xA6}},           // 35-bit with '/'
+        {"$ABCDEF", {0xF7, 0x42, 0x21, 0x90, 0xA6}},           // 35-bit with '$'
+        {"ABCDEFG", Bytes{0xFD, 0x07} + text("ABCDEFG")},      // 35 bits without '/' or '$': a string
+        {"AAPL1234", Bytes{0xFD, 0x08} + text("AAPL1234")},    // 8 chars
+        {"AAPL1234", SAME},                                    // the same string
+        {"AAPL123", Bytes{0xFD, 0x07} + text("AAPL123")},      // more than 35 bits
+        {"A'", Bytes{0xFD, 0x02, 'A', '\''}},                  // a char without a penta
+        {"\xC3\xA9", {0xFD, 0x01, 0xC3, 0xA9}},                // non-ASCII
+        {"\xF0\x9F\x98\x80", {0xFD, 0x02, 0xED, 0xA0, 0xBD, 0xED, 0xB8, 0x80}}, // non-BMP
+        {"IBM", IBM},                                          // a cipher after a string
+    };
+
+    Encoder tape(TapeTime::NONE);
+    Bytes payload;
+
+    for (const auto &[symbol, bytes] : symbols) {
+        tape.add(quote, symbol);
+        payload = payload + zeroQuote(bytes);
+    }
+
+    tape.encoder.finish();
+
+    CHECK(tape.bytes == header(nullptr) + describe(quote) + frame(RAW_DATA, payload) + FOOTER);
+}
+
+TEST_CASE("The event flags: masked by opt, the most recent ones repeat in a message") {
+    const int32_t quote = recordIndex("Quote");
+    Encoder tape(TapeTime::NONE);
+
+    for (const int32_t flags : {0, 0x01, 0x04, 0x04, 0x80, 0x84, 0x01, 0x40, 0x20}) {
+        tape.add(quote, "IBM", flags);
+    }
+
+    tape.encoder.endBatch();
+    tape.add(quote, "IBM", 0x04); // a new message starts with the most recent flags of 1
+    tape.add(quote, "IBM", 0x01);
+    tape.encoder.finish();
+
+    const Bytes first = zeroQuote(IBM) + zeroQuote(SAME, {0xF8}) + zeroQuote(SAME, {0xF9, 0x04}) +
+                        zeroQuote(SAME, {0xF8}) + zeroQuote(SAME) + zeroQuote(SAME, {0xF8}) +
+                        zeroQuote(SAME, {0xF9, 0x01}) + zeroQuote(SAME, {0xF9, 0x80, 0x40}) + zeroQuote(SAME);
+    const Bytes second = zeroQuote(IBM, {0xF9, 0x04}) + zeroQuote(SAME, {0xF9, 0x01});
+
+    CHECK(tape.bytes ==
+          header(nullptr) + describe(quote) + frame(RAW_DATA, first) + frame(RAW_DATA, second) + FOOTER);
+
+    // Without "hs" the tape carries no flags.
+    Encoder plain(TapeTime::NONE, "");
+    plain.add(quote, "IBM", 0x05);
+    plain.add(quote, "IBM", 0x02);
+    plain.encoder.finish();
+
+    CHECK(plain.bytes ==
+          header(nullptr, "") + describe(quote) + frame(RAW_DATA, zeroQuote(IBM) + zeroQuote(SAME)) + FOOTER);
+}
+
+TEST_CASE("The fields: compact longs, UTF chars and strings, null and empty") {
+    const int32_t quote = recordIndex("Quote");
+    const int32_t textMessage = recordIndex("TextMessage");
+    const int32_t candle = recordIndex("Candle");
+    Encoder tape(TapeTime::NONE);
+
+    // Quote: BidTime, BidExchangeCode, BidPrice, BidSize, AskTime, AskExchangeCode, AskPrice, AskSize.
+    tape.add(quote, "IBM", 0, 0,
+             {intValue(1796040000), intValue(0x1F600), intValue(0x123456789ALL), intValue(-1), intValue(INT32_MIN),
+              intValue(0xE9), intValue(INT64_MIN), intValue('Q')});
+    // TextMessage: Time, Sequence, Text.
+    tape.add(textMessage, "IBM", 0, 0, {intValue(1), intValue(2), FieldValue{}});
+    tape.add(textMessage, "IBM", 0, 0, {intValue(1), intValue(2), stringValue("")});
+    tape.add(textMessage, "IBM", 0, 0, {intValue(1), intValue(2), stringValue("a\xC3\xA9\xF0\x9F\x98\x80")});
+    std::vector<FieldValue> candleValues;
+
+    for (int32_t i = 0; i < scheme::RECORDS[candle].fieldCount; i++) {
+        candleValues.push_back(intValue((std::int64_t{i} << 40) - i));
+    }
+
+    tape.add(candle, "IBM", 0, 0, candleValues);
+    tape.encoder.finish();
+
+    const Bytes quoteBody = IBM + Bytes{0x00} + Bytes{0xF0, 0x6B, 0x0D, 0x65, 0x40} + Bytes{0xF0, 0x9F, 0x98, 0x80} +
+                            compactLong(0x123456789ALL) + Bytes{0x7F} + Bytes{0xF7, 0x80, 0x00, 0x00, 0x00} +
+                            Bytes{0xC3, 0xA9} + compactLong(INT64_MIN) + Bytes{0x80, 0x51};
+    Bytes textQd;
+    putCompactInt(textQd, scheme::RECORDS[textMessage].qdId);
+    const Bytes textHead = textQd + Bytes{0x01, 0x02};
+    Bytes candleBody = IBM;
+    putCompactInt(candleBody, scheme::RECORDS[candle].qdId);
+
+    for (const FieldValue &value : candleValues) {
+        candleBody = candleBody + compactLong(value.value);
+    }
+
+    // Each new record is described in a message of its own, which also starts a new data message.
+    CHECK(tape.bytes == header(nullptr) + describe(quote) + frame(RAW_DATA, quoteBody) + describe(textMessage) +
+                            frame(RAW_DATA, IBM + textHead + Bytes{0x7F} + SAME + textHead + Bytes{0x00} + SAME +
+                                                textHead +
+                                                Bytes{0x04, 0x61, 0xC3, 0xA9, 0xED, 0xA0, 0xBD, 0xED, 0xB8, 0x80}) +
+                            describe(candle) + frame(RAW_DATA, candleBody) + FOOTER);
+}
+
+TEST_CASE("REMOVE_EVENT keeps the time of the record only") {
+    const int32_t quote = recordIndex("Quote");
+    const int32_t candle = recordIndex("Candle");
+    const int32_t order = recordIndex("Order");
+    Encoder tape(TapeTime::NONE);
+
+    tape.add(quote, "IBM", 0x02, 0, {intValue(1), intValue(2), intValue(3)});
+    // Candle: Time (int 0 of QD) and Sequence (int 1) make the time.
+    tape.add(candle, "IBM", 0x02, 0, {intValue(1796040000), intValue(5), intValue(7)});
+    // Order: the int 0 of QD is VOID and Index is the int 1.
+    tape.add(order, "IBM", 0x03, 0, {intValue(-5), intValue(1796040000), intValue(9)});
+    tape.encoder.finish();
+
+    Bytes candleQd;
+    putCompactInt(candleQd, scheme::RECORDS[candle].qdId);
+    Bytes orderQd;
+    putCompactInt(orderQd, scheme::RECORDS[order].qdId);
+
+    CHECK(tape.bytes ==
+          header(nullptr) + describe(quote) + frame(RAW_DATA, Bytes{0xF9, 0x02} + IBM + Bytes{0x00, 0x00}) +
+              describe(candle) +
+              frame(RAW_DATA, Bytes{0xF9, 0x02} + IBM + candleQd +
+                                  Bytes{0xFF, 0x6B, 0x0D, 0x65, 0x40, 0x00, 0x00, 0x00, 0x05}) +
+              describe(order) + frame(RAW_DATA, Bytes{0xF9, 0x03} + IBM + orderQd + compactLong(0xFFFFFFFBLL)) +
+              FOOTER);
+}
+
+TEST_CASE("A message ends before a record once it has 8000 bytes") {
+    const int32_t quote = recordIndex("Quote");
+    Encoder tape(TapeTime::NONE);
+
+    for (int i = 0; i < 1000; i++) {
+        tape.add(quote, "");
+    }
+
+    tape.encoder.finish();
+
+    // 800 records of 10 bytes are exactly 8000 bytes: the 801st record starts a new message.
+    const Bytes exact = zeroQuote({0xFE}) + repeat(zeroQuote(SAME), 799);
+    const Bytes rest = zeroQuote({0xFE}) + repeat(zeroQuote(SAME), 199);
+
+    CHECK(exact.size() == 8000);
+    CHECK(tape.bytes == header(nullptr) + describe(quote) + frame(RAW_DATA, exact) + frame(RAW_DATA, rest) + FOOTER);
+
+    // 11 + 799 * 10 = 8001 bytes.
+    const Bytes first = zeroQuote(IBM) + repeat(zeroQuote(SAME), 799);
+    const Bytes second = zeroQuote(IBM) + repeat(zeroQuote(SAME), 199);
+
+    // With time=message the new message is a new batch of QD: the first data opened the file, so the heartbeat repeats.
+    clockMillis = 1700000000000;
+    Encoder message(TapeTime::MESSAGE);
+
+    for (int i = 0; i < 1000; i++) {
+        message.add(quote, "IBM");
+    }
+
+    message.encoder.finish();
+
+    CHECK(message.bytes == header("message") + heartbeat(1700000000000) + describe(quote) + frame(RAW_DATA, first) +
+                               heartbeat(1700000000000) + frame(RAW_DATA, second) + FOOTER);
+}
+
+TEST_CASE("time=message: the wall clock until a record has a time, the first heartbeat twice") {
+    const int32_t quote = recordIndex("Quote");
+    clockMillis = 1700000000000;
+    Encoder tape(TapeTime::MESSAGE);
+
+    tape.add(quote, "IBM");
+    tape.encoder.endBatch();
+    tape.add(quote, "IBM");
+    tape.encoder.endBatch();
+    clockMillis = 1700000000005;
+    tape.add(quote, "IBM");
+    tape.encoder.endBatch();
+    tape.add(quote, "IBM"); // the same clock: no heartbeat
+    tape.encoder.finish();
+
+    CHECK(tape.bytes == header("message") + heartbeat(1700000000000) + describe(quote) +
+                            frame(RAW_DATA, zeroQuote(IBM)) + heartbeat(1700000000000) +
+                            frame(RAW_DATA, zeroQuote(IBM)) + heartbeat(1700000000005) +
+                            frame(RAW_DATA, zeroQuote(IBM)) + frame(RAW_DATA, zeroQuote(IBM)) + FOOTER);
+}
+
+TEST_CASE("time=message: a new time of the records ends the message and writes a heartbeat") {
+    const int32_t quote = recordIndex("Quote");
+    const std::int64_t t = 1796040000123;
+    clockMillis = 1;
+    Encoder tape(TapeTime::MESSAGE);
+
+    tape.add(quote, "IBM", 0, timeSequenceOf(t));
+    tape.add(quote, "IBM", 0, timeSequenceOf(t) + 1); // the same millisecond, another sequence
+    tape.add(quote, "IBM", 0, timeSequenceOf(t + 1000));
+    tape.encoder.endBatch();
+    tape.add(quote, "IBM", 0, timeSequenceOf(t + 1000));
+    tape.add(quote, "IBM", 0, timeSequenceOf(t + 1001));
+    tape.add(quote, "IBM"); // no time: the time of the records goes on
+    tape.encoder.finish();
+
+    CHECK(tape.bytes == header("message") + heartbeat(t) + describe(quote) +
+                            frame(RAW_DATA, zeroQuote(IBM) + zeroQuote(SAME)) + heartbeat(t + 1000) +
+                            frame(RAW_DATA, zeroQuote(IBM)) + frame(RAW_DATA, zeroQuote(IBM)) +
+                            heartbeat(t + 1001) + frame(RAW_DATA, zeroQuote(IBM) + zeroQuote(SAME)) + FOOTER);
+}
+
+TEST_CASE("time=none: no heartbeats and no time fields") {
+    const int32_t quote = recordIndex("Quote");
+    Encoder tape(TapeTime::NONE);
+
+    tape.add(quote, "IBM", 0, timeSequenceOf(1796040000123));
+    tape.add(quote, "IBM", 0, timeSequenceOf(1796040001123));
+    tape.encoder.finish();
+
+    CHECK(tape.bytes ==
+          header(nullptr) + describe(quote) + frame(RAW_DATA, zeroQuote(IBM) + zeroQuote(SAME)) + FOOTER);
+}
+
+TEST_CASE("time=field: EventTime and EventSequence, from the record or by the rule of QD") {
+    const int32_t quote = recordIndex("Quote");
+    const std::int64_t clock = 1700000000777; // 777 << 22 is a negative int
+    const std::int64_t t = 1796040000123;
+    clockMillis = clock;
+    Encoder tape(TapeTime::FIELD);
+
+    tape.add(quote, "IBM");                        // the wall clock
+    tape.add(quote, "IBM", 0, timeSequenceOf(t)); // its own time
+    tape.add(quote, "IBM");                        // the time of the last heartbeat of QD: still the clock
+    tape.encoder.endBatch();
+    tape.add(quote, "IBM"); // a new batch takes the time of the records
+    tape.encoder.finish();
+
+    const auto timeFields = [](std::int64_t millis) {
+        return compactLong(millis / 1000) + compactLong(static_cast<std::int32_t>(static_cast<std::uint32_t>(
+                                                (millis % 1000) << 22)));
+    };
+    const auto body = [&](const Bytes &symbol, std::int64_t millis) {
+        return symbol + Bytes{0x00} + timeFields(millis) + Bytes(8, 0x00);
+    };
+
+    CHECK(timeFields(clock) == compactLong(1700000000) + Bytes{0xF7, 0xC2, 0x40, 0x00, 0x00});
+    CHECK(tape.bytes == header("field") + describe(quote, true) +
+                            frame(RAW_DATA, body(IBM, clock) + body(SAME, t) + body(SAME, clock)) +
+                            frame(RAW_DATA, body(IBM, t)) + FOOTER);
+}
+
+// =====================================================================================================================
+// The writer and its file.
+
+TEST_CASE("A writer writes the records into its file") {
+    TempDirectory directory("records");
+    const std::string file = directory.file("records.qtp");
+    const int32_t quote = recordIndex("Quote");
+    const int32_t order = recordIndex("Order");
+    const int32_t textMessage = recordIndex("TextMessage");
+
+    {
+        OpenWriter writer("tape:" + file + "[time=none]");
+        const int32_t bidExchange = fieldOf(writer, quote, "BidExchangeCode");
+        const int32_t bidPrice = fieldOf(writer, quote, "BidPrice");
+        const int32_t askSize = fieldOf(writer, quote, "AskSize");
+        const int32_t marketMaker = fieldOf(writer, order, "MarketMaker");
+        const int32_t index = fieldOf(writer, order, "Index");
+        const int32_t text = fieldOf(writer, textMessage, "Text");
+
+        CHECK(writer->beginRecord(quote, "AAPL", 4, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->setString(bidExchange, "Q", 1) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->setWideDecimal(bidPrice, 0x123) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->setLong(askSize, -2) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->beginRecord(order, "AAPL", 4, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->setInt(index, 7) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->setString(marketMaker, "A\0BC", 4) == DXFG_EXECUTE_SUCCESSFULLY); // U+0000 skipped
+        CHECK(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->beginRecord(textMessage, nullptr, 0, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY); // the string not set is null
+        CHECK(writer->beginRecord(textMessage, "", 0, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->setString(text, "x", 0) == DXFG_EXECUTE_SUCCESSFULLY); // the empty string
+        CHECK(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->beginRecord(textMessage, "", 0, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->setString(text, "x", 1) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->setString(text, nullptr, 0) == DXFG_EXECUTE_SUCCESSFULLY); // back to null
+        CHECK(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->endBatch() == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->close() == DXFG_EXECUTE_SUCCESSFULLY);
+    }
+
+    Bytes orderBody = AAPL;
+    putCompactInt(orderBody, scheme::RECORDS[order].qdId);
+    // Index, five zeros, Flags and MarketMaker "ABC" (ShortString.encode).
+    orderBody = orderBody + Bytes{0x07} + Bytes(6, 0x00) + Bytes{0xE0, 0x41, 0x42, 0x43};
+    Bytes textQd;
+    putCompactInt(textQd, scheme::RECORDS[textMessage].qdId);
+
+    CHECK(readFile(file) ==
+          header(nullptr) + describe(quote) +
+              frame(RAW_DATA, AAPL + Bytes{0x00, 0x00, 'Q', 0x81, 0x23, 0x00, 0x00, 0x00, 0x00, 0x7E}) +
+              describe(order) + frame(RAW_DATA, orderBody) + describe(textMessage) +
+              frame(RAW_DATA, Bytes{0xFE} + textQd + Bytes{0x00, 0x00, 0x7F} + SAME + textQd +
+                                  Bytes{0x00, 0x00, 0x00} + SAME + textQd + Bytes{0x00, 0x00, 0x7F}) +
+              FOOTER);
+}
+
+TEST_CASE("A writer with time=message takes the clock of its config and the times of the records") {
+    TempDirectory directory("message");
+    const std::string file = directory.file("message.qtp");
+    const int32_t quote = recordIndex("Quote");
+    const std::int64_t t = 1796040000123;
+    clockMillis = 1700000000000;
+    WriterConfig config;
+    config.clock = &testClock;
+
+    {
+        OpenWriter writer(file, &config); // binary and time=message by default
+
+        CHECK(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->endBatch() == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->beginRecord(quote, "IBM", 3, 0, t) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->close() == DXFG_EXECUTE_SUCCESSFULLY);
+    }
+
+    CHECK(readFile(file) == header("message") + heartbeat(1700000000000) + describe(quote) +
+                                frame(RAW_DATA, zeroQuote(IBM)) + heartbeat(t) + frame(RAW_DATA, zeroQuote(IBM)) +
+                                FOOTER);
+}
+
+TEST_CASE("A writer with time=field: the virtual fields come first and take the time of the record") {
+    TempDirectory directory("field");
+    const std::string file = directory.file("field.qtp");
+    const int32_t quote = recordIndex("Quote");
+    const std::int64_t t = 1796040000123;
+
+    {
+        OpenWriter writer(file + "[time=field]");
+        int32_t field = -1;
+
+        CHECK(writer->findField(quote, "EventTime", &field) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(field == 0);
+        CHECK(writer->findField(quote, "EventSequence", &field) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(field == 1);
+        CHECK(writer->findField(quote, "BidTime", &field) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(field == 2);
+
+        CHECK(writer->beginRecord(quote, "IBM", 3, 0, t) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->beginRecord(quote, "IBM", 3, 0, t) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->setInt(0, 5) == DXFG_EXECUTE_SUCCESSFULLY); // EventTime
+        CHECK(writer->setInt(1, -6) == DXFG_EXECUTE_SUCCESSFULLY); // EventSequence
+        CHECK(writer->setInt(2, 9) == DXFG_EXECUTE_SUCCESSFULLY); // BidTime
+        CHECK(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->close() == DXFG_EXECUTE_SUCCESSFULLY);
+    }
+
+    CHECK(readFile(file) ==
+          header("field") + describe(quote, true) +
+              frame(RAW_DATA, IBM + Bytes{0x00} + compactLong(1796040000) + compactLong(123 << 22) + Bytes(8, 0x00) +
+                                  SAME + Bytes{0x00, 0x05, 0x7A, 0x09} + Bytes(7, 0x00)) +
+              FOOTER);
+}
+
+TEST_CASE("Opening a writer: the errors and an existing file") {
+    TempDirectory directory("open");
+    std::string message;
+
+    CHECK(openError(directory.file("missing/tape.qtp"), message) == DXFG_V4_TAPE_ERROR_IO);
+    CHECK(contains(message, "Cannot create the file"));
+    CHECK(openError(directory.file("tape.qtp[foo=1]"), message) == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(contains(message, "foo"));
+    CHECK(openError(directory.file("tape.qtp[opt=h1]"), message) == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(contains(message, "opt=h1"));
+    CHECK(openError(directory.file("tape.qtp[time=heartbeat]"), message) == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(openError(directory.file("tape.qtp.GZ"), message) == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(contains(message, ".gz"));
+    CHECK(openError(directory.file("tape.zip"), message) == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(openError(directory.file("tape~.qtp"), message) == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK_FALSE(std::filesystem::exists(directory.path / "tape.qtp"));
+
+    // An existing file is truncated; a tape without records is empty.
+    const std::string file = directory.file("existing.qtp");
+    {
+        std::ofstream out(file, std::ios::binary);
+        out << "old contents";
+    }
+    {
+        OpenWriter writer(file + "[opt=]");
+
+        CHECK(writer->endBatch() == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->close() == DXFG_EXECUTE_SUCCESSFULLY);
+    }
+
+    CHECK(readFile(file).empty());
+}
+
+TEST_CASE("The calls in the wrong order fail, the record fails at its end and the writer goes on") {
+    TempDirectory directory("order");
+    const std::string file = directory.file("order.qtp");
+    const int32_t quote = recordIndex("Quote");
+    const int32_t trade = recordIndex("Trade");
+
+    {
+        OpenWriter writer(file + "[time=none]");
+        const int32_t bidTime = fieldOf(writer, quote, "BidTime");
+        const int32_t bidExchange = fieldOf(writer, quote, "BidExchangeCode");
+        const int32_t bidPrice = fieldOf(writer, quote, "BidPrice");
+        const int32_t tradeId = fieldOf(writer, trade, "TradeId");
+        int32_t field = -1;
+
+        // No record open.
+        CHECK(writer->setInt(bidTime, 1) == DXFG_EXECUTE_FAIL);
+        CHECK(writer.code() == DXFG_V4_TAPE_ERROR_INVALID_STATE);
+        CHECK(contains(writer.message(), "no record is open"));
+        CHECK(writer->setInt(-1, 1) == DXFG_EXECUTE_FAIL);
+        CHECK(writer->setLong(-1, 1) == DXFG_EXECUTE_FAIL);
+        CHECK(writer.code() == DXFG_V4_TAPE_ERROR_INVALID_STATE);
+        CHECK(writer->endRecord() == DXFG_EXECUTE_FAIL);
+        CHECK(writer.code() == DXFG_V4_TAPE_ERROR_INVALID_STATE);
+
+        // The arguments of begin and find.
+        CHECK(writer->beginRecord(-1, "IBM", 3, 0, 0) == DXFG_EXECUTE_FAIL);
+        CHECK(writer.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+        CHECK(writer->beginRecord(scheme::RECORD_COUNT, "IBM", 3, 0, 0) == DXFG_EXECUTE_FAIL);
+        CHECK(writer->beginRecord(quote, "IBM", -1, 0, 0) == DXFG_EXECUTE_FAIL);
+        CHECK(writer->beginRecord(quote, nullptr, 1, 0, 0) == DXFG_EXECUTE_FAIL);
+        CHECK(writer->beginRecord(quote, "\xC3", 1, 0, 0) == DXFG_EXECUTE_FAIL);
+        CHECK(contains(writer.message(), "UTF-8"));
+        CHECK(writer->findField(quote, "EventTime", &field) == DXFG_EXECUTE_FAIL); // not with time=none
+        CHECK(writer->findField(quote, "NoSuchField", &field) == DXFG_EXECUTE_FAIL);
+        CHECK(writer->findField(quote, nullptr, &field) == DXFG_EXECUTE_FAIL);
+        CHECK(writer->findField(quote, "BidTime", nullptr) == DXFG_EXECUTE_FAIL);
+        CHECK(writer->findField(-1, "BidTime", &field) == DXFG_EXECUTE_FAIL);
+        CHECK(field == -1);
+
+        // A wrong setter: the first error is the one of the record.
+        CHECK(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->setLong(bidTime, 1) == DXFG_EXECUTE_FAIL);
+        CHECK(writer.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+        CHECK(contains(writer.message(), "Quote.BidTime"));
+        CHECK(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_FAIL);
+        CHECK(writer.code() == DXFG_V4_TAPE_ERROR_INVALID_STATE);
+        CHECK(writer->endRecord() == DXFG_EXECUTE_FAIL);
+        CHECK(writer.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+        CHECK(contains(writer.message(), "Quote.BidTime"));
+
+        // The writer goes on.
+        CHECK(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->setInt(bidTime, 1) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+
+        // end batch inside a record fails the record.
+        CHECK(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->endBatch() == DXFG_EXECUTE_FAIL);
+        CHECK(writer.code() == DXFG_V4_TAPE_ERROR_INVALID_STATE);
+        CHECK(writer->endRecord() == DXFG_EXECUTE_FAIL);
+        CHECK(writer.code() == DXFG_V4_TAPE_ERROR_INVALID_STATE);
+
+        // The setters: the serial types they take and the values.
+        CHECK(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->setInt(99, 1) == DXFG_EXECUTE_FAIL);
+        CHECK(writer->setInt(-1, 1) == DXFG_EXECUTE_FAIL);
+        CHECK(writer->setLong(-1, 1) == DXFG_EXECUTE_FAIL);
+        CHECK(writer->setWideDecimal(-1, 1) == DXFG_EXECUTE_FAIL);
+        CHECK(writer->setInt(bidPrice, 1) == DXFG_EXECUTE_FAIL);
+        CHECK(writer->setString(bidPrice, "1", 1) == DXFG_EXECUTE_FAIL);
+        CHECK(writer->setInt(bidExchange, 0x110000) == DXFG_EXECUTE_FAIL);
+        CHECK(writer->setInt(bidExchange, -1) == DXFG_EXECUTE_FAIL);
+        CHECK(writer->setString(bidExchange, "ab", 2) == DXFG_EXECUTE_FAIL);
+        CHECK(writer->setString(bidExchange, nullptr, 1) == DXFG_EXECUTE_FAIL);
+        CHECK(writer->setString(bidExchange, "a", -1) == DXFG_EXECUTE_FAIL);
+        CHECK(writer->setString(bidExchange, "\xFF", 1) == DXFG_EXECUTE_FAIL);
+        CHECK(writer->setInt(bidExchange, 0x10FFFF) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->setString(bidExchange, "\xF0\x9F\x98\x80", 4) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->setString(bidExchange, nullptr, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->setLong(bidPrice, 1) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->setWideDecimal(bidPrice, 1) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->endRecord() == DXFG_EXECUTE_FAIL); // the first error: field 99
+        CHECK(contains(writer.message(), "no field 99"));
+
+        CHECK(writer->beginRecord(trade, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->setWideDecimal(tradeId, 1) == DXFG_EXECUTE_FAIL); // LONG, not WIDE_DECIMAL
+        CHECK(writer->endRecord() == DXFG_EXECUTE_FAIL);
+
+        CHECK(writer->beginRecord(recordIndex("Order"), "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        const int32_t marketMaker = fieldOf(writer, recordIndex("Order"), "MarketMaker");
+        CHECK(writer->setString(marketMaker, "ABCDE", 5) == DXFG_EXECUTE_FAIL);
+        CHECK(writer->setString(marketMaker, "\xE2\x82\xAC", 3) == DXFG_EXECUTE_FAIL);
+        CHECK(writer->endRecord() == DXFG_EXECUTE_FAIL);
+
+        CHECK(writer->close() == DXFG_EXECUTE_SUCCESSFULLY);
+
+        // Closed.
+        CHECK(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_FAIL);
+        CHECK(writer.code() == DXFG_V4_TAPE_ERROR_INVALID_STATE);
+        CHECK(contains(writer.message(), "closed"));
+        CHECK(writer->endBatch() == DXFG_EXECUTE_FAIL);
+        CHECK(writer->endRecord() == DXFG_EXECUTE_FAIL);
+        CHECK(writer->setInt(bidTime, 1) == DXFG_EXECUTE_FAIL);
+        CHECK(writer->close() == DXFG_EXECUTE_SUCCESSFULLY);
+    }
+
+    // Only the good record is in the tape.
+    CHECK(readFile(file) == header(nullptr) + describe(quote) +
+                                frame(RAW_DATA, IBM + Bytes{0x00, 0x01} + Bytes(7, 0x00)) + FOOTER);
+}
+
+TEST_CASE("Close with a record open discards the record") {
+    TempDirectory directory("discard");
+    const std::string file = directory.file("discard.qtp");
+    const int32_t quote = recordIndex("Quote");
+
+    {
+        OpenWriter writer(file + "[time=none]");
+
+        CHECK(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->beginRecord(quote, "AAPL", 4, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->close() == DXFG_V4_TAPE_RECORD_DISCARDED);
+        CHECK(writer->close() == DXFG_V4_TAPE_RECORD_DISCARDED);
+        CHECK(writer->endRecord() == DXFG_EXECUTE_FAIL);
+    }
+
+    CHECK(readFile(file) == header(nullptr) + describe(quote) + frame(RAW_DATA, zeroQuote(IBM)) + FOOTER);
+}
+
+TEST_CASE("The text format opens and writes no records yet") {
+    TempDirectory directory("text");
+    const std::string file = directory.file("text.txt");
+
+    {
+        OpenWriter writer(file + "[format=text]");
+
+        CHECK(writer->beginRecord(recordIndex("Quote"), "IBM", 3, 0, 0) == DXFG_EXECUTE_FAIL);
+        CHECK(writer.code() == DXFG_V4_TAPE_ERROR_INVALID_STATE);
+        CHECK(contains(writer.message(), "text format"));
+        CHECK(writer->endBatch() == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->close() == DXFG_EXECUTE_SUCCESSFULLY);
+    }
+
+    CHECK(readFile(file).empty());
+}
+
+// =====================================================================================================================
+// The file thread.
+
+namespace {
+
+// A disk that stalls: the first write waits until the test releases it.
+struct StallingDisk {
+    std::mutex mutex;
+    std::condition_variable condition;
+    bool released = false;
+    std::atomic<std::size_t> bytes{0};
+
+    static bool beforeWrite(void *context, const void *, std::size_t size, Error &) {
+        auto *self = static_cast<StallingDisk *>(context);
+        std::unique_lock<std::mutex> lock(self->mutex);
+        self->condition.wait(lock, [self] { return self->released; });
+        self->bytes += size;
+        return true;
+    }
+
+    void release() {
+        {
+            const std::lock_guard<std::mutex> lock(mutex);
+            released = true;
+        }
+
+        condition.notify_all();
+    }
+};
+
+// A disk that fills up: the writes from the given one fail.
+struct FullDisk {
+    std::atomic<int> writes{0};
+    int failFrom = 1;
+
+    static bool beforeWrite(void *context, const void *, std::size_t, Error &error) {
+        auto *self = static_cast<FullDisk *>(context);
+
+        if (++self->writes >= self->failFrom) {
+            error.set(DXFG_V4_TAPE_ERROR_IO, "No space left on the device (test)");
+            return false;
+        }
+
+        return true;
+    }
+};
+
+} // namespace
+
+TEST_CASE("A stalled disk: the caller waits once both buffers are full, and nothing is lost") {
+    TempDirectory directory("stall");
+    const std::string file = directory.file("stall.qtp");
+    const int32_t quote = recordIndex("Quote");
+    constexpr int BATCHES = 1000;
+    constexpr std::size_t BUFFER_SIZE = 256;
+    StallingDisk disk;
+    WriterConfig config;
+    config.bufferSize = BUFFER_SIZE;
+    config.hook.context = &disk;
+    config.hook.beforeWrite = &StallingDisk::beforeWrite;
+    std::atomic<int> batches{0};
+    int batchesWhenReleased = -1;
+    const auto start = std::chrono::steady_clock::now();
+    std::thread releaser([&] {
+        std::this_thread::sleep_for(std::chrono::seconds(2));
+        batchesWhenReleased = batches.load();
+        disk.release();
+    });
+    // Joined also when an assertion leaves the test early.
+    struct Join {
+        std::thread &thread;
+
+        ~Join() {
+            if (thread.joinable()) {
+                thread.join();
+            }
+        }
+    } join{releaser};
+
+    {
+        OpenWriter writer(file + "[time=none]", &config);
+
+        for (int i = 0; i < BATCHES; i++) {
+            REQUIRE(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+            REQUIRE(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+            REQUIRE(writer->endBatch() == DXFG_EXECUTE_SUCCESSFULLY);
+            batches++;
+        }
+
+        CHECK(writer->close() == DXFG_EXECUTE_SUCCESSFULLY);
+    }
+
+    releaser.join();
+    const Bytes batch = frame(RAW_DATA, zeroQuote(IBM));
+    const Bytes expected = header(nullptr) + describe(quote) + repeat(batch, BATCHES) + FOOTER;
+
+    // Each batch is 13 bytes: the caller stopped once it had filled both buffers.
+    CHECK(batch.size() == 13);
+    CHECK(batchesWhenReleased >= 1);
+    CHECK(static_cast<std::size_t>(batchesWhenReleased) * batch.size() <= 2 * BUFFER_SIZE + batch.size());
+    CHECK(std::chrono::steady_clock::now() - start >= std::chrono::milliseconds(1900));
+    CHECK(disk.bytes.load() == expected.size());
+    CHECK(readFile(file) == expected);
+}
+
+TEST_CASE("A full disk: the next call and the close return the error of the file") {
+    TempDirectory directory("full");
+    const int32_t quote = recordIndex("Quote");
+
+    SUBCASE("while writing") {
+        FullDisk disk;
+        disk.failFrom = 2;
+        WriterConfig config;
+        config.bufferSize = 64;
+        config.hook.context = &disk;
+        config.hook.beforeWrite = &FullDisk::beforeWrite;
+        OpenWriter writer(directory.file("full.qtp") + "[time=none]", &config);
+        int32_t result = DXFG_EXECUTE_SUCCESSFULLY;
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+
+        // The error comes from the file thread: a later call sees it.
+        while (result == DXFG_EXECUTE_SUCCESSFULLY && std::chrono::steady_clock::now() < deadline) {
+            result = writer->beginRecord(quote, "IBM", 3, 0, 0);
+
+            if (result == DXFG_EXECUTE_SUCCESSFULLY) {
+                result = writer->endRecord();
+            }
+
+            if (result == DXFG_EXECUTE_SUCCESSFULLY) {
+                result = writer->endBatch();
+            }
+        }
+
+        REQUIRE(result == DXFG_EXECUTE_FAIL);
+        CHECK(writer.code() == DXFG_V4_TAPE_ERROR_IO);
+        CHECK(contains(writer.message(), "No space left on the device (test)"));
+
+        // The error stays, also for a call in the wrong order.
+        CHECK(writer->setInt(0, 1) == DXFG_EXECUTE_FAIL);
+        CHECK(writer.code() == DXFG_V4_TAPE_ERROR_IO);
+        CHECK(writer->endBatch() == DXFG_EXECUTE_FAIL);
+        CHECK(writer->close() == DXFG_EXECUTE_FAIL);
+        CHECK(writer.code() == DXFG_V4_TAPE_ERROR_IO);
+        CHECK(contains(writer.message(), "No space left on the device (test)"));
+        CHECK(writer->close() == DXFG_EXECUTE_FAIL);
+        CHECK(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_FAIL);
+        CHECK(writer.code() == DXFG_V4_TAPE_ERROR_IO);
+    }
+
+    SUBCASE("at the close") {
+        FullDisk disk;
+        WriterConfig config;
+        config.hook.context = &disk;
+        config.hook.beforeWrite = &FullDisk::beforeWrite;
+        OpenWriter writer(directory.file("close.qtp") + "[time=none]", &config);
+
+        CHECK(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->close() == DXFG_EXECUTE_FAIL);
+        CHECK(writer.code() == DXFG_V4_TAPE_ERROR_IO);
+        CHECK(contains(writer.message(), "No space left on the device (test)"));
+        CHECK(writer->close() == DXFG_EXECUTE_FAIL);
+    }
+
+    SUBCASE("released without a close") {
+        FullDisk disk;
+        WriterConfig config;
+        config.bufferSize = 64;
+        config.hook.context = &disk;
+        config.hook.beforeWrite = &FullDisk::beforeWrite;
+        OpenWriter writer(directory.file("release.qtp") + "[time=none]", &config);
+
+        for (int i = 0; i < 100; i++) {
+            writer->beginRecord(quote, "IBM", 3, 0, 0);
+            writer->endRecord();
+            writer->endBatch();
+        }
+    }
+}
+
+TEST_CASE("The file thread hands a part of a buffer over at the end of a batch after some time") {
+    TempDirectory directory("flush");
+    const std::string file = directory.file("flush.qtp");
+    const int32_t quote = recordIndex("Quote");
+    OpenWriter writer(file + "[time=none]");
+
+    CHECK(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+    CHECK(writer->endBatch() == DXFG_EXECUTE_SUCCESSFULLY);
+
+    const Bytes expected = header(nullptr) + describe(quote) + frame(RAW_DATA, zeroQuote(IBM));
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+
+    while (readFile(file).size() < expected.size() && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+
+    CHECK(readFile(file) == expected);
+    CHECK(writer->close() == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(readFile(file) == expected + FOOTER);
+}
+
+} // namespace dxfg::tape::test
