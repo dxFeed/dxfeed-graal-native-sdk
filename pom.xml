@@ -34,9 +34,13 @@
     -->
     <sdk.variant />
     <variant.suffix />
-    <!-- The platforms (${arch.name}) the variant is built for, the GC and the optimization level it must have. -->
+    <!--
+      The platforms (${arch.name}) the variant is built for, the GC and the optimization level it must have. The GC of
+      the regular build is the default of native-image: never empty, since the native-image plugin passes an empty
+      system property as "null".
+    -->
     <variant.platforms />
-    <variant.garbage.collector />
+    <variant.garbage.collector>Serial GC</variant.garbage.collector>
     <variant.optimization.level />
     <variant.buildArg1>-DDXFG1=0</variant.buildArg1>
     <variant.buildArg2>-DDXFG1=0</variant.buildArg2>
@@ -852,8 +856,6 @@
                 </buildArg>
                 <buildArg>${march.buildArg}</buildArg>
                 <buildArg>-Ddxfg.sdk.march=${march}</buildArg>
-                <!-- The GC of the variant, empty in the regular build: the build info when the runtime names none. -->
-                <buildArg>-Ddxfg.sdk.gc=${variant.garbage.collector}</buildArg>
                 <buildArg>-H:BuildOutputJSONFile=${native.image.build.report}</buildArg>
                 <buildArg>-H:NativeLinkerOption=${project.build.directory}\version.res</buildArg>
                 <buildArg>${debug.buildArg1}</buildArg>
@@ -874,6 +876,11 @@
                 <buildArg>${variant.buildArg2}</buildArg>
                 <buildArg>${optimize.buildArg}</buildArg>
               </buildArgs>
+              <!-- The GC of the build: the build info when the runtime names none. Not a buildArg: the plugin splits a
+                   buildArg at its first space ("G1 GC"), a system property it quotes. -->
+              <systemProperties>
+                <dxfg.sdk.gc>${variant.garbage.collector}</dxfg.sdk.gc>
+              </systemProperties>
               <debug>${isDebug}</debug>
             </configuration>
           </plugin>
@@ -1450,8 +1457,6 @@
             </buildArg>
             <buildArg>${march.buildArg}</buildArg>
             <buildArg>-Ddxfg.sdk.march=${march}</buildArg>
-            <!-- The GC of the variant, empty in the regular build: the build info when the runtime names none. -->
-            <buildArg>-Ddxfg.sdk.gc=${variant.garbage.collector}</buildArg>
             <buildArg>-H:BuildOutputJSONFile=${native.image.build.report}</buildArg>
             <buildArg>${debug.buildArg1}</buildArg>
             <buildArg>${debug.buildArg2}</buildArg>
@@ -1472,6 +1477,11 @@
             <buildArg>${variant.buildArg2}</buildArg>
             <buildArg>${optimize.buildArg}</buildArg>
           </buildArgs>
+          <!-- The GC of the build: the build info when the runtime names none. Not a buildArg: the plugin splits a
+               buildArg at its first space ("G1 GC"), a system property it quotes. -->
+          <systemProperties>
+            <dxfg.sdk.gc>${variant.garbage.collector}</dxfg.sdk.gc>
+          </systemProperties>
           <debug>${isDebug}</debug>
         </configuration>
       </plugin>

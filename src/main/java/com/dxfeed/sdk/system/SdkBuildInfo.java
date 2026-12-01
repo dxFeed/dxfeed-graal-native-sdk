@@ -30,9 +30,9 @@ public final class SdkBuildInfo {
     public static final String MARCH_PROPERTY = "dxfg.sdk.march";
 
     /**
-     * The system property with the garbage collector of the build variant, as native-image names it (e.g.
-     * {@code G1 GC}): a build argument set to {@code variant.garbage.collector}, empty in the regular build and absent
-     * from the builds without variants (iOS) and from the tests.
+     * The system property with the garbage collector of the build, as native-image names it (e.g. {@code G1 GC}): a
+     * system property of every native-image build set to {@code variant.garbage.collector} ({@code Serial GC} in the
+     * regular and iOS builds), absent from the tests.
      */
     public static final String GC_PROPERTY = "dxfg.sdk.gc";
 
