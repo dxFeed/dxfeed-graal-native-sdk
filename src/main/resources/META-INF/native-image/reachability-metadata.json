@@ -3162,6 +3162,15 @@
       ]
     },
     {
+      "type": "com.dxfeed.sdk.login.CallbackLoginHandlerFactory",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
       "type": "com.sun.crypto.provider.AESCipher$General",
       "methods": [
         {

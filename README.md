@@ -40,6 +40,7 @@ into your projects.
   * [Listeners](#listeners)
   * [Event queue](#event-queue)
   * [Message connectors](#message-connectors)
+  * [Authentication](#authentication)
   * [Shutdown](#shutdown)
   * [LeakSanitizer](#leaksanitizer)
   * [Network activity](#network-activity)
@@ -815,6 +816,81 @@ void watchConnectors(graal_isolatethread_t *thread, dxfg_v4_endpoint_t *endpoint
 
 The case `DxfgClient mc` ([MessageConnectorsCase](src/main/c/src/apps/DxfgClient/MessageConnectorsCase.hpp)) prints the
 connectors every second with the rates and the state changes from a listener.
+
+### Authentication
+
+An address carries its credentials in one of three ways:
+
+- a token in the address, `host:port[login=...]` as QDS defines it, or the `user` and `password` properties
+  (`dxfg_v4_DXEndpoint_user`, `dxfg_v4_DXEndpoint_password`): fixed for the life of the connect, so a new token needs a
+  connect with a new address;
+- a login handler (experimental, since 3.20.0): `host:port[login=callback:<name>]` selects a handler that the application
+  created with `dxfg_v4_LoginHandler_new` in `dxfg_v4_endpoint.h`. The handler keeps a current token, which the
+  application can replace at any time, and calls a C function when the server asks for a login and the handler has no
+  token to send. A token can thus be renewed without a restart.
+
+A sketch of a token that expires, without error handling; `fetchTokenAsync` stands for the application's own code that
+gets a token on another thread (an HTTP request) and then calls `onTokenFetched` on a thread attached to the isolate:
+
+```c
+#include "dxfg_api.h"
+
+// Called on the thread that reads the connection, which receives nothing until the function returns: do not block.
+static void onLogin(graal_isolatethread_t *thread, dxfg_v4_login_request_t *request, const char *reason,
+                    void *userData) {
+    // reason: "LOGIN Required" at the first login, "Access denied" when the server rejected the token
+    fetchTokenAsync(request); // keeps the request handle and answers it later
+}
+
+static void onTokenFetched(graal_isolatethread_t *thread, dxfg_v4_login_request_t *request, const char *value) {
+    dxfg_v4_auth_token_t *token = NULL;
+    dxfg_v4_AuthToken_createBearerToken(thread, value, &token);
+    dxfg_v4_LoginRequest_complete(thread, request, token); // also the current token of the handler
+    dxfg_v4_JavaObjectHandler_release(thread, &token->handler);
+    dxfg_v4_JavaObjectHandler_release(thread, &request->handler);
+}
+
+void connectWithHandler(graal_isolatethread_t *thread, dxfg_v4_endpoint_t *endpoint) {
+    dxfg_v4_login_handler_t *handler = NULL;
+    dxfg_v4_LoginHandler_new(thread, "main", NULL, &onLogin, NULL, &handler);
+    dxfg_v4_DXEndpoint_connect(thread, endpoint, "demo.example.com:7300[login=callback:main]");
+    // ... shortly before the token expires, with a new token:
+    //     dxfg_v4_LoginHandler_setToken(thread, handler, newToken);
+    //     dxfg_v4_DXEndpoint_reconnect(thread, endpoint); // only when the live connection must switch at once
+    // ... after the endpoint is closed or connected elsewhere:
+    dxfg_v4_JavaObjectHandler_release(thread, &handler->handler); // waits for a call in progress
+}
+```
+
+- Names. The name is the application's own string, so it can come from a configuration file. It is unique while its
+  handler lives: a second `dxfg_v4_LoginHandler_new` with the same name fails, and the release frees the name. A
+  connect with the name of no handler fails and the exception names it. The prefix `callback:` is reserved: a basic
+  login of a user named `callback` (`login=callback:<password>`) is taken for a handler name, so give such a user with
+  `user=` and `password=` instead.
+- When the function is called. Every new connection and every login request of a server send the current token
+  without a call if it differs from the token sent before. The function is called when there is no current token or the
+  server rejected that same token; the reason gives the text of the server.
+- Answers. `dxfg_v4_LoginRequest_complete` answers during the call or later from any thread attached to the isolate; the
+  token also becomes the current token, unless `dxfg_v4_LoginHandler_setToken` or another request changed it after the
+  request was made, so a slow answer does not revert a newer token. The function owns the request handle and releases
+  it before or after answering. A NULL token is an error and leaves the request unanswered.
+- Renewal. `dxfg_v4_LoginHandler_setToken` before the token expires is enough for the next connection and the next
+  login request of the server. It does not answer a request that is already waiting: answer that one with
+  `dxfg_v4_LoginRequest_complete`, or its connection stays without data until the server's authentication timeout.
+  An authorized connection keeps its token until it connects again: QTP has no way to send
+  a new token over a live connection. Call `dxfg_v4_DXEndpoint_reconnect` when it must switch at once.
+  `dxfg_v4_LoginHandler_setToken` with NULL clears the token, so the next connection calls the function; QDS 3.359 can
+  fail a later login request of a server on a live connection without a token with an internal error, so clear the
+  token before a reconnect, not on a live connection.
+- Failures. `dxfg_v4_LoginRequest_fail` logs the message (never put a secret in it). QDS 3.359 neither closes nor
+  reconnects the connection of a failed request: it stays connected without data until the server closes it after its
+  authentication timeout (5 minutes by default) and the connection reconnects. To try again sooner, set or clear the
+  token and call `dxfg_v4_DXEndpoint_reconnect`.
+- Release. After `dxfg_v4_JavaObjectHandler_release` of the handler returns, the function is not running and is not
+  called again, so the user data can be freed; the pending requests fail. The connections that still use the handler
+  send its current token when they connect again and fail every later login request; clear the token before the release
+  to stop that.
+- dxLink. `dxlink:` addresses do not take `callback:` yet.
 
 ### Shutdown
 

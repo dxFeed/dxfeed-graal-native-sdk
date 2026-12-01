@@ -170,6 +170,15 @@ public abstract class NativeListener {
         if (interrupted) {
             current.interrupt();
         }
+        deactivated();
+    }
+
+    /**
+     * Called at the end of every {@link #deactivate()}, after the calls in progress on the other threads finished.
+     * A listener that holds resources of its own (a name, pending requests) releases them here; the method may be
+     * called more than once and on any thread, including the thread of a call of the native function.
+     */
+    protected void deactivated() {
     }
 
     /**

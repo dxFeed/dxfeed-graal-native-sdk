@@ -1,3 +1,11 @@
+* **\[MDAPI-660]\[GRAAL]** Login handlers renew the token of a connection without a restart. The experimental
+  `dxfg_v4_LoginHandler_new` in `dxfg_v4_endpoint.h` creates a named handler with a C function and an optional token,
+  and an address selects it with `[login=callback:<name>]`. The handler sends its current token to the server and calls
+  the function when it has none or the server rejected it; the application answers with
+  `dxfg_v4_LoginRequest_complete` or `dxfg_v4_LoginRequest_fail`, during the call or later from another thread.
+  `dxfg_v4_LoginHandler_setToken` replaces the token before it expires: the next connection and the next login request
+  of the server use it, and `dxfg_v4_DXEndpoint_reconnect` switches a live connection at once. QTP addresses only; see
+  [Authentication](README.md#authentication).
 * **\[MDAPI-659]\[GRAAL]** Migrated to QDS 3.359
   (see the [QD release notes](https://github.com/devexperts/QD/blob/master/ReleaseNotes.txt)) for its default trading
   schedules. US equities trade 23/5 from Sunday 2026-12-06 21:00 ET, which opens the trade date 2026-12-07: the trading
@@ -49,6 +57,10 @@
   ones also for earlier dates: a trading day before 2026-12-07 ends at 20:15 ET here too. QD advises to upgrade after
   the Friday 2026-12-04 20:00 ET close and before Sunday 2026-12-06 21:00 ET. A library that cannot be upgraded in
   time can load the new defaults with `dxfg_v4_Schedule_downloadDefaults` or `dxfg_v4_Schedule_setDefaults`.
+* A wrapper can offer token renewal with the login handlers of `dxfg_v4_endpoint.h`: its callback runs on a connection
+  thread and must not block, the request handle is the callback's to release, and the user data must stay valid until
+  the handler is released. A failed request leaves the connection without data until the server's authentication
+  timeout (5 minutes by default) or a reconnect.
 
 ## v3.19.0
 

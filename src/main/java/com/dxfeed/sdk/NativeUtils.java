@@ -129,6 +129,10 @@ import com.dxfeed.sdk.javac.DxfgTimeZone;
 import com.dxfeed.sdk.javac.JavaObjectHandler;
 import com.dxfeed.sdk.logging.DxfgInterceptableLoggingListenerHandle;
 import com.dxfeed.sdk.logging.InterceptableLoggingListenerMapper;
+import com.dxfeed.sdk.login.DxfgLoginHandlerHandle;
+import com.dxfeed.sdk.login.DxfgLoginRequestHandle;
+import com.dxfeed.sdk.login.NativeLoginHandler;
+import com.dxfeed.sdk.login.NativeLoginRequest;
 import com.dxfeed.sdk.mappers.AuthTokenMapper;
 import com.dxfeed.sdk.mappers.DayFilterMapper;
 import com.dxfeed.sdk.mappers.DayMapper;
@@ -263,6 +267,8 @@ public final class NativeUtils {
     public static final Mapper<DXFeedFilterListener, DxfgFeedFilterListenerHandle> MAPPER_FEED_FILTER_LISTENER;
     public static final Mapper<MessageConnector, DxfgMessageConnectorHandle> MAPPER_MESSAGE_CONNECTOR;
     public static final Mapper<ConnectorStateListener, DxfgMessageConnectorListenerHandle> MAPPER_MESSAGE_CONNECTOR_LISTENER;
+    public static final Mapper<NativeLoginHandler, DxfgLoginHandlerHandle> MAPPER_LOGIN_HANDLER;
+    public static final Mapper<NativeLoginRequest, DxfgLoginRequestHandle> MAPPER_LOGIN_REQUEST;
     public static final Mapper<TimePeriod, DxfgTimePeriodHandle> MAPPER_TIME_PERIOD;
     public static final Mapper<TimeFormat, DxfgTimeFormat> MAPPER_TIME_FORMAT;
     public static final Mapper<TimeZone, DxfgTimeZone> MAPPER_TIME_ZONE;
@@ -362,6 +368,9 @@ public final class NativeUtils {
         // The handles of the connectors and their listeners are plain handles (dxfg_v4_message_connector.h).
         MAPPER_MESSAGE_CONNECTOR = new JavaObjectHandlerMapper<>();
         MAPPER_MESSAGE_CONNECTOR_LISTENER = new JavaObjectHandlerMapper<>();
+        // The handles of the login handlers and their requests are plain handles (dxfg_v4_endpoint.h).
+        MAPPER_LOGIN_HANDLER = new JavaObjectHandlerMapper<>();
+        MAPPER_LOGIN_REQUEST = new JavaObjectHandlerMapper<>();
         MAPPER_TIME_FORMAT = new TimeFormatMapper();
         MAPPER_TIME_PERIOD = new TimePeriodMapper();
         MAPPER_TIME_ZONE = new TimeZoneMapper();
