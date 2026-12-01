@@ -46,13 +46,16 @@ import java.util.stream.Stream;
  * <p>{@code check} fails the build unless the library exports every writer function and every function of the header
  * that native-image generates, exports no internal symbol of the writer and needs no C++ runtime library; on Linux,
  * its exports have no symbol versions either (an application linked against it would then need those versions from
- * every later SDK).
+ * every later SDK). With {@code allowed} as the C++ runtime argument, the library may need the C++ runtime: the image
+ * itself needs it then (the G1 GC of Oracle GraalVM links libstdc++ on Linux and libc++ on macOS), and the writer still
+ * adds none, since {@code build} checks its objects.
  *
  * <p>Usage:
  * <pre>
  * java BuildTapeWriter.java build &lt;platform&gt; &lt;project directory&gt; &lt;generated scheme .cpp&gt; &lt;output directory&gt;
  *     [&lt;minimum macOS version&gt;]
  * java BuildTapeWriter.java check &lt;platform&gt; &lt;library&gt; &lt;generated header of the image&gt; &lt;exports.txt&gt;
+ *     [forbidden|allowed (the C++ runtime, forbidden by default)]
  * java BuildTapeWriter.java --self-test
  * </pre>
  * {@code --self-test} runs the parsers of the tool output and the rules of {@code build} and {@code check} on samples
@@ -93,16 +96,16 @@ public final class BuildTapeWriter {
         if (args.length >= 5 && args[0].equals("build")) {
             build(platform(args[1]), Path.of(args[2]).toAbsolutePath(), Path.of(args[3]).toAbsolutePath(),
                     Path.of(args[4]).toAbsolutePath(), args.length > 5 ? args[5].trim() : "");
-        } else if (args.length == 5 && args[0].equals("check")) {
+        } else if ((args.length == 5 || args.length == 6) && args[0].equals("check")) {
             check(platform(args[1]), Path.of(args[2]).toAbsolutePath(), Path.of(args[3]).toAbsolutePath(),
-                    Path.of(args[4]).toAbsolutePath());
+                    Path.of(args[4]).toAbsolutePath(), cxxRuntimeAllowed(args.length > 5 ? args[5].trim() : ""));
         } else if (args.length == 1 && args[0].equals("--self-test")) {
             selfTest();
         } else {
             System.err.println("Usage: java BuildTapeWriter.java build <platform> <project directory> "
                     + "<generated scheme .cpp> <output directory> [<minimum macOS version>]");
             System.err.println("       java BuildTapeWriter.java check <platform> <library> "
-                    + "<generated header of the image> <exports.txt>");
+                    + "<generated header of the image> <exports.txt> [forbidden|allowed]");
             System.err.println("       java BuildTapeWriter.java --self-test");
             System.exit(2);
         }
@@ -115,6 +118,18 @@ public final class BuildTapeWriter {
             default -> {
                 fail("unknown platform " + name + ": windows, linux or macos");
                 yield name;
+            }
+        };
+    }
+
+    // The C++ runtime argument of check: forbidden (also empty, the default) or allowed.
+    private static boolean cxxRuntimeAllowed(final String value) {
+        return switch (value) {
+            case "", "forbidden" -> false;
+            case "allowed" -> true;
+            default -> {
+                fail("unknown C++ runtime argument " + value + ": forbidden or allowed");
+                yield false;
             }
         };
     }
@@ -155,8 +170,13 @@ public final class BuildTapeWriter {
         System.out.println("[INFO] The tape writer (" + exports.size() + " functions) for " + platform + ": " + output);
     }
 
-    private static void check(final String platform, final Path library, final Path header, final Path exportsFile)
-            throws IOException, InterruptedException {
+    private static void check(
+            final String platform,
+            final Path library,
+            final Path header,
+            final Path exportsFile,
+            final boolean cxxRuntimeAllowed
+    ) throws IOException, InterruptedException {
         final Set<String> writer = new TreeSet<>(Files.readAllLines(exportsFile, StandardCharsets.UTF_8).stream()
                 .map(String::trim).filter(line -> !line.isEmpty()).toList());
         final Set<String> entryPoints = new TreeSet<>();
@@ -179,6 +199,8 @@ public final class BuildTapeWriter {
 
         final Set<String> exported = new TreeSet<>();
         final List<String> problems = new ArrayList<>();
+        // The C++ runtime rules write here; when the runtime is allowed, what they find is not a problem.
+        final List<String> runtimeProblems = cxxRuntimeAllowed ? new ArrayList<>() : problems;
 
         switch (platform) {
             case "windows" -> {
@@ -186,19 +208,19 @@ public final class BuildTapeWriter {
                 exported.addAll(windowsExports(run(environment, List.of("dumpbin.exe", "/nologo", "/exports",
                         library.toString()))));
                 dependencies(run(environment, List.of("dumpbin.exe", "/nologo", "/dependents", library.toString())),
-                        problems);
+                        runtimeProblems);
             }
             case "linux" -> {
                 final Map<String, String> environment = System.getenv();
                 linuxSymbols(run(environment, List.of("readelf", "-W", "--dyn-syms", library.toString())), exported,
-                        problems);
+                        problems, runtimeProblems);
                 linuxSections(run(environment, List.of("readelf", "-W", "-S", library.toString())), problems);
-                dependencies(run(environment, List.of("readelf", "-d", library.toString())), problems);
+                dependencies(run(environment, List.of("readelf", "-d", library.toString())), runtimeProblems);
             }
             default -> {
                 final Map<String, String> environment = System.getenv();
                 exported.addAll(macosExports(run(environment, List.of("nm", "-gU", library.toString()))));
-                dependencies(run(environment, List.of("otool", "-L", library.toString())), problems);
+                dependencies(run(environment, List.of("otool", "-L", library.toString())), runtimeProblems);
             }
         }
 
@@ -209,9 +231,14 @@ public final class BuildTapeWriter {
             System.exit(1);
         }
 
+        if (cxxRuntimeAllowed) {
+            runtimeProblems.forEach(problem -> System.out.println("[INFO] " + library.getFileName() + " " + problem
+                    + " (allowed: the image needs it)"));
+        }
+
         System.out.println("[INFO] " + library.getFileName() + " exports the " + writer.size() + " writer functions and "
-                + "the " + entryPoints.size() + " entry points, no internal symbol of the writer, and needs no C++ "
-                + "runtime library");
+                + "the " + entryPoints.size() + " entry points, no internal symbol of the writer, and "
+                + (cxxRuntimeAllowed ? "may need the C++ runtime of the image" : "needs no C++ runtime library"));
     }
 
     // The parsers and rules below take the text of the tools, so that the self-test runs them on samples.
@@ -232,8 +259,13 @@ public final class BuildTapeWriter {
     }
 
     // readelf -W --dyn-syms: the defined symbols are the exports, none with a symbol version; no undefined symbol of the
-    // C++ runtime (GLIBCXX_*, CXXABI_* versions of libstdc++).
-    private static void linuxSymbols(final String text, final Set<String> exported, final List<String> problems) {
+    // C++ runtime (GLIBCXX_*, CXXABI_* versions of libstdc++), which goes to runtimeProblems.
+    private static void linuxSymbols(
+            final String text,
+            final Set<String> exported,
+            final List<String> problems,
+            final List<String> runtimeProblems
+    ) {
         for (final String line : text.split("\\R")) {
             final String[] parts = line.trim().split("\\s+");
 
@@ -245,7 +277,7 @@ public final class BuildTapeWriter {
 
             if (parts[6].equals("UND")) {
                 if (name.contains("@GLIBCXX") || name.contains("@CXXABI")) {
-                    problems.add("needs the C++ runtime symbol " + name);
+                    runtimeProblems.add("needs the C++ runtime symbol " + name);
                 }
             } else if (name.contains("@")) {
                 problems.add("exports " + name + " with a symbol version");
@@ -796,20 +828,40 @@ public final class BuildTapeWriter {
                 " 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]");
         expect(cases, failures, "check, Linux: a clean library", false, problems -> {
             final Set<String> exported = new TreeSet<>();
-            linuxSymbols(linuxSymbols, exported, problems);
+            linuxSymbols(linuxSymbols, exported, problems, problems);
             linuxSections(linuxSections, problems);
             dependencies(linuxDependencies, problems);
             exportProblems(writer, entryPoints, exported, problems);
         });
         expect(cases, failures, "check, Linux: an export with a symbol version", true, problems ->
                 linuxSymbols(linuxSymbols.replace(" dxfg_v4_tape_writer_open", " dxfg_v4_tape_writer_open@@DXFG_1"),
-                        new TreeSet<>(), problems));
-        expect(cases, failures, "check, Linux: a GLIBCXX symbol", true, problems -> linuxSymbols(linuxSymbols
-                + "     4: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND _ZdlPvm@GLIBCXX_3.4.9 (3)\n",
-                new TreeSet<>(), problems));
+                        new TreeSet<>(), problems, problems));
+        final String linuxGlibcxx =
+                "     4: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND _ZdlPvm@GLIBCXX_3.4.9 (3)\n";
+        expect(cases, failures, "check, Linux: a GLIBCXX symbol", true, problems ->
+                linuxSymbols(linuxSymbols + linuxGlibcxx, new TreeSet<>(), problems, problems));
         expect(cases, failures, "check, Linux: a CXXABI symbol", true, problems -> linuxSymbols(linuxSymbols
                 + "     4: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND __gxx_personality_v0@CXXABI_1.3 (4)\n",
-                new TreeSet<>(), problems));
+                new TreeSet<>(), problems, problems));
+        // The C++ runtime allowed (check ... allowed): its rules write to a list of their own, the others still fail.
+        expect(cases, failures, "check, Linux: the C++ runtime allowed, a GLIBCXX symbol and libstdc++", false,
+                problems -> {
+                    final List<String> runtimeProblems = new ArrayList<>();
+                    final Set<String> exported = new TreeSet<>();
+                    linuxSymbols(linuxSymbols + linuxGlibcxx, exported, problems, runtimeProblems);
+                    dependencies(linuxDependencies
+                            + " 0x0000000000000001 (NEEDED)             Shared library: [libstdc++.so.6]\n",
+                            runtimeProblems);
+                    exportProblems(writer, entryPoints, exported, problems);
+
+                    if (runtimeProblems.size() != 2) {
+                        problems.add("the C++ runtime rules found " + runtimeProblems);
+                    }
+                });
+        expect(cases, failures, "check, Linux: the C++ runtime allowed, an export with a symbol version", true,
+                problems -> linuxSymbols(linuxSymbols.replace(" dxfg_v4_tape_writer_open",
+                        " dxfg_v4_tape_writer_open@@DXFG_1") + linuxGlibcxx, new TreeSet<>(), problems,
+                        new ArrayList<>()));
         expect(cases, failures, "check, Linux: symbol version definitions", true, problems -> linuxSections(
                 linuxSections + "  [ 7] .gnu.version_d    VERDEF          0000000000006168 006168 000038 00   A  4"
                         + "   2  8\n", problems));
@@ -818,7 +870,7 @@ public final class BuildTapeWriter {
         expect(cases, failures, "check, Linux: an exported function of the writer", true, problems -> {
             final Set<String> exported = new TreeSet<>();
             linuxSymbols(linuxSymbols + "     4: 00000000001a3000    80 FUNC    GLOBAL DEFAULT   12 "
-                    + "_ZN4dxfg4tape6Writer4openEPKcRNS0_5ErrorE\n", exported, problems);
+                    + "_ZN4dxfg4tape6Writer4openEPKcRNS0_5ErrorE\n", exported, problems, problems);
             exportProblems(writer, entryPoints, exported, problems);
         });
         expect(cases, failures, "check, Linux: an exported const method of the writer", true, problems ->

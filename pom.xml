@@ -109,6 +109,12 @@
     <tape.writer.skip>false</tape.writer.skip>
     <tape.writer.buildArg1>-DDXFG1=0</tape.writer.buildArg1>
     <tape.writer.buildArg2>-DDXFG1=0</tape.writer.buildArg2>
+    <!--
+      Whether check-tape-exports lets the library need the C++ runtime: forbidden, or allowed where the image itself
+      needs it (variant-oracle-g1: the G1 GC of Oracle GraalVM links libstdc++ on Linux and libc++ on macOS). The objects
+      of the writer are checked for the C++ runtime either way.
+    -->
+    <tape.writer.cxx.runtime>forbidden</tape.writer.cxx.runtime>
     <initialize-at-build-time>
       org.slf4j.helpers.NOPLoggerFactory,org.slf4j.helpers.SubstituteLoggerFactory,com.dxfeed.schedule.SessionType,com.dxfeed.api.DXEndpoint$Role,com.dxfeed.api.DXEndpoint$State,com.dxfeed.ipf.live.InstrumentProfileConnection$State,org.slf4j.LoggerFactory,sun.instrument.InstrumentationImpl,com.dxfeed.event.market.Scope,com.dxfeed.model.market.OrderBookModelFilter,com.dxfeed.schedule.SessionFilter,com.dxfeed.schedule.DayFilter,com.dxfeed.sdk.candlewebservice.HistoryEndpoint$Compression,com.dxfeed.sdk.candlewebservice.HistoryEndpoint$Format,com.dxfeed.sdk.model.tx.TimeSeriesTxModel$SortOrder,com.dxfeed.sdk.system.SdkFeatures,com.dxfeed.sdk.system.SdkBuildInfo
     </initialize-at-build-time>
@@ -577,6 +583,7 @@
         <variant.optimization.level>${oracle.optimization.level}</variant.optimization.level>
         <variant.buildArg1>-O${oracle.optimization.level}</variant.buildArg1>
         <variant.buildArg2>--gc=G1</variant.buildArg2>
+        <tape.writer.cxx.runtime>allowed</tape.writer.cxx.runtime>
       </properties>
     </profile>
     <profile>
@@ -2070,8 +2077,8 @@
           <execution>
             <!--
               The library exports the tape writer functions and the entry points of the image, no internal symbol of the
-              writer, and needs no C++ runtime library; on Linux, its exports have no symbol versions
-              (scripts/tape-writer/BuildTapeWriter.java).
+              writer, and needs no C++ runtime library unless tape.writer.cxx.runtime allows it; on Linux, its exports
+              have no symbol versions (scripts/tape-writer/BuildTapeWriter.java).
             -->
             <id>check-tape-exports</id>
             <phase>package</phase>
@@ -2095,6 +2102,7 @@
                   <arg file="${native.image.path}/${native.image.name}${tape.library.suffix}" />
                   <arg file="${native.image.path}/${native.image.name}.h" />
                   <arg file="${tape.writer.dir}/exports.txt" />
+                  <arg value="${tape.writer.cxx.runtime}" />
                 </exec>
               </target>
             </configuration>
