@@ -1,3 +1,11 @@
+* **\[MDAPI-659]\[GRAAL]** Migrated to QDS 3.359
+  (see the [QD release notes](https://github.com/devexperts/QD/blob/master/ReleaseNotes.txt)) for its default trading
+  schedules. US equities trade 23/5 from Sunday 2026-12-06 21:00 ET, which opens the trade date 2026-12-07: the trading
+  day of `NewYorkETH`, `XNAS`, `EquityUS`, `ARCX` and the other US equity venues ends at 20:15 ET instead of midnight,
+  the pre-market session of `NewYorkETH`, `XNAS`, `EquityUS` and `ARCX` starts at 21:00 ET of the previous day, and the
+  day of `OPRA` and `OPRA15` ends at 20:15 ET too. New schedules: the Canadian `XMOD`, `NEON` and `XCNQ`, `Gettex`,
+  `Gettex_CERT`, `OPRA_GTH_EQ`, `OPRA15_GTH_IDX` and `OPRA15_GTH_ETF`; `XTSE` is in the time zone `Canada/Eastern` and
+  has an after-market session from 16:15 to 17:00.
 * **\[MDAPI-657]\[GRAAL]** The experimental `dxfg_v4_tape.h` starts a writer of QD tapes that runs in C++ code of the
   library, without an isolate and without the QD pipeline. This release has its scheme (the records of the default
   dxFeed scheme with their fields and QD serial types, and the QD version of a tape) and the life cycle of a writer:
@@ -21,6 +29,14 @@
   * The summary adds `runtime.cpu_ns`, the CPU time of the run in nanoseconds. `cpu_percent_mean` is a whole percent,
     which is 100 ns per record at 100k records per second; the CPU time per record is `cpu_ns / records`. A wrapper's
     tool may leave the key out.
+
+### For integrators
+
+* The default schedules of a library come with its QDS version and apply to every date. A library with QDS 3.358 or
+  earlier gives the old US equity days and sessions after Sunday 2026-12-06 21:00 ET, and this version gives the new
+  ones also for earlier dates: a trading day before 2026-12-07 ends at 20:15 ET here too. QD advises to upgrade after
+  the Friday 2026-12-04 20:00 ET close and before Sunday 2026-12-06 21:00 ET. A library that cannot be upgraded in
+  time can load the new defaults with `dxfg_v4_Schedule_downloadDefaults` or `dxfg_v4_Schedule_setDefaults`.
 
 ## v3.19.0
 
