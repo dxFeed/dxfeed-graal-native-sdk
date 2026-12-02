@@ -484,8 +484,9 @@ The [C tests](src/main/c/tests) are small programs too. Our ready-made wrappers:
 For a wrapper of your own (3.14.0 and newer):
 
 - The [wrapper guide](docs/wrapper-guide/index.md) states the contract between the SDK and a wrapper: threads and
-  attachment, ownership, return codes and outcomes, tiers and the start-up check, which delivery to use for what. It
-  is the "Wrapper guide" of the C API reference, and every archive has it in `docs/wrapper-guide/`.
+  attachment, ownership, return codes and outcomes, tiers and the start-up check, which delivery to use for what, and
+  how to bind the [tape writer](docs/wrapper-guide/tape.md). It is the "Wrapper guide" of the C API reference, and
+  every archive has it in `docs/wrapper-guide/`.
 - The conformance kit checks a wrapper by running it: a runner (C++17 source) sends the requests of scenarios to an
   adapter that you write in the wrapper's language, and checks the responses against an endpoint with the role
   `DXFG_ENDPOINT_ROLE_LOCAL_HUB`, with no network. The archives with a dynamic library and `CMakeLists.txt` have it in

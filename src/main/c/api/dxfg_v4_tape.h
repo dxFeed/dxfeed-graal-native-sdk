@@ -70,6 +70,9 @@ extern "C" {
  *  thread, and the strings they return stay valid while the library is loaded. Close every writer before the library
  *  is unloaded.
  *
+ *  A wrapper in another language binds the writer as @ref wrapper_tape says: which way of writing suits its language,
+ *  the memory of a batch, and what is not supported.
+ *
  *  All the functions and types of the group are experimental (see @ref V4_Conventions).
  *  @{
  */

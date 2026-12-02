@@ -47,6 +47,7 @@
     `DXFG_V4_FEATURE_TAPE_WRITER` (not on iOS). `TapeBench --api batch` measures the batch call.
   * `dxfg_v4_tape_writer_find_fields()` finds the fields of a record in one call, and `dxfg_v4_tape_writer_set_double()`
     sets a decimal field from a double, rounded as QD rounds it.
+  * The wrapper guide has a page for the writer: [Tape writer](docs/wrapper-guide/tape.md).
 * **\[MDAPI-633]\[GRAAL]** NetTestApi says "cannot bind" only for a port that cannot be bound. Any other failure to
   start the metrics server says `cannot start the HTTP server`, and on Windows, where an antivirus may block the Unix
   domain socket of the NIO selector in the temporary folder, the message adds the hint to set
@@ -86,6 +87,11 @@
   the handler is released. The name is global in the isolate, so a wrapper that hides it behind its own handler object
   generates a unique one and builds the address itself. A failed request leaves the connection without data until the
   server's authentication timeout (5 minutes by default) or a reconnect.
+* The tape writer of `dxfg_v4_tape.h` needs no isolate and no attached thread. Check `dxfg_v4_tape_is_available` first;
+  the iOS builds have no writer, that function included. A wrapper in C, C++, Rust, Swift or .NET writes a record at
+  a time; one in Go, Node.js or Python writes batches with `dxfg_v4_tape_writer_write_batch`, where an empty string
+  needs a non-NULL pointer. Call `dxfg_v4_tape_writer_close` and check its result: it writes the rest of the tape, so
+  its error may be the first. See [Tape writer](docs/wrapper-guide/tape.md).
 
 ## v3.19.0
 
