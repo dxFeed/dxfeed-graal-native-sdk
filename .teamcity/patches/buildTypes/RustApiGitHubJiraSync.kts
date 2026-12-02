@@ -9,6 +9,11 @@ To apply the patch, change the buildType with id = 'RustApiGitHubJiraSync'
 accordingly, and delete the patch script.
 */
 changeBuildType(RelativeId("RustApiGitHubJiraSync")) {
+    check(description == "The MDAPI tickets of the pull requests and the Jira versions of the releases of dxfeed-graal-rust-api") {
+        "Unexpected description: '$description'"
+    }
+    description = "Build configuration is paused due to user not found to notify for hanged build. Please check last cancelled build due to no compatible agents"
+
     check(paused == false) {
         "Unexpected paused: '$paused'"
     }
