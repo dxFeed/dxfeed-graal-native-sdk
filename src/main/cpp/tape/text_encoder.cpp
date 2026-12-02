@@ -58,11 +58,16 @@ std::size_t tokenBound(const char *text) {
     return tokenBound(std::strlen(text));
 }
 
+// The chars that writeRecord() copies of the token of a name whatever its size, when it is not longer.
+constexpr std::size_t NAME_COPY = 32;
+
 } // namespace
 
 TextEncoder::~TextEncoder() {
     std::free(message_);
     std::free(described_);
+    std::free(recordTexts_);
+    std::free(names_);
 }
 
 bool TextEncoder::init(const Config &config, Error &error) {
@@ -73,11 +78,42 @@ bool TextEncoder::init(const Config &config, Error &error) {
     slipMessageOnTime_ = config.time == TapeTime::MESSAGE;
     loadTimeZone();
     timeFormat_ = text::TimeFormat(config.zoneOffset);
-    described_ = static_cast<unsigned char *>(std::calloc(static_cast<std::size_t>(scheme::RECORD_COUNT), 1));
+    const auto recordCount = static_cast<std::size_t>(scheme::RECORD_COUNT);
+    std::size_t namesSize = NAME_COPY;
 
-    if (described_ == nullptr || !reserve(INITIAL_CAPACITY)) {
+    for (std::size_t r = 0; r < recordCount; r++) {
+        namesSize += tokenBound(scheme::RECORDS[r].name);
+    }
+
+    described_ = static_cast<unsigned char *>(std::calloc(recordCount, 1));
+    recordTexts_ = static_cast<RecordText *>(std::calloc(recordCount, sizeof(RecordText)));
+    names_ = static_cast<char *>(std::calloc(namesSize, 1));
+
+    if (described_ == nullptr || recordTexts_ == nullptr || names_ == nullptr || !reserve(INITIAL_CAPACITY)) {
         error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the encoder");
         return false;
+    }
+
+    // The tokens of the names, and the bounds: the ends of the lines, the name, the tabs, EventTime with time=field,
+    // the fields but the strings, the flags; writeRecord() adds the symbol and the strings.
+    char *name = names_;
+
+    for (std::size_t r = 0; r < recordCount; r++) {
+        const scheme::Record &record = scheme::RECORDS[r];
+        RecordText &text = recordTexts_[r];
+        char *const end = text::putToken(name, record.name, std::strlen(record.name));
+        text.nameOffset = static_cast<std::uint32_t>(name - names_);
+        text.nameSize = static_cast<std::uint32_t>(end - name);
+        text.bound = 2 * EOL_SIZE + text.nameSize + 1 + 1 + text::MAX_FIELD_TEXT + MAX_FLAGS_TEXT;
+        text.strings = false;
+
+        for (std::int32_t i = 0; i < record.fieldCount; i++) {
+            const bool string = record.fields[i].serialType == qd::UTF_CHAR_ARRAY;
+            text.bound += 1 + (string ? 0 : text::MAX_FIELD_TEXT);
+            text.strings = text.strings || string;
+        }
+
+        name = end;
     }
 
     return true;
@@ -105,13 +141,16 @@ bool TextEncoder::writeRecord(const TextRecord &input) {
     const scheme::Record &record = scheme::RECORDS[input.record];
     // All the memory first, so that a failure changes nothing: the line of the record (after the end of the last
     // line), its description before it, and a heartbeat line or "==RAW_DATA" at the start of a new message.
-    std::size_t bound = 2 * EOL_SIZE + tokenBound(record.name) + 1 + tokenBound(input.symbolSize) + 1 +
-                        text::MAX_FIELD_TEXT + MAX_FLAGS_TEXT;
+    const RecordText &recordText = recordTexts_[input.record];
+    std::size_t bound = recordText.bound + tokenBound(input.symbolSize);
 
-    for (std::int32_t i = 0; i < record.fieldCount; i++) {
-        const bool string = record.fields[i].serialType == qd::UTF_CHAR_ARRAY &&
-                            input.stringOffsets[i] != TextRecord::NULL_STRING;
-        bound += 1 + (string ? tokenBound(input.stringSizes[i]) : text::MAX_FIELD_TEXT);
+    if (recordText.strings) {
+        for (std::int32_t i = 0; i < record.fieldCount; i++) {
+            if (record.fields[i].serialType == qd::UTF_CHAR_ARRAY) {
+                const bool null = input.stringOffsets[i] == TextRecord::NULL_STRING;
+                bound += null ? text::MAX_FIELD_TEXT : tokenBound(input.stringSizes[i]);
+            }
+        }
     }
 
     if (described_[input.record] == 0) {
@@ -135,7 +174,15 @@ bool TextEncoder::writeRecord(const TextRecord &input) {
     // fields (all of them, REMOVE_EVENT too) and the event flags.
     writeln();
     char *p = message_ + position_;
-    p = text::putToken(p, record.name, std::strlen(record.name));
+    const char *const name = names_ + recordText.nameOffset;
+
+    if (recordText.nameSize <= NAME_COPY) {
+        std::memcpy(p, name, NAME_COPY); // within the bound of the line, and names_ has NAME_COPY chars at its end
+    } else {
+        std::memcpy(p, name, recordText.nameSize);
+    }
+
+    p += recordText.nameSize;
     *p++ = '\t';
     p = text::putToken(p, input.symbol, input.symbolSize);
 
@@ -192,7 +239,15 @@ char *TextEncoder::putField(char *p, const TextRecord &input, std::int32_t field
     case qd::SEQUENCE:
         return text::putSequence(p, intValue);
     case qd::DATE:
-        return text::putDate(p, intValue);
+        if (intValue != dayId_ || dateSize_ == 0) {
+            dayId_ = intValue;
+            dateSize_ = static_cast<std::size_t>(text::putDate(date_, intValue) - date_);
+        }
+
+        // All of date_ (up to 11 chars of an int and slack), within the MAX_FIELD_TEXT of the field.
+        static_assert(sizeof(date_) <= text::MAX_FIELD_TEXT, "the text of a date fits a field");
+        std::memcpy(p, date_, sizeof(date_));
+        return p + dateSize_;
     case qd::LONG:
         return text::putLong(p, value);
     case qd::WIDE_DECIMAL:

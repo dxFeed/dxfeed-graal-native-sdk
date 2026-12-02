@@ -43,7 +43,8 @@ char *putShortString(char *p, std::int32_t value);
 /// Decimal.toString of a DECIMAL field.
 char *putDecimal(char *p, std::int32_t decimal);
 
-/// WideDecimal.toString of a WIDE_DECIMAL field.
+/// WideDecimal.toString of a WIDE_DECIMAL field. It may store chars after the end it returns, up to MAX_FIELD_TEXT
+/// from p.
 char *putWideDecimal(char *p, std::int64_t wide);
 
 /// The text of a SEQUENCE field (SequenceField.toString): "<millis>:<sequence>" when the milliseconds are not 0.
@@ -64,13 +65,18 @@ using ZoneOffset = std::int32_t (*)(std::int64_t utcSeconds);
 std::int32_t localZoneOffset(std::int64_t utcSeconds);
 
 /// TimeFormat.DEFAULT.withTimeZone() of QD (and withMillis()): "yyyyMMdd-HHmmss[.SSS]+hhmm" in the local time zone,
-/// "0" for 0 and Long.toString for a time out of its range. The text of the last seconds is cached.
+/// "0" for 0 and Long.toString for a time out of its range. The text of the last seconds is cached, and so is the
+/// offset of the zone in the last ZONE_SPAN seconds when it is the same at their first and last second.
 class TimeFormat {
   public:
     explicit TimeFormat(ZoneOffset offset = &localZoneOffset);
 
     /// The text of a time in milliseconds since the epoch; MAX_FIELD_TEXT chars at most.
     char *format(char *p, std::int64_t timeMillis, bool millis);
+
+    /// The span of the cached offset: no zone changes its offset twice in a quarter of an hour, so an offset that is
+    /// the same at both ends of the span holds in the whole span.
+    static constexpr std::int64_t ZONE_SPAN = 900;
 
   private:
     static constexpr int CACHE_SIZE = 8;
@@ -83,10 +89,16 @@ class TimeFormat {
         char text[20];
     };
 
-    void fill(Entry &entry, std::int64_t second) const;
+    void fill(Entry &entry, std::int64_t second);
+
+    // The offset of the zone at a second: the cached one of its span, or offset_ in a span with a change.
+    std::int32_t offsetAt(std::int64_t second);
 
     ZoneOffset offset_;
     Entry cache_[CACHE_SIZE];
+    std::int64_t zoneSpan_;  // the number of the span of zoneOffset_ (second / ZONE_SPAN rounded down)
+    std::int32_t zoneOffset_; // the offset in the whole span when zoneSteady_
+    bool zoneSteady_;
 };
 
 } // namespace dxfg::tape::text

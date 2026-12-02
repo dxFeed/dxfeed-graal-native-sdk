@@ -62,8 +62,9 @@ struct WriterConfig {
 /// of the record, so that the end of the record only adds the header and copies the bytes into the message. The
 /// common calls are inline (the exported functions call them), the rest is in writer.cpp. A field set out of order
 /// (or twice) turns the record to the stored form: the values are kept by field and encoded at the end of the record.
-/// A record of the text format always takes the stored form, with its symbol and strings as given (UTF-8), and goes
-/// to the TextEncoder at its end; the binary one goes to the BinaryEncoder.
+/// A record of the text format takes the same calls with its symbol and strings as given (UTF-8): the values are kept
+/// by field either way (the bytes staged in order are not used), and the record goes to the TextEncoder at its end;
+/// the binary one goes to the BinaryEncoder.
 class Writer {
   public:
     static Writer *open(const char *address, Error &error, const WriterConfig *config = nullptr);
@@ -80,9 +81,9 @@ class Writer {
                         int64_t timeMillis) {
         const auto size = static_cast<std::uint32_t>(symbolLength);
 
-        if (DXFG_TAPE_LIKELY(state_ == State::IDLE && binary_ && static_cast<std::uint32_t>(record) < recordCount_ &&
+        if (DXFG_TAPE_LIKELY(state_ == State::IDLE && static_cast<std::uint32_t>(record) < recordCount_ &&
                              size <= FAST_SYMBOL_SIZE && (symbol != nullptr || size == 0) && !sink_.failed()) &&
-            DXFG_TAPE_LIKELY(stageSymbol(symbol, size))) {
+            DXFG_TAPE_LIKELY(binary_ ? stageSymbol(symbol, size) : stageTextSymbol(symbol, size))) {
             openRecord(record, eventFlags, timeMillis);
             return DXFG_TAPE_SUCCESS;
         }
@@ -148,8 +149,8 @@ class Writer {
     int32_t setString(int32_t field, const char *value, int32_t length);
 
     DXFG_TAPE_INLINE int32_t endRecord() {
-        if (DXFG_TAPE_LIKELY(next_ != NO_FIELD && encoder_.recordFlags(eventFlags_ & qd::REMOVE_EVENT) == 0 &&
-                             !sink_.failed())) {
+        if (DXFG_TAPE_LIKELY(next_ != NO_FIELD && binary_ &&
+                             encoder_.recordFlags(eventFlags_ & qd::REMOVE_EVENT) == 0 && !sink_.failed())) {
             // The fields that are not set: 0, a null string (-1) for a string.
             unsigned char *p = stage_ + stageSize_;
 
@@ -159,6 +160,10 @@ class Writer {
 
             stageSize_ = static_cast<std::size_t>(p - stage_);
             return writeStaged(fieldStart_);
+        }
+
+        if (DXFG_TAPE_LIKELY(!binary_ && next_ != NO_FIELD && !sink_.failed())) {
+            return writeText();
         }
 
         return endRecordSlow();
@@ -253,6 +258,13 @@ class Writer {
         p = encoding::putCompactInt(p, static_cast<std::int32_t>(size));
         stageSize_ = static_cast<std::size_t>(p - stage_) + size;
         return encoding::copyAscii(p, symbol, size);
+    }
+
+    // The text format: stages an ASCII symbol as it is (the TextEncoder takes its UTF-8).
+    DXFG_TAPE_INLINE bool stageTextSymbol(const char *symbol, std::uint32_t size) {
+        cipher_ = 0;
+        stageSize_ = size;
+        return encoding::copyAscii(stage_, symbol, size);
     }
 
     DXFG_TAPE_INLINE void openRecord(int32_t record, int32_t eventFlags, int64_t timeMillis) {

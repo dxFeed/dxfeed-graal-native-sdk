@@ -67,9 +67,18 @@ void usage() {
         "  --per-tick <n>   records per tick (default 1000)\n"
         "  --time <mode>    message, field or none (default message)\n"
         "  --pool <n>       records generated before the run and written in a cycle (default 1000000)\n"
-        "  --file <path>    the tape (default TapeBench.qds)\n"
+        "  --file <path>    the tape, with the options of the address in brackets after it, e.g.\n"
+        "                   TapeBench.txt[format=text] (default TapeBench.qds)\n"
         "  --counts <path>  writes the number of the records of each record type into the file\n"
         "  --cpu <n>        pins the calling thread to the CPU n after the open (the file thread is not pinned)\n");
+}
+
+// The path of the tape: the file without the options in brackets after its name, as in "TapeBench.txt[format=text]".
+std::string tapePath(const std::string &file) {
+    const size_t name = file.find_last_of("/\\");
+    const size_t options = file.find('[', name == std::string::npos ? 0 : name + 1);
+
+    return options == std::string::npos || file.back() != ']' ? file : file.substr(0, options);
 }
 
 bool parse(int argc, char **argv, Options &options) {
@@ -456,7 +465,7 @@ int main(int argc, char **argv) {
     const double callSeconds = std::chrono::duration<double>(callsEnd - start).count();
     const double seconds = std::chrono::duration<double>(end - start).count();
     const auto records = static_cast<double>(options.records);
-    std::ifstream tape(options.file, std::ios::binary | std::ios::ate);
+    std::ifstream tape(tapePath(options.file), std::ios::binary | std::ios::ate);
     const auto bytes = static_cast<double>(tape.tellg());
 
     // The records of each record type.

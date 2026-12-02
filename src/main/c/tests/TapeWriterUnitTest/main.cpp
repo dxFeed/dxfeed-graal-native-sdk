@@ -1361,6 +1361,26 @@ TEST_CASE("Text tokens are TextCoding.encode, quoted with a space or when empty"
     CHECK(textOf([](char *p) { return textFormat::putToken(p, "opt=", "", 0); }) == "opt=");
 }
 
+TEST_CASE("Text tokens of 8 and 16 chars with a char to escape at each place") {
+    const std::pair<std::string, std::string> escapes[] = {
+        {"\\", "\\\\"}, {"\"", "\\\""}, {"\t", "\\t"}, {std::string("\0", 1), "\\0"},
+        {"\x01", "\\u0001"}, {"\x7F", "\\u007F"}, {"\xC3\xA9", "\\u00E9"}, {" ", " "},
+    };
+
+    for (const std::string plain : {"ABCDEFGH", "ABCDEFGHIJKLMNOP"}) {
+        CHECK(token(plain) == plain);
+
+        for (std::size_t i = 0; i < plain.size(); i++) {
+            for (const auto &[raw, encoded] : escapes) {
+                const std::string text = plain.substr(0, i) + encoded + plain.substr(i + 1);
+                const std::string expected = raw == " " ? "\"" + text + "\"" : text;
+
+                CHECK(token(plain.substr(0, i) + raw + plain.substr(i + 1)) == expected);
+            }
+        }
+    }
+}
+
 TEST_CASE("Text of UTF_CHAR and SHORT_STRING fields") {
     const auto utfChar = [](std::int32_t value) {
         return textOf([value](char *p) { return textFormat::putUtfChar(p, value); });
@@ -1433,6 +1453,25 @@ TEST_CASE("Text of WIDE_DECIMAL fields is WideDecimal.toString") {
     CHECK(wide(-123, 120) == "-1.23E10");
     CHECK(wide(120000000, 129) == "12000000");
     CHECK(wide(100000000, 129) == "1E7");
+    // The short way: one word up to 8 digits below a scale of 8, two words up to 16 digits or with a scale of 8.
+    CHECK(wide(99999999, 128) == "99999999");
+    CHECK(wide(12345678, 135) == "1.2345678");
+    CHECK(wide(1, 135) == "0.0000001");
+    CHECK(wide(1, 136) == "1E-8");
+    CHECK(wide(12, 136) == "0.00000012");
+    CHECK(wide(99999999, 136) == "0.99999999");
+    CHECK(wide(120, 128) == "120");
+    CHECK(wide(12000000, 128) == "12000000");
+    CHECK(wide(120000000, 128) == "1.2E8");
+    CHECK(wide(100000001, 128) == "100000001");
+    CHECK(wide(123456789, 129) == "12345678.9");
+    CHECK(wide(100000000, 136) == "1");
+    CHECK(wide(1000000000000001, 136) == "10000000.00000001");
+    CHECK(wide(1234567890123456, 128) == "1234567890123456");
+    CHECK(wide(1234567890123456, 132) == "123456789012.3456");
+    CHECK(wide(9999999999999999, 136) == "99999999.99999999");
+    CHECK(wide(-9999999999999999, 128) == "-9999999999999999");
+    CHECK(wide(10000000000000000, 128) == "1E16");
     // The largest significand and the largest rank.
     CHECK(wide(36028797018963967, 128) == "36028797018963967");
     CHECK(wide(-36028797018963968, 128) == "-36028797018963968");
@@ -1500,6 +1539,83 @@ TEST_CASE("Text of times in other zones") {
 
     CHECK(textOf([&](char *p) { return east.format(p, NOON_MILLIS, false); }) == "20261130-174500+0545");
     CHECK(textOf([&](char *p) { return utc.format(p, NOON_MILLIS + 999, true); }) == "20261130-120000.999+0000");
+}
+
+// A zone with two changes of its offset at seconds off the spans of the cached offset, and the number of its calls.
+constexpr std::int64_t FIRST_CHANGE = NOON_MILLIS / 1000 + 1237;
+constexpr std::int64_t SECOND_CHANGE = FIRST_CHANGE + 3 * textFormat::TimeFormat::ZONE_SPAN + 451;
+long changingZoneCalls = 0;
+
+std::int32_t changingZone(std::int64_t second) {
+    changingZoneCalls++;
+    return second < FIRST_CHANGE ? 3600 : second < SECOND_CHANGE ? 7200 : 5400;
+}
+
+// The offset of fixedZone, for the formats that check the cached offset.
+std::int32_t fixedZoneOffset = 0;
+
+std::int32_t fixedZone(std::int64_t) {
+    return fixedZoneOffset;
+}
+
+// The text of a second formatted with zone, against the format with a fixed offset of zone at that second.
+void checkZoneAt(textFormat::TimeFormat &format, textFormat::ZoneOffset zone, std::int64_t second) {
+    fixedZoneOffset = zone(second);
+    textFormat::TimeFormat fixed(&fixedZone);
+    const std::int64_t millis = second * 1000 + 7;
+    const std::string expected = textOf([&](char *p) { return fixed.format(p, millis, true); });
+    const std::string actual = textOf([&](char *p) { return format.format(p, millis, true); });
+
+    if (actual != expected) {
+        CAPTURE(second);
+        CHECK(actual == expected);
+    }
+}
+
+// Every second of the range [from, to), forwards, backwards and out of order.
+void checkZoneRange(textFormat::ZoneOffset zone, std::int64_t from, std::int64_t to) {
+    const std::int64_t count = to - from;
+    textFormat::TimeFormat forwards(zone);
+    textFormat::TimeFormat backwards(zone);
+    textFormat::TimeFormat shuffled(zone);
+
+    for (std::int64_t i = 0; i < count; i++) {
+        checkZoneAt(forwards, zone, from + i);
+        checkZoneAt(backwards, zone, to - 1 - i);
+        checkZoneAt(shuffled, zone, from + i * 7919 % count); // count is no multiple of the prime 7919
+    }
+}
+
+TEST_CASE("The cached offset of the zone changes at the second of a change") {
+    checkZoneRange(&changingZone, FIRST_CHANGE - 2000, SECOND_CHANGE + 2001);
+
+    // A steady span takes the offset twice, at its ends.
+    textFormat::TimeFormat format(&changingZone);
+    const std::int64_t steady = SECOND_CHANGE + 10 * textFormat::TimeFormat::ZONE_SPAN;
+    char buffer[64];
+    changingZoneCalls = 0;
+
+    for (std::int64_t second = steady; second < steady + 3600; second++) {
+        format.format(buffer, second * 1000, true);
+    }
+
+    CHECK(changingZoneCalls <= 2 * (3600 / textFormat::TimeFormat::ZONE_SPAN + 1));
+}
+
+TEST_CASE("The cached offset of the local zone at the changes of daylight saving time") {
+    ScopedTimeZone zone("EST5EDT");
+    // 2026-03-08 07:00 UTC (02:00 EST) and 2026-11-01 06:00 UTC (02:00 EDT): at the ends of spans of the cached
+    // offset, which changingZone checks inside a span.
+    constexpr std::int64_t SPRING = 1772953200;
+    constexpr std::int64_t AUTUMN = 1793512800;
+
+    REQUIRE(textFormat::localZoneOffset(SPRING - 1) == -5 * 3600);
+    REQUIRE(textFormat::localZoneOffset(SPRING) == -4 * 3600);
+    REQUIRE(textFormat::localZoneOffset(AUTUMN - 1) == -4 * 3600);
+    REQUIRE(textFormat::localZoneOffset(AUTUMN) == -5 * 3600);
+
+    checkZoneRange(&textFormat::localZoneOffset, SPRING - 1801, SPRING + 1800);
+    checkZoneRange(&textFormat::localZoneOffset, AUTUMN - 1801, AUTUMN + 1800);
 }
 
 TEST_CASE("The local time zone of the C runtime, also out of the times it converts") {

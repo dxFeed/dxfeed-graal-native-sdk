@@ -1,3 +1,7 @@
+* **\[MDAPI-672]\[GRAAL]** The tape writer writes text tapes about twice as fast. Numbers and strings are formatted
+  with fewer branches and divisions, the setters of a text record take the fast path of a binary one, and the offset
+  of the local time zone is looked up once per 15 minutes of event time unless it changes within them. `TapeBench`
+  reports the size of a text tape given with its options (`--file t.txt[format=text]`).
 * **\[MDAPI-660]\[GRAAL]** Login handlers renew the token of a connection without a restart. The experimental
   `dxfg_v4_LoginHandler_new` in `dxfg_v4_endpoint.h` creates a named handler with a C function and an optional token,
   and an address selects it with `[login=callback:<name>]`. The handler sends its current token to the server and calls

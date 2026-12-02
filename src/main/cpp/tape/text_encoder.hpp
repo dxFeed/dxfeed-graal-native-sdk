@@ -105,6 +105,16 @@ class TextEncoder {
     bool prevRaw_ = false;
     // Records described in the tape so far, by the number of scheme::RECORDS.
     unsigned char *described_ = nullptr;
+    // By the number of scheme::RECORDS: the token of the name (in names_) and the part of the bound of the line that
+    // does not depend on the values, with the strings left out; read once per record instead of encoded again.
+    struct RecordText {
+        std::size_t bound;
+        std::uint32_t nameOffset;
+        std::uint32_t nameSize;
+        bool strings;
+    };
+    RecordText *recordTexts_ = nullptr;
+    char *names_ = nullptr;
     // FileWriterImpl and AbstractQTPComposer.
     bool headerWritten_ = false;
     bool composed_ = false;
@@ -118,6 +128,10 @@ class TextEncoder {
     std::int64_t lastTime_ = 0;
     std::int64_t lastPayloadTimeSequence_ = 0;
     text::TimeFormat timeFormat_;
+    // The text of the last DATE field (a tape has few days), dateSize_ chars; 0 before the first one.
+    std::int32_t dayId_ = 0;
+    std::size_t dateSize_ = 0;
+    char date_[16] = {};
 };
 
 } // namespace dxfg::tape

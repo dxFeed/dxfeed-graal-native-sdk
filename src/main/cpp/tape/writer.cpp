@@ -672,7 +672,7 @@ int32_t Writer::beginRecordSlow(int32_t record, const char *symbol, int32_t symb
     }
 
     if (!binary_) {
-        // The text format: the symbol as given, and the fields stored by field for the TextEncoder.
+        // The text format: the symbol as given (stageTextSymbol() takes only an ASCII one).
         if (!reserveStage(size)) {
             return fail(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for a symbol of %zu bytes", size);
         }
@@ -684,7 +684,6 @@ int32_t Writer::beginRecordSlow(int32_t record, const char *symbol, int32_t symb
         cipher_ = 0;
         stageSize_ = size;
         openRecord(record, eventFlags, timeMillis);
-        toStored();
         return DXFG_EXECUTE_SUCCESSFULLY;
     }
 
@@ -894,7 +893,7 @@ int32_t Writer::setString(int32_t field, const char *value, int32_t length) {
     }
 
     if (!binary_) {
-        // The text format: the string as given (a record of text is always stored).
+        // The text format: the string as given, which the TextEncoder takes by its offset.
         if (size > SIZE_MAX / 2 || !reserveStage(stageSize_ + size)) {
             fail(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for a string of %zu bytes", size);
             return failRecord();
@@ -907,6 +906,11 @@ int32_t Writer::setString(int32_t field, const char *value, int32_t length) {
         stringOffsets_[index] = stageSize_;
         stringSizes_[index] = size;
         stageSize_ += size;
+
+        if (inOrder) {
+            next_ = index + 1;
+        }
+
         return DXFG_EXECUTE_SUCCESSFULLY;
     }
 
@@ -1001,6 +1005,9 @@ int32_t Writer::endRecordSlow() {
 
 int32_t Writer::writeText() {
     static_assert(NULL_STRING == TextRecord::NULL_STRING, "the writer and the text encoder mark a null string alike");
+    // The fields after the ones set in order: 0 and null strings. The bytes that the setters staged in order are not
+    // used: the TextEncoder takes the values and the strings by field.
+    toStored();
     const auto virtualCount = static_cast<std::size_t>(virtualFieldCount());
     TextRecord record;
     record.record = record_;
