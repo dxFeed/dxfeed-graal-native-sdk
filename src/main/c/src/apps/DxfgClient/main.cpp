@@ -34,6 +34,7 @@
 #include "LastEventIfSubscribedCase.hpp"
 #include "LiveIpfCase.hpp"
 #include "LoggingCase.hpp"
+#include "LoginHandlerCase.hpp"
 #include "MessageConnectorsCase.hpp"
 #include "OnDemandServiceCase.hpp"
 #include "OrcsCase.hpp"
@@ -106,6 +107,7 @@ int main(int argc, char *argv[]) {
         lastEventIfSubscribedCase,
         liveIpfCase,
         loggingCase,
+        loginHandlerCase,
         messageConnectorsCase,
         onDemandServiceCase,
         orcsCase,

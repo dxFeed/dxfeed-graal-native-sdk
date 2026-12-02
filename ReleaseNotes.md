@@ -9,6 +9,9 @@
   * `dxlink:` addresses take `[login=callback:<name>]` too: the value of the token goes as the dxLink AUTH token. A
     dxLink server gives the same reason to a new connection and after a rejected token, so each connector sends each
     current token once without a call and calls the function on the next request with the same token.
+  * The `DxfgClient` case `LoginHandlerCase` (`lh`) is a sample of a login handler: the function fetches the token on
+    another thread, and the token is renewed with `dxfg_v4_LoginHandler_setToken`. `DxfgClient lh local` runs it
+    against a local publisher that requires a login.
 * **\[MDAPI-659]\[GRAAL]** Migrated to QDS 3.359
   (see the [QD release notes](https://github.com/devexperts/QD/blob/master/ReleaseNotes.txt)) for its default trading
   schedules. US equities trade 23/5 from Sunday 2026-12-06 21:00 ET, which opens the trade date 2026-12-07: the trading
@@ -66,10 +69,21 @@
   ones also for earlier dates: a trading day before 2026-12-07 ends at 20:15 ET here too. QD advises to upgrade after
   the Friday 2026-12-04 20:00 ET close and before Sunday 2026-12-06 21:00 ET. A library that cannot be upgraded in
   time can load the new defaults with `dxfg_v4_Schedule_downloadDefaults` or `dxfg_v4_Schedule_setDefaults`.
+* To renew the token of a connection without a restart, create a login handler with `dxfg_v4_LoginHandler_new` before
+  the connect and add `[login=callback:<name>]` to the address (`dxlink:` addresses too). Give the handler the new
+  token with `dxfg_v4_LoginHandler_setToken` before the old one expires; call `dxfg_v4_DXEndpoint_reconnect` only when
+  the live connection must switch at once. Fetch a token on a thread of the application attached to the isolate
+  (`graal_attach_thread`) and answer the request from there: the function of the handler runs on the thread that
+  reads the connection, which receives nothing until the function returns. On a `dxlink:` address the function cannot
+  tell a new connection from a rejected token, so it answers with the token it has only when that token is known to
+  be valid; an answer with a rejected token calls it again. The `lh` case of `DxfgClient` shows the whole cycle.
+* An address with `[login=callback:<password>]`, a basic login of a user named `callback`, now selects a login handler
+  of that name and fails to connect if there is none: give such a user with `user=` and `password=` instead.
 * A wrapper can offer token renewal with the login handlers of `dxfg_v4_endpoint.h`: its callback runs on a connection
   thread and must not block, the request handle is the callback's to release, and the user data must stay valid until
-  the handler is released. A failed request leaves the connection without data until the server's authentication
-  timeout (5 minutes by default) or a reconnect.
+  the handler is released. The name is global in the isolate, so a wrapper that hides it behind its own handler object
+  generates a unique one and builds the address itself. A failed request leaves the connection without data until the
+  server's authentication timeout (5 minutes by default) or a reconnect.
 
 ## v3.19.0
 

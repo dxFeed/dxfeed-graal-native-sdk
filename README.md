@@ -458,7 +458,7 @@ runs one (the `-D` options set system properties).
 
 | Area                       | Cases (short names)                                                                                                                    |
 |----------------------------|----------------------------------------------------------------------------------------------------------------------------------------|
-| Endpoints, subscriptions   | `DxEndpointSubscriptionCase` (`es`), `DxEndpointTimeSeriesSubscriptionCase` (`ets`), `DxEndpointMonitoringCase` (`em`), `MessageConnectorsCase` (`mc`), `DxLinkCase` (`dxl`) |
+| Endpoints, subscriptions   | `DxEndpointSubscriptionCase` (`es`), `DxEndpointTimeSeriesSubscriptionCase` (`ets`), `DxEndpointMonitoringCase` (`em`), `MessageConnectorsCase` (`mc`), `DxLinkCase` (`dxl`), `LoginHandlerCase` (`lh`) |
 | Last events, promises      | `GetLastEventCase` (`gle`), `LastEventIfSubscribedCase` (`le`), `PromiseCase` (`p`), `PromisesAllOfCase` (`pao`), `IndexedEventsPromiseCase` (`iep`) |
 | Models                     | `OrderBookModelCase` (`obm`), `IndexedEventModelCase` (`iem`), `TxIndexedEventModelCase` (`txiem`), `IndexedEventTxModelCase` (`ietxm`) |
 | Historical data            | `OnDemandServiceCase` (`ods`), `HistoryEndpointCase` (`he`)                                                                            |
@@ -830,7 +830,9 @@ An address carries its credentials in one of three ways:
   token to send. A token can thus be renewed without a restart.
 
 A sketch of a token that expires, without error handling; `fetchTokenAsync` stands for the application's own code that
-gets a token on another thread (an HTTP request) and then calls `onTokenFetched` on a thread attached to the isolate:
+gets a token on another thread (an HTTP request) and then calls `onTokenFetched` on a thread attached to the isolate.
+The `DxfgClient` case [LoginHandlerCase](src/main/c/src/apps/DxfgClient/LoginHandlerCase.hpp) is a complete sample:
+`DxfgClient lh local` runs it against a local publisher that requires a login.
 
 ```c
 #include "dxfg_api.h"
