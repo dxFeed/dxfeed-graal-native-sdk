@@ -382,6 +382,9 @@ bool Writer::init(const char *path, const Options &options, const WriterConfig &
             case qd::TIME_MILLIS:
                 fields[next++] = FieldInfo{Kind::NUMBER, SET_LONG};
                 break;
+            case qd::DECIMAL:
+                fields[next++] = FieldInfo{Kind::NUMBER, SET_INT | SET_DECIMAL};
+                break;
             default:
                 fields[next++] = FieldInfo{Kind::NUMBER, SET_INT};
                 break;
@@ -550,27 +553,74 @@ int32_t Writer::findField(int32_t record, const char *name, int32_t *field) {
         return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The name of the field and the result must not be NULL");
     }
 
+    const int32_t number = fieldNumber(record, name);
+
+    if (number < 0) {
+        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The record %s has no field %s", scheme::RECORDS[record].name,
+                    name);
+    }
+
+    *field = number;
+    return DXFG_EXECUTE_SUCCESSFULLY;
+}
+
+int32_t Writer::findFields(int32_t record, const char *const *names, int32_t count, int32_t *fields) {
+    if (record < 0 || record >= scheme::RECORD_COUNT) {
+        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "There is no record %d", record);
+    }
+
+    if (count < 0) {
+        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "Wrong number of the fields: %d", count);
+    }
+
+    if (count > 0 && (names == nullptr || fields == nullptr)) {
+        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The names of the fields and the results must not be NULL");
+    }
+
+    int32_t missing = -1;
+
+    for (int32_t i = 0; i < count; i++) {
+        fields[i] = names[i] != nullptr ? fieldNumber(record, names[i]) : -1;
+
+        if (fields[i] < 0 && missing < 0) {
+            missing = i;
+        }
+    }
+
+    if (missing < 0) {
+        return DXFG_EXECUTE_SUCCESSFULLY;
+    }
+
+    const char *recordName = scheme::RECORDS[record].name;
+
+    if (names[missing] == nullptr) {
+        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The name %d of the fields of %s is NULL", missing,
+                    recordName);
+    }
+
+    return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The record %s has no field %s (the name %d)", recordName,
+                names[missing], missing);
+}
+
+int32_t Writer::fieldNumber(int32_t record, const char *name) const {
     const scheme::Record &found = scheme::RECORDS[record];
     const int32_t virtualCount = virtualFieldCount();
 
     if (virtualCount != 0 && std::strcmp(name, qd::EVENT_TIME) == 0) {
-        *field = 0;
-        return DXFG_EXECUTE_SUCCESSFULLY;
+        return 0;
     }
 
     if (virtualCount != 0 && std::strcmp(name, qd::EVENT_SEQUENCE) == 0) {
-        *field = 1;
-        return DXFG_EXECUTE_SUCCESSFULLY;
+        return 1;
     }
 
     for (int32_t i = 0; i < found.fieldCount; i++) {
         if (std::strcmp(name, found.fields[i].name) == 0) {
-            *field = virtualCount + i;
-            return DXFG_EXECUTE_SUCCESSFULLY;
+            return virtualCount + i;
         }
     }
 
-    return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The record %s has no field %s", found.name, name);
+    return -1;
 }
 
 bool Writer::reserveStage(std::size_t size) {
@@ -661,8 +711,9 @@ int32_t Writer::beginRecordSlow(int32_t record, const char *symbol, int32_t symb
 }
 
 int32_t Writer::prepareField(int32_t field, Setter setter, Kind &kind) {
-    static constexpr const char *SETTERS[] = {"an int", "a long", "a WideDecimal", "a string"};
-    static constexpr std::uint8_t BITS[] = {SET_INT, SET_LONG, SET_WIDE_DECIMAL, SET_STRING};
+    static constexpr const char *SETTERS[] = {"an int", "a long", "a WideDecimal", "a string", "a double"};
+    static constexpr std::uint8_t BITS[] = {SET_INT, SET_LONG, SET_WIDE_DECIMAL, SET_STRING,
+                                            SET_WIDE_DECIMAL | SET_DECIMAL};
 
     if (const int32_t result = checkCall("set a field", true); result != DXFG_EXECUTE_SUCCESSFULLY) {
         return result;
@@ -749,6 +800,19 @@ int32_t Writer::setSlow(int32_t field, int64_t value, Setter setter) {
     }
 
     return storeValue(static_cast<std::uint32_t>(field), value);
+}
+
+int32_t Writer::setDoubleSlow(int32_t field, double value) {
+    Kind kind = Kind::NUMBER;
+
+    if (const int32_t result = prepareField(field, Setter::DOUBLE, kind); result != DXFG_EXECUTE_SUCCESSFULLY) {
+        return result;
+    }
+
+    // A DECIMAL field keeps its int sign-extended, as setInt() keeps it.
+    const int64_t value64 = (fields_[field].setters & SET_WIDE_DECIMAL) != 0 ? decimal::composeWide(value)
+                                                                             : decimal::composeDecimal(value);
+    return storeValue(static_cast<std::uint32_t>(field), value64);
 }
 
 int32_t Writer::setString(int32_t field, const char *value, int32_t length) {

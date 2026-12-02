@@ -12,7 +12,9 @@
 #   R <record> <symbol> <flags> <timeMillis> [<field>=<value>...]
 #       a record. <symbol> is "-" for the empty symbol. <flags> are the event flags. <timeMillis> is the time of the
 #       event (0 for none). A <value> is an int or a long (decimal or 0x hex), N (null) or S<text> (a string; on a
-#       UTF_CHAR or SHORT_STRING field the C API takes it as a string too). EventTime and EventSequence set the time
+#       UTF_CHAR or SHORT_STRING field the C API takes it as a string too) or D<double> (a WIDE_DECIMAL or DECIMAL field
+#       from a double: QD composes it with WideDecimal.composeWide or Decimal.compose, the C API takes it by
+#       dxfg_v4_tape_writer_set_double()). EventTime and EventSequence set the time
 #       of the event with time=field. Symbols and texts escape a byte as %XX (UTF-8), a space as %20.
 #   repeat <count> R ...
 #       the record <count> times; "{i}" in its tokens is the number of the repetition from 0.
@@ -138,6 +140,16 @@ B
 B
 R TimeAndSale .AAPL261218C150 0x02 1796040002000 Time=1796040002 Sequence=1
 R Quote .AAPL261218C150 0 1796040002000 BidPrice=0x5DC82
+
+# Decimal fields set from doubles (D<double>): in the order of the record and out of it, the rounding of QD, NaN, the
+# infinities, -0.0, a long out of range and the extremes of a double.
+tape doubles-message: doubles-field:time=field doubles-none:time=none doubles-text:format=text doubles-text-none:format=text,time=none
+R Quote IBM 0 1796040000000 BidTime=1796040000 BidExchangeCode=SQ BidPrice=D150.55 BidSize=D100 AskTime=1796040000 AskExchangeCode=SZ AskPrice=D150.56 AskSize=D0.5
+R Quote IBM 0 1796040000001 AskPrice=D0.0001 BidPrice=D1e-12 AskSize=D1e18
+R Trade IBM 0 1796040000002 Price=DNaN Size=DInfinity Change=D-Infinity DayVolume=D9.223372036854776E18 DayTurnover=D-0.0
+R Quote AAPL 0 1796040000003 BidPrice=D0.3333333333333333 BidSize=D-2.5 AskPrice=D4.9E-324 AskSize=D1.7976931348623157E308
+B
+R Trade AAPL 0 1796040000004 DayTurnover=D123456789.987654321 Price=D-150.555 Change=D0.125
 
 # The virtual time fields of time=field set by the caller.
 tape field-times:time=field field-times-text:format=text

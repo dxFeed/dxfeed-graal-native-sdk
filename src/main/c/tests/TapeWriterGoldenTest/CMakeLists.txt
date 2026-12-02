@@ -30,6 +30,11 @@ file(GLOB sources CONFIGURE_DEPENDS
         "${source_path}/*.hpp"
         )
 
+# The double conversion of the tape writer (WideDecimal and Decimal of QD), compared with QD on the table that the
+# Maven build writes next to the golden tapes (the library as it ships is compared too, through the C API), and used
+# for the doubles of the spec in a batch.
+set(tape_source_path "${CMAKE_CURRENT_SOURCE_DIR}/../../../cpp/tape")
+
 
 #
 # Create executable
@@ -42,6 +47,8 @@ add_executable(${target})
 target_sources(${target}
         PRIVATE
         "${sources}"
+        "${tape_source_path}/decimal.cpp"
+        "${tape_source_path}/decimal.hpp"
         )
 
 
@@ -68,6 +75,7 @@ target_include_directories(${target}
         ${PROJECT_BINARY_DIR}/source/include
         # The OPRA-like generator of TapeBench, which the spec uses too.
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/apps/TapeBench/include
+        "${tape_source_path}"
         )
 
 

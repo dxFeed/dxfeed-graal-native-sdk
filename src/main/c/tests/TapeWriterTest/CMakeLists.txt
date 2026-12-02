@@ -37,6 +37,10 @@ file(GLOB sources CONFIGURE_DEPENDS
         "${source_path}/*.hpp"
         )
 
+# The double conversion of the tape writer, by which the test checks dxfg_v4_tape_writer_set_double() against
+# dxfg_v4_tape_writer_set_wide_decimal() (TapeWriterGoldenTest compares the conversion with QD).
+set(tape_source_path "${CMAKE_CURRENT_SOURCE_DIR}/../../../cpp/tape")
+
 
 #
 # Create executable
@@ -50,6 +54,8 @@ target_sources(${target}
         PRIVATE
         "${headers}"
         "${sources}"
+        "${tape_source_path}/decimal.cpp"
+        "${tape_source_path}/decimal.hpp"
         )
 
 
@@ -75,6 +81,7 @@ target_include_directories(${target}
         ${PROJECT_BINARY_DIR}/include
         ${PROJECT_BINARY_DIR}/source/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../common
+        "${tape_source_path}"
         )
 
 

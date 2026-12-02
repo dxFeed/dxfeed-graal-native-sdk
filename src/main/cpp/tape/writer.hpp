@@ -5,6 +5,7 @@
 #define DXFG_TAPE_WRITER_HPP
 
 #include "binary_encoder.hpp"
+#include "decimal.hpp"
 #include "dxfg_v4_tape.h"
 #include "encoding.hpp"
 #include "error.hpp"
@@ -72,6 +73,9 @@ class Writer {
 
     int32_t findField(int32_t record, const char *name, int32_t *field);
 
+    /// dxfg_v4_tape_writer_find_fields(): findField() of each name, -1 for a name that is not a field.
+    int32_t findFields(int32_t record, const char *const *names, int32_t count, int32_t *fields);
+
     DXFG_TAPE_INLINE int32_t beginRecord(int32_t record, const char *symbol, int32_t symbolLength, int32_t eventFlags,
                         int64_t timeMillis) {
         const auto size = static_cast<std::uint32_t>(symbolLength);
@@ -121,6 +125,26 @@ class Writer {
         return setLongField(field, raw, SET_WIDE_DECIMAL, Setter::WIDE_DECIMAL);
     }
 
+    /// A WIDE_DECIMAL field from WideDecimal.composeWide(value), a DECIMAL one from Decimal.compose(value), as QD
+    /// rounds them; in order inline as setWideDecimal() and setInt(), else by setDoubleSlow().
+    DXFG_TAPE_INLINE int32_t setDouble(int32_t field, double value) {
+        const auto index = static_cast<std::uint32_t>(field);
+
+        if (DXFG_TAPE_LIKELY(index == next_ && !sink_.failed())) {
+            const std::uint8_t setters = fields_[index].setters;
+
+            if (DXFG_TAPE_LIKELY((setters & SET_WIDE_DECIMAL) != 0)) {
+                return setLongField(field, decimal::composeWide(value), SET_WIDE_DECIMAL, Setter::WIDE_DECIMAL);
+            }
+
+            if ((setters & SET_DECIMAL) != 0) {
+                return setInt(field, decimal::composeDecimal(value));
+            }
+        }
+
+        return setDoubleSlow(field, value);
+    }
+
     int32_t setString(int32_t field, const char *value, int32_t length);
 
     DXFG_TAPE_INLINE int32_t endRecord() {
@@ -154,7 +178,7 @@ class Writer {
     enum class State : std::uint8_t { IDLE, IN_RECORD, FAILED, CLOSED };
 
     // The kind of a call that sets a field.
-    enum class Setter : std::uint8_t { INT, LONG, WIDE_DECIMAL, STRING };
+    enum class Setter : std::uint8_t { INT, LONG, WIDE_DECIMAL, STRING, DOUBLE };
 
     // How a field is encoded: a compact number (a SHORT_STRING too, which a string can also set), a UTF char, a char
     // array, or one of the virtual time fields of time=field (not encoded with the fields).
@@ -165,6 +189,9 @@ class Writer {
     static constexpr std::uint8_t SET_LONG = 2;
     static constexpr std::uint8_t SET_WIDE_DECIMAL = 4;
     static constexpr std::uint8_t SET_STRING = 8;
+    // A DECIMAL field: an int sets its raw value, a double goes through Decimal.compose (a WIDE_DECIMAL field takes a
+    // double by SET_WIDE_DECIMAL).
+    static constexpr std::uint8_t SET_DECIMAL = 16;
 
     struct FieldInfo {
         Kind kind;
@@ -299,6 +326,8 @@ class Writer {
     int32_t beginRecordSlow(int32_t record, const char *symbol, int32_t symbolLength, int32_t eventFlags,
                             int64_t timeMillis);
     int32_t setSlow(int32_t field, int64_t value, Setter setter);
+    int32_t setDoubleSlow(int32_t field, double value);
+    int32_t fieldNumber(int32_t record, const char *name) const;
     int32_t storeValue(std::uint32_t field, int64_t value);
     void toStored();
     bool reserveStage(std::size_t size);

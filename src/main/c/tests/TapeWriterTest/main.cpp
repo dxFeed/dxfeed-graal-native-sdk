@@ -10,12 +10,16 @@
 
 #include "Hub.hpp"
 
+#include <decimal.hpp>
+
 #include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iterator>
+#include <limits>
 #include <set>
 #include <string>
 #include <system_error>
@@ -129,6 +133,8 @@ TEST_CASE("The scheme has the records of the OPRA feed and no record of serializ
     CHECK(findRecord("Message") < 0);
     CHECK(findRecord("Configuration") < 0);
 
+    int32_t decimalFields = 0;
+
     for (int32_t record = 0; record < count; record++) {
         int32_t fields = 0;
 
@@ -143,8 +149,14 @@ TEST_CASE("The scheme has the records of the OPRA feed and no record of serializ
             REQUIRE(dxfg_v4_tape_get_field_serial_type(record, field, &serialType) == DXFG_EXECUTE_SUCCESSFULLY);
             CAPTURE(name);
             CHECK(SUPPORTED_SERIAL_TYPES.count(serialType) == 1);
+            decimalFields += serialType == 24 ? 1 : 0; // DECIMAL
         }
     }
+
+    // Every decimal of the scheme is WIDE_DECIMAL, so dxfg_v4_tape_writer_set_double() on a DECIMAL field is checked by
+    // the parity table of its conversion only (TapeWriterGoldenTest). A scheme with a DECIMAL field needs a test of
+    // set_double on it, like the one of WIDE_DECIMAL below.
+    CHECK_MESSAGE(decimalFields == 0, "The scheme has ", decimalFields, " DECIMAL fields: test set_double on them");
 }
 
 TEST_CASE("The fields of Quote have the serial types of QD") {
@@ -530,6 +542,310 @@ TEST_CASE("The record functions check the writer and the text format writes reco
     CHECK(text.find(eol + "Quote\tIBM\t") != std::string::npos);
     REQUIRE(text.size() >= 2 + eol.size());
     CHECK(text.compare(text.size() - 2 - eol.size(), std::string::npos, "==" + eol) == 0);
+}
+
+TEST_CASE("Several fields are found in one call, and a name that is not found is -1 and an error") {
+    const int32_t quote = findRecord("Quote");
+    const TempDirectory directory("dxfg-tape-writer-test-find-fields");
+    const CWriter message(directory.file("message.qds[time=none]"));
+    const CWriter field(directory.file("field.qds[time=field]"));
+
+    const char *names[] = {"BidTime", "AskSize", "BidPrice"};
+    int32_t fields[] = {-7, -7, -7};
+
+    CHECK(dxfg_v4_tape_writer_find_fields(message.writer, quote, names, 3, fields) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(fields[0] == message.field(quote, "BidTime"));
+    CHECK(fields[1] == message.field(quote, "AskSize"));
+    CHECK(fields[2] == message.field(quote, "BidPrice"));
+
+    // time=field: the virtual fields come first and the others follow.
+    const char *timeNames[] = {"EventSequence", "BidTime", "EventTime"};
+
+    CHECK(dxfg_v4_tape_writer_find_fields(field.writer, quote, timeNames, 3, fields) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(fields[0] == 1);
+    CHECK(fields[1] == 2);
+    CHECK(fields[2] == 0);
+
+    // A name that is not found (and a NULL one): -1, the others still found, the first one named in the error.
+    const char *missing[] = {"BidTime", "NoSuchField", "AskSize", nullptr, "EventTime"};
+    int32_t missingFields[] = {-7, -7, -7, -7, -7};
+
+    CHECK(dxfg_v4_tape_writer_find_fields(message.writer, quote, missing, 5, missingFields) == DXFG_EXECUTE_FAIL);
+    CHECK(message.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(message.message().find("NoSuchField") != std::string::npos);
+    CHECK(message.message().find("the name 1") != std::string::npos);
+    CHECK(missingFields[0] == message.field(quote, "BidTime"));
+    CHECK(missingFields[1] == -1);
+    CHECK(missingFields[2] == message.field(quote, "AskSize"));
+    CHECK(missingFields[3] == -1);
+    CHECK(missingFields[4] == -1); // EventTime is a field of time=field only
+
+    const char *nullFirst[] = {"BidTime", nullptr, "NoSuchField"};
+
+    CHECK(dxfg_v4_tape_writer_find_fields(message.writer, quote, nullFirst, 3, fields) == DXFG_EXECUTE_FAIL);
+    CHECK(message.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(message.message().find("NULL") != std::string::npos);
+    CHECK(fields[0] == message.field(quote, "BidTime"));
+    CHECK(fields[1] == -1);
+    CHECK(fields[2] == -1);
+
+    // The arguments: nothing is written on these errors.
+    int32_t untouched[] = {-7, -7, -7};
+
+    CHECK(dxfg_v4_tape_writer_find_fields(nullptr, quote, names, 3, untouched) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_tape_writer_find_fields(message.writer, -1, names, 3, untouched) == DXFG_EXECUTE_FAIL);
+    CHECK(message.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(dxfg_v4_tape_writer_find_fields(message.writer, 1 << 20, names, 3, untouched) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_tape_writer_find_fields(message.writer, quote, names, -1, untouched) == DXFG_EXECUTE_FAIL);
+    CHECK(message.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(dxfg_v4_tape_writer_find_fields(message.writer, quote, nullptr, 3, untouched) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_tape_writer_find_fields(message.writer, quote, names, 3, nullptr) == DXFG_EXECUTE_FAIL);
+    CHECK(message.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(untouched[0] == -7);
+    CHECK(untouched[1] == -7);
+    CHECK(untouched[2] == -7);
+
+    // No names: success, nothing written, NULL pointers allowed.
+    CHECK(dxfg_v4_tape_writer_find_fields(message.writer, quote, nullptr, 0, nullptr) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_tape_writer_find_fields(message.writer, quote, names, 0, untouched) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(untouched[0] == -7);
+
+    // A closed writer still finds its fields, as dxfg_v4_tape_writer_find_field() does.
+    REQUIRE(dxfg_v4_tape_writer_close(message.writer) == DXFG_EXECUTE_SUCCESSFULLY);
+
+    int32_t closedFields[] = {-7, -7, -7};
+    int32_t bidPrice = -7;
+
+    CHECK(dxfg_v4_tape_writer_find_fields(message.writer, quote, names, 3, closedFields) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_tape_writer_find_field(message.writer, quote, "BidPrice", &bidPrice) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(closedFields[0] == message.field(quote, "BidTime"));
+    CHECK(closedFields[2] == bidPrice);
+    CHECK(dxfg_v4_tape_writer_find_fields(message.writer, quote, missing, 5, missingFields) == DXFG_EXECUTE_FAIL);
+    CHECK(message.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+}
+
+TEST_CASE("Finding fields with a record open does not change the record") {
+    const TempDirectory directory("dxfg-tape-writer-test-find-open");
+    const int32_t quote = findRecord("Quote");
+    const char *names[] = {"BidExchangeCode", "BidPrice"};
+    const char *wrong[] = {"BidPrice", "NoSuchField"};
+
+    // The same records, with the calls of find_fields inside them (one that fails) or without them.
+    const auto write = [&](const std::string &file, bool find) {
+        const CWriter tape(file);
+        int32_t fields[2] = {};
+
+        REQUIRE(dxfg_v4_tape_writer_find_fields(tape.writer, quote, names, 2, fields) == DXFG_EXECUTE_SUCCESSFULLY);
+        const int32_t bidTime = tape.field(quote, "BidTime");
+
+        // In the order of the record (the fast path of the binary format) and out of it (the stored form).
+        for (const bool inOrder : {true, false}) {
+            REQUIRE(dxfg_v4_tape_writer_begin_record(tape.writer, quote, "IBM", 3, 0, 1796040000123) ==
+                    DXFG_EXECUTE_SUCCESSFULLY);
+
+            if (inOrder) {
+                CHECK(dxfg_v4_tape_writer_set_int(tape.writer, bidTime, 1796040000) == DXFG_EXECUTE_SUCCESSFULLY);
+            } else {
+                CHECK(dxfg_v4_tape_writer_set_double(tape.writer, fields[1], 7.5) == DXFG_EXECUTE_SUCCESSFULLY);
+            }
+
+            if (find) {
+                int32_t found[2] = {};
+
+                CHECK(dxfg_v4_tape_writer_find_fields(tape.writer, quote, names, 2, found) ==
+                      DXFG_EXECUTE_SUCCESSFULLY);
+                CHECK(dxfg_v4_tape_writer_find_fields(tape.writer, quote, wrong, 2, found) == DXFG_EXECUTE_FAIL);
+                CHECK(dxfg_v4_tape_writer_find_fields(tape.writer, -1, names, 2, found) == DXFG_EXECUTE_FAIL);
+            }
+
+            CHECK(dxfg_v4_tape_writer_set_string(tape.writer, fields[0], "Q", 1) == DXFG_EXECUTE_SUCCESSFULLY);
+            CHECK(dxfg_v4_tape_writer_set_double(tape.writer, fields[1], 150.55) == DXFG_EXECUTE_SUCCESSFULLY);
+
+            if (!inOrder) {
+                CHECK(dxfg_v4_tape_writer_set_int(tape.writer, bidTime, 1796040000) == DXFG_EXECUTE_SUCCESSFULLY);
+            }
+
+            CHECK(dxfg_v4_tape_writer_end_record(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
+        }
+
+        CHECK(dxfg_v4_tape_writer_close(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
+    };
+
+    for (const char *options : {"[time=none]", "[time=field]", "[format=text,time=none]"}) {
+        CAPTURE(options);
+        const std::string with = directory.file("with.qds") + options;
+        const std::string without = directory.file("without.qds") + options;
+
+        write(with, true);
+        write(without, false);
+        CHECK(readFile(directory.file("with.qds")) == readFile(directory.file("without.qds")));
+    }
+}
+
+namespace {
+
+// The doubles of the set_double tests: the rounding of QD, NaN, the infinities, -0.0, the extremes of a double and a
+// long, and values that WideDecimal cannot hold exactly.
+const double TEST_DOUBLES[] = {0.0,
+                               -0.0,
+                               150.55,
+                               -150.55,
+                               100,
+                               0.5,
+                               0.0001,
+                               1e-12,
+                               1e18,
+                               9.223372036854776e18,
+                               -9.223372036854776e18,
+                               1.0 / 3,
+                               123456789.987654321,
+                               1e-130,
+                               1e130,
+                               std::numeric_limits<double>::denorm_min(),
+                               std::numeric_limits<double>::max(),
+                               std::numeric_limits<double>::lowest(),
+                               std::numeric_limits<double>::infinity(),
+                               -std::numeric_limits<double>::infinity(),
+                               std::numeric_limits<double>::quiet_NaN()};
+
+// Writes Quote and Trade records whose WIDE_DECIMAL fields are each double of TEST_DOUBLES, in the order of the record
+// and out of it, by set(writer, field, value), and returns the bytes of the tape.
+std::string writeDoubles(const std::string &file, const std::string &options,
+                         const std::function<int32_t(dxfg_v4_tape_writer_t *, int32_t, double)> &set) {
+    const int32_t quote = findRecord("Quote");
+    const int32_t trade = findRecord("Trade");
+
+    {
+        const CWriter tape(file + options);
+        const char *quoteNames[] = {"BidTime", "BidExchangeCode", "BidPrice", "BidSize",
+                                    "AskTime", "AskExchangeCode", "AskPrice", "AskSize"};
+        const char *tradeNames[] = {"Price", "Size", "Change", "DayVolume", "DayTurnover"};
+        int32_t q[8] = {};
+        int32_t t[5] = {};
+
+        REQUIRE(dxfg_v4_tape_writer_find_fields(tape.writer, quote, quoteNames, 8, q) == DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(dxfg_v4_tape_writer_find_fields(tape.writer, trade, tradeNames, 5, t) == DXFG_EXECUTE_SUCCESSFULLY);
+
+        int64_t timeMillis = 1796040000000;
+
+        for (const double value : TEST_DOUBLES) {
+            // In order: the fast path of the binary format.
+            REQUIRE(dxfg_v4_tape_writer_begin_record(tape.writer, quote, "IBM", 3, 0, timeMillis++) ==
+                    DXFG_EXECUTE_SUCCESSFULLY);
+            CHECK(dxfg_v4_tape_writer_set_int(tape.writer, q[0], 1796040000) == DXFG_EXECUTE_SUCCESSFULLY);
+            CHECK(dxfg_v4_tape_writer_set_string(tape.writer, q[1], "Q", 1) == DXFG_EXECUTE_SUCCESSFULLY);
+            CHECK(set(tape.writer, q[2], value) == DXFG_EXECUTE_SUCCESSFULLY);
+            CHECK(set(tape.writer, q[3], -value) == DXFG_EXECUTE_SUCCESSFULLY);
+            CHECK(dxfg_v4_tape_writer_set_int(tape.writer, q[4], 1796040001) == DXFG_EXECUTE_SUCCESSFULLY);
+            CHECK(dxfg_v4_tape_writer_set_string(tape.writer, q[5], "Z", 1) == DXFG_EXECUTE_SUCCESSFULLY);
+            CHECK(set(tape.writer, q[6], value * 7) == DXFG_EXECUTE_SUCCESSFULLY);
+            CHECK(set(tape.writer, q[7], value / 3) == DXFG_EXECUTE_SUCCESSFULLY);
+            CHECK(dxfg_v4_tape_writer_end_record(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
+
+            // Out of order and a field set twice: the stored form.
+            REQUIRE(dxfg_v4_tape_writer_begin_record(tape.writer, trade, "AAPL", 4, 0, timeMillis++) ==
+                    DXFG_EXECUTE_SUCCESSFULLY);
+            CHECK(set(tape.writer, t[4], value) == DXFG_EXECUTE_SUCCESSFULLY);
+            CHECK(set(tape.writer, t[0], value + 0.25) == DXFG_EXECUTE_SUCCESSFULLY);
+            CHECK(set(tape.writer, t[2], -value) == DXFG_EXECUTE_SUCCESSFULLY);
+            CHECK(set(tape.writer, t[0], value * 1e-3) == DXFG_EXECUTE_SUCCESSFULLY);
+            CHECK(dxfg_v4_tape_writer_end_record(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
+        }
+
+        CHECK(dxfg_v4_tape_writer_close(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
+    }
+
+    return readFile(file);
+}
+
+} // namespace
+
+TEST_CASE("A double sets a WIDE_DECIMAL field to the WideDecimal of QD, in both formats and on both paths") {
+    // WideDecimal.composeWide of QD (TapeWriterGoldenTest compares the conversion with QD on a large table).
+    CHECK(dxfg::tape::decimal::composeWide(150.55) == ((15055 << 8) | 130));
+    CHECK(dxfg::tape::decimal::composeWide(std::numeric_limits<double>::quiet_NaN()) == 0);
+    CHECK(dxfg::tape::decimal::composeWide(std::numeric_limits<double>::infinity()) == 0x100);
+    CHECK(dxfg::tape::decimal::composeWide(-std::numeric_limits<double>::infinity()) == -0x100);
+
+    const TempDirectory directory("dxfg-tape-writer-test-double");
+
+    for (const char *options : {"[time=none]", "[time=field]", "[time=message]", "[format=text,time=none]",
+                                "[format=text]"}) {
+        CAPTURE(options);
+
+        const std::string byDouble =
+            writeDoubles(directory.file("double.qds"), options, &dxfg_v4_tape_writer_set_double);
+        const std::string byRaw =
+            writeDoubles(directory.file("raw.qds"), options, [](dxfg_v4_tape_writer_t *writer, int32_t field,
+                                                                 double value) {
+                return dxfg_v4_tape_writer_set_wide_decimal(writer, field, dxfg::tape::decimal::composeWide(value));
+            });
+
+        CHECK(byDouble.size() > 1000);
+        CHECK(byDouble == byRaw);
+    }
+}
+
+TEST_CASE("A double on a field that is not decimal fails the record at its end") {
+    const TempDirectory directory("dxfg-tape-writer-test-double-type");
+    const int32_t quote = findRecord("Quote");
+    const int32_t textMessage = findRecord("TextMessage");
+
+    CHECK(dxfg_v4_tape_writer_set_double(nullptr, 0, 1.5) == DXFG_EXECUTE_FAIL);
+
+    for (const char *options : {"[time=field]", "[format=text,time=field]"}) {
+        CAPTURE(options);
+        const CWriter tape(directory.file("type.qds") + options);
+        dxfg_v4_tape_writer_t *writer = tape.writer;
+        const int32_t bidTime = tape.field(quote, "BidTime");
+        const int32_t bidExchange = tape.field(quote, "BidExchangeCode");
+        const int32_t bidPrice = tape.field(quote, "BidPrice");
+        const int32_t text = tape.field(textMessage, "Text");
+
+        // No record open.
+        CHECK(dxfg_v4_tape_writer_set_double(writer, bidPrice, 1.5) == DXFG_EXECUTE_FAIL);
+        CHECK(tape.code() == DXFG_V4_TAPE_ERROR_INVALID_STATE);
+
+        // A TIME_SECONDS, a UTF_CHAR, a virtual time field (EventTime) and a field out of range: each fails the
+        // record with INVALID_ARGUMENT, and the record fails at its end with the first of the errors.
+        for (const int32_t field : {bidTime, bidExchange, 0, 1 << 20, -1}) {
+            CAPTURE(field);
+            REQUIRE(dxfg_v4_tape_writer_begin_record(writer, quote, "IBM", 3, 0, 1796040000123) ==
+                    DXFG_EXECUTE_SUCCESSFULLY);
+            CHECK(dxfg_v4_tape_writer_set_double(writer, field, 1.5) == DXFG_EXECUTE_FAIL);
+            CHECK(tape.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+
+            const std::string message = tape.message();
+
+            if (field == bidTime) {
+                CHECK(message.find("BidTime") != std::string::npos);
+                CHECK(message.find("a double") != std::string::npos);
+            }
+
+            CHECK(dxfg_v4_tape_writer_set_double(writer, bidPrice, 2.5) == DXFG_EXECUTE_SUCCESSFULLY);
+            CHECK(dxfg_v4_tape_writer_end_record(writer) == DXFG_EXECUTE_FAIL);
+            CHECK(tape.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+            CHECK(tape.message() == message);
+        }
+
+        // A UTF_CHAR_ARRAY field.
+        REQUIRE(dxfg_v4_tape_writer_begin_record(writer, textMessage, "IBM", 3, 0, 1796040000123) ==
+                DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_tape_writer_set_double(writer, text, 1.5) == DXFG_EXECUTE_FAIL);
+        CHECK(tape.message().find("Text") != std::string::npos);
+        CHECK(dxfg_v4_tape_writer_end_record(writer) == DXFG_EXECUTE_FAIL);
+
+        // The writer goes on with the next record.
+        REQUIRE(dxfg_v4_tape_writer_begin_record(writer, quote, "IBM", 3, 0, 1796040000123) ==
+                DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_tape_writer_set_double(writer, bidPrice, 2.5) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_tape_writer_end_record(writer) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_tape_writer_close(writer) == DXFG_EXECUTE_SUCCESSFULLY);
+
+        // Closed.
+        CHECK(dxfg_v4_tape_writer_set_double(writer, bidPrice, 2.5) == DXFG_EXECUTE_FAIL);
+        CHECK(tape.code() == DXFG_V4_TAPE_ERROR_INVALID_STATE);
+    }
 }
 
 #ifdef __linux__

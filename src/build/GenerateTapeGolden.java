@@ -14,10 +14,14 @@ import com.devexperts.qd.ng.RecordCursor;
 import com.devexperts.qd.ng.RecordMode;
 import com.devexperts.qd.qtp.MessageType;
 import com.devexperts.qd.qtp.file.FileWriterImpl;
+import com.devexperts.qd.util.Decimal;
 import com.devexperts.qd.util.ShortString;
+import com.devexperts.util.WideDecimal;
 
+import java.io.BufferedWriter;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -25,6 +29,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.SplittableRandom;
 import java.util.TimeZone;
 
 /**
@@ -135,8 +140,140 @@ public final class GenerateTapeGolden {
             start = end - 1;
         }
 
+        final int doubles = writeDecimalParity(output.resolve("decimal-parity.txt"));
+
         Files.copy(spec, output.resolve("spec.txt"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        System.out.println("Wrote " + tapes + " golden tapes of " + QDFactory.getVersion() + " to " + output);
+        System.out.println("Wrote " + tapes + " golden tapes and " + doubles + " decimal conversions of "
+                + QDFactory.getVersion() + " to " + output);
+    }
+
+    /**
+     * Writes the table of the double conversion of QD that dxfg_v4_tape_writer_set_double() mirrors (DecimalParityTest
+     * of TapeWriterGoldenTest compares it): a line per double with its raw bits, {@code WideDecimal.composeWide(double)}
+     * and {@code Decimal.compose(double)}, in hex. The doubles are the edge values of both conversions (the
+     * thresholds of their tables, the powers of 10 and 2 and their neighbours, the rounding boundaries, the 128ths of
+     * Decimal) and their negations, then seeded random doubles: random bits, random decimals of 0 to 8 digits after the
+     * point, random magnitudes and near-128ths.
+     */
+    static int writeDecimalParity(final Path file) throws IOException {
+        final List<Double> values = new ArrayList<>();
+
+        for (final double value : new double[] {0.0, Double.NaN, Double.POSITIVE_INFINITY, Double.MIN_VALUE,
+                2 * Double.MIN_VALUE, Double.MIN_NORMAL, Math.nextDown(Double.MIN_NORMAL), Double.MAX_VALUE,
+                Math.nextDown(Double.MAX_VALUE), 150.55, 0.0001, 1e-12, 1e18, 9.223372036854776E18, 1.0 / 3, 2.0 / 3,
+                0.1, 0.2, 0.3, 0.5, 1.5, 2.5, 99.99, 123456.789, 1e-9, 1e-8, 1e-7, 0.07, 1234.5678, 13421772700000000.0,
+                Long.MAX_VALUE, Long.MIN_VALUE, Integer.MAX_VALUE, Integer.MIN_VALUE, 0x1p51, 0x1p53, 0x1p55,
+                0x1p55 - 1, 0x1p55 + 2, 10 * (0x1p55 - 1), 100 * (0x1p55 - 1), 1000 * (0x1p55 - 1)}) {
+            addWithNeighbours(values, value);
+        }
+
+        for (int exponent = -330; exponent <= 310; exponent++) {
+            addWithNeighbours(values, Double.parseDouble("1E" + exponent));
+            addWithNeighbours(values, Double.parseDouble("5E" + exponent));
+        }
+
+        for (int exponent = -1080; exponent <= 1030; exponent += 7) {
+            addWithNeighbours(values, Math.scalb(1.0, exponent));
+        }
+
+        for (int exponent = 0; exponent <= 64; exponent++) {
+            addWithNeighbours(values, Math.scalb(1.0, exponent));
+            addWithNeighbours(values, Math.scalb(1.0, exponent) - 0.5);
+        }
+
+        // The rounding boundaries: n.5 at each of 0 to 17 digits after the point.
+        for (int digits = 0; digits <= 17; digits++) {
+            for (final long n : new long[] {0, 1, 2, 7, 9, 12, 99, 123, 999, 1234567, 99999999, 134217727,
+                    16777215, 123456789012L}) {
+                addWithNeighbours(values, Double.parseDouble(n + "5E-" + (digits + 1)));
+            }
+        }
+
+        // The thresholds of the tables of WideDecimal (MAX_DOUBLES) and Decimal (MAX_VALUES, MAX_M128_VALUE).
+        for (final double value : (double[]) staticField(WideDecimal.class, "MAX_DOUBLES")) {
+            addWithNeighbours(values, value);
+        }
+
+        for (final double value : (double[]) staticField(Decimal.class, "MAX_VALUES")) {
+            addWithNeighbours(values, value);
+        }
+
+        addWithNeighbours(values, (Double) staticField(Decimal.class, "MAX_M128_VALUE"));
+
+        // The 128ths of Decimal, the points half way between them and the values next to them.
+        for (final int k : new int[] {1, 3, 64, 127, 129, 255, 1000, 12345, 16777214, 16777215, 16777216, 16777217}) {
+            addWithNeighbours(values, k / 128.0);
+            addWithNeighbours(values, (k + 0.5) / 128.0);
+            addWithNeighbours(values, k / 128.0 + 4e-8);
+            addWithNeighbours(values, k / 128.0 - 6e-8);
+        }
+
+        final int edgeCount = values.size();
+
+        for (int i = 0; i < edgeCount; i++) {
+            values.add(-values.get(i));
+        }
+
+        final SplittableRandom random = new SplittableRandom(657);
+
+        for (int i = 0; i < 100_000; i++) {
+            values.add(Double.longBitsToDouble(random.nextLong()));
+        }
+
+        for (int i = 0; i < 100_000; i++) {
+            final long mantissa = random.nextLong(1, (long) Math.pow(10, random.nextInt(1, 19)));
+            final double value = Double.parseDouble(mantissa + "E-" + random.nextInt(0, 9));
+
+            values.add(random.nextBoolean() ? value : -value);
+        }
+
+        for (int i = 0; i < 70_000; i++) {
+            final double value = random.nextDouble() * Math.pow(10, random.nextInt(-30, 31));
+
+            values.add(random.nextBoolean() ? value : -value);
+        }
+
+        for (int i = 0; i < 50_000; i++) {
+            final double value = random.nextInt(1 << 25) / 128.0 + (random.nextDouble() - 0.5) * 2e-7;
+
+            values.add(random.nextBoolean() ? value : -value);
+        }
+
+        try (BufferedWriter out = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
+            out.write("# The double conversion of " + QDFactory.getVersion()
+                    + ": the bits of the double, WideDecimal.composeWide(double), Decimal.compose(double)\n");
+
+            for (final double value : values) {
+                out.write(hex(Double.doubleToRawLongBits(value), 16) + " " + hex(WideDecimal.composeWide(value), 16)
+                        + " " + hex(Decimal.compose(value) & 0xFFFFFFFFL, 8) + "\n");
+            }
+        }
+
+        return values.size();
+    }
+
+    static void addWithNeighbours(final List<Double> values, final double value) {
+        values.add(value);
+        values.add(Math.nextUp(value));
+        values.add(Math.nextDown(value));
+    }
+
+    static String hex(final long value, final int digits) {
+        final String text = Long.toHexString(value);
+
+        return "0".repeat(Math.max(0, digits - text.length())) + text;
+    }
+
+    // A private static field of a QD class: the tables of WideDecimal and Decimal, so that the edge values follow them.
+    static Object staticField(final Class<?> type, final String name) {
+        try {
+            final Field field = type.getDeclaredField(name);
+
+            field.setAccessible(true);
+            return field.get(null);
+        } catch (final ReflectiveOperationException e) {
+            throw new IllegalStateException("No " + type.getSimpleName() + "." + name + " in this QD", e);
+        }
     }
 
     static String[] tokens(final String line) {
@@ -333,6 +470,17 @@ public final class GenerateTapeGolden {
                     set(cursor, field, (int) ShortString.encode(text), null);
                 } else {
                     set(cursor, field, 0, text);
+                }
+            } else if (value.startsWith("D")) {
+                // A double, composed as the event delegates of QD compose a price.
+                final double number = Double.parseDouble(value.substring(1));
+
+                if (type == WIDE_DECIMAL) {
+                    set(cursor, field, WideDecimal.composeWide(number), null);
+                } else if (type == DECIMAL) {
+                    set(cursor, field, Decimal.compose(number), null);
+                } else {
+                    throw new IllegalArgumentException("a double for " + name + ", not a decimal field");
                 }
             } else {
                 set(cursor, field, Long.decode(value), null);

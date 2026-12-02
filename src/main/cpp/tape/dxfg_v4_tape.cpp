@@ -31,10 +31,12 @@
 #    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_release")
 #    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_get_error")
 #    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_find_field")
+#    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_find_fields")
 #    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_begin_record")
 #    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_set_int")
 #    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_set_long")
 #    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_set_wide_decimal")
+#    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_set_double")
 #    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_set_string")
 #    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_end_record")
 #    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_end_batch")
@@ -208,6 +210,15 @@ DXFG_TAPE_EXPORT int32_t dxfg_v4_tape_writer_find_field(dxfg_v4_tape_writer_t *w
     return toWriter(writer)->findField(record, name, field);
 }
 
+DXFG_TAPE_EXPORT int32_t dxfg_v4_tape_writer_find_fields(dxfg_v4_tape_writer_t *writer, int32_t record,
+                                                         const char *const *names, int32_t count, int32_t *fields) {
+    if (writer == nullptr) {
+        return DXFG_EXECUTE_FAIL;
+    }
+
+    return toWriter(writer)->findFields(record, names, count, fields);
+}
+
 DXFG_TAPE_EXPORT int32_t dxfg_v4_tape_writer_begin_record(dxfg_v4_tape_writer_t *writer, int32_t record,
                                                           const char *symbol, int32_t symbolLength,
                                                           int32_t eventFlags, int64_t timeMillis) {
@@ -241,6 +252,14 @@ DXFG_TAPE_EXPORT int32_t dxfg_v4_tape_writer_set_wide_decimal(dxfg_v4_tape_write
     }
 
     return toWriter(writer)->setWideDecimal(field, raw);
+}
+
+DXFG_TAPE_EXPORT int32_t dxfg_v4_tape_writer_set_double(dxfg_v4_tape_writer_t *writer, int32_t field, double value) {
+    if (writer == nullptr) {
+        return DXFG_EXECUTE_FAIL;
+    }
+
+    return toWriter(writer)->setDouble(field, value);
 }
 
 DXFG_TAPE_EXPORT int32_t dxfg_v4_tape_writer_set_string(dxfg_v4_tape_writer_t *writer, int32_t field,

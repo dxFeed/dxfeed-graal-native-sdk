@@ -45,6 +45,8 @@
     empty string in it needs a non-NULL pointer (NULL is the null string).
     `dxfg_v4_tape_is_available()` answers 1, and `dxfg_v4_system_is_feature_supported()` reports
     `DXFG_V4_FEATURE_TAPE_WRITER` (not on iOS). `TapeBench --api batch` measures the batch call.
+  * `dxfg_v4_tape_writer_find_fields()` finds the fields of a record in one call, and `dxfg_v4_tape_writer_set_double()`
+    sets a decimal field from a double, rounded as QD rounds it.
 * **\[MDAPI-633]\[GRAAL]** NetTestApi says "cannot bind" only for a port that cannot be bound. Any other failure to
   start the metrics server says `cannot start the HTTP server`, and on Windows, where an antivirus may block the Unix
   domain socket of the NIO selector in the temporary folder, the message adds the hint to set

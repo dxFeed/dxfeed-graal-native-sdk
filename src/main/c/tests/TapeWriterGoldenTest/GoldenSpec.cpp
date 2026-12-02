@@ -4,9 +4,11 @@
 #include "GoldenSpec.hpp"
 
 #include <TapeBench/OpraGenerator.hpp>
+#include <decimal.hpp>
 #include <dxfg_v4_tape.h>
 
 #include <cstdio>
+#include <cstdlib>
 #include <deque>
 #include <fstream>
 #include <memory>
@@ -458,6 +460,20 @@ class SpecWriter {
         return check(dxfg_v4_tape_writer_set_long(writer_, field, value), "set long");
     }
 
+    // A decimal field from a double: dxfg_v4_tape_writer_set_double(), or in a batch (which takes no doubles) the raw
+    // value of the conversion of the writer (decimal.cpp, compiled into the test).
+    bool setDouble(int32_t field, double value, int32_t type) {
+        if (batch_) {
+            slot(field) = {type == WIDE_DECIMAL ? tape::decimal::composeWide(value)
+                                                : tape::decimal::composeDecimal(value),
+                           nullptr};
+
+            return true;
+        }
+
+        return check(dxfg_v4_tape_writer_set_double(writer_, field, value), "set double");
+    }
+
     bool end() {
         if (batch_) {
             return endPending();
@@ -579,6 +595,19 @@ class SpecWriter {
                 }
             } else if (value[0] == 'S') {
                 if (!setString(field, unescape(value.substr(1)))) {
+                    return false;
+                }
+            } else if (value[0] == 'D') {
+                const char *start = value.c_str() + 1;
+                char *end = nullptr;
+                const double parsed = std::strtod(start, &end);
+
+                if (end == start || *end != '\0' || (type != WIDE_DECIMAL && type != DECIMAL)) {
+                    result_.error = "spec line " + std::to_string(number) + ": malformed double " + value;
+                    return false;
+                }
+
+                if (!setDouble(field, parsed, type)) {
                     return false;
                 }
             } else if (!decode(value, number64)) {

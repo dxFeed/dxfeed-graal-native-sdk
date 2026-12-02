@@ -36,7 +36,9 @@ extern "C" {
  *  bytes of a tape, binary or text, are those that QD writes for the same records and batches (the `FileWriterImpl` of
  *  QD with a `tape:` address and the same options), whichever way the records were written; the two ways can be mixed
  *  on a writer. The records and fields are found by name with dxfg_v4_tape_find_record() and
- *  dxfg_v4_tape_writer_find_field().
+ *  dxfg_v4_tape_writer_find_field(), or dxfg_v4_tape_writer_find_fields() for several fields at once. A decimal field
+ *  takes its raw value (dxfg_v4_tape_writer_set_wide_decimal()) or a double that the writer rounds as QD does
+ *  (dxfg_v4_tape_writer_set_double()).
  *
  *  dxfg_v4_tape_is_available() tells whether the library has the writer, without an isolate; the feature
  *  #DXFG_V4_FEATURE_TAPE_WRITER of dxfg_v4_system_is_feature_supported() tells the same.
@@ -337,6 +339,32 @@ int32_t dxfg_v4_tape_writer_find_field(dxfg_v4_tape_writer_t *writer, int32_t re
                                        DXFG_OUT int32_t *field);
 
 /**
+ * @brief Finds several fields of a record by their names in one call, as dxfg_v4_tape_writer_find_field() finds each
+ * of them.
+ *
+ * Every name is looked up, also after a name that is not found: `fields` gets the number of each field found and -1
+ * for each name that is not a field (or is NULL). The call succeeds only when every name is found; the message of the
+ * error then names the first name that is not found and its index. It changes nothing in the writer but the last error
+ * (dxfg_v4_tape_writer_get_error()), so it can be called with a record open, which it leaves as it is, or after
+ * dxfg_v4_tape_writer_close().
+ *
+ * @param[in] writer The writer; must not be NULL.
+ * @param[in] record The number of the record, from 0 to dxfg_v4_tape_get_record_count() minus 1.
+ * @param[in] names The names of the fields, `count` NUL-terminated strings; may be NULL when `count` is 0.
+ * @param[in] count The number of the names, 0 or more. With 0 the call succeeds and writes nothing.
+ * @param[out] fields The numbers of the fields for this writer, `count` of them, -1 for a name that is not found; may
+ * be NULL when `count` is 0. Written when the arguments are valid, also when a name is not found.
+ * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on success or #DXFG_EXECUTE_FAIL (-1) on error
+ * (#DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT): a NULL `writer`, a record out of range, a negative `count`, a NULL `names`
+ * or `fields` with a `count`, or a name that is not a field of the record or is NULL.
+ * @experimental
+ * @since 3.20.0
+ */
+DXFG_EXPERIMENTAL
+int32_t dxfg_v4_tape_writer_find_fields(dxfg_v4_tape_writer_t *writer, int32_t record, const char *const *names,
+                                        int32_t count, DXFG_OUT int32_t *fields);
+
+/**
  * @brief Opens a record: its fields start as 0 (null for the strings) until they are set.
  *
  * @param[in] writer The writer; must not be NULL.
@@ -413,6 +441,26 @@ int32_t dxfg_v4_tape_writer_set_long(dxfg_v4_tape_writer_t *writer, int32_t fiel
  */
 DXFG_EXPERIMENTAL
 int32_t dxfg_v4_tape_writer_set_wide_decimal(dxfg_v4_tape_writer_t *writer, int32_t field, int64_t raw);
+
+/**
+ * @brief Sets a decimal field of the open record from a double, rounded as QD rounds it: a `WIDE_DECIMAL` field
+ * (e.g. `BidPrice`) gets `WideDecimal.composeWide(double)` of QD, a `DECIMAL` field gets `Decimal.compose(double)`.
+ *
+ * The raw value is the one that QD writes for the same double, bit for bit, also for NaN and the infinities. It is
+ * what dxfg_v4_tape_writer_set_wide_decimal() and dxfg_v4_tape_writer_set_int() take, so the bytes of the tape are
+ * the same as with the raw value set by them.
+ *
+ * @param[in] writer The writer; must not be NULL.
+ * @param[in] field The number of the field for this writer (dxfg_v4_tape_writer_find_field()).
+ * @param[in] value The value.
+ * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on success or #DXFG_EXECUTE_FAIL (-1) on error, as
+ * dxfg_v4_tape_writer_set_int(): a field of another serial type is #DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT and the record
+ * then fails at its end.
+ * @experimental
+ * @since 3.20.0
+ */
+DXFG_EXPERIMENTAL
+int32_t dxfg_v4_tape_writer_set_double(dxfg_v4_tape_writer_t *writer, int32_t field, double value);
 
 /**
  * @brief Sets a field of the open record from a UTF-8 string: a `UTF_CHAR_ARRAY` field (any string), a `UTF_CHAR`

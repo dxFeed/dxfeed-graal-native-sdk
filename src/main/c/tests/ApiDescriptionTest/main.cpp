@@ -239,7 +239,8 @@ TEST_CASE("The connector I/O statistics function, struct and feature are stable 
     }
 }
 
-TEST_CASE("The tape batch function, its structs and the tape writer feature are experimental since 3.20.0") {
+TEST_CASE("The tape batch function, its structs, the field helpers and the tape writer feature are experimental "
+          "since 3.20.0") {
     const auto description = readDescription();
 
     // The entry of a name: the text from the name to the next entry (the tier and the version are among its first
@@ -252,7 +253,8 @@ TEST_CASE("The tape batch function, its structs and the tape writer feature are 
     };
 
     for (const char *name : {"dxfg_v4_tape_writer_write_batch", "dxfg_v4_tape_record_t", "dxfg_v4_tape_value_t",
-                             "dxfg_v4_tape_is_available", "DXFG_V4_FEATURE_TAPE_WRITER"}) {
+                             "dxfg_v4_tape_is_available", "DXFG_V4_FEATURE_TAPE_WRITER",
+                             "dxfg_v4_tape_writer_find_fields", "dxfg_v4_tape_writer_set_double"}) {
         INFO(name);
         CHECK(entryOf(name).find("\"tier\": \"experimental\"") != std::string::npos);
         CHECK(entryOf(name).find("\"since\": \"3.20.0\"") != std::string::npos);
