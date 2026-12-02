@@ -31,7 +31,8 @@ final class DxLinkLoginAdapter implements QDLoginHandler {
     private final NativeLoginHandler handler;
 
     private final Object lock = new Object();
-    // Guarded by lock: the version of the handler's token that this adapter sent last.
+    // Guarded by lock: the highest version of the handler's token that this adapter sent. The versions only grow, and
+    // the current token is read outside the lock, so a concurrent request with an older reading never lowers it.
     private long sentVersion = NONE;
 
     DxLinkLoginAdapter(final NativeLoginHandler handler) {
@@ -48,7 +49,7 @@ final class DxLinkLoginAdapter implements QDLoginHandler {
         final NativeLoginHandler.Current current = handler.current();
 
         synchronized (lock) {
-            if (current.token() != null && current.version() != sentVersion) {
+            if (current.token() != null && current.version() > sentVersion) {
                 sentVersion = current.version();
 
                 return Promise.completed(toDxLink(current.token()));
@@ -84,7 +85,7 @@ final class DxLinkLoginAdapter implements QDLoginHandler {
 
         if (current.token() == token) {
             synchronized (lock) {
-                sentVersion = current.version();
+                sentVersion = Math.max(sentVersion, current.version());
             }
         }
     }
