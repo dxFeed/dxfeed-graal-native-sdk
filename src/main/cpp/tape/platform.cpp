@@ -6,6 +6,7 @@
 #include "dxfg_v4_tape.h"
 
 #include <cstdlib>
+#include <ctime>
 
 #ifdef _WIN32
 #    ifndef WIN32_LEAN_AND_MEAN
@@ -18,7 +19,6 @@
 #else
 #    include <cerrno>
 #    include <cstring>
-#    include <ctime>
 #    include <fcntl.h>
 #    include <unistd.h>
 #endif
@@ -354,5 +354,53 @@ std::int64_t monotonicMillis() {
 }
 
 #endif
+
+namespace {
+
+// The number of days from 1970-01-01 to a date of the proleptic Gregorian calendar.
+std::int64_t daysFromCivil(std::int64_t year, std::int64_t month, std::int64_t day) {
+    year -= month <= 2 ? 1 : 0;
+    const std::int64_t era = (year >= 0 ? year : year - 399) / 400;
+    const std::int64_t yearOfEra = year - era * 400;
+    const std::int64_t dayOfYear = (153 * (month > 2 ? month - 3 : month + 9) + 2) / 5 + day - 1;
+    const std::int64_t dayOfEra = yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear;
+    return era * 146097 + dayOfEra - 719468;
+}
+
+} // namespace
+
+void loadTimeZone() {
+#ifdef _WIN32
+    _tzset();
+#else
+    tzset();
+#endif
+}
+
+bool localOffsetSeconds(std::int64_t utcSeconds, std::int32_t &offset) {
+    const auto time = static_cast<std::time_t>(utcSeconds);
+
+    if (static_cast<std::int64_t>(time) != utcSeconds) {
+        return false;
+    }
+
+    std::tm local{};
+
+#ifdef _WIN32
+    if (localtime_s(&local, &time) != 0) {
+        return false;
+    }
+#else
+    if (localtime_r(&time, &local) == nullptr) {
+        return false;
+    }
+#endif
+
+    const std::int64_t seconds = daysFromCivil(local.tm_year + std::int64_t{1900}, local.tm_mon + 1, local.tm_mday) *
+                                     86400 +
+                                 local.tm_hour * 3600 + local.tm_min * 60 + local.tm_sec;
+    offset = static_cast<std::int32_t>(seconds - utcSeconds);
+    return true;
+}
 
 } // namespace dxfg::tape

@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TimeZone;
 
 /**
  * Writes the golden tapes of the tape writer with QD's own tape writer ({@code FileWriterImpl}, the writer of the
@@ -38,8 +39,15 @@ import java.util.Map;
  * <p>Usage: {@code java -cp <QD jars> GenerateTapeGolden.java <spec.txt> <output directory>}. The output directory
  * gets {@code <name>.qds} for each tape of the spec and a copy of the spec ({@code spec.txt}), by which the test sees
  * that the golden tapes are older than the spec.
+ *
+ * <p>A text tape ({@code format=text}) has its times in the default time zone of the JVM ({@code TimeFormat.DEFAULT}
+ * of QD): the build runs the generator with {@code -Duser.timezone=GMT-03:30}, a fixed zone with minutes, and the test
+ * writes with {@code TZ=XXX3:30}, the same zone for the C runtime.
  */
 public final class GenerateTapeGolden {
+
+    // The time zone of the text tapes: GMT-03:30 (TZ=XXX3:30 of the test), without daylight saving time.
+    static final int ZONE_OFFSET_MILLIS = -(3 * 3600 + 30 * 60) * 1000;
 
     // 2026-11-30 00:00:00 UTC in seconds and in milliseconds.
     static final int BASE_SECONDS = 1796040000;
@@ -69,6 +77,13 @@ public final class GenerateTapeGolden {
     public static void main(final String[] args) throws IOException {
         if (args.length != 2) {
             System.err.println("Usage: java GenerateTapeGolden.java <spec.txt> <output directory>");
+            System.exit(2);
+        }
+
+        final TimeZone zone = TimeZone.getDefault();
+
+        if (zone.getRawOffset() != ZONE_OFFSET_MILLIS || zone.useDaylightTime()) {
+            System.err.println("The default time zone is " + zone.getID() + ": run with -Duser.timezone=GMT-03:30");
             System.exit(2);
         }
 

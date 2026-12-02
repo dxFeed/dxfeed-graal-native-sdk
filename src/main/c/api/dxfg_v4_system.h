@@ -247,6 +247,18 @@ int32_t dxfg_v4_system_shutdown(graal_isolatethread_t *thread);
 #define DXFG_V4_FEATURE_BUILD_INFO "build_info"
 
 /**
+ * @brief The name of the feature "tape writer" (dxfg_v4_tape.h: dxfg_v4_tape_writer_open(),
+ * dxfg_v4_tape_writer_write_batch() and the other functions of the group @ref V4_Tape) for
+ * dxfg_v4_system_is_feature_supported().
+ *
+ * The tape writer needs no isolate: dxfg_v4_tape_is_available() gives the same answer without one. The iOS builds of
+ * the library have no writer and do not report the feature.
+ * @experimental
+ * @since 3.20.0
+ */
+#define DXFG_V4_FEATURE_TAPE_WRITER "tape_writer"
+
+/**
  * @brief The key of dxfg_v4_system_get_build_info() for the version of QDS that the library is built with, e.g.
  * `3.358`.
  * @since 3.19.0

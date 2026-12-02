@@ -16,7 +16,7 @@
 #endif
 
 /// The parts of the writer over the API of the system (Win32 or POSIX): the file, the file thread, its lock and its
-/// condition variable, the clocks and the atomic flag. The writer uses no part of the C++ runtime library (on Windows
+/// condition variable, the clocks, the local time zone and the atomic flag. The writer uses no part of the C++ runtime library (on Windows
 /// nothing of msvcp, see BuildTapeWriter.java), so they live here instead of std::thread, std::mutex and std::chrono.
 namespace dxfg::tape {
 
@@ -151,6 +151,14 @@ std::int64_t wallClockMillis();
 
 /// A clock that only goes forward, in milliseconds from an unspecified start.
 std::int64_t monotonicMillis();
+
+/// Reads the local time zone of the C runtime anew (tzset: the variable TZ, else the zone of the system).
+void loadTimeZone();
+
+/// The offset of the local time zone of the C runtime from UTC at a time in seconds since the epoch, in seconds (the
+/// local time is the UTC time plus the offset); false when the C runtime cannot convert the time (on Windows a time
+/// before 1970 or after the year 3000).
+bool localOffsetSeconds(std::int64_t utcSeconds, std::int32_t &offset);
 
 /// A flag read without a lock: set by one thread under its mutex, read by another thread at any time.
 inline std::int32_t loadRelaxed(const std::int32_t *value) {

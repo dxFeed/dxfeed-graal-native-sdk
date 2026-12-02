@@ -394,16 +394,29 @@ bool Writer::init(const char *path, const Options &options, const WriterConfig &
     records_ = records;
     fieldInfo_ = fields;
 
+    // TapeConnector: opt is the supported set of QD ("hs") unless given.
+    const char *opt = options_.optGiven ? options_.opt : "hs";
+    const Output output{&sink_, &writeToSink};
+    const auto clock = config.clock != nullptr ? config.clock : &wallClockMillis;
+
     if (options_.format == Format::BINARY) {
         BinaryEncoder::Config encoderConfig;
         encoderConfig.time = time_;
-        // TapeConnector: opt is the supported set of QD ("hs") unless given.
-        encoderConfig.opt = options_.optGiven ? options_.opt : "hs";
-        encoderConfig.output.context = &sink_;
-        encoderConfig.output.write = &writeToSink;
-        encoderConfig.clock = config.clock != nullptr ? config.clock : &wallClockMillis;
+        encoderConfig.opt = opt;
+        encoderConfig.output = output;
+        encoderConfig.clock = clock;
 
         if (!encoder_.init(encoderConfig, error)) {
+            return false;
+        }
+    } else {
+        TextEncoder::Config encoderConfig;
+        encoderConfig.time = time_;
+        encoderConfig.opt = opt;
+        encoderConfig.output = output;
+        encoderConfig.clock = clock;
+
+        if (!textEncoder_.init(encoderConfig, error)) {
             return false;
         }
     }
@@ -506,8 +519,12 @@ int32_t Writer::close() {
 
     const bool discarded = state_ == State::IN_RECORD;
 
-    if (checkIo() && options_.format == Format::BINARY) {
-        encoder_.finish();
+    if (checkIo()) {
+        if (binary_) {
+            encoder_.finish();
+        } else {
+            textEncoder_.finish();
+        }
     }
 
     Error ioError;
@@ -588,10 +605,6 @@ int32_t Writer::beginRecordSlow(int32_t record, const char *symbol, int32_t symb
         return result;
     }
 
-    if (options_.format == Format::TEXT) {
-        return fail(DXFG_V4_TAPE_ERROR_INVALID_STATE, "The text format does not write records yet");
-    }
-
     if (record < 0 || record >= scheme::RECORD_COUNT) {
         return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "There is no record %d", record);
     }
@@ -606,6 +619,23 @@ int32_t Writer::beginRecordSlow(int32_t record, const char *symbol, int32_t symb
 
     if (!encoding::measureUtf8(symbol, size, measure)) {
         return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The symbol is not valid UTF-8");
+    }
+
+    if (!binary_) {
+        // The text format: the symbol as given, and the fields stored by field for the TextEncoder.
+        if (!reserveStage(size)) {
+            return fail(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for a symbol of %zu bytes", size);
+        }
+
+        if (size != 0) {
+            std::memcpy(stage_, symbol, size);
+        }
+
+        cipher_ = 0;
+        stageSize_ = size;
+        openRecord(record, eventFlags, timeMillis);
+        toStored();
+        return DXFG_EXECUTE_SUCCESSFULLY;
     }
 
     // The symbol staged: its cipher, or FD, its length and its CESU-8 bytes.
@@ -799,6 +829,23 @@ int32_t Writer::setString(int32_t field, const char *value, int32_t length) {
         return DXFG_EXECUTE_SUCCESSFULLY;
     }
 
+    if (!binary_) {
+        // The text format: the string as given (a record of text is always stored).
+        if (size > SIZE_MAX / 2 || !reserveStage(stageSize_ + size)) {
+            fail(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for a string of %zu bytes", size);
+            return failRecord();
+        }
+
+        if (size != 0) {
+            std::memcpy(stage_ + stageSize_, value, size);
+        }
+
+        stringOffsets_[index] = stageSize_;
+        stringSizes_[index] = size;
+        stageSize_ += size;
+        return DXFG_EXECUTE_SUCCESSFULLY;
+    }
+
     if (measure.bytes > SIZE_MAX / 2 || !reserveStage(stageSize_ + encoding::MAX_COMPACT_INT + measure.bytes)) {
         fail(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for a string of %zu bytes", size);
         return failRecord();
@@ -831,6 +878,10 @@ int32_t Writer::endRecordSlow() {
         }
 
         return DXFG_EXECUTE_FAIL;
+    }
+
+    if (!binary_) {
+        return writeText();
     }
 
     // The stored form (REMOVE_EVENT turns a record to it): the fields encoded at the end of the stage, after the
@@ -884,17 +935,229 @@ int32_t Writer::endRecordSlow() {
     return writeStaged(fieldsStart);
 }
 
+int32_t Writer::writeText() {
+    static_assert(NULL_STRING == TextRecord::NULL_STRING, "the writer and the text encoder mark a null string alike");
+    const auto virtualCount = static_cast<std::size_t>(virtualFieldCount());
+    TextRecord record;
+    record.record = record_;
+    record.eventFlags = eventFlags_;
+    record.eventTimeSequence = eventTimeSequence();
+    record.symbol = reinterpret_cast<const char *>(stage_);
+    record.symbolSize = fieldStart_;
+    record.values = values_ + virtualCount;
+    record.strings = stage_;
+    record.stringOffsets = stringOffsets_ + virtualCount;
+    record.stringSizes = stringSizes_ + virtualCount;
+    leaveRecord(State::IDLE);
+
+    if (DXFG_TAPE_LIKELY(textEncoder_.writeRecord(record))) {
+        return DXFG_TAPE_SUCCESS;
+    }
+
+    return failEncode();
+}
+
 int32_t Writer::endBatch() {
     if (const int32_t result = checkCall("end a batch", false); result != DXFG_EXECUTE_SUCCESSFULLY) {
         return result;
     }
 
-    if (options_.format == Format::BINARY) {
+    if (binary_) {
         encoder_.endBatch();
-        sink_.endBatch();
+    } else {
+        textEncoder_.endBatch();
     }
 
+    sink_.endBatch();
+
     return checkIo() ? DXFG_EXECUTE_SUCCESSFULLY : DXFG_EXECUTE_FAIL;
+}
+
+int32_t Writer::setValueSlow(int32_t field, const dxfg_v4_tape_value_t &value) {
+    if (value.string != nullptr) {
+        if (value.value < 0 || value.value > INT32_MAX) {
+            fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "Wrong string: the length %lld", static_cast<long long>(value.value));
+            return failRecord();
+        }
+
+        return setString(field, value.string, static_cast<int32_t>(value.value));
+    }
+
+    // The field is checked by the setter; its range is not, as value_count is checked before.
+    const FieldInfo info = fields_[field];
+
+    if ((info.setters & SET_LONG) != 0) {
+        return setLong(field, value.value);
+    }
+
+    if (info.kind == Kind::CHAR_ARRAY) {
+        if (value.value != 0) {
+            fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The field %d is a string: it takes no number but 0 (null)", field);
+            return failRecord();
+        }
+
+        return setString(field, nullptr, 0);
+    }
+
+    if (value.value < INT32_MIN || value.value > INT32_MAX) {
+        fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The value %lld of the field %d is out of the range of an int",
+             static_cast<long long>(value.value), field);
+        return failRecord();
+    }
+
+    return setInt(field, static_cast<int32_t>(value.value));
+}
+
+int32_t Writer::writeBatchRecord(const dxfg_v4_tape_record_t &record, int32_t stride) {
+    if (record.struct_size != stride) {
+        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The struct_size %d differs from the %d of the first record",
+                    record.struct_size, stride);
+    }
+
+    if (record.instrument_id != 0 || record.flags != 0) {
+        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The reserved members instrument_id and flags must be 0");
+    }
+
+    if (const int32_t result =
+            beginRecord(record.record, record.symbol, record.symbol_length, record.event_flags, record.time_millis);
+        result != DXFG_EXECUTE_SUCCESSFULLY) {
+        return result;
+    }
+
+    const int32_t valueCount = record.value_count;
+
+    if (valueCount < 0 || static_cast<std::uint32_t>(valueCount) > fieldEnd_ ||
+        (record.values == nullptr && valueCount != 0)) {
+        fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "Wrong values: %s with value_count %d for %u fields",
+             record.values == nullptr ? "NULL" : "an array", valueCount, fieldEnd_);
+        failRecord();
+        return endRecord();
+    }
+
+    // time=field: EventTime and EventSequence both 0 (or not given) are not set, so they keep the time of the record
+    // that the begin set; else both are set from their values.
+    const int32_t virtualCount = virtualFieldCount();
+    int32_t first = 0;
+
+    if (virtualCount != 0) {
+        const auto isZero = [&record, valueCount](int32_t i) {
+            return i >= valueCount || (record.values[i].value == 0 && record.values[i].string == nullptr);
+        };
+
+        if (isZero(0) && isZero(1)) {
+            first = valueCount < virtualCount ? valueCount : virtualCount;
+        } else {
+            static constexpr dxfg_v4_tape_value_t ZERO = {0, nullptr};
+
+            for (int32_t i = valueCount; i < virtualCount; i++) {
+                setValue(i, ZERO);
+            }
+        }
+    }
+
+    for (int32_t i = first; i < valueCount; i++) {
+        if (setValue(i, record.values[i]) != DXFG_EXECUTE_SUCCESSFULLY) {
+            break; // the record has failed: its end returns the error
+        }
+    }
+
+    return endRecord();
+}
+
+int32_t Writer::writeBatch(const dxfg_v4_tape_record_t *records, int32_t count, int32_t *errors,
+                           int32_t *failedCount) {
+    int32_t result = checkCall("write a batch", false);
+
+    if (result == DXFG_EXECUTE_SUCCESSFULLY && count < 0) {
+        result = fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The count %d of the records is negative", count);
+    } else if (result == DXFG_EXECUTE_SUCCESSFULLY && records == nullptr && count != 0) {
+        result = fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The records are NULL with the count %d", count);
+    }
+
+    // The stride of the array: the struct_size of the first record, at least its own member.
+    const int32_t stride = result == DXFG_EXECUTE_SUCCESSFULLY && count > 0 ? records[0].struct_size : 0;
+
+    if (result == DXFG_EXECUTE_SUCCESSFULLY && count > 0 && (stride < 8 || stride % 8 != 0)) {
+        result = fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+                      "The struct_size %d of the first record is less than 8 or not a multiple of 8", stride);
+    }
+
+    if (result != DXFG_EXECUTE_SUCCESSFULLY) {
+        for (int32_t i = 0; errors != nullptr && i < count; i++) {
+            errors[i] = error_.code;
+        }
+
+        if (failedCount != nullptr) {
+            *failedCount = count > 0 ? count : 0;
+        }
+
+        return DXFG_EXECUTE_FAIL;
+    }
+
+    const auto *bytes = reinterpret_cast<const unsigned char *>(records);
+    const auto size = static_cast<std::size_t>(stride);
+    int32_t failed = 0;
+    Error firstError;
+
+    for (int32_t i = 0; i < count; i++) {
+        const unsigned char *at = bytes + static_cast<std::size_t>(i) * size;
+        int32_t code = DXFG_V4_TAPE_ERROR_NONE;
+
+        if (state_ == State::FAILED) {
+            // An error of the file: no record is written from here on.
+            code = DXFG_V4_TAPE_ERROR_IO;
+        } else if (size == sizeof(dxfg_v4_tape_record_t)) {
+            code = writeBatchRecord(*reinterpret_cast<const dxfg_v4_tape_record_t *>(at), stride) ==
+                           DXFG_EXECUTE_SUCCESSFULLY
+                       ? DXFG_V4_TAPE_ERROR_NONE
+                       : error_.code;
+        } else {
+            // Another size: the members that it covers, the rest 0; the bytes after the members must be 0.
+            dxfg_v4_tape_record_t record{};
+            bool tailZero = true;
+
+            std::memcpy(&record, at, size < sizeof(record) ? size : sizeof(record));
+
+            for (std::size_t k = sizeof(record); k < size && tailZero; k++) {
+                tailZero = at[k] == 0;
+            }
+
+            if (!tailZero) {
+                fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+                     "The bytes after the members of the record that this library knows must be 0");
+                code = error_.code;
+            } else {
+                code = writeBatchRecord(record, stride) == DXFG_EXECUTE_SUCCESSFULLY ? DXFG_V4_TAPE_ERROR_NONE
+                                                                                      : error_.code;
+            }
+        }
+
+        if (code != DXFG_V4_TAPE_ERROR_NONE) {
+            if (failed == 0) {
+                firstError.set(code, "The record %d of the batch failed: %s", i, error_.message);
+            }
+
+            failed++;
+        }
+
+        if (errors != nullptr) {
+            errors[i] = code;
+        }
+    }
+
+    // The batch is ended after the records, those that failed or not; an error of the file fails the call.
+    const bool ended = state_ != State::FAILED && endBatch() == DXFG_EXECUTE_SUCCESSFULLY;
+
+    if (failedCount != nullptr) {
+        *failedCount = failed;
+    }
+
+    // The error of the first record that failed, unless an error of the file came: it stays.
+    if (failed != 0 && error_.code != DXFG_V4_TAPE_ERROR_IO) {
+        error_ = firstError;
+    }
+
+    return failed == 0 && ended ? DXFG_EXECUTE_SUCCESSFULLY : DXFG_EXECUTE_FAIL;
 }
 
 } // namespace dxfg::tape

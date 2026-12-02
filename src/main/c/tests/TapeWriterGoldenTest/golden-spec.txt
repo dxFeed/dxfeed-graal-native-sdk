@@ -2,6 +2,8 @@
 # tape with QD's own tape writer (FileWriterImpl) into target/tape-writer/golden/<name>.qds during the Maven build;
 # TapeWriterGoldenTest writes the same tape through the dxfg_v4_tape_ functions of the SDK, compares the bytes and reads
 # its tape back through the feed of the SDK. A change here regenerates the golden tapes with the next Maven build.
+# A text tape (format=text) has its times in the local time zone: the generator runs in GMT-03:30 and the test with
+# TZ=XXX3:30, the same fixed zone.
 #
 # Lines (tokens separated by spaces; '#' starts a comment line):
 #   tape <name>:<options> [<name>:<options>...]
@@ -28,7 +30,7 @@
 
 # The symbol forms, the fields of each kind, the event flags and a message split at 8000 bytes, in each time mode
 # and without the event flags (opt empty).
-tape basic-message: basic-field:time=field basic-none:time=none basic-noopt:opt=
+tape basic-message: basic-field:time=field basic-none:time=none basic-noopt:opt= basic-text:format=text basic-text-message:format=text,time=message basic-text-none:format=text,time=none basic-text-noopt:format=text,opt=
 R Quote AAPL 0 1796040000123 BidTime=1796040000 BidExchangeCode=81 BidPrice=78187493530 BidSize=-1 AskTime=-2147483648 AskExchangeCode=233 AskPrice=-9223372036854775808 AskSize=128512
 R Quote AAPL 0 1796040000123 BidPrice=5
 R Quote IBM 1 1796040000124 AskPrice=7
@@ -57,7 +59,7 @@ R Quote IBM 0 1796040003123
 
 # Each record of the scheme that the writer supports: edge values of each serial type, with and without event flags,
 # REMOVE_EVENT, and flags that the tape does not carry (0x20, 0x80).
-tape records-message: records-field:time=field records-none:time=none records-noopt:opt=
+tape records-message: records-field:time=field records-none:time=none records-noopt:opt= records-text:format=text records-text-message:format=text,time=message records-text-none:format=text,time=none records-text-noopt:format=text,opt=
 records 0 0 1796040000000
 B
 records 1 0x45 1796040000001
@@ -72,7 +74,7 @@ records 6 0x08 1796040002501
 # The OPRA records in depth: every kind with its fields, each symbol form, the event flags of the indexed and time
 # series records (REMOVE_EVENT, the snapshot flags, TX_PENDING, the flags the tape drops), records without a time
 # after a record with one, a time going back, and batches of one record.
-tape opra-message: opra-field:time=field opra-none:time=none opra-noopt:opt=
+tape opra-message: opra-field:time=field opra-none:time=none opra-noopt:opt= opra-text:format=text opra-text-message:format=text,time=message opra-text-none:format=text,time=none opra-text-noopt:format=text,opt=
 R Quote F 0 1796040000000 BidTime=1796040000 BidExchangeCode=SQ BidPrice=0x5DC82 BidSize=0x6480 AskTime=1796040000 AskExchangeCode=SZ AskPrice=0x5DD82 AskSize=0x3280
 R Quote GE 0 1796040000000 BidPrice=0x5DC82
 R Quote IBM 0 1796040000000 BidPrice=0x5DC82
@@ -138,20 +140,20 @@ R TimeAndSale .AAPL261218C150 0x02 1796040002000 Time=1796040002 Sequence=1
 R Quote .AAPL261218C150 0 1796040002000 BidPrice=0x5DC82
 
 # The virtual time fields of time=field set by the caller.
-tape field-times:time=field
+tape field-times:time=field field-times-text:format=text
 R Quote IBM 0 1796040000123 EventSequence=77 BidPrice=0x5DC82
 R TimeAndSale IBM 0 1796040000124 EventTime=1796040001 EventSequence=0x12345678 Time=1796040001 Price=0x5DC82
 R Greeks IBM 0x02 1796040000125 EventTime=1796040002
 
 # The OPRA-like mix: batches of 1, 7 and 8000 records with the time in milliseconds (a heartbeat and a message for
 # each new millisecond, messages split at 8000 bytes), the time in seconds, and no time (time=none).
-tape opra-b1-ms:
+tape opra-b1-ms: opra-b1-text-message:format=text,time=message
 opra 3000 2000 11 1 1 1
 tape opra-b7-ms:
 opra 20000 20000 12 7 1 5
-tape opra-b8000-ms:
+tape opra-b8000-ms: opra-b8000-text:format=text
 opra 40000 50000 13 8000 1 50
-tape opra-b7-s: opra-b7-none:time=none opra-b7-field:time=field opra-b7-noopt:opt=
+tape opra-b7-s: opra-b7-none:time=none opra-b7-field:time=field opra-b7-noopt:opt= opra-b7-text-message:format=text,time=message
 opra 20000 20000 14 7 1000 3000
 tape opra-b8000-s: opra-b8000-none:time=none
 opra 40000 50000 15 8000 1000 20000
@@ -164,5 +166,34 @@ tape quotes-50-message:
 quotes 30000 1000 1 1000 50
 tape quotes-500-message:
 quotes 30000 1000 1 1000 500
-tape quotes-300-message: quotes-300-none:time=none
+tape quotes-300-message: quotes-300-none:time=none quotes-300-text-message:format=text,time=message
 quotes 30000 5000 7 777 300
+
+# Strings in the text format: the escapes of TextCoding (tab, quote, backslash, CR, LF, FF, NUL, the other control
+# chars, and non-ASCII and supplementary chars as \uXXXX), the quotes around a token with a space and around an empty
+# one, and null; in symbols, char arrays, UTF chars (a lone surrogate, a code point above U+FFFF) and short strings.
+tape strings-text:format=text strings-text-message:format=text,time=message strings-binary:
+R Profile A%09B 0 1796040000123 Description=Sa%09b StatusReason=S%22quoted%22
+R Profile A%22B 0 1796040000123 Description=Sback%5Cslash StatusReason=S%5CNULL
+R Profile A%5CB 0 1796040000123 Description=S%20 StatusReason=Stwo%20%20spaces
+R Profile %0D%0A%0C 0 1796040000123 Description=Scr%0Dlf%0Aff%0C StatusReason=S%00
+R Profile A%00B 0 1796040000123 Description=S%01%1F%7F%C2%80%C3%BF%E2%82%AC%EF%BF%BF StatusReason=N
+R Profile %7F%C2%80%C3%BF 0 1796040000123 Description=S%F0%9F%98%80%F4%8F%BF%BF StatusReason=S
+R Profile %F0%9F%98%80%20X 0 1796040000123 Description=S"" StatusReason=S%20%09%20
+R Profile A%20B 0 1796040000123 Description=S\t StatusReason=S=
+R Quote IBM 0 1796040000124 BidExchangeCode=0x09 AskExchangeCode=0x22
+R Quote IBM 0 1796040000124 BidExchangeCode=0x41 AskExchangeCode=0x20
+R Quote IBM 0 1796040000124 BidExchangeCode=0 AskExchangeCode=0x7F
+R Quote IBM 0 1796040000124 BidExchangeCode=0xD800 AskExchangeCode=0xFFFF
+R Quote IBM 0 1796040000124 BidExchangeCode=0x1F600 AskExchangeCode=S%C3%A9
+R TimeAndSale IBM 0 1796040000125 Time=1796040000 Sequence=1 SaleConditions=0x09225C20
+R TimeAndSale IBM 0 1796040000125 Time=1796040000 Sequence=2 SaleConditions=-1
+R TimeAndSale IBM 0 1796040000125 Time=1796040000 Sequence=3 SaleConditions=0x41004200
+R TimeAndSale IBM 0 1796040000125 Time=1796040000 Sequence=4 SaleConditions=S%20%7F%C3%BF
+R TimeAndSale IBM 0 1796040000125 Time=1796040000 Sequence=5 SaleConditions=S%0D%0A
+
+# A token that ends in an escaped backslash (a UTF char of '\'). QD writes it as \\ before the tab, and the text reader
+# of QD 3.359 takes that tab for an escaped one and fails on the line ("Invalid character"), so the readback of
+# TapeWriterGoldenTest skips this tape; the bytes are still compared.
+tape strings-backslash-text:format=text strings-backslash-binary:
+R Quote IBM 0 1796040000124 BidExchangeCode=0x5C AskExchangeCode=S%5C

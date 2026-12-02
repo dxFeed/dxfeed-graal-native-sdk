@@ -7,7 +7,7 @@
 #include <cstdint>
 
 /// The constants of QD that the encoder and the writer share: the serial types of the fields, the virtual time fields
-/// of time=field, the event flag REMOVE_EVENT and the byte of a null string.
+/// of time=field, the name of the symbol of a text tape, the event flag REMOVE_EVENT and the byte of a null string.
 namespace dxfg::tape::qd {
 
 /// The identifiers of the serial types of QD (SerialFieldType.getId()).
@@ -31,6 +31,9 @@ constexpr bool isLongType(std::int32_t serialType) {
 /// The virtual time fields of time=field (BuiltinFields): EventTime of TIME_SECONDS and EventSequence of SEQUENCE.
 constexpr const char *EVENT_TIME = "EventTime";
 constexpr const char *EVENT_SEQUENCE = "EventSequence";
+
+/// The name of the symbol in the description of a record of a text tape (BuiltinFields.EVENT_SYMBOL_FIELD_NAME).
+constexpr const char *EVENT_SYMBOL = "EventSymbol";
 
 /// EventFlag.REMOVE_EVENT: the record keeps only its leading "Event..." fields and the time of the record.
 constexpr std::int32_t REMOVE_EVENT = 0x02;

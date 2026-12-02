@@ -38,6 +38,7 @@
 #    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_set_string")
 #    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_end_record")
 #    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_end_batch")
+#    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_write_batch")
 #else
 #    define DXFG_TAPE_EXPORT extern "C" __attribute__((visibility("default")))
 #endif
@@ -48,8 +49,8 @@ using dxfg::tape::Error;
 using dxfg::tape::Writer;
 namespace scheme = dxfg::tape::scheme;
 
-// The writer does not write every format yet (see dxfg_v4_tape_is_available()).
-constexpr int32_t AVAILABLE = 0;
+// The library has the writer (dxfg_v4_tape_is_available(), the feature tape_writer of dxfg_v4_system.h).
+constexpr int32_t AVAILABLE = 1;
 
 Writer *toWriter(dxfg_v4_tape_writer_t *writer) {
     return reinterpret_cast<Writer *>(writer);
@@ -265,4 +266,23 @@ DXFG_TAPE_EXPORT int32_t dxfg_v4_tape_writer_end_batch(dxfg_v4_tape_writer_t *wr
     }
 
     return toWriter(writer)->endBatch();
+}
+
+DXFG_TAPE_EXPORT int32_t dxfg_v4_tape_writer_write_batch(dxfg_v4_tape_writer_t *writer,
+                                                         const dxfg_v4_tape_record_t *records, int32_t count,
+                                                         int32_t *errors, int32_t *failedCount) {
+    if (writer == nullptr) {
+        // No writer to keep the error: each record gets it.
+        for (int32_t i = 0; errors != nullptr && i < count; i++) {
+            errors[i] = DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT;
+        }
+
+        if (failedCount != nullptr) {
+            *failedCount = count > 0 ? count : 0;
+        }
+
+        return DXFG_EXECUTE_FAIL;
+    }
+
+    return toWriter(writer)->writeBatch(records, count, errors, failedCount);
 }

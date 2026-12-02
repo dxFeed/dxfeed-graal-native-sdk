@@ -28,14 +28,20 @@
   library, without an isolate and without the QD pipeline. This release has its scheme (the records of the default
   dxFeed scheme with their fields and QD serial types, and the QD version of a tape) and the life cycle of a writer:
   `dxfg_v4_tape_writer_open()` takes a tape address (`file.qds[format=binary,time=none]`) and creates the file,
-  `close`, `release` and `get_error`. It writes no records yet: `dxfg_v4_tape_is_available()` answers 0. The library
-  needs no C++ runtime library for it. Building the SDK on Linux needs a C++17 compiler (devtoolset-10 on Oracle
+  `close`, `release` and `get_error`. The library needs no C++ runtime library for it. Building the SDK on Linux needs a C++17 compiler (devtoolset-10 on Oracle
   Linux 7, found by itself, or `TAPE_WRITER_CXX`).
   * The writer writes binary tapes record by record: `dxfg_v4_tape_find_record()`, `dxfg_v4_tape_writer_find_field()`,
     `dxfg_v4_tape_writer_begin_record()`, the setters of the field values (`set_int`, `set_long`, `set_wide_decimal`,
     `set_string`), `end_record()` and `end_batch()`. The tapes are byte for byte the ones QD writes (`time=message`,
-    `time=field`, `time=none`, event flags), and a file thread of the writer writes them to disk. The text format comes
-    later, and `dxfg_v4_tape_is_available()` still answers 0. The new `TapeBench` app measures the writer.
+    `time=field`, `time=none`, event flags), and a file thread of the writer writes them to disk. The new `TapeBench`
+    app measures the writer.
+  * The writer writes text tapes too (`format=text`), byte for byte the ones QD writes, in the local time zone of the
+    process. As in QD, a symbol or a string value that ends in a backslash makes a text line that QD's reader rejects;
+    such values need the binary format. `dxfg_v4_tape_writer_write_batch()` writes an array of `dxfg_v4_tape_record_t` in one call, as if each
+    record were written by the per-record calls and the batch then ended; it gives an error code per record, and an
+    empty string in it needs a non-NULL pointer (NULL is the null string).
+    `dxfg_v4_tape_is_available()` answers 1, and `dxfg_v4_system_is_feature_supported()` reports
+    `DXFG_V4_FEATURE_TAPE_WRITER` (not on iOS). `TapeBench --api batch` measures the batch call.
 * **\[MDAPI-633]\[GRAAL]** NetTestApi says "cannot bind" only for a port that cannot be bound. Any other failure to
   start the metrics server says `cannot start the HTTP server`, and on Windows, where an antivirus may block the Unix
   domain socket of the NIO selector in the temporary folder, the message adds the hint to set

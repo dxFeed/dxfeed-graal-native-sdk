@@ -41,8 +41,9 @@ struct WriteResult {
     std::map<std::string, int64_t> counts{};
 };
 
-// Writes a tape of the spec into the file (a path that the tape: address takes) with the options of the tape.
-WriteResult writeSpecTape(const Spec &spec, const SpecTape &tape, const std::string &file);
+// Writes a tape of the spec into the file (a path that the tape: address takes) with the options of the tape: with the
+// calls of a record, or with batch calls (dxfg_v4_tape_writer_write_batch()), a call for each batch of the spec.
+WriteResult writeSpecTape(const Spec &spec, const SpecTape &tape, const std::string &file, bool batch = false);
 
 } // namespace test
 } // namespace dxfg

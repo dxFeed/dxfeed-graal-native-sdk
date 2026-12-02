@@ -55,6 +55,7 @@ final class ApiModel {
     private static final Pattern FUNCTION = Pattern.compile("(.*?)\\b(dxfg_\\w+)\\s*\\((.*)\\)");
     private static final Pattern AGGREGATE = Pattern.compile(
             "(typedef\\s+)?(struct|union|enum)\\b\\s*(\\w+)?\\s*\\{(.*)}(.*)");
+    private static final Pattern STATIC_ASSERT = Pattern.compile("(?:static_assert|_Static_assert)\\s*\\(.*\\)");
     private static final Pattern FUNCTION_POINTER = Pattern.compile("(.+?)\\(\\s*\\*\\s*(\\w*)\\s*\\)\\s*\\((.*)\\)");
     private static final Pattern TOKEN = Pattern.compile("\\w+|\\[[^\\]]*]|\\S");
     private static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z_]\\w*");
@@ -375,6 +376,12 @@ final class ApiModel {
             final List<Type> types
     ) {
         final String text = statement.strip().replaceAll("\\s+", " ");
+
+        if (STATIC_ASSERT.matcher(text).matches()) {
+            // A check of the layout of a struct (C11 or C++): it declares nothing.
+            return;
+        }
+
         final Matcher aggregate = AGGREGATE.matcher(text);
 
         if (aggregate.matches()) {

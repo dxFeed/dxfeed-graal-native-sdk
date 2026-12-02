@@ -91,6 +91,8 @@ TEST_CASE("The library supports every feature of the description") {
     CHECK(std::find(names.begin(), names.end(), DXFG_V4_FEATURE_CONNECTION_ERRORS) != names.end());
     CHECK(std::find(names.begin(), names.end(), DXFG_V4_FEATURE_RUNTIME_STATISTICS) != names.end());
     CHECK(std::find(names.begin(), names.end(), DXFG_V4_FEATURE_MESSAGE_CONNECTOR_IO_STATISTICS) != names.end());
+    CHECK(std::find(names.begin(), names.end(), DXFG_V4_FEATURE_BUILD_INFO) != names.end());
+    CHECK(std::find(names.begin(), names.end(), DXFG_V4_FEATURE_TAPE_WRITER) != names.end());
 
     for (const auto &name : names) {
         INFO(name);
@@ -234,6 +236,26 @@ TEST_CASE("The connector I/O statistics function, struct and feature are stable 
         INFO(name);
         CHECK(entryOf(name).find("\"tier\": \"stable\"") != std::string::npos);
         CHECK(entryOf(name).find("\"since\": \"3.18.0\"") != std::string::npos);
+    }
+}
+
+TEST_CASE("The tape batch function, its structs and the tape writer feature are experimental since 3.20.0") {
+    const auto description = readDescription();
+
+    // The entry of a name: the text from the name to the next entry (the tier and the version are among its first
+    // fields).
+    const auto entryOf = [&description](const std::string &name) {
+        const auto start = description.find("\"name\": \"" + name + "\"");
+        REQUIRE(start != std::string::npos);
+
+        return description.substr(start, 300);
+    };
+
+    for (const char *name : {"dxfg_v4_tape_writer_write_batch", "dxfg_v4_tape_record_t", "dxfg_v4_tape_value_t",
+                             "dxfg_v4_tape_is_available", "DXFG_V4_FEATURE_TAPE_WRITER"}) {
+        INFO(name);
+        CHECK(entryOf(name).find("\"tier\": \"experimental\"") != std::string::npos);
+        CHECK(entryOf(name).find("\"since\": \"3.20.0\"") != std::string::npos);
     }
 }
 

@@ -3,6 +3,7 @@
 
 package com.dxfeed.sdk.system;
 
+import java.util.HashSet;
 import java.util.Set;
 
 /**
@@ -19,6 +20,12 @@ public final class SdkFeatures {
      * {@code project.version}.
      */
     public static final String VERSION_PROPERTY = "dxfg.sdk.version";
+
+    /**
+     * The system property that is {@code true} when the library is built without the tape writer (the iOS builds): a
+     * build argument of native-image set to {@code tape.writer.skip}. Without it the library has the writer.
+     */
+    public static final String TAPE_WRITER_SKIP_PROPERTY = "dxfg.sdk.tape.writer.skip";
 
     /** The version of the SDK release, e.g. {@code 3.13.0}. */
     public static final String VERSION = requireVersion();
@@ -75,9 +82,16 @@ public final class SdkFeatures {
      */
     public static final String BUILD_INFO = "build_info";
 
-    private static final Set<String> FEATURES = Set.of(EVENT_QUEUE, SHARED_EVENT_QUEUE, EVENT_QUEUE_READY_SIGNAL,
-            FEED_FILTER, TIME_SERIES_TX_MODEL_EVENT_PEEK, MESSAGE_CONNECTORS, CONNECTION_ERRORS, RUNTIME_STATISTICS,
-            MESSAGE_CONNECTOR_IO_STATISTICS, BUILD_INFO);
+    /**
+     * {@code DXFG_V4_FEATURE_TAPE_WRITER}: the tape writer of dxfg_v4_tape.h, which needs no isolate
+     * ({@code dxfg_v4_tape_is_available} gives the same answer). The library built without it (see
+     * {@link #TAPE_WRITER_SKIP_PROPERTY}) does not report it.
+     *
+     * @since 3.20.0
+     */
+    public static final String TAPE_WRITER = "tape_writer";
+
+    private static final Set<String> FEATURES = features(!Boolean.getBoolean(TAPE_WRITER_SKIP_PROPERTY));
 
     private SdkFeatures() {
     }
@@ -95,6 +109,24 @@ public final class SdkFeatures {
         }
 
         return FEATURES.contains(name);
+    }
+
+    /**
+     * The features of a library with or without the tape writer.
+     *
+     * @param tapeWriter whether the library has the tape writer
+     * @return the names of the features
+     */
+    static Set<String> features(final boolean tapeWriter) {
+        final Set<String> features = new HashSet<>(Set.of(EVENT_QUEUE, SHARED_EVENT_QUEUE, EVENT_QUEUE_READY_SIGNAL,
+                FEED_FILTER, TIME_SERIES_TX_MODEL_EVENT_PEEK, MESSAGE_CONNECTORS, CONNECTION_ERRORS,
+                RUNTIME_STATISTICS, MESSAGE_CONNECTOR_IO_STATISTICS, BUILD_INFO));
+
+        if (tapeWriter) {
+            features.add(TAPE_WRITER);
+        }
+
+        return Set.copyOf(features);
     }
 
     private static String requireVersion() {

@@ -8,6 +8,9 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
+import java.util.HashSet;
+import java.util.Set;
+
 import org.junit.Test;
 
 public class SdkFeaturesTest {
@@ -74,6 +77,26 @@ public class SdkFeaturesTest {
     public void buildInfoFeatureIsSupported() {
         assertTrue(SdkFeatures.isSupported(SdkFeatures.BUILD_INFO));
         assertTrue(SdkFeatures.isSupported("build_info"));
+    }
+
+    @Test
+    public void tapeWriterFeatureIsSupported() {
+        // The tests run without the property, as the builds that have the writer.
+        assertFalse(Boolean.getBoolean(SdkFeatures.TAPE_WRITER_SKIP_PROPERTY));
+        assertTrue(SdkFeatures.isSupported(SdkFeatures.TAPE_WRITER));
+        assertTrue(SdkFeatures.isSupported("tape_writer"));
+    }
+
+    @Test
+    public void libraryWithoutTheTapeWriterDoesNotReportIt() {
+        assertTrue(SdkFeatures.features(true).contains(SdkFeatures.TAPE_WRITER));
+        assertFalse(SdkFeatures.features(false).contains(SdkFeatures.TAPE_WRITER));
+
+        // The other features do not depend on the writer.
+        final Set<String> without = new HashSet<>(SdkFeatures.features(true));
+
+        without.remove(SdkFeatures.TAPE_WRITER);
+        assertEquals(without, SdkFeatures.features(false));
     }
 
     @Test

@@ -121,6 +121,8 @@ target_link_options(${target}
 
 # The tapes are written into the directory of the test, by relative paths: the file connector of Windows reads them so.
 add_test(NAME ${target} COMMAND $<TARGET_FILE:${target}> WORKING_DIRECTORY $<TARGET_FILE_DIR:${target}>)
+# The time zone of the golden text tapes (GMT-03:30, see golden-spec.txt) for the C runtime of the SDK.
+set_tests_properties(${target} PROPERTIES ENVIRONMENT "TZ=XXX3:30")
 
 # A short TapeBench run whose tape the feed reads back.
 if (TARGET TapeBench)
@@ -136,6 +138,20 @@ if (TARGET TapeBench)
     set_tests_properties(TapeBenchReadback PROPERTIES
             FIXTURES_REQUIRED tape_bench_tape
             ENVIRONMENT "TAPE_BENCH_TAPE=TapeBench-smoke.qds;TAPE_BENCH_COUNTS=TapeBench-smoke.counts")
+
+    # The same with the batch calls (--api batch).
+    add_test(NAME TapeBenchBatchSmoke
+            COMMAND $<TARGET_FILE:TapeBench> --api batch --records 300000 --symbols 100000 --batch 100
+            --file TapeBench-batch-smoke.qds --counts TapeBench-batch-smoke.counts
+            WORKING_DIRECTORY $<TARGET_FILE_DIR:${target}>)
+    set_tests_properties(TapeBenchBatchSmoke PROPERTIES FIXTURES_SETUP tape_bench_batch_tape)
+
+    add_test(NAME TapeBenchBatchReadback
+            COMMAND $<TARGET_FILE:${target}> "--test-case=*TapeBench*"
+            WORKING_DIRECTORY $<TARGET_FILE_DIR:${target}>)
+    set_tests_properties(TapeBenchBatchReadback PROPERTIES
+            FIXTURES_REQUIRED tape_bench_batch_tape
+            ENVIRONMENT "TAPE_BENCH_TAPE=TapeBench-batch-smoke.qds;TAPE_BENCH_COUNTS=TapeBench-batch-smoke.counts")
 endif ()
 
 

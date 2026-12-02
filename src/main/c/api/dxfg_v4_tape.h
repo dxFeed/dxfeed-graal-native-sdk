@@ -12,6 +12,9 @@
 
 #include "dxfg_v4_common.h"
 
+#include <stddef.h>
+#include <stdint.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -28,12 +31,15 @@ extern "C" {
  *  (dxfg_v4_tape_writer_close()) and released (dxfg_v4_tape_writer_release()). It writes a record at a time:
  *  dxfg_v4_tape_writer_begin_record() opens a record, the `dxfg_v4_tape_writer_set_` functions set its fields (a field
  *  that is not set is 0, or null for a string), dxfg_v4_tape_writer_end_record() writes it, and
- *  dxfg_v4_tape_writer_end_batch() ends a batch of records. The bytes of a binary tape are those that QD writes for the
- *  same records and batches (the `FileWriterImpl` of QD with a `tape:` address and the same options). The records and
- *  fields are found by name with dxfg_v4_tape_find_record() and dxfg_v4_tape_writer_find_field().
+ *  dxfg_v4_tape_writer_end_batch() ends a batch of records. Or it writes a batch of records in one call:
+ *  dxfg_v4_tape_writer_write_batch() takes an array of #dxfg_v4_tape_record_t filled in the memory of the caller. The
+ *  bytes of a tape, binary or text, are those that QD writes for the same records and batches (the `FileWriterImpl` of
+ *  QD with a `tape:` address and the same options), whichever way the records were written; the two ways can be mixed
+ *  on a writer. The records and fields are found by name with dxfg_v4_tape_find_record() and
+ *  dxfg_v4_tape_writer_find_field().
  *
- *  The binary format writes records in this release; the text format and a call that writes a batch of records at once
- *  come in a later one. Until then dxfg_v4_tape_is_available() returns 0.
+ *  dxfg_v4_tape_is_available() tells whether the library has the writer, without an isolate; the feature
+ *  #DXFG_V4_FEATURE_TAPE_WRITER of dxfg_v4_system_is_feature_supported() tells the same.
  *
  *  The order of the calls:
  *
@@ -42,7 +48,7 @@ extern "C" {
  *  | begin record              | ok               | error; the record fails at its end  | error              | error  |
  *  | set a field               | error            | ok, or error: the record fails      | error              | error  |
  *  | end record                | error            | ok, or the error of the record      | error              | error  |
- *  | end batch                 | ok               | error; the record fails at its end  | error              | error  |
+ *  | end batch, write batch    | ok               | error; the record fails at its end  | error              | error  |
  *  | close                     | ok               | #DXFG_V4_TAPE_RECORD_DISCARDED       | the I/O error      | no-op  |
  *
  *  A record fails at its end when one of the calls inside it failed: dxfg_v4_tape_writer_end_record() then returns the
@@ -118,12 +124,12 @@ extern "C" {
 typedef struct dxfg_v4_tape_writer_t dxfg_v4_tape_writer_t;
 
 /**
- * @brief Tells whether the writer of this library is complete.
+ * @brief Tells whether the library has the tape writer: the functions of this group, both formats and both ways of
+ * writing records.
  *
- * It returns 0 in this release: the writer writes binary tapes a record at a time, while the text format and the call
- * that writes a batch of records at once come in a later release.
+ * It needs no isolate. dxfg_v4_system_is_feature_supported() with #DXFG_V4_FEATURE_TAPE_WRITER gives the same answer.
  *
- * @param[out] available 1 when the writer is complete, else 0. It is written on success only.
+ * @param[out] available 1 when the library has the writer, else 0. It is written on success only.
  * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on success or #DXFG_EXECUTE_FAIL (-1) when `available` is NULL.
  * @experimental
  * @since 3.20.0
@@ -235,7 +241,10 @@ int32_t dxfg_v4_tape_find_record(const char *name, DXFG_OUT int32_t *record);
  *
  * The address is the one of a QD tape: an optional `tape:` prefix, the name of the file (UTF-8) and its options in
  * square brackets, separated by commas or in several brackets, e.g. `tape:quotes.qds[format=text,time=none]`:
- *  - `format`: `binary` (the default) or `text` (it writes no records yet: dxfg_v4_tape_writer_begin_record() fails);
+ *  - `format`: `binary` (the default) or `text` (a line per record, its times in the local time zone and its lines
+ *    ended as on the platform: CR LF on Windows, LF elsewhere, as QD writes them). A symbol or a string value that
+ *    ends in a backslash (`\`) is written as QD writes it, but the text reader of QD then fails on its line, so such
+ *    values need the binary format to be read back;
  *  - `time`: how the times of the records go into the tape: `message` (heartbeat messages, the default of the binary
  *    format), `none`, or `field` (the fields `EventTime` and `EventSequence` in front of the fields of each record,
  *    the default of the text format);
@@ -346,7 +355,7 @@ int32_t dxfg_v4_tape_writer_find_field(dxfg_v4_tape_writer_t *writer, int32_t re
  * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on success or #DXFG_EXECUTE_FAIL (-1) on error: a NULL `writer`, a record out
  * of range, a negative length, a NULL symbol with a length, a symbol that is not valid UTF-8
  * (#DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT), a record already open (#DXFG_V4_TAPE_ERROR_INVALID_STATE: that record then
- * fails at its end), the text format or a closed writer (#DXFG_V4_TAPE_ERROR_INVALID_STATE), an error of the file
+ * fails at its end), a closed writer (#DXFG_V4_TAPE_ERROR_INVALID_STATE), an error of the file
  * (#DXFG_V4_TAPE_ERROR_IO) or no memory (#DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY).
  * @experimental
  * @since 3.20.0
@@ -456,6 +465,154 @@ int32_t dxfg_v4_tape_writer_end_record(dxfg_v4_tape_writer_t *writer);
  */
 DXFG_EXPERIMENTAL
 int32_t dxfg_v4_tape_writer_end_batch(dxfg_v4_tape_writer_t *writer);
+
+/**
+ * @brief The value of a field in a record of dxfg_v4_tape_writer_write_batch(): a number or a string. The pointer
+ * `string` tells which: NULL is a number, any other pointer is a string.
+ *
+ * - A number: `string` is NULL and `value` is the number. A field of the serial types `LONG`, `TIME_MILLIS` and
+ *   `WIDE_DECIMAL` takes it as dxfg_v4_tape_writer_set_long() does. The other fields that take an int
+ *   (dxfg_v4_tape_writer_set_int()) take it as an int, so it must be from `INT32_MIN` to `INT32_MAX`.
+ * - A string: `string` points to its UTF-8 bytes and `value` is their number (from 0 to `INT32_MAX`, no NUL needed).
+ *   The field takes it as dxfg_v4_tape_writer_set_string() does: a `UTF_CHAR_ARRAY`, `UTF_CHAR` or `SHORT_STRING`
+ *   field.
+ *
+ * A `UTF_CHAR_ARRAY` field has two values without characters:
+ * - the empty string: a non-NULL `string` (any valid pointer, e.g. `""`) and `value` 0;
+ * - the null string of QD (the value of a field that is not set): `string` NULL and `value` 0. Any other number is an
+ *   error for this field.
+ *
+ * So an empty string must not have a NULL pointer: a wrapper that passes the data pointer of an empty buffer, which
+ * may be NULL, writes the null string instead. A zeroed slot is the value of a field that is not set: 0, or the null
+ * string.
+ * @experimental
+ * @since 3.20.0
+ */
+typedef struct dxfg_v4_tape_value_t {
+    /** The number, or the length of `string` in bytes. */
+    int64_t value;
+    /** The bytes of the string (UTF-8, no NUL needed), or NULL for a number. They are read during the call only. */
+    const char *string;
+} dxfg_v4_tape_value_t;
+
+/**
+ * @brief A record of dxfg_v4_tape_writer_write_batch(): the arguments of dxfg_v4_tape_writer_begin_record() and the
+ * values of the fields.
+ *
+ * Zero the struct before filling it, so that the reserved members are 0, and set `struct_size` to
+ * `sizeof(dxfg_v4_tape_record_t)`. The members after `struct_size` may grow in a later release: a library reads only
+ * the members that `struct_size` covers and takes the others as 0, and it accepts a longer struct when the bytes that
+ * it does not know are 0. The members have fixed widths and fixed offsets, which the header asserts (the struct takes
+ * 56 bytes on the 64-bit platforms of the library).
+ * @experimental
+ * @since 3.20.0
+ */
+typedef struct dxfg_v4_tape_record_t {
+    /**
+     * The size of the struct in bytes, `sizeof(dxfg_v4_tape_record_t)` of the caller: a multiple of 8, at least 8,
+     * the same in every record of a call (it is the stride of the array).
+     */
+    int32_t struct_size;
+    /** The number of the record, from 0 to dxfg_v4_tape_get_record_count() minus 1. */
+    int32_t record;
+    /** The symbol, UTF-8 of `symbol_length` bytes (no NUL needed); NULL with the length 0 is the empty symbol. */
+    const char *symbol;
+    /** The length of the symbol in bytes, 0 or more. */
+    int32_t symbol_length;
+    /** The event flags of QD, as dxfg_v4_tape_writer_begin_record() takes them. */
+    int32_t event_flags;
+    /** The time of the event in milliseconds since the epoch, 0 for none (see dxfg_v4_tape_writer_begin_record()). */
+    int64_t time_millis;
+    /** Reserved for a later release: must be 0. */
+    int64_t instrument_id;
+    /** Reserved for a later release: must be 0. */
+    int32_t flags;
+    /** The number of the values at `values`: from 0 to the number of the fields of the record for this writer. */
+    int32_t value_count;
+    /**
+     * The values of the fields 0 to `value_count` minus 1, numbered as dxfg_v4_tape_writer_find_field() numbers them
+     * for this writer; the fields after them are not set. It may be NULL when `value_count` is 0.
+     */
+    const dxfg_v4_tape_value_t *values;
+} dxfg_v4_tape_record_t;
+
+/// @cond INTERNAL
+// The layout of the batch structs, for the 64-bit platforms of the library.
+#if defined(UINTPTR_MAX) && defined(UINT64_MAX) && UINTPTR_MAX == UINT64_MAX
+#    if defined(__cplusplus)
+static_assert(sizeof(dxfg_v4_tape_value_t) == 16, "the layout of dxfg_v4_tape_value_t");
+static_assert(offsetof(dxfg_v4_tape_value_t, string) == 8, "the layout of dxfg_v4_tape_value_t");
+static_assert(sizeof(dxfg_v4_tape_record_t) == 56, "the layout of dxfg_v4_tape_record_t");
+static_assert(offsetof(dxfg_v4_tape_record_t, record) == 4, "the layout of dxfg_v4_tape_record_t");
+static_assert(offsetof(dxfg_v4_tape_record_t, symbol) == 8, "the layout of dxfg_v4_tape_record_t");
+static_assert(offsetof(dxfg_v4_tape_record_t, symbol_length) == 16, "the layout of dxfg_v4_tape_record_t");
+static_assert(offsetof(dxfg_v4_tape_record_t, event_flags) == 20, "the layout of dxfg_v4_tape_record_t");
+static_assert(offsetof(dxfg_v4_tape_record_t, time_millis) == 24, "the layout of dxfg_v4_tape_record_t");
+static_assert(offsetof(dxfg_v4_tape_record_t, instrument_id) == 32, "the layout of dxfg_v4_tape_record_t");
+static_assert(offsetof(dxfg_v4_tape_record_t, flags) == 40, "the layout of dxfg_v4_tape_record_t");
+static_assert(offsetof(dxfg_v4_tape_record_t, value_count) == 44, "the layout of dxfg_v4_tape_record_t");
+static_assert(offsetof(dxfg_v4_tape_record_t, values) == 48, "the layout of dxfg_v4_tape_record_t");
+#    elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(sizeof(dxfg_v4_tape_value_t) == 16, "the layout of dxfg_v4_tape_value_t");
+_Static_assert(offsetof(dxfg_v4_tape_value_t, string) == 8, "the layout of dxfg_v4_tape_value_t");
+_Static_assert(sizeof(dxfg_v4_tape_record_t) == 56, "the layout of dxfg_v4_tape_record_t");
+_Static_assert(offsetof(dxfg_v4_tape_record_t, record) == 4, "the layout of dxfg_v4_tape_record_t");
+_Static_assert(offsetof(dxfg_v4_tape_record_t, symbol) == 8, "the layout of dxfg_v4_tape_record_t");
+_Static_assert(offsetof(dxfg_v4_tape_record_t, symbol_length) == 16, "the layout of dxfg_v4_tape_record_t");
+_Static_assert(offsetof(dxfg_v4_tape_record_t, event_flags) == 20, "the layout of dxfg_v4_tape_record_t");
+_Static_assert(offsetof(dxfg_v4_tape_record_t, time_millis) == 24, "the layout of dxfg_v4_tape_record_t");
+_Static_assert(offsetof(dxfg_v4_tape_record_t, instrument_id) == 32, "the layout of dxfg_v4_tape_record_t");
+_Static_assert(offsetof(dxfg_v4_tape_record_t, flags) == 40, "the layout of dxfg_v4_tape_record_t");
+_Static_assert(offsetof(dxfg_v4_tape_record_t, value_count) == 44, "the layout of dxfg_v4_tape_record_t");
+_Static_assert(offsetof(dxfg_v4_tape_record_t, values) == 48, "the layout of dxfg_v4_tape_record_t");
+#    endif
+#endif
+/// @endcond
+
+/**
+ * @brief Writes a batch of records and ends the batch: the same as dxfg_v4_tape_writer_begin_record(), a set of each
+ * value and dxfg_v4_tape_writer_end_record() for each record, then dxfg_v4_tape_writer_end_batch().
+ *
+ * Each record is opened with its `record`, `symbol`, `symbol_length`, `event_flags` and `time_millis`, the field `i` of
+ * the writer is set from `values[i]` for each `i` below `value_count` (see #dxfg_v4_tape_value_t), and the record is
+ * ended. With `time=field` the first two values are those of `EventTime` and `EventSequence`; when both are 0 (or not
+ * given), they are not set, so they take the time of `time_millis` as dxfg_v4_tape_writer_begin_record() sets it. The
+ * same records in the same batches make the same tape whichever way they are written; records written with
+ * dxfg_v4_tape_writer_end_record() before the call are in its batch.
+ *
+ * A record that fails is not written, and the writer goes on with the next one, as with the calls of a record: a wrong
+ * argument of dxfg_v4_tape_writer_begin_record() (a NULL symbol with a length is one, NULL with the length 0 is the empty
+ * symbol), a value of the wrong kind or out of range for its field, a `struct_size` that differs from the one of the
+ * first record, a reserved member or an unknown byte after the struct that is not 0, a `value_count` out of range, or
+ * `values` NULL with a `value_count`. The batch is ended after the records, those that failed or not.
+ *
+ * The call fails as a whole, writes no record and does not end the batch, when `records` is NULL with a `count`, the
+ * `count` is negative, the `struct_size` of the first record is less than 8 or not a multiple of 8, a record is open
+ * (#DXFG_V4_TAPE_ERROR_INVALID_STATE: that record then fails at its end, as with dxfg_v4_tape_writer_end_batch()), the
+ * writer is closed, or an error of the file came before; then every record counts as failed. An error of the file
+ * during the call fails the records from there on and the call. The file is written by a thread of the writer, so its
+ * error may come only when the batch is ended after the last record: then every code in `errors` is
+ * #DXFG_V4_TAPE_ERROR_NONE and `failedCount` is 0, but the call fails with #DXFG_V4_TAPE_ERROR_IO. Check the result
+ * of the call, not only the codes of the records.
+ *
+ * @param[in] writer The writer; must not be NULL.
+ * @param[in] records The records, an array of `count` structs of `struct_size` bytes each; it is read during the call
+ * only. It may be NULL when `count` is 0: then the call only ends the batch.
+ * @param[in] count The number of the records, 0 or more.
+ * @param[out] errors An array of `count` codes, or NULL: the code of each record, #DXFG_V4_TAPE_ERROR_NONE when it was
+ * written, else one of the `DXFG_V4_TAPE_ERROR_` macros. It is always written (when `records` is NULL with a `count`
+ * too).
+ * @param[out] failedCount The number of the records that were not written, or NULL. It is always written.
+ * @return #DXFG_EXECUTE_SUCCESSFULLY (0) when every record is written and the batch is ended, or #DXFG_EXECUTE_FAIL (-1)
+ * otherwise: a NULL `writer` (#DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT for each record), a failed record, an error of the
+ * call as a whole or an error of the file. dxfg_v4_tape_writer_get_error() then returns the error of the first record
+ * that failed, with its index in the message, the error of the call, or the error of the file, which stays.
+ * @experimental
+ * @since 3.20.0
+ */
+DXFG_EXPERIMENTAL
+int32_t dxfg_v4_tape_writer_write_batch(dxfg_v4_tape_writer_t *writer, const dxfg_v4_tape_record_t *records,
+                                        int32_t count, DXFG_OUT int32_t *errors, DXFG_OUT int32_t *failedCount);
 
 /** @} */
 

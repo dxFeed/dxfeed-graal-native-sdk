@@ -1,9 +1,10 @@
 // Copyright (c) 2026 Devexperts LLC.
 // SPDX-License-Identifier: MPL-2.0
 
-// TapeBench: the rate of the tape writer of the SDK (dxfg_v4_tape_) on OPRA-like records written a record at a time,
-// with the file write. It reports the records per second, the CPU time per record of the calling thread and of the
-// process (with the file thread of the writer), and the stalls of the calling thread (--help lists the options).
+// TapeBench: the rate of the tape writer of the SDK (dxfg_v4_tape_) on OPRA-like records written a record at a time
+// (--api record) or a batch at a time (--api batch, dxfg_v4_tape_writer_write_batch()), with the file write. It reports
+// the records per second, the CPU time per record of the calling thread and of the process (with the file thread of the
+// writer), and the stalls of the calling thread (--help lists the options).
 
 #include <TapeBench/OpraGenerator.hpp>
 #include <dxfg_v4_tape.h>
@@ -46,6 +47,7 @@ struct Options {
     int32_t tickMillis = 1;
     int32_t perTick = 1000;
     std::string time = "message";
+    std::string api = "record";
     int64_t pool = 1000000;
     std::string file = "TapeBench.qds";
     std::string counts{};
@@ -59,6 +61,8 @@ void usage() {
         "  --symbols <n>    option symbols (default 1200000)\n"
         "  --seed <n>       seed of the generator (default 1)\n"
         "  --batch <n>      records per batch, dxfg_v4_tape_writer_end_batch() after each (default 1000)\n"
+        "  --api <api>      record: the calls of each record; batch: dxfg_v4_tape_writer_write_batch() for each batch\n"
+        "                   (default record)\n"
         "  --tick-ms <n>    milliseconds of event time per tick (default 1)\n"
         "  --per-tick <n>   records per tick (default 1000)\n"
         "  --time <mode>    message, field or none (default message)\n"
@@ -98,6 +102,8 @@ bool parse(int argc, char **argv, Options &options) {
             options.perTick = std::stoi(value);
         } else if (name == "--time") {
             options.time = value;
+        } else if (name == "--api") {
+            options.api = value;
         } else if (name == "--pool") {
             options.pool = std::stoll(value);
         } else if (name == "--file") {
@@ -114,7 +120,8 @@ bool parse(int argc, char **argv, Options &options) {
 
     if (options.records <= 0 || options.symbols <= 0 || options.batch <= 0 || options.tickMillis < 0 ||
         options.perTick <= 0 || options.pool <= 0 ||
-        (options.time != "message" && options.time != "field" && options.time != "none")) {
+        (options.time != "message" && options.time != "field" && options.time != "none") ||
+        (options.api != "record" && options.api != "batch")) {
         std::fprintf(stderr, "Wrong options (--help)\n");
         return false;
     }
@@ -275,7 +282,8 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-    // The run: the calls of each record, the stalls measured on chunks of 1024 records.
+    // The run: the calls of each record, or a batch call for each batch, the stalls measured on chunks of 1024 records
+    // (with --api batch, at the first end of a batch after 1024 records).
     constexpr int64_t CHUNK = 1024;
     using Clock = std::chrono::steady_clock;
     int64_t stalls1 = 0;
@@ -292,8 +300,88 @@ int main(int argc, char **argv) {
     int64_t timeMillis = BASE_MILLIS;
     int32_t tickRecords = 0;
     int32_t batchRecords = 0;
+    const bool batchApi = options.api == "batch";
+    // --api batch: the records of a batch and the values of their fields, filled from the pool for each batch as a
+    // wrapper fills them from its events. EventTime and EventSequence of time=field stay 0: they take the time.
+    const int32_t slotStride = shift + OpraGenerator::MAX_FIELDS;
+    std::vector<dxfg_v4_tape_record_t> batch(batchApi ? static_cast<size_t>(options.batch) : 0);
+    std::vector<dxfg_v4_tape_value_t> slots(batch.size() * static_cast<size_t>(slotStride),
+                                            dxfg_v4_tape_value_t{0, nullptr});
+    int64_t lastChunk = 0;
 
-    for (int64_t i = 0; i < options.records; i++) {
+    for (int64_t i = 0; batchApi && i < options.records;) {
+        const auto count = static_cast<int32_t>(std::min<int64_t>(options.batch, options.records - i));
+
+        for (int32_t r = 0; r < count; r++) {
+            const PoolRecord &record = pool[static_cast<size_t>(poolIndex)];
+            const auto kindIndex = static_cast<size_t>(record.kind);
+            const auto &kind = kinds[kindIndex];
+            const int64_t *fieldValues = values.data() + record.values;
+            dxfg_v4_tape_value_t *recordSlots = slots.data() + static_cast<size_t>(r) * slotStride + shift;
+            dxfg_v4_tape_record_t &out = batch[static_cast<size_t>(r)];
+
+            poolIndex = poolIndex + 1 == poolSize ? 0 : poolIndex + 1;
+
+            for (int32_t f = 0; f < kind.fieldCount; f++) {
+                const int64_t value = fieldValues[f];
+                dxfg_v4_tape_value_t &slot = recordSlots[f];
+
+                switch (setters[kindIndex][static_cast<size_t>(f)]) {
+                case Setter::INT:
+                    slot.value = static_cast<int32_t>(value);
+                    slot.string = nullptr;
+                    break;
+                case Setter::LONG:
+                    slot.value = value;
+                    slot.string = nullptr;
+                    break;
+                case Setter::STRING:
+                    slot.string = value >= 0 ? OpraGenerator::string(value) : nullptr;
+                    slot.value = value >= 0 ? static_cast<int64_t>(std::strlen(slot.string)) : 0;
+                    break;
+                }
+            }
+
+            out.struct_size = sizeof(dxfg_v4_tape_record_t);
+            out.record = kind.record;
+            out.symbol = poolSymbols.data() + record.symbol;
+            out.symbol_length = record.symbolSize;
+            out.event_flags = record.flags;
+            out.time_millis = timeMillis;
+            out.value_count = shift + kind.fieldCount;
+            out.values = recordSlots - shift;
+
+            if (++tickRecords == options.perTick) {
+                tickRecords = 0;
+                timeMillis += options.tickMillis;
+            }
+        }
+
+        int32_t failedRecords = 0;
+
+        failed |= dxfg_v4_tape_writer_write_batch(raw, batch.data(), count, nullptr, &failedRecords);
+        i += count;
+
+        if (i - lastChunk >= CHUNK) {
+            const auto now = Clock::now();
+            const int64_t nanos = std::chrono::duration_cast<std::chrono::nanoseconds>(now - chunkStart).count();
+
+            stalls1 += nanos > 1000000;
+            stalls10 += nanos > 10000000;
+            stalls100 += nanos > 100000000;
+            maxChunkNanos = std::max(maxChunkNanos, nanos);
+            chunkStart = now;
+            lastChunk = i;
+        }
+
+        if (failed != 0) {
+            std::fprintf(stderr, "%d records of the batch before the record %lld failed: %s\n", failedRecords,
+                         static_cast<long long>(i), writerError(raw).c_str());
+            return 1;
+        }
+    }
+
+    for (int64_t i = 0; !batchApi && i < options.records; i++) {
         const PoolRecord &record = pool[static_cast<size_t>(poolIndex)];
         const auto kindIndex = static_cast<size_t>(record.kind);
         const auto &kind = kinds[kindIndex];
@@ -378,9 +466,9 @@ int main(int argc, char **argv) {
         perKind[static_cast<size_t>(pool[static_cast<size_t>(i % poolSize)].kind)]++;
     }
 
-    std::printf("TapeBench: %s, %lld records, %d symbols, seed %llu, batch %d, %d ms x %d records, time=%s, "
+    std::printf("TapeBench: %s, api %s, %lld records, %d symbols, seed %llu, batch %d, %d ms x %d records, time=%s, "
                 "pool %lld, %u hardware threads%s\n",
-                qdVersion, static_cast<long long>(options.records), options.symbols,
+                qdVersion, options.api.c_str(), static_cast<long long>(options.records), options.symbols,
                 static_cast<unsigned long long>(options.seed), options.batch, options.tickMillis, options.perTick,
                 options.time.c_str(), static_cast<long long>(poolSize), std::thread::hardware_concurrency(),
                 options.cpu >= 0 ? (", calling thread on CPU " + std::to_string(options.cpu)).c_str() : "");

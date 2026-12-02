@@ -7,6 +7,7 @@
 #include <dxfg_v4_tape.h>
 
 #include <cstdio>
+#include <deque>
 #include <fstream>
 #include <memory>
 #include <sstream>
@@ -243,15 +244,47 @@ struct WriterDeleter {
     }
 };
 
+// The seconds and the milliseconds of a time, as the writer splits it for EventTime and EventSequence.
+int32_t secondsOf(int64_t millis) {
+    const int64_t seconds = millis >= 0 ? millis / 1000 : -((-millis + 999) / 1000);
+
+    return seconds > INT32_MAX ? INT32_MAX : seconds < INT32_MIN ? INT32_MIN : static_cast<int32_t>(seconds);
+}
+
+int32_t millisOf(int64_t millis) {
+    const int64_t remainder = millis % 1000;
+
+    return static_cast<int32_t>(remainder < 0 ? remainder + 1000 : remainder);
+}
+
 class SpecWriter {
+    // A record of the batch being collected for dxfg_v4_tape_writer_write_batch(): its values are at firstValue in
+    // values_, its strings in strings_.
+    struct Pending {
+        int32_t record;
+        const char *symbol;
+        int32_t symbolLength;
+        int32_t flags;
+        int64_t timeMillis;
+        size_t firstValue;
+        size_t valueCount;
+        // Whether EventTime and EventSequence of time=field were set.
+        bool virtualSet[2];
+    };
+
     dxfg_v4_tape_writer_t *writer_;
     bool timeField_;
     WriteResult &result_;
     int64_t lineNumber_ = 0;
+    bool batch_;
+    std::vector<Pending> pending_{};
+    std::vector<dxfg_v4_tape_value_t> values_{};
+    // A deque keeps the bytes of each string where they are while it grows.
+    std::deque<std::string> strings_{};
 
   public:
-    SpecWriter(dxfg_v4_tape_writer_t *writer, bool timeField, WriteResult &result)
-        : writer_(writer), timeField_(timeField), result_(result) {
+    SpecWriter(dxfg_v4_tape_writer_t *writer, bool timeField, WriteResult &result, bool batch)
+        : writer_(writer), timeField_(timeField), result_(result), batch_(batch) {
     }
 
     bool fail(const std::string &what) {
@@ -270,6 +303,10 @@ class SpecWriter {
     }
 
     bool endBatch() {
+        if (batch_) {
+            return writeBatch();
+        }
+
         return check(dxfg_v4_tape_writer_end_batch(writer_), "end batch");
     }
 
@@ -335,27 +372,85 @@ class SpecWriter {
         // The empty symbol both ways: NULL and an empty string.
         const char *bytes = symbol.empty() && result_.counts[name] % 2 == 0 ? nullptr : symbol.data();
 
+        if (batch_) {
+            int32_t fieldCount = 0;
+
+            if (dxfg_v4_tape_get_field_count(record, &fieldCount) != 0) {
+                return fail("no record " + std::string(name));
+            }
+
+            if (bytes != nullptr) {
+                strings_.push_back(symbol);
+                bytes = strings_.back().data();
+            }
+
+            const size_t valueCount = static_cast<size_t>(fieldCount + shift());
+
+            pending_.push_back({record, bytes, static_cast<int32_t>(symbol.size()), flags, timeMillis, values_.size(),
+                                valueCount, {false, false}});
+            values_.resize(values_.size() + valueCount, dxfg_v4_tape_value_t{0, nullptr});
+
+            return true;
+        }
+
         return check(dxfg_v4_tape_writer_begin_record(writer_, record, bytes, static_cast<int32_t>(symbol.size()),
                                                       flags, timeMillis),
                      "begin record");
     }
 
+    // The slot of a field of the record being collected.
+    dxfg_v4_tape_value_t &slot(int32_t field) {
+        Pending &pending = pending_.back();
+
+        if (field < shift()) {
+            pending.virtualSet[field] = true;
+        }
+
+        return values_[pending.firstValue + static_cast<size_t>(field)];
+    }
+
     bool setString(int32_t field, const std::string &value) {
+        if (batch_) {
+            strings_.push_back(value);
+            slot(field) = {static_cast<int64_t>(value.size()), strings_.back().data()};
+
+            return true;
+        }
+
         return check(dxfg_v4_tape_writer_set_string(writer_, field, value.data(), static_cast<int32_t>(value.size())),
                      "set string");
     }
 
     bool setNull(int32_t field) {
+        if (batch_) {
+            slot(field) = {0, nullptr};
+
+            return true;
+        }
+
         return check(dxfg_v4_tape_writer_set_string(writer_, field, nullptr, 0), "set null");
     }
 
     bool setInt(int32_t field, int64_t value) {
         // (int) of Java: the low 32 bits.
-        return check(dxfg_v4_tape_writer_set_int(writer_, field, static_cast<int32_t>(static_cast<uint32_t>(value))),
-                     "set int");
+        const auto number = static_cast<int32_t>(static_cast<uint32_t>(value));
+
+        if (batch_) {
+            slot(field) = {number, nullptr};
+
+            return true;
+        }
+
+        return check(dxfg_v4_tape_writer_set_int(writer_, field, number), "set int");
     }
 
     bool setLong(int32_t field, int64_t value, int32_t type, bool alternate) {
+        if (batch_) {
+            slot(field) = {value, nullptr};
+
+            return true;
+        }
+
         if (type == WIDE_DECIMAL && alternate) {
             return check(dxfg_v4_tape_writer_set_wide_decimal(writer_, field, value), "set wide decimal");
         }
@@ -364,7 +459,79 @@ class SpecWriter {
     }
 
     bool end() {
+        if (batch_) {
+            return endPending();
+        }
+
         return check(dxfg_v4_tape_writer_end_record(writer_), "end record");
+    }
+
+    bool endPending() {
+        Pending &pending = pending_.back();
+        dxfg_v4_tape_value_t *values = values_.data() + pending.firstValue;
+
+        // EventTime and EventSequence: a batch sets both or neither, so the one that is not set gets the time of the
+        // record, as dxfg_v4_tape_writer_begin_record() sets it.
+        if (shift() != 0 && (pending.virtualSet[0] || pending.virtualSet[1])) {
+            if (!pending.virtualSet[0]) {
+                values[0] = {secondsOf(pending.timeMillis), nullptr};
+            }
+
+            if (!pending.virtualSet[1]) {
+                values[1] = {static_cast<int32_t>(static_cast<uint32_t>(millisOf(pending.timeMillis)) << 22), nullptr};
+            }
+
+            if (values[0].value == 0 && values[1].value == 0) {
+                result_.error = "spec line " + std::to_string(lineNumber_) +
+                                ": EventTime and EventSequence set to 0 cannot be written in a batch";
+                return false;
+            }
+        }
+
+        // Every other record without its trailing values that are not set: the fields after value_count.
+        if (pending_.size() % 2 == 0) {
+            while (pending.valueCount > 0 && values[pending.valueCount - 1].value == 0 &&
+                   values[pending.valueCount - 1].string == nullptr) {
+                pending.valueCount--;
+            }
+        }
+
+        return true;
+    }
+
+    bool writeBatch() {
+        std::vector<dxfg_v4_tape_record_t> records(pending_.size());
+
+        for (size_t i = 0; i < pending_.size(); i++) {
+            const Pending &pending = pending_[i];
+            dxfg_v4_tape_record_t &record = records[i];
+
+            record.struct_size = sizeof(dxfg_v4_tape_record_t);
+            record.record = pending.record;
+            record.symbol = pending.symbol;
+            record.symbol_length = pending.symbolLength;
+            record.event_flags = pending.flags;
+            record.time_millis = pending.timeMillis;
+            record.value_count = static_cast<int32_t>(pending.valueCount);
+            record.values = pending.valueCount == 0 ? nullptr : values_.data() + pending.firstValue;
+        }
+
+        std::vector<int32_t> errors(records.size(), -1);
+        int32_t failed = -1;
+        const int32_t rc = dxfg_v4_tape_writer_write_batch(writer_, records.empty() ? nullptr : records.data(),
+                                                           static_cast<int32_t>(records.size()), errors.data(),
+                                                           &failed);
+
+        pending_.clear();
+        values_.clear();
+        strings_.clear();
+
+        if (rc != 0) {
+            return fail("write batch: " + std::to_string(failed) + " of " + std::to_string(records.size()) +
+                        " records failed");
+        }
+
+        return true;
     }
 
     // R <record> <symbol> <flags> <timeMillis> <field>=<value>...
@@ -674,7 +841,7 @@ bool parseSpec(const std::string &text, Spec &spec, std::string &error) {
     return true;
 }
 
-WriteResult writeSpecTape(const Spec &spec, const SpecTape &tape, const std::string &file) {
+WriteResult writeSpecTape(const Spec &spec, const SpecTape &tape, const std::string &file, bool batch) {
     WriteResult result{};
     const std::string address = "tape:" + file + (tape.options.empty() ? "" : "[" + tape.options + "]");
     dxfg_v4_tape_writer_t *raw = nullptr;
@@ -688,7 +855,11 @@ WriteResult writeSpecTape(const Spec &spec, const SpecTape &tape, const std::str
     }
 
     std::unique_ptr<dxfg_v4_tape_writer_t, WriterDeleter> writer(raw);
-    SpecWriter specWriter(raw, tape.options.find("time=field") != std::string::npos, result);
+    // The virtual time fields: time=field, the default of the text format too.
+    const bool text = tape.options.find("format=text") != std::string::npos;
+    const bool timeFields = tape.options.find("time=field") != std::string::npos ||
+                            (text && tape.options.find("time=") == std::string::npos);
+    SpecWriter specWriter(raw, timeFields, result, batch);
 
     for (size_t i = tape.from; i < tape.to; i++) {
         const auto t = tokens(spec.lines[i]);

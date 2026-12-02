@@ -5,10 +5,12 @@
 #define DXFG_TAPE_WRITER_HPP
 
 #include "binary_encoder.hpp"
+#include "dxfg_v4_tape.h"
 #include "encoding.hpp"
 #include "error.hpp"
 #include "file_sink.hpp"
 #include "qd_constants.hpp"
+#include "text_encoder.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -59,6 +61,8 @@ struct WriterConfig {
 /// of the record, so that the end of the record only adds the header and copies the bytes into the message. The
 /// common calls are inline (the exported functions call them), the rest is in writer.cpp. A field set out of order
 /// (or twice) turns the record to the stored form: the values are kept by field and encoded at the end of the record.
+/// A record of the text format always takes the stored form, with its symbol and strings as given (UTF-8), and goes
+/// to the TextEncoder at its end; the binary one goes to the BinaryEncoder.
 class Writer {
   public:
     static Writer *open(const char *address, Error &error, const WriterConfig *config = nullptr);
@@ -137,6 +141,10 @@ class Writer {
     }
 
     int32_t endBatch();
+
+    /// dxfg_v4_tape_writer_write_batch(): the calls of each record, then endBatch(). The errors and the failed count
+    /// may be NULL.
+    int32_t writeBatch(const dxfg_v4_tape_record_t *records, int32_t count, int32_t *errors, int32_t *failedCount);
 
     const Error &error() const {
         return error_;
@@ -295,7 +303,37 @@ class Writer {
     void toStored();
     bool reserveStage(std::size_t size);
     int32_t endRecordSlow();
+    int32_t writeText();
     void leaveRecord(State state);
+    int32_t writeBatchRecord(const dxfg_v4_tape_record_t &record, int32_t stride);
+    int32_t setValueSlow(int32_t field, const dxfg_v4_tape_value_t &value);
+
+    // A value of a batch (field below fieldEnd_): a number by the inline setters, the null string of a zeroed slot in
+    // order inline too (as setString with NULL), the rest by setValueSlow.
+    DXFG_TAPE_INLINE int32_t setValue(int32_t field, const dxfg_v4_tape_value_t &value) {
+        const auto index = static_cast<std::uint32_t>(field);
+
+        if (DXFG_TAPE_LIKELY(value.string == nullptr)) {
+            const FieldInfo info = fields_[index];
+
+            if ((info.setters & SET_LONG) != 0) {
+                return setLong(field, value.value);
+            }
+
+            if (info.kind == Kind::CHAR_ARRAY) {
+                if (DXFG_TAPE_LIKELY(value.value == 0 && index == next_ && !sink_.failed())) {
+                    stringOffsets_[index] = NULL_STRING;
+                    stage_[stageSize_++] = qd::NULL_STRING_BYTE;
+                    next_ = index + 1;
+                    return DXFG_TAPE_SUCCESS;
+                }
+            } else if (DXFG_TAPE_LIKELY(value.value == static_cast<int32_t>(value.value))) {
+                return setInt(field, static_cast<int32_t>(value.value));
+            }
+        }
+
+        return setValueSlow(field, value);
+    }
 
     // The fast path of the calls inside a record (keep these together): the field that the next set may encode in
     // order, NO_FIELD when the calls go to the slow path (no record open, the stored form, a failed call).
@@ -303,7 +341,8 @@ class Writer {
     std::uint32_t fieldEnd_ = 0;
     std::uint32_t eventFieldEnd_ = 0;
     int32_t eventFlags_ = 0;
-    // The stage of the open record: the symbol (when it has no cipher) up to fieldStart_, the fields after it.
+    // The stage of the open record: the symbol (when it has no cipher; its UTF-8 for text) up to fieldStart_, the
+    // fields after it.
     unsigned char *stage_ = nullptr;
     std::size_t stageSize_ = 0;
     std::size_t fieldStart_ = 0;
@@ -325,7 +364,8 @@ class Writer {
     int64_t lastTimeMillis_ = 0;
     int64_t lastTimeSequence_ = 0;
     std::size_t stageCapacity_ = 0;
-    // The strings set: where their encoded bytes are in the stage and their size, NULL_STRING for null.
+    // The strings set: where their encoded bytes (the UTF-8 ones for text) are in the stage and their size,
+    // NULL_STRING for null.
     std::size_t *stringOffsets_ = nullptr;
     std::size_t *stringSizes_ = nullptr;
     const RecordInfo *records_ = nullptr;
@@ -336,6 +376,7 @@ class Writer {
     Options options_;
     FileSink sink_;
     BinaryEncoder encoder_;
+    TextEncoder textEncoder_;
     Error error_;
     int32_t closeResult_ = 0;
     Error recordError_;

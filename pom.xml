@@ -853,6 +853,7 @@
                 <buildArg>-H:Name=${native.image.name}</buildArg>
                 <buildArg>-Dproject.path=${project.basedir}</buildArg>
                 <buildArg>-Ddxfg.sdk.version=${project.version}</buildArg>
+                <buildArg>-Ddxfg.sdk.tape.writer.skip=${tape.writer.skip}</buildArg>
                 <buildArg>-Ddxfg.sdk.qd.version=${qd.version}</buildArg>
                 <buildArg>-H:CLibraryPath=${project.basedir}/</buildArg>
                 <buildArg>-H:Path=${native.image.path}</buildArg>
@@ -1142,6 +1143,7 @@
                 <buildArg>-H:Name=${native.image.name}</buildArg>
                 <buildArg>-Dproject.path=${project.basedir}</buildArg>
                 <buildArg>-Ddxfg.sdk.version=${project.version}</buildArg>
+                <buildArg>-Ddxfg.sdk.tape.writer.skip=${tape.writer.skip}</buildArg>
                 <buildArg>-Ddxfg.sdk.qd.version=${qd.version}</buildArg>
                 <buildArg>-H:CLibraryPath=${project.basedir}/</buildArg>
                 <buildArg>-H:Path=${native.image.path}</buildArg>
@@ -1235,6 +1237,7 @@
                 <buildArg>-H:Name=${native.image.name}</buildArg>
                 <buildArg>-Dproject.path=${project.basedir}</buildArg>
                 <buildArg>-Ddxfg.sdk.version=${project.version}</buildArg>
+                <buildArg>-Ddxfg.sdk.tape.writer.skip=${tape.writer.skip}</buildArg>
                 <buildArg>-Ddxfg.sdk.qd.version=${qd.version}</buildArg>
                 <buildArg>-H:CLibraryPath=${project.basedir}/</buildArg>
                 <buildArg>-H:Path=${native.image.path}</buildArg>
@@ -1450,6 +1453,7 @@
             <buildArg>-H:Name=${native.image.name}</buildArg>
             <buildArg>-Dproject.path=${project.basedir}</buildArg>
             <buildArg>-Ddxfg.sdk.version=${project.version}</buildArg>
+            <buildArg>-Ddxfg.sdk.tape.writer.skip=${tape.writer.skip}</buildArg>
             <buildArg>-Ddxfg.sdk.qd.version=${qd.version}</buildArg>
             <buildArg>-H:CLibraryPath=${project.basedir}/</buildArg>
             <buildArg>-H:Path=${native.image.path}</buildArg>
@@ -1647,6 +1651,8 @@
               <target>
                 <property name="tape.golden.classpath" refid="maven.compile.classpath" />
                 <exec executable="${java.home}/bin/java" failonerror="true">
+                  <!-- A fixed time zone: the text tapes have their times in it, and the test runs in the same one. -->
+                  <arg value="-Duser.timezone=GMT-03:30" />
                   <arg value="-cp" />
                   <arg value="${tape.golden.classpath}" />
                   <arg file="${project.basedir}/src/build/GenerateTapeGolden.java" />

@@ -10,6 +10,7 @@
 #include <dxfg_v4_tape.h>
 
 #include <cstdio>
+#include <cstdlib>
 #include <set>
 #include <string>
 
@@ -68,7 +69,14 @@ TEST_CASE("The tapes of the spec are the golden tapes of QD") {
     REQUIRE_MESSAGE(parseSpec(specText, spec, error), error);
     REQUIRE(!spec.tapes.empty());
 
+    // The text tapes have their times in the local time zone: the golden ones in GMT-03:30 (see the spec).
+    const char *zone = std::getenv("TZ");
+
+    REQUIRE_MESSAGE((zone != nullptr && std::string(zone) == "XXX3:30"), "TZ must be XXX3:30 (CTest sets it)");
+
     std::set<std::string> written{};
+    int same = 0;
+    int sameText = 0;
 
     for (const auto &tape : spec.tapes) {
         CAPTURE(tape.name);
@@ -93,15 +101,19 @@ TEST_CASE("The tapes of the spec are the golden tapes of QD") {
         REQUIRE_MESSAGE(readFile(goldenDir + "/" + tape.name + ".qds", golden), "No golden tape ", tape.name);
 
         const size_t offset = firstDifference(actual, golden);
-        const bool same = actual == golden;
+        const bool equal = actual == golden;
 
-        CHECK_MESSAGE(same, "The tape differs from the golden one at the byte ", offset, " (", actual.size(),
+        CHECK_MESSAGE(equal, "The tape differs from the golden one at the byte ", offset, " (", actual.size(),
                       " bytes, the golden one ", golden.size(), ")");
 
-        if (same) {
+        if (equal) {
             std::remove(file.c_str());
+            same++;
+            sameText += tape.options.find("format=text") != std::string::npos ? 1 : 0;
         }
     }
+
+    MESSAGE("Equal to the golden tapes: ", same, " of ", spec.tapes.size(), " tapes, ", sameText, " of them text");
 
     // Each record that the writer supports is in a tape.
     int32_t recordCount = 0;

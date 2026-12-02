@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // The internals of the tape writer, compiled into the test: the byte forms of QD, the binary encoder byte for byte,
-// the file thread with its two buffers and its errors, and the states and errors of a writer.
+// the text forms and text tapes, the file thread with its two buffers and its errors, and the states and errors of a
+// writer.
 //
 // The expected bytes come from a small reference written here from the code of QD (BufferedOutput, PentaCodec,
-// BinaryQTPComposer, FileWriterImpl), apart from encoding.hpp; the literal tables anchor that reference.
+// BinaryQTPComposer, FileWriterImpl), apart from encoding.hpp; the literal tables anchor that reference. The expected
+// text comes from the code of QD (TextCoding, Decimal, WideDecimal, TimeFormat, TextQTPComposer) as literals.
 
 #include <doctest.h>
 
@@ -14,13 +16,16 @@
 #include "encoding.hpp"
 #include "file_sink.hpp"
 #include "qd_constants.hpp"
+#include "platform.hpp"
 #include "scheme.hpp"
+#include "text_format.hpp"
 #include "writer.hpp"
 
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -1215,17 +1220,401 @@ TEST_CASE("Close with a record open discards the record") {
     CHECK(readFile(file) == header(nullptr) + describe(quote) + frame(RAW_DATA, zeroQuote(IBM)) + FOOTER);
 }
 
-TEST_CASE("The text format opens and writes no records yet") {
-    TempDirectory directory("text");
+// =====================================================================================================================
+// The text format: the text forms of QD (TextCoding, the toString of the fields, TimeFormat) and the text tapes.
+
+namespace {
+
+namespace textFormat = ::dxfg::tape::text;
+
+#ifdef _WIN32
+const std::string EOL = "\r\n";
+#else
+const std::string EOL = "\n";
+#endif
+
+template <typename Put>
+std::string textOf(Put put) {
+    char buffer[512];
+    char *end = put(buffer);
+    REQUIRE(static_cast<std::size_t>(end - buffer) <= sizeof(buffer));
+    return {buffer, end};
+}
+
+std::string token(const std::string &value) {
+    return textOf([&value](char *p) { return textFormat::putToken(p, value.data(), value.size()); });
+}
+
+std::string decimal(std::int32_t value) {
+    return textOf([value](char *p) { return textFormat::putDecimal(p, value); });
+}
+
+// Decimal: the mantissa shifted by 4 and the power (the precision + 9).
+std::int32_t standardDecimal(std::int32_t mantissa, std::int32_t precision) {
+    return static_cast<std::int32_t>(static_cast<std::uint32_t>(mantissa) << 4) | (precision + 9);
+}
+
+std::string wide(std::int64_t significand, int rank) {
+    const auto value = static_cast<std::int64_t>(static_cast<std::uint64_t>(significand) << 8) | rank;
+    return textOf([value](char *p) { return textFormat::putWideDecimal(p, value); });
+}
+
+std::int32_t minus0330(std::int64_t) {
+    return -(3 * 3600 + 30 * 60);
+}
+
+std::int32_t plus0545(std::int64_t) {
+    return 5 * 3600 + 45 * 60;
+}
+
+std::int32_t utcZone(std::int64_t) {
+    return 0;
+}
+
+// 2026-11-30 12:00:00 UTC, 08:30 in GMT-03:30.
+constexpr std::int64_t NOON_MILLIS = 1796040000000;
+
+// Sets the variable TZ of the C runtime for a scope (the text encoder reads it when it is made).
+struct ScopedTimeZone {
+    std::string previous;
+    bool hadPrevious = false;
+
+    explicit ScopedTimeZone(const char *zone) {
+#ifdef _WIN32
+        char *value = nullptr;
+        std::size_t size = 0;
+
+        if (_dupenv_s(&value, &size, "TZ") == 0 && value != nullptr) {
+            previous = value;
+            hadPrevious = true;
+        }
+
+        std::free(value);
+#else
+        if (const char *value = std::getenv("TZ"); value != nullptr) {
+            previous = value;
+            hadPrevious = true;
+        }
+#endif
+
+        set(zone);
+    }
+
+    ScopedTimeZone(const ScopedTimeZone &) = delete;
+    ScopedTimeZone &operator=(const ScopedTimeZone &) = delete;
+
+    ~ScopedTimeZone() {
+        set(hadPrevious ? previous.c_str() : nullptr);
+    }
+
+    static void set(const char *zone) {
+#ifdef _WIN32
+        _putenv_s("TZ", zone != nullptr ? zone : "");
+#else
+        if (zone != nullptr) {
+            setenv("TZ", zone, 1);
+        } else {
+            unsetenv("TZ");
+        }
+#endif
+        loadTimeZone();
+    }
+};
+
+std::string readText(const std::string &path) {
+    const Bytes bytes = readFile(path);
+    return {bytes.begin(), bytes.end()};
+}
+
+std::string textHeader(const char *time, const char *opt = "hs") {
+    std::string line = std::string("==DXP3\ttype=tape\tversion=") + scheme::QD_VERSION + "\topt=" + opt;
+
+    if (time != nullptr) {
+        line += std::string("\ttime=") + time;
+    }
+
+    return line + "\t+RAW_DATA" + EOL;
+}
+
+const std::string QUOTE_FIELDS = "BidTime\tBidExchangeCode\tBidPrice\tBidSize\tAskTime\tAskExchangeCode\tAskPrice\tAskSize";
+const std::string ZERO_QUOTE = "0\t\\0\tNaN\tNaN\t0\t\\0\tNaN\tNaN";
+
+} // namespace
+
+TEST_CASE("Text tokens are TextCoding.encode, quoted with a space or when empty") {
+    CHECK(token("IBM") == "IBM");
+    CHECK(token("") == "\"\"");
+    CHECK(token(" ") == "\" \"");
+    CHECK(token("two  spaces") == "\"two  spaces\"");
+    CHECK(token("a\tb") == "a\\tb");
+    CHECK(token(std::string("\0", 1)) == "\\0");
+    CHECK(token("\r\n\f") == "\\r\\n\\f");
+    CHECK(token("\"q\"") == "\\\"q\\\"");
+    CHECK(token("back\\slash") == "back\\\\slash");
+    CHECK(token("\x01\x1F\x7F") == "\\u0001\\u001F\\u007F");
+    CHECK(token("~!") == "~!");
+    CHECK(token("S\xC3\xA9") == "S\\u00E9");
+    CHECK(token("\xEF\xBF\xBF") == "\\uFFFF");
+    CHECK(token("\xF0\x9F\x98\x80 X") == "\"\\uD83D\\uDE00 X\"");
+    CHECK(textOf([](char *p) { return textFormat::putNullToken(p); }) == "\\NULL");
+    CHECK(textOf([](char *p) { return textFormat::putToken(p, "=", "Quote&Q", 7); }) == "=Quote&Q");
+    CHECK(textOf([](char *p) { return textFormat::putToken(p, "opt=", "", 0); }) == "opt=");
+}
+
+TEST_CASE("Text of UTF_CHAR and SHORT_STRING fields") {
+    const auto utfChar = [](std::int32_t value) {
+        return textOf([value](char *p) { return textFormat::putUtfChar(p, value); });
+    };
+
+    CHECK(utfChar('A') == "A");
+    CHECK(utfChar(0) == "\\0");
+    CHECK(utfChar(' ') == "\" \"");
+    CHECK(utfChar('\\') == "\\\\");
+    CHECK(utfChar(0xE9) == "\\u00E9");
+    CHECK(utfChar(0xD800) == "\\uD800");
+    CHECK(utfChar(0x1F600) == "\\uF600"); // (char) of the code point
+
+    const auto shortString = [](std::int32_t value) {
+        return textOf([value](char *p) { return textFormat::putShortString(p, value); });
+    };
+
+    CHECK(shortString(0) == "\\NULL");
+    CHECK(shortString(0x41) == "A");
+    CHECK(shortString(0x41004200) == "AB");
+    CHECK(shortString(0x09225C20) == "\"\\t\\\"\\\\ \"");
+    CHECK(shortString(0x53207FFF) == "\"S \\u007F\\u00FF\"");
+    // A negative int widened to a long: four bytes 0xFF in front.
+    CHECK(shortString(-1) == "\\u00FF\\u00FF\\u00FF\\u00FF\\u00FF\\u00FF\\u00FF\\u00FF");
+    CHECK(shortString(static_cast<std::int32_t>(0x80000000)) == "\\u00FF\\u00FF\\u00FF\\u00FF\\u0080");
+}
+
+TEST_CASE("Text of DECIMAL fields is Decimal.toString") {
+    CHECK(decimal(0) == "NaN");
+    CHECK(decimal(0x10) == "Infinity");
+    CHECK(decimal(static_cast<std::int32_t>(0xFFFFFFF0)) == "-Infinity");
+    CHECK(decimal(0x01) == "0");
+    CHECK(decimal(standardDecimal(15, 1)) == "1.5");
+    CHECK(decimal(standardDecimal(150, 2)) == "1.5");
+    CHECK(decimal(standardDecimal(1500, 2)) == "15");
+    CHECK(decimal(standardDecimal(15, -2)) == "1500");
+    CHECK(decimal(standardDecimal(-5, 3)) == "-0.005");
+    CHECK(decimal(standardDecimal(123, 3)) == "0.123");
+    CHECK(decimal(standardDecimal(-1234, 2)) == "-12.34");
+    CHECK(decimal(0x7FFFFFF1) == "13421772700000000");               // Decimal.MAX_VALUE
+    CHECK(decimal(static_cast<std::int32_t>(0x80000011)) == "-13421772700000000"); // Decimal.MIN_VALUE
+    // The extra precisions: 10^7, 10^8 and the 128ths.
+    CHECK(decimal(123 << 7 | 0x20) == "0.0000123");
+    CHECK(decimal(5 << 7 | 0x30) == "0.00000005");
+    CHECK(decimal(1 << 7 | 0x60) == "0.0078125");
+    CHECK(decimal(static_cast<std::int32_t>(static_cast<std::uint32_t>(-128) << 7) | 0x60) == "-1");
+}
+
+TEST_CASE("Text of WIDE_DECIMAL fields is WideDecimal.toString") {
+    CHECK(wide(0, 0) == "NaN");
+    CHECK(wide(1, 0) == "Infinity");
+    CHECK(wide(-1, 0) == "-Infinity");
+    CHECK(wide(0, 128) == "0");
+    CHECK(wide(0, 200) == "0");
+    CHECK(wide(12345, 128) == "12345");
+    CHECK(wide(-12345, 128) == "-12345");
+    CHECK(wide(15, 129) == "1.5");
+    CHECK(wide(150, 130) == "1.5");
+    CHECK(wide(1500, 130) == "15");
+    CHECK(wide(-123, 130) == "-1.23");
+    CHECK(wide(-5, 131) == "-0.005");
+    CHECK(wide(5, 135) == "0.0000005");
+    CHECK(wide(5, 136) == "5E-8");
+    CHECK(wide(-125, 138) == "-1.25E-8");
+    CHECK(wide(1, 122) == "1000000");
+    CHECK(wide(15, 123) == "1500000");
+    CHECK(wide(1, 121) == "1E7");
+    CHECK(wide(10000000, 128) == "1E7");
+    CHECK(wide(123, 120) == "1.23E10");
+    CHECK(wide(-123, 120) == "-1.23E10");
+    CHECK(wide(120000000, 129) == "12000000");
+    CHECK(wide(100000000, 129) == "1E7");
+    // The largest significand and the largest rank.
+    CHECK(wide(36028797018963967, 128) == "36028797018963967");
+    CHECK(wide(-36028797018963968, 128) == "-36028797018963968");
+    CHECK(wide(1, 255) == "1E-127");
+    CHECK(wide(1, 1) == "1E127");
+}
+
+TEST_CASE("Text of SEQUENCE and DATE fields") {
+    const auto sequence = [](std::int32_t value) {
+        return textOf([value](char *p) { return textFormat::putSequence(p, value); });
+    };
+
+    CHECK(sequence(0) == "0");
+    CHECK(sequence(5) == "5");
+    CHECK(sequence(123 << 22 | 45) == "123:45");
+    CHECK(sequence(-1) == "1023:4194303");
+
+    const auto date = [](std::int32_t value) {
+        return textOf([value](char *p) { return textFormat::putDate(p, value); });
+    };
+
+    CHECK(date(0) == "0");
+    CHECK(date(1) == "19700102");
+    CHECK(date(-1) == "19691231");
+    CHECK(date(10957) == "20000101");
+    CHECK(date(20787) == "20261130");
+    CHECK(date(-719162) == "10101");
+    CHECK(date(-719163) == "1231"); // the year 0
+    CHECK(date(2932896) == "99991231");
+    CHECK(textFormat::yearMonthDay(-719528) == 101);    // the year 0
+    CHECK(textFormat::yearMonthDay(-719529) == -11231); // the year -1
+}
+
+TEST_CASE("Text of times is TimeFormat with the time zone") {
+    textFormat::TimeFormat format(&minus0330);
+    const auto time = [&format](std::int64_t millis, bool withMillis) {
+        return textOf([&](char *p) { return format.format(p, millis, withMillis); });
+    };
+
+    CHECK(time(0, true) == "0");
+    CHECK(time(0, false) == "0");
+    CHECK(time(NOON_MILLIS, true) == "20261130-083000.000-0330");
+    CHECK(time(NOON_MILLIS + 123, true) == "20261130-083000.123-0330");
+    CHECK(time(NOON_MILLIS + 123, false) == "20261130-083000-0330");
+    CHECK(time(NOON_MILLIS + 8000 + 7, true) == "20261130-083008.007-0330"); // the same slot of the cache
+    CHECK(time(NOON_MILLIS + 123, true) == "20261130-083000.123-0330");
+    CHECK(time(1, true) == "19691231-203000.001-0330");
+    CHECK(time(-1, true) == "19691231-202959.999-0330");
+
+    // The range of TimeFormat and of its dates: Long.toString out of them.
+    constexpr std::int64_t DAY = 86400000;
+    constexpr std::int64_t HOUR = 3600000;
+    CHECK(time(-719162 * DAY + 4 * HOUR, true) == "00010101-003000.000-0330");
+    CHECK(time(-719162 * DAY, true) == "-62135596800000"); // 0000-12-31 here
+    CHECK(time(-719163 * DAY - 1, true) == "-62135683200001");
+    CHECK(time(2932897 * DAY, true) == "99991231-203000.000-0330");
+    CHECK(time(2932898 * DAY, true) == "253402387200000"); // 10000-01-01 here
+    CHECK(time(2932898 * DAY + 1, true) == "253402387200001");
+    CHECK(time(INT64_MIN, true) == "-9223372036854775808");
+}
+
+TEST_CASE("Text of times in other zones") {
+    textFormat::TimeFormat east(&plus0545);
+    textFormat::TimeFormat utc(&utcZone);
+
+    CHECK(textOf([&](char *p) { return east.format(p, NOON_MILLIS, false); }) == "20261130-174500+0545");
+    CHECK(textOf([&](char *p) { return utc.format(p, NOON_MILLIS + 999, true); }) == "20261130-120000.999+0000");
+}
+
+TEST_CASE("The local time zone of the C runtime, also out of the times it converts") {
+    ScopedTimeZone zone("XXX3:30");
+
+    CHECK(textFormat::localZoneOffset(NOON_MILLIS / 1000) == -12600);
+    CHECK(textFormat::localZoneOffset(0) == -12600);
+    CHECK(textFormat::localZoneOffset(-62135596800) == -12600);
+    CHECK(textFormat::localZoneOffset(40000000000) == -12600);
+}
+
+TEST_CASE("A text tape with time=none: the description, the fields, the flags and the batches") {
+    TempDirectory directory("text-none");
+    const std::string file = directory.file("text.txt");
+    const int32_t quote = recordIndex("Quote");
+
+    {
+        OpenWriter writer(file + "[format=text,time=none]");
+        const int32_t bidExchange = fieldOf(writer, quote, "BidExchangeCode");
+        const int32_t bidPrice = fieldOf(writer, quote, "BidPrice");
+        const int32_t askSize = fieldOf(writer, quote, "AskSize");
+
+        CHECK(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->setInt(bidExchange, 'Q') == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->setWideDecimal(bidPrice, 15 << 8 | 129) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+        // Out of order, with the flags of a snapshot (all of them are written, whatever opt is).
+        CHECK(writer->beginRecord(quote, "A B", 3, 0x01 | 0x04 | 0x20, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->setString(askSize + 0, nullptr, 0) == DXFG_EXECUTE_FAIL); // a WIDE_DECIMAL takes no string
+        CHECK(writer->endRecord() == DXFG_EXECUTE_FAIL);
+        CHECK(writer->beginRecord(quote, "A B", 3, 0x01 | 0x04 | 0x20, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->setWideDecimal(askSize, 1 << 8 | 121) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->setString(bidExchange, "\xC3\xA9", 2) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->endBatch() == DXFG_EXECUTE_SUCCESSFULLY);
+        // A new batch goes on without a new "==RAW_DATA".
+        CHECK(writer->beginRecord(quote, "", 0, qd::REMOVE_EVENT, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->close() == DXFG_EXECUTE_SUCCESSFULLY);
+    }
+
+    CHECK(readText(file) == textHeader(nullptr) + "==RAW_DATA" + EOL + "=Quote\tEventSymbol\t" + QUOTE_FIELDS + EOL +
+                                "Quote\tIBM\t0\tQ\t1.5\tNaN\t0\t\\0\tNaN\tNaN" + EOL +
+                                "Quote\t\"A B\"\t0\t\\u00E9\tNaN\tNaN\t0\t\\0\tNaN\t1E7\tEventFlags=TX_PENDING,"
+                                "SNAPSHOT_BEGIN" +
+                                EOL + "Quote\t\"\"\t" + ZERO_QUOTE + "\tEventFlags=REMOVE_EVENT" + EOL + "==" + EOL);
+}
+
+TEST_CASE("A text tape with time=field (the default of text) and opt empty") {
+    ScopedTimeZone zone("XXX3:30");
+    TempDirectory directory("text-field");
+    const std::string file = directory.file("text.txt");
+    const int32_t quote = recordIndex("Quote");
+
+    {
+        OpenWriter writer(file + "[format=text,opt=]");
+
+        CHECK(writer->beginRecord(quote, "IBM", 3, qd::REMOVE_EVENT, NOON_MILLIS + 123) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+        // The virtual fields set: EventTime in seconds and EventSequence with the milliseconds.
+        CHECK(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->setInt(0, static_cast<int32_t>(NOON_MILLIS / 1000 + 1)) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->setInt(1, 7 << 22) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->close() == DXFG_EXECUTE_SUCCESSFULLY);
+    }
+
+    CHECK(readText(file) == textHeader("field", "") + "==RAW_DATA" + EOL + "=Quote\tEventSymbol\tEventTime\t" +
+                                QUOTE_FIELDS + EOL + "Quote\tIBM\t20261130-083000.123-0330\t" + ZERO_QUOTE +
+                                "\tEventFlags=REMOVE_EVENT" + EOL + "Quote\tIBM\t20261130-083001.007-0330\t" +
+                                ZERO_QUOTE + EOL + "==" + EOL);
+}
+
+TEST_CASE("A text tape with time=message: heartbeat lines outside of the messages") {
+    ScopedTimeZone zone("XXX3:30");
+    TempDirectory directory("text-message");
+    const std::string file = directory.file("text.txt");
+    const int32_t quote = recordIndex("Quote");
+    clockMillis = NOON_MILLIS - 5000;
+    WriterConfig config;
+    config.clock = &testClock;
+
+    {
+        OpenWriter writer(file + "[format=text,time=message]", &config);
+
+        // A record without a time: the wall clock; then the times of the records.
+        CHECK(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->beginRecord(quote, "IBM", 3, 0, NOON_MILLIS + 123) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->beginRecord(quote, "AAPL", 4, 0, NOON_MILLIS + 123) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->endBatch() == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->beginRecord(quote, "IBM", 3, 0, NOON_MILLIS + 1123) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->close() == DXFG_EXECUTE_SUCCESSFULLY);
+    }
+
+    const std::string zero = "\t" + ZERO_QUOTE + EOL;
+    CHECK(readText(file) == textHeader("message") + "==\ttime=20261130-082955.000-0330" + EOL + "==RAW_DATA" + EOL +
+                                "=Quote\tEventSymbol\t" + QUOTE_FIELDS + EOL + "Quote\tIBM" + zero +
+                                "==\ttime=20261130-083000.123-0330" + EOL + "Quote\tIBM" + zero + "Quote\tAAPL" + zero +
+                                "==\ttime=20261130-083001.123-0330" + EOL + "Quote\tIBM" + zero + "==" + EOL);
+}
+
+TEST_CASE("A text tape without records is empty") {
+    TempDirectory directory("text-empty");
     const std::string file = directory.file("text.txt");
 
     {
         OpenWriter writer(file + "[format=text]");
 
-        CHECK(writer->beginRecord(recordIndex("Quote"), "IBM", 3, 0, 0) == DXFG_EXECUTE_FAIL);
-        CHECK(writer.code() == DXFG_V4_TAPE_ERROR_INVALID_STATE);
-        CHECK(contains(writer.message(), "text format"));
         CHECK(writer->endBatch() == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->beginRecord(recordIndex("Quote"), "\xFF", 1, 0, 0) == DXFG_EXECUTE_FAIL);
+        CHECK(writer.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
         CHECK(writer->close() == DXFG_EXECUTE_SUCCESSFULLY);
     }
 
