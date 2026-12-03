@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "sdk_version": "3.19.0",
+  "sdk_version": "3.20.0",
   "advanced_revision": 1,
   "features": [
     "build_info",
@@ -12,6 +12,7 @@
     "message_connectors",
     "runtime_statistics",
     "shared_event_queue",
+    "tape_writer",
     "time_series_tx_model_event_peek"
   ],
   "headers": [
@@ -193,6 +194,10 @@
     },
     {
       "name": "dxfg_v4_system.h",
+      "tier": "basic"
+    },
+    {
+      "name": "dxfg_v4_tape.h",
       "tier": "basic"
     }
   ],
@@ -31952,6 +31957,134 @@
       "threads": "unknown"
     },
     {
+      "name": "dxfg_v4_LoginHandler_new",
+      "header": "dxfg_v4_endpoint.h",
+      "tier": "experimental",
+      "since": "3.20.0",
+      "deprecated": null,
+      "returns": {
+        "type": "int32_t"
+      },
+      "parameters": [
+        {
+          "name": "thread",
+          "type": "graal_isolatethread_t *",
+          "out": false
+        },
+        {
+          "name": "name",
+          "type": "const char *",
+          "out": false
+        },
+        {
+          "name": "initial_token",
+          "type": "dxfg_v4_auth_token_t *",
+          "out": false
+        },
+        {
+          "name": "user_func",
+          "type": "dxfg_v4_login_handler_func",
+          "out": false
+        },
+        {
+          "name": "user_data",
+          "type": "void *",
+          "out": false
+        },
+        {
+          "name": "handler",
+          "type": "dxfg_v4_login_handler_t **",
+          "out": true,
+          "release": "dxfg_v4_JavaObjectHandler_release"
+        }
+      ],
+      "threads": "unknown"
+    },
+    {
+      "name": "dxfg_v4_LoginHandler_setToken",
+      "header": "dxfg_v4_endpoint.h",
+      "tier": "experimental",
+      "since": "3.20.0",
+      "deprecated": null,
+      "returns": {
+        "type": "int32_t"
+      },
+      "parameters": [
+        {
+          "name": "thread",
+          "type": "graal_isolatethread_t *",
+          "out": false
+        },
+        {
+          "name": "handler",
+          "type": "dxfg_v4_login_handler_t *",
+          "out": false
+        },
+        {
+          "name": "token",
+          "type": "dxfg_v4_auth_token_t *",
+          "out": false
+        }
+      ],
+      "threads": "unknown"
+    },
+    {
+      "name": "dxfg_v4_LoginRequest_complete",
+      "header": "dxfg_v4_endpoint.h",
+      "tier": "experimental",
+      "since": "3.20.0",
+      "deprecated": null,
+      "returns": {
+        "type": "int32_t"
+      },
+      "parameters": [
+        {
+          "name": "thread",
+          "type": "graal_isolatethread_t *",
+          "out": false
+        },
+        {
+          "name": "request",
+          "type": "dxfg_v4_login_request_t *",
+          "out": false
+        },
+        {
+          "name": "token",
+          "type": "dxfg_v4_auth_token_t *",
+          "out": false
+        }
+      ],
+      "threads": "unknown"
+    },
+    {
+      "name": "dxfg_v4_LoginRequest_fail",
+      "header": "dxfg_v4_endpoint.h",
+      "tier": "experimental",
+      "since": "3.20.0",
+      "deprecated": null,
+      "returns": {
+        "type": "int32_t"
+      },
+      "parameters": [
+        {
+          "name": "thread",
+          "type": "graal_isolatethread_t *",
+          "out": false
+        },
+        {
+          "name": "request",
+          "type": "dxfg_v4_login_request_t *",
+          "out": false
+        },
+        {
+          "name": "message",
+          "type": "const char *",
+          "out": false
+        }
+      ],
+      "threads": "unknown"
+    },
+    {
       "name": "dxfg_v4_MessageConnectorListener_new",
       "header": "dxfg_v4_message_connector.h",
       "tier": "experimental",
@@ -39941,6 +40074,624 @@
       "threads": "unknown"
     },
     {
+      "name": "dxfg_v4_tape_find_record",
+      "header": "dxfg_v4_tape.h",
+      "tier": "experimental",
+      "since": "3.20.0",
+      "deprecated": null,
+      "returns": {
+        "type": "int32_t"
+      },
+      "parameters": [
+        {
+          "name": "name",
+          "type": "const char *",
+          "out": false
+        },
+        {
+          "name": "record",
+          "type": "int32_t *",
+          "out": true
+        }
+      ],
+      "threads": "unknown"
+    },
+    {
+      "name": "dxfg_v4_tape_get_field_count",
+      "header": "dxfg_v4_tape.h",
+      "tier": "experimental",
+      "since": "3.20.0",
+      "deprecated": null,
+      "returns": {
+        "type": "int32_t"
+      },
+      "parameters": [
+        {
+          "name": "record",
+          "type": "int32_t",
+          "out": false
+        },
+        {
+          "name": "count",
+          "type": "int32_t *",
+          "out": true
+        }
+      ],
+      "threads": "unknown"
+    },
+    {
+      "name": "dxfg_v4_tape_get_field_name",
+      "header": "dxfg_v4_tape.h",
+      "tier": "experimental",
+      "since": "3.20.0",
+      "deprecated": null,
+      "returns": {
+        "type": "int32_t"
+      },
+      "parameters": [
+        {
+          "name": "record",
+          "type": "int32_t",
+          "out": false
+        },
+        {
+          "name": "field",
+          "type": "int32_t",
+          "out": false
+        },
+        {
+          "name": "name",
+          "type": "const char **",
+          "out": true,
+          "release": "unknown"
+        }
+      ],
+      "threads": "unknown"
+    },
+    {
+      "name": "dxfg_v4_tape_get_field_serial_type",
+      "header": "dxfg_v4_tape.h",
+      "tier": "experimental",
+      "since": "3.20.0",
+      "deprecated": null,
+      "returns": {
+        "type": "int32_t"
+      },
+      "parameters": [
+        {
+          "name": "record",
+          "type": "int32_t",
+          "out": false
+        },
+        {
+          "name": "field",
+          "type": "int32_t",
+          "out": false
+        },
+        {
+          "name": "serialType",
+          "type": "int32_t *",
+          "out": true
+        }
+      ],
+      "threads": "unknown"
+    },
+    {
+      "name": "dxfg_v4_tape_get_qd_version",
+      "header": "dxfg_v4_tape.h",
+      "tier": "experimental",
+      "since": "3.20.0",
+      "deprecated": null,
+      "returns": {
+        "type": "int32_t"
+      },
+      "parameters": [
+        {
+          "name": "version",
+          "type": "const char **",
+          "out": true,
+          "release": "unknown"
+        }
+      ],
+      "threads": "unknown"
+    },
+    {
+      "name": "dxfg_v4_tape_get_record_count",
+      "header": "dxfg_v4_tape.h",
+      "tier": "experimental",
+      "since": "3.20.0",
+      "deprecated": null,
+      "returns": {
+        "type": "int32_t"
+      },
+      "parameters": [
+        {
+          "name": "count",
+          "type": "int32_t *",
+          "out": true
+        }
+      ],
+      "threads": "unknown"
+    },
+    {
+      "name": "dxfg_v4_tape_get_record_name",
+      "header": "dxfg_v4_tape.h",
+      "tier": "experimental",
+      "since": "3.20.0",
+      "deprecated": null,
+      "returns": {
+        "type": "int32_t"
+      },
+      "parameters": [
+        {
+          "name": "record",
+          "type": "int32_t",
+          "out": false
+        },
+        {
+          "name": "name",
+          "type": "const char **",
+          "out": true,
+          "release": "unknown"
+        }
+      ],
+      "threads": "unknown"
+    },
+    {
+      "name": "dxfg_v4_tape_is_available",
+      "header": "dxfg_v4_tape.h",
+      "tier": "experimental",
+      "since": "3.20.0",
+      "deprecated": null,
+      "returns": {
+        "type": "int32_t"
+      },
+      "parameters": [
+        {
+          "name": "available",
+          "type": "int32_t *",
+          "out": true
+        }
+      ],
+      "threads": "unknown"
+    },
+    {
+      "name": "dxfg_v4_tape_writer_begin_record",
+      "header": "dxfg_v4_tape.h",
+      "tier": "experimental",
+      "since": "3.20.0",
+      "deprecated": null,
+      "returns": {
+        "type": "int32_t"
+      },
+      "parameters": [
+        {
+          "name": "writer",
+          "type": "dxfg_v4_tape_writer_t *",
+          "out": false
+        },
+        {
+          "name": "record",
+          "type": "int32_t",
+          "out": false
+        },
+        {
+          "name": "symbol",
+          "type": "const char *",
+          "out": false
+        },
+        {
+          "name": "symbolLength",
+          "type": "int32_t",
+          "out": false
+        },
+        {
+          "name": "eventFlags",
+          "type": "int32_t",
+          "out": false
+        },
+        {
+          "name": "timeMillis",
+          "type": "int64_t",
+          "out": false
+        }
+      ],
+      "threads": "unknown"
+    },
+    {
+      "name": "dxfg_v4_tape_writer_close",
+      "header": "dxfg_v4_tape.h",
+      "tier": "experimental",
+      "since": "3.20.0",
+      "deprecated": null,
+      "returns": {
+        "type": "int32_t"
+      },
+      "parameters": [
+        {
+          "name": "writer",
+          "type": "dxfg_v4_tape_writer_t *",
+          "out": false
+        }
+      ],
+      "threads": "unknown"
+    },
+    {
+      "name": "dxfg_v4_tape_writer_end_batch",
+      "header": "dxfg_v4_tape.h",
+      "tier": "experimental",
+      "since": "3.20.0",
+      "deprecated": null,
+      "returns": {
+        "type": "int32_t"
+      },
+      "parameters": [
+        {
+          "name": "writer",
+          "type": "dxfg_v4_tape_writer_t *",
+          "out": false
+        }
+      ],
+      "threads": "unknown"
+    },
+    {
+      "name": "dxfg_v4_tape_writer_end_record",
+      "header": "dxfg_v4_tape.h",
+      "tier": "experimental",
+      "since": "3.20.0",
+      "deprecated": null,
+      "returns": {
+        "type": "int32_t"
+      },
+      "parameters": [
+        {
+          "name": "writer",
+          "type": "dxfg_v4_tape_writer_t *",
+          "out": false
+        }
+      ],
+      "threads": "unknown"
+    },
+    {
+      "name": "dxfg_v4_tape_writer_find_field",
+      "header": "dxfg_v4_tape.h",
+      "tier": "experimental",
+      "since": "3.20.0",
+      "deprecated": null,
+      "returns": {
+        "type": "int32_t"
+      },
+      "parameters": [
+        {
+          "name": "writer",
+          "type": "dxfg_v4_tape_writer_t *",
+          "out": false
+        },
+        {
+          "name": "record",
+          "type": "int32_t",
+          "out": false
+        },
+        {
+          "name": "name",
+          "type": "const char *",
+          "out": false
+        },
+        {
+          "name": "field",
+          "type": "int32_t *",
+          "out": true
+        }
+      ],
+      "threads": "unknown"
+    },
+    {
+      "name": "dxfg_v4_tape_writer_find_fields",
+      "header": "dxfg_v4_tape.h",
+      "tier": "experimental",
+      "since": "3.20.0",
+      "deprecated": null,
+      "returns": {
+        "type": "int32_t"
+      },
+      "parameters": [
+        {
+          "name": "writer",
+          "type": "dxfg_v4_tape_writer_t *",
+          "out": false
+        },
+        {
+          "name": "record",
+          "type": "int32_t",
+          "out": false
+        },
+        {
+          "name": "names",
+          "type": "const char * const *",
+          "out": false
+        },
+        {
+          "name": "count",
+          "type": "int32_t",
+          "out": false
+        },
+        {
+          "name": "fields",
+          "type": "int32_t *",
+          "out": true
+        }
+      ],
+      "threads": "unknown"
+    },
+    {
+      "name": "dxfg_v4_tape_writer_get_error",
+      "header": "dxfg_v4_tape.h",
+      "tier": "experimental",
+      "since": "3.20.0",
+      "deprecated": null,
+      "returns": {
+        "type": "int32_t"
+      },
+      "parameters": [
+        {
+          "name": "writer",
+          "type": "dxfg_v4_tape_writer_t *",
+          "out": false
+        },
+        {
+          "name": "message",
+          "type": "char *",
+          "out": false
+        },
+        {
+          "name": "messageSize",
+          "type": "int32_t",
+          "out": false
+        },
+        {
+          "name": "code",
+          "type": "int32_t *",
+          "out": true
+        }
+      ],
+      "threads": "unknown"
+    },
+    {
+      "name": "dxfg_v4_tape_writer_open",
+      "header": "dxfg_v4_tape.h",
+      "tier": "experimental",
+      "since": "3.20.0",
+      "deprecated": null,
+      "returns": {
+        "type": "int32_t"
+      },
+      "parameters": [
+        {
+          "name": "address",
+          "type": "const char *",
+          "out": false
+        },
+        {
+          "name": "error",
+          "type": "char *",
+          "out": false
+        },
+        {
+          "name": "errorSize",
+          "type": "int32_t",
+          "out": false
+        },
+        {
+          "name": "writer",
+          "type": "dxfg_v4_tape_writer_t **",
+          "out": true,
+          "release": "dxfg_v4_tape_writer_release"
+        }
+      ],
+      "threads": "unknown"
+    },
+    {
+      "name": "dxfg_v4_tape_writer_release",
+      "header": "dxfg_v4_tape.h",
+      "tier": "experimental",
+      "since": "3.20.0",
+      "deprecated": null,
+      "returns": {
+        "type": "int32_t"
+      },
+      "parameters": [
+        {
+          "name": "writer",
+          "type": "dxfg_v4_tape_writer_t *",
+          "out": false
+        }
+      ],
+      "threads": "unknown"
+    },
+    {
+      "name": "dxfg_v4_tape_writer_set_double",
+      "header": "dxfg_v4_tape.h",
+      "tier": "experimental",
+      "since": "3.20.0",
+      "deprecated": null,
+      "returns": {
+        "type": "int32_t"
+      },
+      "parameters": [
+        {
+          "name": "writer",
+          "type": "dxfg_v4_tape_writer_t *",
+          "out": false
+        },
+        {
+          "name": "field",
+          "type": "int32_t",
+          "out": false
+        },
+        {
+          "name": "value",
+          "type": "double",
+          "out": false
+        }
+      ],
+      "threads": "unknown"
+    },
+    {
+      "name": "dxfg_v4_tape_writer_set_int",
+      "header": "dxfg_v4_tape.h",
+      "tier": "experimental",
+      "since": "3.20.0",
+      "deprecated": null,
+      "returns": {
+        "type": "int32_t"
+      },
+      "parameters": [
+        {
+          "name": "writer",
+          "type": "dxfg_v4_tape_writer_t *",
+          "out": false
+        },
+        {
+          "name": "field",
+          "type": "int32_t",
+          "out": false
+        },
+        {
+          "name": "value",
+          "type": "int32_t",
+          "out": false
+        }
+      ],
+      "threads": "unknown"
+    },
+    {
+      "name": "dxfg_v4_tape_writer_set_long",
+      "header": "dxfg_v4_tape.h",
+      "tier": "experimental",
+      "since": "3.20.0",
+      "deprecated": null,
+      "returns": {
+        "type": "int32_t"
+      },
+      "parameters": [
+        {
+          "name": "writer",
+          "type": "dxfg_v4_tape_writer_t *",
+          "out": false
+        },
+        {
+          "name": "field",
+          "type": "int32_t",
+          "out": false
+        },
+        {
+          "name": "value",
+          "type": "int64_t",
+          "out": false
+        }
+      ],
+      "threads": "unknown"
+    },
+    {
+      "name": "dxfg_v4_tape_writer_set_string",
+      "header": "dxfg_v4_tape.h",
+      "tier": "experimental",
+      "since": "3.20.0",
+      "deprecated": null,
+      "returns": {
+        "type": "int32_t"
+      },
+      "parameters": [
+        {
+          "name": "writer",
+          "type": "dxfg_v4_tape_writer_t *",
+          "out": false
+        },
+        {
+          "name": "field",
+          "type": "int32_t",
+          "out": false
+        },
+        {
+          "name": "value",
+          "type": "const char *",
+          "out": false
+        },
+        {
+          "name": "length",
+          "type": "int32_t",
+          "out": false
+        }
+      ],
+      "threads": "unknown"
+    },
+    {
+      "name": "dxfg_v4_tape_writer_set_wide_decimal",
+      "header": "dxfg_v4_tape.h",
+      "tier": "experimental",
+      "since": "3.20.0",
+      "deprecated": null,
+      "returns": {
+        "type": "int32_t"
+      },
+      "parameters": [
+        {
+          "name": "writer",
+          "type": "dxfg_v4_tape_writer_t *",
+          "out": false
+        },
+        {
+          "name": "field",
+          "type": "int32_t",
+          "out": false
+        },
+        {
+          "name": "raw",
+          "type": "int64_t",
+          "out": false
+        }
+      ],
+      "threads": "unknown"
+    },
+    {
+      "name": "dxfg_v4_tape_writer_write_batch",
+      "header": "dxfg_v4_tape.h",
+      "tier": "experimental",
+      "since": "3.20.0",
+      "deprecated": null,
+      "returns": {
+        "type": "int32_t"
+      },
+      "parameters": [
+        {
+          "name": "writer",
+          "type": "dxfg_v4_tape_writer_t *",
+          "out": false
+        },
+        {
+          "name": "records",
+          "type": "const dxfg_v4_tape_record_t *",
+          "out": false
+        },
+        {
+          "name": "count",
+          "type": "int32_t",
+          "out": false
+        },
+        {
+          "name": "errors",
+          "type": "int32_t *",
+          "out": true
+        },
+        {
+          "name": "failedCount",
+          "type": "int32_t *",
+          "out": true
+        }
+      ],
+      "threads": "unknown"
+    },
+    {
       "name": "dxfg_v4_throw_exception",
       "header": "dxfg_v4_javac.h",
       "tier": "stable",
@@ -44351,6 +45102,58 @@
       "type": "dxfg_logging_listener_t"
     },
     {
+      "name": "dxfg_v4_login_handler_func",
+      "header": "dxfg_v4_endpoint.h",
+      "tier": "experimental",
+      "since": "3.20.0",
+      "kind": "function_pointer",
+      "type": "void",
+      "parameters": [
+        {
+          "name": "thread",
+          "type": "graal_isolatethread_t *"
+        },
+        {
+          "name": "request",
+          "type": "dxfg_v4_login_request_t *"
+        },
+        {
+          "name": "reason",
+          "type": "const char *"
+        },
+        {
+          "name": "user_data",
+          "type": "void *"
+        }
+      ]
+    },
+    {
+      "name": "dxfg_v4_login_handler_t",
+      "header": "dxfg_v4_endpoint.h",
+      "tier": "experimental",
+      "since": "3.20.0",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "handler",
+          "type": "dxfg_java_object_handler"
+        }
+      ]
+    },
+    {
+      "name": "dxfg_v4_login_request_t",
+      "header": "dxfg_v4_endpoint.h",
+      "tier": "experimental",
+      "since": "3.20.0",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "handler",
+          "type": "dxfg_java_object_handler"
+        }
+      ]
+    },
+    {
       "name": "dxfg_v4_market_event_t",
       "header": "dxfg_v4_events.h",
       "tier": "stable",
@@ -45183,6 +45986,80 @@
       ]
     },
     {
+      "name": "dxfg_v4_tape_record_t",
+      "header": "dxfg_v4_tape.h",
+      "tier": "experimental",
+      "since": "3.20.0",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "struct_size",
+          "type": "int32_t"
+        },
+        {
+          "name": "record",
+          "type": "int32_t"
+        },
+        {
+          "name": "symbol",
+          "type": "const char *"
+        },
+        {
+          "name": "symbol_length",
+          "type": "int32_t"
+        },
+        {
+          "name": "event_flags",
+          "type": "int32_t"
+        },
+        {
+          "name": "time_millis",
+          "type": "int64_t"
+        },
+        {
+          "name": "instrument_id",
+          "type": "int64_t"
+        },
+        {
+          "name": "flags",
+          "type": "int32_t"
+        },
+        {
+          "name": "value_count",
+          "type": "int32_t"
+        },
+        {
+          "name": "values",
+          "type": "const dxfg_v4_tape_value_t *"
+        }
+      ]
+    },
+    {
+      "name": "dxfg_v4_tape_value_t",
+      "header": "dxfg_v4_tape.h",
+      "tier": "experimental",
+      "since": "3.20.0",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "value",
+          "type": "int64_t"
+        },
+        {
+          "name": "string",
+          "type": "const char *"
+        }
+      ]
+    },
+    {
+      "name": "dxfg_v4_tape_writer_t",
+      "header": "dxfg_v4_tape.h",
+      "tier": "experimental",
+      "since": "3.20.0",
+      "kind": "alias",
+      "type": "struct dxfg_v4_tape_writer_t"
+    },
+    {
       "name": "dxfg_v4_text_configuration_t",
       "header": "dxfg_v4_events.h",
       "tier": "stable",
@@ -45553,6 +46430,13 @@
       "value": "\"shared_event_queue\""
     },
     {
+      "name": "DXFG_V4_FEATURE_TAPE_WRITER",
+      "header": "dxfg_v4_system.h",
+      "tier": "experimental",
+      "since": "3.20.0",
+      "value": "\"tape_writer\""
+    },
+    {
       "name": "DXFG_V4_FEATURE_TIME_SERIES_TX_MODEL_EVENT_PEEK",
       "header": "dxfg_v4_system.h",
       "tier": "experimental",
@@ -45607,6 +46491,48 @@
       "tier": "stable",
       "since": "3.14.0",
       "value": "((int32_t)2)"
+    },
+    {
+      "name": "DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT",
+      "header": "dxfg_v4_tape.h",
+      "tier": "experimental",
+      "since": "3.20.0",
+      "value": "1"
+    },
+    {
+      "name": "DXFG_V4_TAPE_ERROR_INVALID_STATE",
+      "header": "dxfg_v4_tape.h",
+      "tier": "experimental",
+      "since": "3.20.0",
+      "value": "2"
+    },
+    {
+      "name": "DXFG_V4_TAPE_ERROR_IO",
+      "header": "dxfg_v4_tape.h",
+      "tier": "experimental",
+      "since": "3.20.0",
+      "value": "3"
+    },
+    {
+      "name": "DXFG_V4_TAPE_ERROR_NONE",
+      "header": "dxfg_v4_tape.h",
+      "tier": "experimental",
+      "since": "3.20.0",
+      "value": "0"
+    },
+    {
+      "name": "DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY",
+      "header": "dxfg_v4_tape.h",
+      "tier": "experimental",
+      "since": "3.20.0",
+      "value": "4"
+    },
+    {
+      "name": "DXFG_V4_TAPE_RECORD_DISCARDED",
+      "header": "dxfg_v4_tape.h",
+      "tier": "experimental",
+      "since": "3.20.0",
+      "value": "1"
     }
   ]
 }
