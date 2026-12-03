@@ -34,6 +34,7 @@ var group__V4__System =
     [ "DXFG_V4_FEATURE_MESSAGE_CONNECTORS", "group__V4__System.html#ga9d4a7c677cef2f7f5a0e0a23fed0012f", null ],
     [ "DXFG_V4_FEATURE_RUNTIME_STATISTICS", "group__V4__System.html#gaee725d60e625e3ccb1e4874296cf1e70", null ],
     [ "DXFG_V4_FEATURE_SHARED_EVENT_QUEUE", "group__V4__System.html#gad1d9a26203f86a4889b8f64899a377d4", null ],
+    [ "DXFG_V4_FEATURE_TAPE_WRITER", "group__V4__System.html#ga14b57f4c0ed9931f79816bf0ef949d58", null ],
     [ "DXFG_V4_FEATURE_TIME_SERIES_TX_MODEL_EVENT_PEEK", "group__V4__System.html#ga01ee98b18304011b23875d4b68f22338", null ],
     [ "dxfg_v4_runtime_stats_t", "group__V4__System.html#ga3394b9a0ce36c1c8ac97f49de45c12c5", null ],
     [ "dxfg_v4_system_close_all_and_await_termination", "group__V4__System.html#ga6724b7ccea9b2938c315f3771ef9ce8a", null ],

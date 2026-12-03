@@ -197,6 +197,8 @@ var NAVTREEINDEX0 =
 "dxfg__v4__subscription__controller_8h_source.html":[5,0,1,0,0,0,43],
 "dxfg__v4__system_8h.html":[5,0,1,0,0,0,44],
 "dxfg__v4__system_8h_source.html":[5,0,1,0,0,0,44],
+"dxfg__v4__tape_8h.html":[5,0,1,0,0,0,45],
+"dxfg__v4__tape_8h_source.html":[5,0,1,0,0,0,45],
 "experimental.html":[2],
 "files.html":[5,0],
 "functions.html":[4,2,0],
@@ -247,7 +249,5 @@ var NAVTREEINDEX0 =
 "functions_vars_t.html":[4,2,1,20],
 "functions_vars_u.html":[4,2,1,21],
 "functions_vars_v.html":[4,2,1,22],
-"functions_vars_w.html":[4,2,1,23],
-"functions_vars_y.html":[4,2,1,24],
-"functions_w.html":[4,2,0,23]
+"functions_vars_w.html":[4,2,1,23]
 };

@@ -1,8 +1,12 @@
 var searchData=
 [
-  ['passes_0',['What the caller passes',['../wrapper_ownership.html#wrapper_ownership_passed',1,'']]],
-  ['pools_1',['Events and pools',['../wrapper_nettest.html#wrapper_nettest_events',1,'']]],
-  ['prometheus_20and_20grafana_2',['Prometheus and Grafana',['../wrapper_nettest.html#wrapper_nettest_monitoring',1,'']]],
-  ['prove_3',['prove',['../wrapper_kit.html#wrapper_kit_limits',1,'What the kit cannot prove'],['../wrapper_nettest.html#wrapper_nettest_tests',1,'What the tests of a tool prove']]],
-  ['proves_4',['What the kit proves',['../wrapper_kit.html#wrapper_kit_proves',1,'']]]
+  ['objects_0',['Lifetimes of objects',['../wrapper_ownership.html#wrapper_ownership_lifetimes',1,'']]],
+  ['of_20a_20tool_20prove_1',['What the tests of a tool prove',['../wrapper_nettest.html#wrapper_nettest_tests',1,'']]],
+  ['of_20data_2',['Delivery of data',['../wrapper_delivery.html',1,'wrapper_guide']]],
+  ['of_20objects_3',['Lifetimes of objects',['../wrapper_ownership.html#wrapper_ownership_lifetimes',1,'']]],
+  ['of_20writing_4',['Which way of writing',['../wrapper_tape.html#wrapper_tape_ways',1,'']]],
+  ['outcomes_5',['Return codes and outcomes',['../wrapper_outcomes.html',1,'wrapper_guide']]],
+  ['outcomes_20that_20are_20not_20errors_6',['Outcomes that are not errors',['../wrapper_outcomes.html#wrapper_outcomes_waiting',1,'']]],
+  ['output_20lines_7',['Output lines',['../wrapper_nettest.html#wrapper_nettest_lines',1,'']]],
+  ['ownership_20and_20lifetimes_8',['Ownership and lifetimes',['../wrapper_ownership.html',1,'wrapper_guide']]]
 ];

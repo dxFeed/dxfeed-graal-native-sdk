@@ -29,6 +29,14 @@ var wrapper_guide =
       [ "Event loops", "wrapper_delivery.html#wrapper_delivery_ready", null ],
       [ "Listeners", "wrapper_delivery.html#wrapper_delivery_listeners", null ]
     ] ],
+    [ "Tape writer", "wrapper_tape.html", [
+      [ "Binding", "wrapper_tape.html#wrapper_tape_binding", null ],
+      [ "Which way of writing", "wrapper_tape.html#wrapper_tape_ways", null ],
+      [ "Records and fields", "wrapper_tape.html#wrapper_tape_fields", null ],
+      [ "The batch call", "wrapper_tape.html#wrapper_tape_batch", null ],
+      [ "Threads and lifetime", "wrapper_tape.html#wrapper_tape_lifetime", null ],
+      [ "Not supported", "wrapper_tape.html#wrapper_tape_unsupported", null ]
+    ] ],
     [ "The conformance kit", "wrapper_kit.html", [
       [ "What the kit proves", "wrapper_kit.html#wrapper_kit_proves", null ],
       [ "What the kit cannot prove", "wrapper_kit.html#wrapper_kit_limits", null ],

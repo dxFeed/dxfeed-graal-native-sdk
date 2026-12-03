@@ -25,7 +25,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;3.19.0</span>
+   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;3.20.0</span>
    </div>
   </td>
  </tr>
@@ -115,6 +115,13 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('group__V4__End
 <p>The v4 functions and type names of the group <a class="el" href="group__Endpoint.html" title="Endpoint">Endpoint</a>. Every function returns <a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> and writes its result to a <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> parameter, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>.  
 <a href="#details">More...</a></p>
 <table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-nested-classes" class="groupheader"><a id="nested-classes" name="nested-classes"></a>
+Data Structures</h2></td></tr>
+<tr class="memitem:dxfg_5Fv4_5Flogin_5Fhandler_5Ft" id="r_dxfg_5Fv4_5Flogin_5Fhandler_5Ft"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structdxfg__v4__login__handler__t.html">dxfg_v4_login_handler_t</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">The handle of a login handler (<a class="el" href="#gad635137d023ca11fb21b3ffec73b8d7b" title="Creates a login handler: a named source of the tokens of the connections, which can renew a token wit...">dxfg_v4_LoginHandler_new()</a>).  <a href="structdxfg__v4__login__handler__t.html#details">More...</a><br /></td></tr>
+<tr class="memitem:dxfg_5Fv4_5Flogin_5Frequest_5Ft" id="r_dxfg_5Fv4_5Flogin_5Frequest_5Ft"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structdxfg__v4__login__request__t.html">dxfg_v4_login_request_t</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">The handle of a login request: a server asked a login handler for a token (<a class="el" href="#gaca8a2324908cc4166dbbc3dc699bbde9" title="The function of a login handler (dxfg_v4_LoginHandler_new()): a server asks for a login.">dxfg_v4_login_handler_func</a>).  <a href="structdxfg__v4__login__request__t.html#details">More...</a><br /></td></tr>
+</table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-typedef-members" class="groupheader"><a id="typedef-members" name="typedef-members"></a>
 Typedefs</h2></td></tr>
 <tr class="memitem:gae3d27de390714a66060225ab49145a7d" id="r_gae3d27de390714a66060225ab49145a7d"><td class="memItemLeft">typedef <a class="el" href="structdxfg__feed__t.html">dxfg_feed_t</a>&#160;</td><td class="memItemRight"><a class="el" href="#gae3d27de390714a66060225ab49145a7d">dxfg_v4_feed_t</a></td></tr>
@@ -135,6 +142,12 @@ Typedefs</h2></td></tr>
 <tr class="memdesc:ga218a212f81253f51aa18424bee5ddaaf"><td class="mdescLeft">&#160;</td><td class="mdescRight">The state of an endpoint, see <a class="el" href="group__Endpoint.html#ga13b82663fecb65f91c804d4e42a08278" title="Returns the state of the endpoint.">dxfg_DXEndpoint_getState()</a>.     <br /></td></tr>
 <tr class="memitem:gad6bd5b078c5911e7bc00893dd20dab6d" id="r_gad6bd5b078c5911e7bc00893dd20dab6d"><td class="memItemLeft">typedef <a class="el" href="group__Endpoint.html#gaab2286f59fb9f6feefadf07c626c7439">dxfg_endpoint_state_change_listener_func</a>&#160;</td><td class="memItemRight"><a class="el" href="#gad6bd5b078c5911e7bc00893dd20dab6d">dxfg_v4_endpoint_state_change_listener_func</a></td></tr>
 <tr class="memdesc:gad6bd5b078c5911e7bc00893dd20dab6d"><td class="mdescLeft">&#160;</td><td class="mdescRight">The function of a <a class="el" href="structdxfg__endpoint__state__change__listener__t.html" title="A handle of a Java PropertyChangeListener object that reports the state changes of an endpoint; relea...">dxfg_endpoint_state_change_listener_t</a>: called when the state of the endpoint changes.     <br /></td></tr>
+<tr class="memitem:ga294fe0fddde19935f18a689b0e945ab9" id="r_ga294fe0fddde19935f18a689b0e945ab9"><td class="memItemLeft">typedef struct dxfg_v4_login_handler_t&#160;</td><td class="memItemRight"><a class="el" href="#ga294fe0fddde19935f18a689b0e945ab9">dxfg_v4_login_handler_t</a></td></tr>
+<tr class="memdesc:ga294fe0fddde19935f18a689b0e945ab9"><td class="mdescLeft">&#160;</td><td class="mdescRight">The handle of a login handler (<a class="el" href="#gad635137d023ca11fb21b3ffec73b8d7b" title="Creates a login handler: a named source of the tokens of the connections, which can renew a token wit...">dxfg_v4_LoginHandler_new()</a>).  <br /></td></tr>
+<tr class="memitem:ga9e0a0aa1c011768811bb1b5a3f95b600" id="r_ga9e0a0aa1c011768811bb1b5a3f95b600"><td class="memItemLeft">typedef struct dxfg_v4_login_request_t&#160;</td><td class="memItemRight"><a class="el" href="#ga9e0a0aa1c011768811bb1b5a3f95b600">dxfg_v4_login_request_t</a></td></tr>
+<tr class="memdesc:ga9e0a0aa1c011768811bb1b5a3f95b600"><td class="mdescLeft">&#160;</td><td class="mdescRight">The handle of a login request: a server asked a login handler for a token (<a class="el" href="#gaca8a2324908cc4166dbbc3dc699bbde9" title="The function of a login handler (dxfg_v4_LoginHandler_new()): a server asks for a login.">dxfg_v4_login_handler_func</a>).  <br /></td></tr>
+<tr class="memitem:gaca8a2324908cc4166dbbc3dc699bbde9" id="r_gaca8a2324908cc4166dbbc3dc699bbde9"><td class="memItemLeft">typedef void(*)&#160;</td><td class="memItemRight"><a class="el" href="#gaca8a2324908cc4166dbbc3dc699bbde9">dxfg_v4_login_handler_func</a>(<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="structdxfg__v4__login__request__t.html">dxfg_v4_login_request_t</a> *request, const char *reason, void *user_data)</td></tr>
+<tr class="memdesc:gaca8a2324908cc4166dbbc3dc699bbde9"><td class="mdescLeft">&#160;</td><td class="mdescRight">The function of a login handler (<a class="el" href="#gad635137d023ca11fb21b3ffec73b8d7b" title="Creates a login handler: a named source of the tokens of the connections, which can renew a token wit...">dxfg_v4_LoginHandler_new()</a>): a server asks for a login.  <br /></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-func-members" class="groupheader"><a id="func-members" name="func-members"></a>
 Functions</h2></td></tr>
@@ -208,6 +221,14 @@ Functions</h2></td></tr>
 <tr class="memdesc:ga44a621db6b89cb300a9f5644f73538a0"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns the aggregation period that the servers apply, over all connections of the endpoint.  <br /></td></tr>
 <tr class="memitem:ga71f21cf3ecafeab2c3e2628d78966eb3" id="r_ga71f21cf3ecafeab2c3e2628d78966eb3"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga71f21cf3ecafeab2c3e2628d78966eb3">dxfg_v4_PropertyChangeListener_new</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="#gad6bd5b078c5911e7bc00893dd20dab6d">dxfg_v4_endpoint_state_change_listener_func</a> user_func, void *user_data, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="#gaaaa05ebe450382c5c69d313b67e9da6b">dxfg_v4_endpoint_state_change_listener_t</a> **listener)</td></tr>
 <tr class="memdesc:ga71f21cf3ecafeab2c3e2628d78966eb3"><td class="mdescLeft">&#160;</td><td class="mdescRight">Creates a new endpoint state change listener.  <br /></td></tr>
+<tr class="memitem:gad635137d023ca11fb21b3ffec73b8d7b" id="r_gad635137d023ca11fb21b3ffec73b8d7b"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#gad635137d023ca11fb21b3ffec73b8d7b">dxfg_v4_LoginHandler_new</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, const char *name, <a class="el" href="group__V4__Javac.html#ga56b5876063319ce2a6342321550bf194">dxfg_v4_auth_token_t</a> *initial_token, <a class="el" href="#gaca8a2324908cc4166dbbc3dc699bbde9">dxfg_v4_login_handler_func</a> user_func, void *user_data, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="structdxfg__v4__login__handler__t.html">dxfg_v4_login_handler_t</a> **handler)</td></tr>
+<tr class="memdesc:gad635137d023ca11fb21b3ffec73b8d7b"><td class="mdescLeft">&#160;</td><td class="mdescRight">Creates a login handler: a named source of the tokens of the connections, which can renew a token without a restart.  <br /></td></tr>
+<tr class="memitem:gaa8f50193e3fe8222ed6213a5ae6c50b2" id="r_gaa8f50193e3fe8222ed6213a5ae6c50b2"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#gaa8f50193e3fe8222ed6213a5ae6c50b2">dxfg_v4_LoginHandler_setToken</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="structdxfg__v4__login__handler__t.html">dxfg_v4_login_handler_t</a> *handler, <a class="el" href="group__V4__Javac.html#ga56b5876063319ce2a6342321550bf194">dxfg_v4_auth_token_t</a> *token)</td></tr>
+<tr class="memdesc:gaa8f50193e3fe8222ed6213a5ae6c50b2"><td class="mdescLeft">&#160;</td><td class="mdescRight">Replaces the current token of a login handler, e.g. before the token expires.  <br /></td></tr>
+<tr class="memitem:gaf2c5ab1618abdef02db0ab2aa801466c" id="r_gaf2c5ab1618abdef02db0ab2aa801466c"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#gaf2c5ab1618abdef02db0ab2aa801466c">dxfg_v4_LoginRequest_complete</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="structdxfg__v4__login__request__t.html">dxfg_v4_login_request_t</a> *request, <a class="el" href="group__V4__Javac.html#ga56b5876063319ce2a6342321550bf194">dxfg_v4_auth_token_t</a> *token)</td></tr>
+<tr class="memdesc:gaf2c5ab1618abdef02db0ab2aa801466c"><td class="mdescLeft">&#160;</td><td class="mdescRight">Answers a login request with a token.  <br /></td></tr>
+<tr class="memitem:gac267d491f6051fa47ed9fd30e3351529" id="r_gac267d491f6051fa47ed9fd30e3351529"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#gac267d491f6051fa47ed9fd30e3351529">dxfg_v4_LoginRequest_fail</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="structdxfg__v4__login__request__t.html">dxfg_v4_login_request_t</a> *request, const char *message)</td></tr>
+<tr class="memdesc:gac267d491f6051fa47ed9fd30e3351529"><td class="mdescLeft">&#160;</td><td class="mdescRight">Fails a login request, e.g. when no token can be obtained.  <br /></td></tr>
 </table>
 <a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
 <div class="textblock"><p>The v4 functions and type names of the group <a class="el" href="group__Endpoint.html" title="Endpoint">Endpoint</a>. Every function returns <a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> and writes its result to a <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> parameter, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </p>
@@ -363,6 +384,70 @@ Functions</h2></td></tr>
 <p>A handle of a Java DXFeed object; release it with <a class="el" href="group__Javac.html#ga923b84ec33ec668fc59c89168c832dac">dxfg_JavaObjectHandler_release()</a>.    </p>
 <p>Get the feed of the default endpoint with <a class="el" href="group__Feed.html#gaf58305d5eae803a500d155403c5aab00" title="Returns the feed of the default endpoint of the process.">dxfg_DXFeed_getInstance()</a> or the feed of an endpoint with <a class="el" href="group__Endpoint.html#gabcaa6f329546a0d1c0f550fce6b679b2" title="Returns the feed of the endpoint.">dxfg_DXEndpoint_getFeed()</a>. Releasing the handle does not close the endpoint of the feed.</p>
 <p><a href="https://docs.dxfeed.com/dxfeed/api/com/dxfeed/api/DXFeed.html">Javadoc</a>    </p>
+
+</div>
+</div>
+<a id="gaca8a2324908cc4166dbbc3dc699bbde9" name="gaca8a2324908cc4166dbbc3dc699bbde9"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#gaca8a2324908cc4166dbbc3dc699bbde9">&#9670;&#160;</a></span>dxfg_v4_login_handler_func</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">typedef void(*) dxfg_v4_login_handler_func(<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="structdxfg__v4__login__request__t.html">dxfg_v4_login_request_t</a> *request, const char *reason, void *user_data)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>The function of a login handler (<a class="el" href="#gad635137d023ca11fb21b3ffec73b8d7b" title="Creates a login handler: a named source of the tokens of the connections, which can renew a token wit...">dxfg_v4_LoginHandler_new()</a>): a server asks for a login. </p>
+<p>It is called when a connection of an address that selects the handler has no token to send (the handler has no current token) or the server rejected the token that was sent. The function answers the request with <a class="el" href="#gaf2c5ab1618abdef02db0ab2aa801466c" title="Answers a login request with a token.">dxfg_v4_LoginRequest_complete()</a> or <a class="el" href="#gac267d491f6051fa47ed9fd30e3351529" title="Fails a login request, e.g. when no token can be obtained.">dxfg_v4_LoginRequest_fail()</a>, during the call or later from any thread attached to the isolate. It must not block: it runs on the thread that reads the connection, which receives nothing until the function returns. A token that takes time (an HTTP request) is fetched on another thread, which then completes the request.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">thread</td><td>The current GraalVM Isolate's thread (a thread of the connection). </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">request</td><td>The new request. The function owns the handle: release it with <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a> when it is no longer needed, before or after answering the request. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">reason</td><td>The text of the server, a NUL-terminated UTF-8 string valid during the call only, e.g. <span class="tt">LOGIN Required</span> for the first login or <span class="tt">Access denied</span> when the server rejected the token; <span class="tt">UNAUTHORIZED</span> for a dxLink server (<span class="tt">dxlink:</span> addresses), which sends it both at the first login and after a rejected token. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">user_data</td><td>The user data given to <a class="el" href="#gad635137d023ca11fb21b3ffec73b8d7b" title="Creates a login handler: a named source of the tokens of the connections, which can renew a token wit...">dxfg_v4_LoginHandler_new()</a>.</td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000003">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
+
+</div>
+</div>
+<a id="ga294fe0fddde19935f18a689b0e945ab9" name="ga294fe0fddde19935f18a689b0e945ab9"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga294fe0fddde19935f18a689b0e945ab9">&#9670;&#160;</a></span>dxfg_v4_login_handler_t</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">typedef struct dxfg_v4_login_handler_t dxfg_v4_login_handler_t</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>The handle of a login handler (<a class="el" href="#gad635137d023ca11fb21b3ffec73b8d7b" title="Creates a login handler: a named source of the tokens of the connections, which can renew a token wit...">dxfg_v4_LoginHandler_new()</a>). </p>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000001">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
+
+</div>
+</div>
+<a id="ga9e0a0aa1c011768811bb1b5a3f95b600" name="ga9e0a0aa1c011768811bb1b5a3f95b600"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga9e0a0aa1c011768811bb1b5a3f95b600">&#9670;&#160;</a></span>dxfg_v4_login_request_t</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">typedef struct dxfg_v4_login_request_t dxfg_v4_login_request_t</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>The handle of a login request: a server asked a login handler for a token (<a class="el" href="#gaca8a2324908cc4166dbbc3dc699bbde9" title="The function of a login handler (dxfg_v4_LoginHandler_new()): a server asks for a login.">dxfg_v4_login_handler_func</a>). </p>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000002">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
 
 </div>
 </div>
@@ -1673,6 +1758,189 @@ Functions</h2></td></tr>
   </dd>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown. </dd></dl>
+
+</div>
+</div>
+<a id="gad635137d023ca11fb21b3ffec73b8d7b" name="gad635137d023ca11fb21b3ffec73b8d7b"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#gad635137d023ca11fb21b3ffec73b8d7b">&#9670;&#160;</a></span>dxfg_v4_LoginHandler_new()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int32_t dxfg_v4_LoginHandler_new </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *</td>          <td class="paramname"><span class="paramname"><em>thread</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const char *</td>          <td class="paramname"><span class="paramname"><em>name</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="group__V4__Javac.html#ga56b5876063319ce2a6342321550bf194">dxfg_v4_auth_token_t</a> *</td>          <td class="paramname"><span class="paramname"><em>initial_token</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="#gaca8a2324908cc4166dbbc3dc699bbde9">dxfg_v4_login_handler_func</a></td>          <td class="paramname"><span class="paramname"><em>user_func</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">void *</td>          <td class="paramname"><span class="paramname"><em>user_data</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="structdxfg__v4__login__handler__t.html">dxfg_v4_login_handler_t</a> **</td>          <td class="paramname"><span class="paramname"><em>handler</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Creates a login handler: a named source of the tokens of the connections, which can renew a token without a restart. </p>
+<p>An address selects the handler by its name with the <span class="tt">login</span> property, e.g. <span class="tt">host:port[login=callback:&lt;name&gt;]</span>. A connect (<a class="el" href="#ga986e337894a068057555f7c130a35f97" title="Connects the endpoint to the remote address.">dxfg_v4_DXEndpoint_connect()</a>) binds the handler to the connections of the address: if no handler has that name, the connect fails with an exception that names it. A connection keeps its handler until a connect to another address (<a class="el" href="#ga8e9c8c939ba91e8373d6797380d611c9" title="Terminates all the network connections of the endpoint and initiates connecting again with the same a...">dxfg_v4_DXEndpoint_reconnect()</a> keeps it).</p>
+<p>The handler keeps a current token: the initial token, the last one given to <a class="el" href="#gaa8f50193e3fe8222ed6213a5ae6c50b2" title="Replaces the current token of a login handler, e.g. before the token expires.">dxfg_v4_LoginHandler_setToken()</a> or the token of the last completed request. Every new connection and every login request of a server sends the current token if it differs from the token sent before, without calling the function; the function is called when there is no current token or the server rejected that same token (see <a class="el" href="#gaca8a2324908cc4166dbbc3dc699bbde9" title="The function of a login handler (dxfg_v4_LoginHandler_new()): a server asks for a login.">dxfg_v4_login_handler_func</a>). A connection that is already authorized does not switch to a new token until it connects again: call <a class="el" href="#ga8e9c8c939ba91e8373d6797380d611c9" title="Terminates all the network connections of the endpoint and initiates connecting again with the same a...">dxfg_v4_DXEndpoint_reconnect()</a> after <a class="el" href="#gaa8f50193e3fe8222ed6213a5ae6c50b2" title="Replaces the current token of a login handler, e.g. before the token expires.">dxfg_v4_LoginHandler_setToken()</a> to switch at once.</p>
+<p>A <span class="tt">dxlink:</span> address selects the handler the same way and sends the value of its tokens as the dxLink AUTH token. A dxLink server asks for a login on every connection and gives the same reason after a rejected token, so each connector of such an address sends each current token once without calling the function: a later login request with the same current token (a new connection or a rejection) calls the function. A connect again with an unchanged token thus costs one call. The function cannot tell whether the server rejected the token it has: it answers with that token only when it is known to be still valid, otherwise it fetches a new one or fails the request. An answer with a rejected token is rejected again and calls the function again, until the function answers otherwise.</p>
+<p>Releasing the last handle of the handler with <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a> (or <a class="el" href="group__V4__Javac.html#ga09d3698595682688fdc61c6a55bfd181">dxfg_v4_NativeListener_deactivate()</a>) frees its name for a new handler and fails its pending requests; after the release returns the function is not running and is not called anymore, so the user data can be freed. The connections bound to a released handler still send its current token when they connect again, and every later login request of a server fails; clear the token with <a class="el" href="#gaa8f50193e3fe8222ed6213a5ae6c50b2" title="Replaces the current token of a login handler, e.g. before the token expires.">dxfg_v4_LoginHandler_setToken()</a> before the release to stop that.</p>
+<p>Java: <span class="tt">com.devexperts.qd.qtp.auth.QDLoginHandler</span>, which the SDK selects with a <span class="tt">QDLoginHandlerFactory</span> (QTP) and a <span class="tt">DxLinkLoginHandlerFactory</span> (dxLink).</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">thread</td><td>The current GraalVM Isolate's thread. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">name</td><td>The name of the handler, a NUL-terminated UTF-8 string that is not empty and has no white space and none of the characters <span class="tt">[](),</span>; the SDK copies it. The name of an existing handler is an error. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">initial_token</td><td>The initial current token or NULL for none; the SDK keeps the token, the handle stays the caller's. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">user_func</td><td>The function to call on the login requests (see <a class="el" href="#gaca8a2324908cc4166dbbc3dc699bbde9" title="The function of a login handler (dxfg_v4_LoginHandler_new()): a server asks for a login.">dxfg_v4_login_handler_func</a>); must not be NULL. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">user_data</td><td>The user data to pass to the function; the SDK does not use it. It must stay valid until the handler is deactivated. </td></tr>
+    <tr><td class="paramdir">[out]</td><td class="paramname">handler</td><td>The pointer to the variable that receives the handler (release its handle with <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a>); must not be NULL. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown.</dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000004">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
+
+</div>
+</div>
+<a id="gaa8f50193e3fe8222ed6213a5ae6c50b2" name="gaa8f50193e3fe8222ed6213a5ae6c50b2"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#gaa8f50193e3fe8222ed6213a5ae6c50b2">&#9670;&#160;</a></span>dxfg_v4_LoginHandler_setToken()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int32_t dxfg_v4_LoginHandler_setToken </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *</td>          <td class="paramname"><span class="paramname"><em>thread</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="structdxfg__v4__login__handler__t.html">dxfg_v4_login_handler_t</a> *</td>          <td class="paramname"><span class="paramname"><em>handler</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="group__V4__Javac.html#ga56b5876063319ce2a6342321550bf194">dxfg_v4_auth_token_t</a> *</td>          <td class="paramname"><span class="paramname"><em>token</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Replaces the current token of a login handler, e.g. before the token expires. </p>
+<p>Every later connection and login request of a server on the connections bound to the handler sends the new token without calling the function of the handler (see <a class="el" href="#gad635137d023ca11fb21b3ffec73b8d7b" title="Creates a login handler: a named source of the tokens of the connections, which can renew a token wit...">dxfg_v4_LoginHandler_new()</a>); a connection that is already authorized keeps working and sends the token when it connects again. A NULL token clears the current token: the next connection or login request calls the function. A request made before the call does not bring back its own token afterwards.</p>
+<p>Clearing the token of a live connection is not recommended: when the server asks that connection for a login again, QDS 3.359 can fail it with an internal error before it calls the function.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">thread</td><td>The current GraalVM Isolate's thread. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">handler</td><td>The login handler. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">token</td><td>The new current token or NULL to clear it; the SDK keeps the token, the handle stays the caller's. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown.</dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000005">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
+
+</div>
+</div>
+<a id="gaf2c5ab1618abdef02db0ab2aa801466c" name="gaf2c5ab1618abdef02db0ab2aa801466c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#gaf2c5ab1618abdef02db0ab2aa801466c">&#9670;&#160;</a></span>dxfg_v4_LoginRequest_complete()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int32_t dxfg_v4_LoginRequest_complete </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *</td>          <td class="paramname"><span class="paramname"><em>thread</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="structdxfg__v4__login__request__t.html">dxfg_v4_login_request_t</a> *</td>          <td class="paramname"><span class="paramname"><em>request</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="group__V4__Javac.html#ga56b5876063319ce2a6342321550bf194">dxfg_v4_auth_token_t</a> *</td>          <td class="paramname"><span class="paramname"><em>token</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Answers a login request with a token. </p>
+<p>The connection sends the token to the server. The token also becomes the current token of the handler, unless <a class="el" href="#gaa8f50193e3fe8222ed6213a5ae6c50b2" title="Replaces the current token of a login handler, e.g. before the token expires.">dxfg_v4_LoginHandler_setToken()</a> or another request changed the current token after this request was made. Only the first answer to a request goes to its connection; an answer after the connection closed or after the release of the handler goes to no connection, but still sets the current token by the same rule. Call it from any thread attached to the isolate, during the call of the function or later.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">thread</td><td>The current GraalVM Isolate's thread. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">request</td><td>The request (<a class="el" href="#gaca8a2324908cc4166dbbc3dc699bbde9" title="The function of a login handler (dxfg_v4_LoginHandler_new()): a server asks for a login.">dxfg_v4_login_handler_func</a>). </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">token</td><td>The token; the SDK keeps it, the handle stays the caller's. A NULL token is an error and leaves the request unanswered. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown.</dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000006">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
+
+</div>
+</div>
+<a id="gac267d491f6051fa47ed9fd30e3351529" name="gac267d491f6051fa47ed9fd30e3351529"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#gac267d491f6051fa47ed9fd30e3351529">&#9670;&#160;</a></span>dxfg_v4_LoginRequest_fail()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int32_t dxfg_v4_LoginRequest_fail </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *</td>          <td class="paramname"><span class="paramname"><em>thread</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="structdxfg__v4__login__request__t.html">dxfg_v4_login_request_t</a> *</td>          <td class="paramname"><span class="paramname"><em>request</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const char *</td>          <td class="paramname"><span class="paramname"><em>message</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Fails a login request, e.g. when no token can be obtained. </p>
+<p>The SDK logs the failure with the message. QDS 3.359 neither closes nor reconnects the connection of a failed request: it stays connected without data until the server closes it (an unauthorized connection is closed after the authentication timeout of the server, 5 minutes by default) and the connection reconnects. To try again sooner, set a token with <a class="el" href="#gaa8f50193e3fe8222ed6213a5ae6c50b2" title="Replaces the current token of a login handler, e.g. before the token expires.">dxfg_v4_LoginHandler_setToken()</a> or clear it, then call <a class="el" href="#ga8e9c8c939ba91e8373d6797380d611c9" title="Terminates all the network connections of the endpoint and initiates connecting again with the same a...">dxfg_v4_DXEndpoint_reconnect()</a>. A request that is already answered is not changed.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">thread</td><td>The current GraalVM Isolate's thread. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">request</td><td>The request (<a class="el" href="#gaca8a2324908cc4166dbbc3dc699bbde9" title="The function of a login handler (dxfg_v4_LoginHandler_new()): a server asks for a login.">dxfg_v4_login_handler_func</a>). </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">message</td><td>The message for the log, a NUL-terminated UTF-8 string or NULL; it must not contain a secret. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown.</dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000007">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
 
 </div>
 </div>

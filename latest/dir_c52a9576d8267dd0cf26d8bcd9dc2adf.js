@@ -45,6 +45,7 @@ var dir_c52a9576d8267dd0cf26d8bcd9dc2adf =
     [ "dxfg_v4_subscription.h", "dxfg__v4__subscription_8h.html", "dxfg__v4__subscription_8h" ],
     [ "dxfg_v4_subscription_controller.h", "dxfg__v4__subscription__controller_8h.html", "dxfg__v4__subscription__controller_8h" ],
     [ "dxfg_v4_system.h", "dxfg__v4__system_8h.html", "dxfg__v4__system_8h" ],
+    [ "dxfg_v4_tape.h", "dxfg__v4__tape_8h.html", "dxfg__v4__tape_8h" ],
     [ "graal_isolate.h", "graal__isolate_8h.html", "graal__isolate_8h" ],
     [ "graal_isolate_dynamic.h", "graal__isolate__dynamic_8h.html", "graal__isolate__dynamic_8h" ]
 ];

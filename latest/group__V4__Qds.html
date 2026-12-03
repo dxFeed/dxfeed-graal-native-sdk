@@ -25,7 +25,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;3.19.0</span>
+   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;3.20.0</span>
    </div>
   </td>
  </tr>
@@ -147,6 +147,8 @@ Functions</h2></td></tr>
 <p>Runs the QDS tools with the command line arguments. </p>
 <p>The first argument is the name of the tool, the others are its arguments; several tools can be run together, separated by the argument "+". The function blocks the calling thread until the tools finish. With no arguments (an empty list or NULL) it prints the usage to the standard error stream and returns <a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a>.</p>
 <p>Warning: with at least one argument the Java <span class="tt">Tools.main()</span> ends with <span class="tt">System.exit()</span>: the whole process, not only the isolate, is terminated with the exit code 0 if the tools succeeded and 1 if they failed, so the function does not return to the caller. Use it only from a process that is a launcher of a tool.</p>
+<p>Limit of the <span class="tt">connect</span> tool with a tape (<span class="tt">-t &lt;file&gt;</span>) and the stream or history contract (<span class="tt">-c stream</span>, <span class="tt">-c history</span>): when the tape falls behind the incoming data, <span class="tt">connect</span> drops the oldest records it has not written yet and goes on. QDS gives that tool no way to wait for the tape instead. The drops show up only in the log, as "Stream buffer
+overflow - N records skipped" and as a non-zero <span class="tt">Dropped:</span> in the statistics of <span class="tt">-s</span>; the tool does not fail. The default ticker contract has no such buffer: it keeps the latest value of each record by design. A text tape (<span class="tt">[format=text]</span>) is formatted several times slower in the library than on the JVM, so it falls behind at a much lower feed rate than the Java QDS tools. To record a fast feed, use a binary tape, which is faster, or the Java QDS tools, and check the log for skipped records.</p>
 <p>Java: <span class="tt">Tools.main(String[])</span>.</p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">

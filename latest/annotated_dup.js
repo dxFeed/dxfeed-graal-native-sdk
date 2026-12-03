@@ -126,6 +126,8 @@ var annotated_dup =
     [ "dxfg_v4_feed_filter_listener_t", "structdxfg__v4__feed__filter__listener__t.html", "structdxfg__v4__feed__filter__listener__t" ],
     [ "dxfg_v4_feed_filter_t", "structdxfg__v4__feed__filter__t.html", "structdxfg__v4__feed__filter__t" ],
     [ "dxfg_v4_feed_filter_tracker_t", "structdxfg__v4__feed__filter__tracker__t.html", "structdxfg__v4__feed__filter__tracker__t" ],
+    [ "dxfg_v4_login_handler_t", "structdxfg__v4__login__handler__t.html", "structdxfg__v4__login__handler__t" ],
+    [ "dxfg_v4_login_request_t", "structdxfg__v4__login__request__t.html", "structdxfg__v4__login__request__t" ],
     [ "dxfg_v4_message_connector_io_stats_t", "structdxfg__v4__message__connector__io__stats__t.html", "structdxfg__v4__message__connector__io__stats__t" ],
     [ "dxfg_v4_message_connector_list", "structdxfg__v4__message__connector__list.html", "structdxfg__v4__message__connector__list" ],
     [ "dxfg_v4_message_connector_listener_t", "structdxfg__v4__message__connector__listener__t.html", "structdxfg__v4__message__connector__listener__t" ],
@@ -136,5 +138,7 @@ var annotated_dup =
     [ "dxfg_v4_runtime_stats_t", "structdxfg__v4__runtime__stats__t.html", "structdxfg__v4__runtime__stats__t" ],
     [ "dxfg_v4_string_to_double_map_entry_list", "structdxfg__v4__string__to__double__map__entry__list.html", "structdxfg__v4__string__to__double__map__entry__list" ],
     [ "dxfg_v4_tagged_event_list", "structdxfg__v4__tagged__event__list.html", "structdxfg__v4__tagged__event__list" ],
+    [ "dxfg_v4_tape_record_t", "structdxfg__v4__tape__record__t.html", "structdxfg__v4__tape__record__t" ],
+    [ "dxfg_v4_tape_value_t", "structdxfg__v4__tape__value__t.html", "structdxfg__v4__tape__value__t" ],
     [ "dxfg_wildcard_symbol_t", "structdxfg__wildcard__symbol__t.html", "structdxfg__wildcard__symbol__t" ]
 ];

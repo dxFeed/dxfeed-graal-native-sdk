@@ -1,5 +1,11 @@
 var group__V4__Endpoint =
 [
+    [ "dxfg_v4_login_handler_t", "structdxfg__v4__login__handler__t.html", [
+      [ "handler", "structdxfg__v4__login__handler__t.html#add4354117fcb2d6f3bcf0285ea4aa1d2", null ]
+    ] ],
+    [ "dxfg_v4_login_request_t", "structdxfg__v4__login__request__t.html", [
+      [ "handler", "structdxfg__v4__login__request__t.html#a89e9e560accffd8144ef029eac559555", null ]
+    ] ],
     [ "dxfg_v4_endpoint_builder_t", "group__V4__Endpoint.html#gac44d04ec38f8a3d27efdc4cbec07fba2", null ],
     [ "dxfg_v4_endpoint_role_t", "group__V4__Endpoint.html#ga665a044001cc428f470e43137b150c10", null ],
     [ "dxfg_v4_endpoint_state_change_listener_func", "group__V4__Endpoint.html#gad6bd5b078c5911e7bc00893dd20dab6d", null ],
@@ -8,6 +14,9 @@ var group__V4__Endpoint =
     [ "dxfg_v4_endpoint_t", "group__V4__Endpoint.html#ga5eb37bb7ee67178ed74c4377562bdd43", null ],
     [ "dxfg_v4_event_clazz_list", "group__V4__Endpoint.html#ga95b0cba2a7d718929fdb4f3d325dc70b", null ],
     [ "dxfg_v4_feed_t", "group__V4__Endpoint.html#gae3d27de390714a66060225ab49145a7d", null ],
+    [ "dxfg_v4_login_handler_func", "group__V4__Endpoint.html#gaca8a2324908cc4166dbbc3dc699bbde9", null ],
+    [ "dxfg_v4_login_handler_t", "group__V4__Endpoint.html#ga294fe0fddde19935f18a689b0e945ab9", null ],
+    [ "dxfg_v4_login_request_t", "group__V4__Endpoint.html#ga9e0a0aa1c011768811bb1b5a3f95b600", null ],
     [ "dxfg_v4_publisher_t", "group__V4__Endpoint.html#gac8bbbdbedfdb5211daa60197ffb15493", null ],
     [ "dxfg_v4_DXEndpoint_addStateChangeListener", "group__V4__Endpoint.html#ga1b2d283e04f2dd4ad4b8b837f285f4d6", null ],
     [ "dxfg_v4_DXEndpoint_awaitNotConnected", "group__V4__Endpoint.html#gaca6bff5a5717e067fe599e5b4d9f99b2", null ],
@@ -43,5 +52,9 @@ var group__V4__Endpoint =
     [ "dxfg_v4_DXEndpoint_setRequestedAggregationPeriod", "group__V4__Endpoint.html#ga8bd8df5abd5e6884e161398d54ade2d8", null ],
     [ "dxfg_v4_DXEndpoint_setRequestedAggregationPeriodMillis", "group__V4__Endpoint.html#ga675cce54bf66725340ca90837592d08a", null ],
     [ "dxfg_v4_DXEndpoint_user", "group__V4__Endpoint.html#ga72ae918f0af7cda88886e838c5f6892a", null ],
+    [ "dxfg_v4_LoginHandler_new", "group__V4__Endpoint.html#gad635137d023ca11fb21b3ffec73b8d7b", null ],
+    [ "dxfg_v4_LoginHandler_setToken", "group__V4__Endpoint.html#gaa8f50193e3fe8222ed6213a5ae6c50b2", null ],
+    [ "dxfg_v4_LoginRequest_complete", "group__V4__Endpoint.html#gaf2c5ab1618abdef02db0ab2aa801466c", null ],
+    [ "dxfg_v4_LoginRequest_fail", "group__V4__Endpoint.html#gac267d491f6051fa47ed9fd30e3351529", null ],
     [ "dxfg_v4_PropertyChangeListener_new", "group__V4__Endpoint.html#ga71f21cf3ecafeab2c3e2628d78966eb3", null ]
 ];

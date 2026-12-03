@@ -45,5 +45,6 @@ var searchData=
   ['dxfg_5fv4_5fschedule_2eh_42',['dxfg_v4_schedule.h',['../dxfg__v4__schedule_8h.html',1,'']]],
   ['dxfg_5fv4_5fsubscription_2eh_43',['dxfg_v4_subscription.h',['../dxfg__v4__subscription_8h.html',1,'']]],
   ['dxfg_5fv4_5fsubscription_5fcontroller_2eh_44',['dxfg_v4_subscription_controller.h',['../dxfg__v4__subscription__controller_8h.html',1,'']]],
-  ['dxfg_5fv4_5fsystem_2eh_45',['dxfg_v4_system.h',['../dxfg__v4__system_8h.html',1,'']]]
+  ['dxfg_5fv4_5fsystem_2eh_45',['dxfg_v4_system.h',['../dxfg__v4__system_8h.html',1,'']]],
+  ['dxfg_5fv4_5ftape_2eh_46',['dxfg_v4_tape.h',['../dxfg__v4__tape_8h.html',1,'']]]
 ];

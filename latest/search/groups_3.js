@@ -9,5 +9,5 @@ var searchData=
   ['events_20v4_6',['Events (v4)',['../group__V4__Events.html',1,'']]],
   ['exceptions_7',['Exceptions',['../group__Exceptions.html',1,'']]],
   ['exceptions_20v4_8',['Exceptions (v4)',['../group__V4__Exceptions.html',1,'']]],
-  ['experimental_9',['Feed filter (v4, experimental)',['../group__V4__FeedFilter.html',1,'']]]
+  ['experimental_9',['experimental',['../group__V4__FeedFilter.html',1,'Feed filter (v4, experimental)'],['../group__V4__Tape.html',1,'Tape writer (v4, experimental)']]]
 ];

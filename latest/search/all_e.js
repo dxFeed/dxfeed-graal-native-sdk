@@ -10,6 +10,7 @@ var searchData=
   ['none_7',['NONE',['../group__EventModel.html#gga469f0e2ac36302c3934ad6293a7d2abcac157bdf0b85a40d2619cbc8bc1ae5fe2',1,'dxfg_event_model.h']]],
   ['not_20errors_8',['Outcomes that are not errors',['../wrapper_outcomes.html#wrapper_outcomes_waiting',1,'']]],
   ['not_20keep_9',['What the LOCAL_HUB does not keep',['../wrapper_kit.html#wrapper_kit_hub',1,'']]],
-  ['nuam_5fflags_10',['nuam_flags',['../structdxfg__nuam__order__t.html#aa8bec2b795c5b36c72b7b4a3ea539dd9',1,'dxfg_nuam_order_t']]],
-  ['number_5fof_5ftrades_11',['number_of_trades',['../structdxfg__nuam__trade__t.html#a1017967487733886635f8737e73c089d',1,'dxfg_nuam_trade_t']]]
+  ['not_20supported_10',['Not supported',['../wrapper_tape.html#wrapper_tape_unsupported',1,'']]],
+  ['nuam_5fflags_11',['nuam_flags',['../structdxfg__nuam__order__t.html#aa8bec2b795c5b36c72b7b4a3ea539dd9',1,'dxfg_nuam_order_t']]],
+  ['number_5fof_5ftrades_12',['number_of_trades',['../structdxfg__nuam__trade__t.html#a1017967487733886635f8737e73c089d',1,'dxfg_nuam_trade_t']]]
 ];

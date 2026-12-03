@@ -25,7 +25,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;3.19.0</span>
+   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;3.20.0</span>
    </div>
   </td>
  </tr>
@@ -144,6 +144,8 @@ Macros</h2></td></tr>
 <tr class="memdesc:gab3c427b312dfc0de9712d503a99e9c3d"><td class="mdescLeft">&#160;</td><td class="mdescRight">The name of the feature "message connector I/O statistics" (<a class="el" href="dxfg__v4__message__connector_8h.html" title="The message connectors of an endpoint: their state, addresses and statistics (see the group Message c...">dxfg_v4_message_connector.h</a>: <a class="el" href="group__V4__MessageConnector.html#gaae03242bdeccee35b4698289e508f471" title="Reads the I/O statistics of a message connector: the data and subscription records,...">dxfg_v4_MessageConnector_getIoStatistics()</a>, <a class="el" href="structdxfg__v4__message__connector__io__stats__t.html" title="The I/O statistics of a message connector (dxfg_v4_MessageConnector_getIoStatistics()): the ten cumul...">dxfg_v4_message_connector_io_stats_t</a>) for <a class="el" href="#gaa3e30ef33590b58e74e65a4298627776" title="Tells whether the library supports a feature, e.g. DXFG_V4_FEATURE_EVENT_QUEUE.">dxfg_v4_system_is_feature_supported()</a>.  <br /></td></tr>
 <tr class="memitem:gae4519731e65d544bb66c3b2492c67e0c" id="r_gae4519731e65d544bb66c3b2492c67e0c"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#gae4519731e65d544bb66c3b2492c67e0c">DXFG_V4_FEATURE_BUILD_INFO</a>&#160;&#160;&#160;&quot;build_info&quot;</td></tr>
 <tr class="memdesc:gae4519731e65d544bb66c3b2492c67e0c"><td class="mdescLeft">&#160;</td><td class="mdescRight">The name of the feature "build info" (<a class="el" href="#gae22ad3f7bb4ce3c0de38c3343bad1655" title="Returns a value that tells how the library was built and what runs it: the version of QDS,...">dxfg_v4_system_get_build_info()</a>) for <a class="el" href="#gaa3e30ef33590b58e74e65a4298627776" title="Tells whether the library supports a feature, e.g. DXFG_V4_FEATURE_EVENT_QUEUE.">dxfg_v4_system_is_feature_supported()</a>.  <br /></td></tr>
+<tr class="memitem:ga14b57f4c0ed9931f79816bf0ef949d58" id="r_ga14b57f4c0ed9931f79816bf0ef949d58"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ga14b57f4c0ed9931f79816bf0ef949d58">DXFG_V4_FEATURE_TAPE_WRITER</a>&#160;&#160;&#160;&quot;tape_writer&quot;</td></tr>
+<tr class="memdesc:ga14b57f4c0ed9931f79816bf0ef949d58"><td class="mdescLeft">&#160;</td><td class="mdescRight">The name of the feature "tape writer" (<a class="el" href="dxfg__v4__tape_8h.html" title="The QD tape writer: QD tapes written by native code without an isolate (see the group Tape writer (v4...">dxfg_v4_tape.h</a>: <a class="el" href="group__V4__Tape.html#gab5e5a82274055d87c621e24ef5cac4f8" title="Opens a writer of a tape: creates or truncates its file.">dxfg_v4_tape_writer_open()</a>, <a class="el" href="group__V4__Tape.html#gac7eaf48d57e8633a649888f7981813be" title="Writes a batch of records and ends the batch: the same as dxfg_v4_tape_writer_begin_record(),...">dxfg_v4_tape_writer_write_batch()</a> and the other functions of the group <a class="el" href="group__V4__Tape.html" title="Tape writer (v4, experimental)">Tape writer (v4, experimental)</a>) for <a class="el" href="#gaa3e30ef33590b58e74e65a4298627776" title="Tells whether the library supports a feature, e.g. DXFG_V4_FEATURE_EVENT_QUEUE.">dxfg_v4_system_is_feature_supported()</a>.  <br /></td></tr>
 <tr class="memitem:gac2ab3f9e5f30ccea167bb518a738f5a2" id="r_gac2ab3f9e5f30ccea167bb518a738f5a2"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#gac2ab3f9e5f30ccea167bb518a738f5a2">DXFG_V4_BUILD_INFO_QD_VERSION</a>&#160;&#160;&#160;&quot;qd_version&quot;</td></tr>
 <tr class="memdesc:gac2ab3f9e5f30ccea167bb518a738f5a2"><td class="mdescLeft">&#160;</td><td class="mdescRight">The key of <a class="el" href="#gae22ad3f7bb4ce3c0de38c3343bad1655" title="Returns a value that tells how the library was built and what runs it: the version of QDS,...">dxfg_v4_system_get_build_info()</a> for the version of QDS that the library is built with, e.g. <span class="tt">3.358</span>.  <br /></td></tr>
 <tr class="memitem:ga3fd8c9620b453258acaa958f2f0b83c0" id="r_ga3fd8c9620b453258acaa958f2f0b83c0"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ga3fd8c9620b453258acaa958f2f0b83c0">DXFG_V4_BUILD_INFO_VENDOR</a>&#160;&#160;&#160;&quot;vendor&quot;</td></tr>
@@ -151,7 +153,7 @@ Macros</h2></td></tr>
 <tr class="memitem:ga5f27c40fa139accd84eca150cd62fc0f" id="r_ga5f27c40fa139accd84eca150cd62fc0f"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ga5f27c40fa139accd84eca150cd62fc0f">DXFG_V4_BUILD_INFO_MARCH</a>&#160;&#160;&#160;&quot;march&quot;</td></tr>
 <tr class="memdesc:ga5f27c40fa139accd84eca150cd62fc0f"><td class="mdescLeft">&#160;</td><td class="mdescRight">The key of <a class="el" href="#gae22ad3f7bb4ce3c0de38c3343bad1655" title="Returns a value that tells how the library was built and what runs it: the version of QDS,...">dxfg_v4_system_get_build_info()</a> for the target machine of the build (<span class="tt">-march</span> of native-image), e.g. <span class="tt">compatibility</span> (the baseline CPU of the architecture) or <span class="tt">x86-64-v3</span>. The iOS libraries have no value.  <br /></td></tr>
 <tr class="memitem:ga8faa91c58dbfc936919e8ea72237603f" id="r_ga8faa91c58dbfc936919e8ea72237603f"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ga8faa91c58dbfc936919e8ea72237603f">DXFG_V4_BUILD_INFO_GC</a>&#160;&#160;&#160;&quot;gc&quot;</td></tr>
-<tr class="memdesc:ga8faa91c58dbfc936919e8ea72237603f"><td class="mdescLeft">&#160;</td><td class="mdescRight">The key of <a class="el" href="#gae22ad3f7bb4ce3c0de38c3343bad1655" title="Returns a value that tells how the library was built and what runs it: the version of QDS,...">dxfg_v4_system_get_build_info()</a> for the garbage collectors of the runtime, separated by <span class="tt">, </span> (Java: the names of <span class="tt">ManagementFactory.getGarbageCollectorMXBeans()</span>).  <br /></td></tr>
+<tr class="memdesc:ga8faa91c58dbfc936919e8ea72237603f"><td class="mdescLeft">&#160;</td><td class="mdescRight">The key of <a class="el" href="#gae22ad3f7bb4ce3c0de38c3343bad1655" title="Returns a value that tells how the library was built and what runs it: the version of QDS,...">dxfg_v4_system_get_build_info()</a> for the garbage collectors of the runtime, separated by <span class="tt">, </span> (Java: the names of <span class="tt">ManagementFactory.getGarbageCollectorMXBeans()</span>). When the runtime names none, as the G1 GC of the <span class="tt">oracle-g1</span> build variant, the value is the garbage collector of the build variant, e.g. <span class="tt">G1 GC</span> (the <span class="tt">native-image.garbage-collector</span> value of the build-info file).  <br /></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-typedef-members" class="groupheader"><a id="typedef-members" name="typedef-members"></a>
 Typedefs</h2></td></tr>
@@ -213,7 +215,7 @@ Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p>The key of <a class="el" href="#gae22ad3f7bb4ce3c0de38c3343bad1655" title="Returns a value that tells how the library was built and what runs it: the version of QDS,...">dxfg_v4_system_get_build_info()</a> for the garbage collectors of the runtime, separated by <span class="tt">, </span> (Java: the names of <span class="tt">ManagementFactory.getGarbageCollectorMXBeans()</span>). </p>
+<p>The key of <a class="el" href="#gae22ad3f7bb4ce3c0de38c3343bad1655" title="Returns a value that tells how the library was built and what runs it: the version of QDS,...">dxfg_v4_system_get_build_info()</a> for the garbage collectors of the runtime, separated by <span class="tt">, </span> (Java: the names of <span class="tt">ManagementFactory.getGarbageCollectorMXBeans()</span>). When the runtime names none, as the G1 GC of the <span class="tt">oracle-g1</span> build variant, the value is the garbage collector of the build variant, e.g. <span class="tt">G1 GC</span> (the <span class="tt">native-image.garbage-collector</span> value of the build-info file). </p>
 <dl class="section since"><dt>Since</dt><dd>3.19.0 </dd></dl>
 
 </div>
@@ -299,7 +301,7 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 
 <p>The name of the feature "connection errors" (<a class="el" href="dxfg__v4__message__connector_8h.html" title="The message connectors of an endpoint: their state, addresses and statistics (see the group Message c...">dxfg_v4_message_connector.h</a>: <a class="el" href="group__V4__MessageConnector.html#ga0a6f461c672ddc0e6bd29535118aa0e0" title="Returns the last connection error of a message connector: the newest failed connect or dropped connec...">dxfg_v4_MessageConnector_getLastError()</a>, <a class="el" href="group__V4__MessageConnector.html#gac44c8e780d9afb715d9284e41175e02c" title="Returns the last connection error of an endpoint: the newest error of all its connectors.">dxfg_v4_DXEndpoint_getLastConnectionError()</a>, <a class="el" href="group__V4__MessageConnector.html#ga1e0cc9a122227310326b82fd383d5f28" title="Releases a connection error and its strings.">dxfg_v4_ConnectionError_release()</a>) for <a class="el" href="#gaa3e30ef33590b58e74e65a4298627776" title="Tells whether the library supports a feature, e.g. DXFG_V4_FEATURE_EVENT_QUEUE.">dxfg_v4_system_is_feature_supported()</a>. </p>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000045">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000052">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.14.0 </dd></dl>
 
 </div>
@@ -334,7 +336,7 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 
 <p>The name of the feature "event queue ready signal" (<a class="el" href="group__V4__EventQueue.html#ga25017bb48333e5b8ae1c8e069b039bb9" title="Sets, replaces or removes the ready signal of the queue: the OS object that the SDK makes ready whene...">dxfg_v4_EventQueue_setReadySignal()</a>) for <a class="el" href="#gaa3e30ef33590b58e74e65a4298627776" title="Tells whether the library supports a feature, e.g. DXFG_V4_FEATURE_EVENT_QUEUE.">dxfg_v4_system_is_feature_supported()</a>. </p>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000042">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000049">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.13.0 </dd></dl>
 
 </div>
@@ -352,7 +354,7 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 
 <p>The name of the feature "feed filter" (<a class="el" href="dxfg__v4__feed__filter_8h.html" title="The filter of the subscriptions and the events by named categories of QD filter expressions,...">dxfg_v4_feed_filter.h</a>: <a class="el" href="group__V4__FeedFilter.html#gacbae336b531ac8135aa18963349c9084" title="Creates a new builder of a feed filter for the endpoint, without categories.">dxfg_v4_DXFeedFilter_newBuilder()</a>, <a class="el" href="group__V4__FeedFilter.html#ga5d4eac881003eeca7660785449c63616" title="Builds a filter of the categories of the builder.">dxfg_v4_DXFeedFilter_Builder_build()</a>, <a class="el" href="group__V4__FeedFilter.html#gaaa99a354944c430c173444b05b0fa060" title="Adds a listener to the tracker: it is called after each later update of the filter.">dxfg_v4_DXFeedFilterTracker_addListener()</a> and the other functions of the group <a class="el" href="group__V4__FeedFilter.html" title="Feed filter (v4, experimental)">Feed filter (v4, experimental)</a>) for <a class="el" href="#gaa3e30ef33590b58e74e65a4298627776" title="Tells whether the library supports a feature, e.g. DXFG_V4_FEATURE_EVENT_QUEUE.">dxfg_v4_system_is_feature_supported()</a>. </p>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000043">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000050">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.13.0 </dd></dl>
 
 </div>
@@ -425,6 +427,25 @@ Functions</h2></td></tr>
 
 </div>
 </div>
+<a id="ga14b57f4c0ed9931f79816bf0ef949d58" name="ga14b57f4c0ed9931f79816bf0ef949d58"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga14b57f4c0ed9931f79816bf0ef949d58">&#9670;&#160;</a></span>DXFG_V4_FEATURE_TAPE_WRITER</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define DXFG_V4_FEATURE_TAPE_WRITER&#160;&#160;&#160;&quot;tape_writer&quot;</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>The name of the feature "tape writer" (<a class="el" href="dxfg__v4__tape_8h.html" title="The QD tape writer: QD tapes written by native code without an isolate (see the group Tape writer (v4...">dxfg_v4_tape.h</a>: <a class="el" href="group__V4__Tape.html#gab5e5a82274055d87c621e24ef5cac4f8" title="Opens a writer of a tape: creates or truncates its file.">dxfg_v4_tape_writer_open()</a>, <a class="el" href="group__V4__Tape.html#gac7eaf48d57e8633a649888f7981813be" title="Writes a batch of records and ends the batch: the same as dxfg_v4_tape_writer_begin_record(),...">dxfg_v4_tape_writer_write_batch()</a> and the other functions of the group <a class="el" href="group__V4__Tape.html" title="Tape writer (v4, experimental)">Tape writer (v4, experimental)</a>) for <a class="el" href="#gaa3e30ef33590b58e74e65a4298627776" title="Tells whether the library supports a feature, e.g. DXFG_V4_FEATURE_EVENT_QUEUE.">dxfg_v4_system_is_feature_supported()</a>. </p>
+<p>The tape writer needs no isolate: <a class="el" href="group__V4__Tape.html#gadea35ec5f2b38f75d4566345fe074760" title="Tells whether the library has the tape writer: the functions of this group, both formats and both way...">dxfg_v4_tape_is_available()</a> gives the same answer without one. The iOS builds of the library have no writer and do not report the feature.</p>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000053">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
+
+</div>
+</div>
 <a id="ga01ee98b18304011b23875d4b68f22338" name="ga01ee98b18304011b23875d4b68f22338"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ga01ee98b18304011b23875d4b68f22338">&#9670;&#160;</a></span>DXFG_V4_FEATURE_TIME_SERIES_TX_MODEL_EVENT_PEEK</h2>
 
@@ -438,7 +459,7 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 
 <p>The name of the feature "time series model event peek" (<a class="el" href="group__V4__EventModel.html#gad2a2a00ed40bc3c447f34e61b315b5a8" title="Sets the event peek of the model: a function that sees each event before the listener gets the list.">dxfg_v4_TimeSeriesTxModel_Builder_withEventPeekFunction()</a>) for <a class="el" href="#gaa3e30ef33590b58e74e65a4298627776" title="Tells whether the library supports a feature, e.g. DXFG_V4_FEATURE_EVENT_QUEUE.">dxfg_v4_system_is_feature_supported()</a>. </p>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000044">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000051">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.13.0 </dd></dl>
 
 </div>
