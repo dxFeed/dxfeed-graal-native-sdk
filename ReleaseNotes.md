@@ -1,3 +1,8 @@
+* **\[MDAPI-651]\[GRAAL]** Documented a limit of the QDS `connect` tool with a tape and the stream or history contract
+  (`connect -c stream ... -t <file>`, see `dxfg_v4_Tools_main`): when the tape falls behind the incoming data, it drops
+  the oldest records not yet written and goes on, with only "records skipped" lines and a `Dropped:` counter in the log.
+  QDS has no option that makes the tool wait for the tape; the Java tool drops the same way, only at higher feed rates,
+  since the library formats a text tape several times slower than the JVM.
 * **\[MDAPI-652]\[GRAAL]** The NetTest tools (C `NetTest` and Java `NetTestApi`) no longer lose the tail of a tape.
   At the end of a run `p` waits until its endpoints have processed what was published (`awaitProcessed`) and only
   then closes them; before, the records still in the buffer of a `tape:` connector were dropped at the close. With
@@ -126,6 +131,9 @@
   should not apply. The NetTest of a language API follows the [NetTest specification](docs/wrapper-guide/nettest.md):
   `awaitProcessed` before the close of the endpoints of `p`, the `-D` properties on the builders of the stream roles,
   and the warning for a tape of the role `PUBLISHER`.
+* A wrapper that ships the QDS tools (`Qds connect -c stream ... -t <file>`) should say in its tool documentation that
+  a tape of the stream or history contract that cannot keep up loses records: record a fast feed to a binary tape or
+  with the Java QDS tools, and check the log for "records skipped".
 
 ## v3.19.0
 
