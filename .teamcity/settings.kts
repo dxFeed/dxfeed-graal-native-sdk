@@ -39,10 +39,10 @@ project {
 
     params {
         text(
-            "env.GRAALVM_VERSION", "graal-25.5.5.0.3",
+            "env.GRAALVM_VERSION", "graal-25.6.5.1",
             label = "GraalVM version",
             description = "The GraalVM of the builds: the tag of its Docker images (graalvm:linux-x64-<version>) and " +
-                "the release on macOS and Windows agents. Examples: graal-25.5.5.0.3, jdk-25.0.1",
+                "the release on macOS and Windows agents. Examples: graal-25.6.5.1, jdk-25.0.1",
             allowEmpty = false,
         )
         text(
@@ -56,7 +56,7 @@ project {
             label = "Oracle GraalVM version",
             description = "The Oracle GraalVM of the build variants (-Dsdk.variant): the tag of their Docker images and " +
                 "the release on macOS and Windows agents; pom.xml requires the graalvm.version of the regular build. " +
-                "Example: oracle-graal-25.5.5.0.3",
+                "Example: oracle-graal-25.6.5.1",
             allowEmpty = false,
         )
         password("env.GH_TOKEN", "credentialsJSON:657ea93a-c18d-414f-be39-e12fb36fb13f", display = ParameterDisplay.HIDDEN)
@@ -1451,7 +1451,7 @@ object BenchmarkArchive : BuildType({
             label = "GraalVM version",
             description = "The tag of the GraalVM image graalvm:linux-x64-<version> (built by Build & Push a Docker " +
                 "Image [Linux, x64] with this env.GRAALVM_VERSION); the build compiles against its GRAALVM_VERSION " +
-                "(-Dgraalvm.version). Examples: graal-25.5.5.0.3, oracle-graal-25.5.5.0.3, jdk-25.0.1",
+                "(-Dgraalvm.version). Examples: graal-25.6.5.1, oracle-graal-25.6.5.1, jdk-25.0.1",
             allowEmpty = false,
         )
     }
@@ -1662,6 +1662,9 @@ object BuildAndPushDockerImageForWindowsX64 : BuildType({
                     docker images --all
                     docker build --pull -t $image --build-arg GRAALVM_VERSION="%env.GRAALVM_VERSION%" -f docker/graalvm-win-x64-v2.Dockerfile .
                     if (${'$'}LASTEXITCODE -ne 0) { throw "docker build failed" }
+                    # The size of the image and of each layer, to keep an eye on what an install adds.
+                    docker image inspect -f "image size: {{.Size}} bytes" $image
+                    docker history $image
                     docker push $image
                     if (${'$'}LASTEXITCODE -ne 0) { throw "docker push failed" }
                     docker rmi -f $image
@@ -1787,7 +1790,7 @@ object BuildJreLibrariesForIOS : BuildType({
             "jre.ios.graal.tag", "%env.GRAALVM_VERSION%",
             label = "GraalVM tag (arm64)",
             description = "The tag of oracle/graal for the iOS and iOS Simulator arm64 libraries. " +
-                "Examples: graal-25.5.5.0.3, jdk-25.0.1",
+                "Examples: graal-25.6.5.1, jdk-25.0.1",
             allowEmpty = false,
         )
         text(

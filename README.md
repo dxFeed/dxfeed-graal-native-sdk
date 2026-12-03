@@ -11,7 +11,7 @@ into your projects.
 
 ![QDS](https://img.shields.io/badge/QDS-v3.359-yellow)
 ![MDD](https://img.shields.io/badge/MDD-v549-red)
-![GraalVM](https://img.shields.io/badge/GraalVM-25.5-orange)
+![GraalVM](https://img.shields.io/badge/GraalVM-25.6-orange)
 ![Platform](https://img.shields.io/badge/platform-win--x64%20%7C%20linux--x64%20%7C%20linux--arm64%20%7C%20osx--x64%20%7C%20osx--arm64%20%7C%20ios%20%7C%20ios--simulator-lightgrey)
 [![License](https://img.shields.io/badge/license-MPL--2.0-orange)](./LICENSE)
 
@@ -259,7 +259,7 @@ build-info file name the build. Two Maven options make them:
   The archive keeps its name, `native-image.march` of its build-info file names the level, and the build fails when
   native-image resolved another one. Not for the iOS builds.
 - `-Dgraalvm.version=<version>` with `JAVA_HOME` at that GraalVM: the `GRAALVM_VERSION` of its `release` file, such as
-  `25.5.5.0.3` or `25.0.1`. The limits:
+  `25.6.5.1` or `25.0.1`. The limits:
   - the code is compiled against `org.graalvm.sdk:graal-sdk` of that version, which must be in the Maven repositories;
   - the svm dependencies: GraalVM 25.4 and later (with `lib/svm/builder/svm-shared.jar`) give the build their own svm
     jars; an older GraalVM selects the `svm-core` profile, which takes `org.graalvm.nativeimage:svm` of
@@ -1241,7 +1241,7 @@ Find useful information in our self-service dxFeed Knowledge Base:
 
 ### Requirements
 
-- GraalVM `graalvm.version` of `pom.xml` (now GraalVM 25 Innovation 5, `graal-25.5.5.0.3`) in `JAVA_HOME`. The
+- GraalVM `graalvm.version` of `pom.xml` (now GraalVM 25 Innovation 6, `graal-25.6.5.1`) in `JAVA_HOME`. The
   macOS x64 and iOS Simulator libraries are built with GraalVM `jdk-25.0.1`, the last one published for macOS x64.
   See the [GraalVM versions](.teamcity/README.MD#graalvm-versions) that the build supports.
 - Maven 3.8 or later (the CI uses 3.8.9).

@@ -134,10 +134,10 @@ function Install-GraalVM
     $Suffix = "-$ReleaseTag.$FileExtension"
   }
   # Since GraalVM 25, in addition to the JDK-aligned releases (jdk-25.0.2), there are
-  # Innovation releases identified by the graal version, for example, graal-25.5.5.0.3,
-  # which is GraalVM 25 Innovation 5 based on JDK 25.0.5.0.3 (artifacts are named jdk-25i5-25.0.5.0.3).
+  # Innovation releases identified by the graal version, for example, graal-25.6.5.1,
+  # which is GraalVM 25 Innovation 6 based on JDK 25.0.5.1 (artifacts are named jdk-25i6-25.0.5.1).
   # The "oracle-" prefix selects Oracle GraalVM (GFTC license) instead of GraalVM Community,
-  # for example, oracle-jdk-25.0.4 or oracle-graal-25.5.5.0.3.
+  # for example, oracle-jdk-25.0.4 or oracle-graal-25.6.5.1.
   elseif ($Version -match "^(?<vendor>oracle-)?(?<kind>jdk|graal)-(?<number>.+)$")
   {
     $IsOracle = [bool]$Matches.vendor
@@ -255,15 +255,27 @@ function Install-VSBuildTools
 {
   param (
     [Parameter(Mandatory = $true)][string]$Version,
-    [Parameter(Mandatory = $true)][string]$InstallPath
+    [Parameter(Mandatory = $true)][string]$InstallPath,
+    # Only the x64 MSVC toolset and the Windows SDK (cl, link, lib, rc), without the VCTools workload and its
+    # recommended components; keeps the Windows Docker image small.
+    [switch]$Minimal
   )
 
   $ErrorActionPreference = 'Stop'
 
   if ([string]::IsNullOrWhiteSpace($Version) -or [string]::IsNullOrWhiteSpace($InstallPath))
   {
-    Write-Host "Usage: Install-VSBuildTools -Version <version> -InstallPath <install_path>"
+    Write-Host "Usage: Install-VSBuildTools -Version <version> -InstallPath <install_path> [-Minimal]"
     return 1
+  }
+
+  $Components = @(
+    "--add", "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
+    "--add", "Microsoft.VisualStudio.Component.Windows11SDK.22621"
+  )
+  if (-not $Minimal)
+  {
+    $Components = @("--includeRecommended", "--add", "Microsoft.VisualStudio.Workload.VCTools") + $Components
   }
 
   $BaseUrl = "https://aka.ms/vs"
@@ -277,19 +289,21 @@ function Install-VSBuildTools
     Invoke-DownloadWithProgress -Uri $DownloadUrl -OutFile $InstallerPath
 
     Write-Host "Starting installer..."
-    Start-Process -FilePath $InstallerPath `
-            -ArgumentList @(
+    $Process = Start-Process -FilePath $InstallerPath `
+            -ArgumentList (@(
       "--quiet",
       "--wait",
       "--norestart",
       "--nocache",
-      "--installPath", "`"$InstallPath`"",
-      "--includeRecommended",
-      "--add", "Microsoft.VisualStudio.Workload.VCTools",
-      "--add", "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
-      "--add", "Microsoft.VisualStudio.Component.Windows11SDK.22621"
-    ) `
-            -Wait -NoNewWindow
+      "--installPath", "`"$InstallPath`""
+    ) + $Components) `
+            -Wait -NoNewWindow -PassThru
+
+    # 3010: success, a reboot is required
+    if ($Process.ExitCode -ne 0 -and $Process.ExitCode -ne 3010)
+    {
+      throw "Visual Studio Build Tools installer failed with exit code $( $Process.ExitCode )"
+    }
 
     Write-Host "Installation completed successfully."
   }

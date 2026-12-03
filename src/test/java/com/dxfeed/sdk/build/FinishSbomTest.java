@@ -130,7 +130,7 @@ public class FinishSbomTest {
 
         assertEquals(List.of("pkg:maven/com.example/lib@2.0?type=jar", "graalvm-simulator-arm64", "jdk-simulator-arm64",
             "graalvm-simulator-x86_64", "jdk-simulator-x86_64"), refs(bom.path("components")));
-        assertEquals("25.5.5.0.3", bom.path("components").get(1).path("version").asText());
+        assertEquals("25.6.5.1", bom.path("components").get(1).path("version").asText());
         assertEquals("25.0.5", bom.path("components").get(2).path("version").asText());
         assertEquals("25.0.1", bom.path("components").get(3).path("version").asText());
         assertEquals("25.0.1", bom.path("components").get(4).path("version").asText());

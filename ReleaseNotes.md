@@ -1,3 +1,9 @@
+* **\[MDAPI-675]\[GRAAL]** The libraries are built with GraalVM 25.6 (`graal-25.6.5.1`, JDK 25.0.5.1). The GraalVM of
+  the platforms: GraalVM Community 25.6.5.1 for Linux, Windows, macOS arm64, iOS and the iOS Simulator arm64; Oracle
+  GraalVM 25.6.5.1 for the `oracle` and `oracle-g1` variants; GraalVM Community for JDK 25.0.1 for macOS x64 and the
+  iOS Simulator x64, as before. The trust store (root CAs and blocked certificates) is the same as in GraalVM 25.5.
+  Publishing, receiving and writing tapes run at the same rate as with GraalVM 25.5 within the measurement noise
+  (Windows x64, regular and `oracle` builds); the library size is unchanged.
 * **\[MDAPI-651]\[GRAAL]** Documented a limit of the QDS `connect` tool with a tape and the stream or history contract
   (`connect -c stream ... -t <file>`, see `dxfg_v4_Tools_main`): when the tape falls behind the incoming data, it drops
   the oldest records not yet written and goes on, with only "records skipped" lines and a `Dropped:` counter in the log.

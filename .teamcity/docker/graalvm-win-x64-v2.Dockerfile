@@ -21,8 +21,8 @@
 # For example:
 # docker build -m 8GB --build-arg GRAALVM_VERSION="java11-22.3.1" -t graalvm:win-x64-java11-22.3.1 -f docker/graalvm-win-x64-v2.Dockerfile .
 # docker build -m 8GB --build-arg GRAALVM_VERSION="jdk-23.0.2" -t graalvm:win-x64-jdk-23.0.2 -f docker/graalvm-win-x64-v2.Dockerfile .
-# docker build -m 8GB --build-arg GRAALVM_VERSION="graal-25.5.5.0.3" -t graalvm:win-x64-graal-25.5.5.0.3 -f docker/graalvm-win-x64-v2.Dockerfile .
-# docker build -m 8GB --build-arg GRAALVM_VERSION="oracle-graal-25.5.5.0.3" -t graalvm:win-x64-oracle-graal-25.5.5.0.3 -f docker/graalvm-win-x64-v2.Dockerfile .
+# docker build -m 8GB --build-arg GRAALVM_VERSION="graal-25.6.5.1" -t graalvm:win-x64-graal-25.6.5.1 -f docker/graalvm-win-x64-v2.Dockerfile .
+# docker build -m 8GB --build-arg GRAALVM_VERSION="oracle-graal-25.6.5.1" -t graalvm:win-x64-oracle-graal-25.6.5.1 -f docker/graalvm-win-x64-v2.Dockerfile .
 #
 # MOUNTING DIRECTORIES
 #
@@ -64,7 +64,7 @@ FROM mcr.microsoft.com/windows/servercore:ltsc2019-amd64
 ARG TARGETPLATFORM="win-x64"
 
 # Define arguments for versions
-ARG GRAALVM_VERSION="graal-25.5.5.0.3"
+ARG GRAALVM_VERSION="graal-25.6.5.1"
 ARG MVN_VERSION="3.8.9"
 ARG VS_BUILD_TOOLS_VERSION="17"
 
@@ -85,18 +85,31 @@ RUN powershell -Command \
     . C:/install.ps1; \
     Install-Maven -Version "$Env:MVN_VERSION" -InstallPath "$Env:MVN_INSTALL_PATH";
 
+# Only the x64 MSVC toolset and the Windows SDK (-Minimal); the installer caches are removed in the same layer,
+# otherwise they stay in the image.
 RUN powershell -Command \
     Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass; \
+    $ErrorActionPreference = 'Stop'; \
     . C:/install.ps1; \
-    Install-VSBuildTools -Version "$Env:VS_BUILD_TOOLS_VERSION" -InstallPath "$Env:VS_BUILD_TOOLS_INSTALL_PATH";
+    Install-VSBuildTools -Version "$Env:VS_BUILD_TOOLS_VERSION" -InstallPath "$Env:VS_BUILD_TOOLS_INSTALL_PATH" -Minimal; \
+    if (-not (Test-Path "$Env:VS_BUILD_TOOLS_INSTALL_PATH/Common7/Tools/VsDevCmd.bat")) { throw 'VsDevCmd.bat not found' }; \
+    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue \
+        'C:/ProgramData/Package Cache', \
+        'C:/ProgramData/Microsoft/VisualStudio/Packages', \
+        "$Env:TEMP/*";
 
 RUN powershell -Command \
     Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass; \
     . C:/install.ps1; \
     Install-GraalVM -Version "$Env:GRAALVM_VERSION" -Platform "$Env:TARGETPLATFORM" -InstallPath "$Env:GRAALVM_INSTALL_PATH";
 
+# Removes the helper script and prints what each install takes on disk (the build log has no image size otherwise).
 RUN powershell -Command \
-    if (Test-Path -Path C:/install.ps1) { Remove-Item C:/install.ps1 -Force }
+    if (Test-Path -Path C:/install.ps1) { Remove-Item C:/install.ps1 -Force }; \
+    foreach ($dir in 'C:/mvn', 'C:/graalvm', 'C:/BuildTools', 'C:/Program Files (x86)/Windows Kits', 'C:/ProgramData') { \
+        $bytes = 0; foreach ($file in (Get-ChildItem -LiteralPath $dir -Recurse -File -Force -ErrorAction SilentlyContinue)) { $bytes += $file.Length }; \
+        Write-Host ('installed: {0,8:N0} MB  {1}' -f ($bytes / 1MB), $dir) \
+    }
 
 # Update environment variables
 ENV JAVA_HOME="${GRAALVM_INSTALL_PATH}"

@@ -262,14 +262,14 @@ docker push nexus-docker-graalvm.in.devexperts.com/graalvm:<os>-<arch>-<version>
 
 Example build Windows docker image (from `.teamcity`):
 ```shell
-docker build -m 8GB --build-arg GRAALVM_VERSION="graal-25.5.5.0.3" -t nexus-docker-graalvm.in.devexperts.com/graalvm:win-x64-graal-25.5.5.0.3 -f docker/graalvm-win-x64-v2.Dockerfile .
-docker push nexus-docker-graalvm.in.devexperts.com/graalvm:win-x64-graal-25.5.5.0.3
+docker build -m 8GB --build-arg GRAALVM_VERSION="graal-25.6.5.1" -t nexus-docker-graalvm.in.devexperts.com/graalvm:win-x64-graal-25.6.5.1 -f docker/graalvm-win-x64-v2.Dockerfile .
+docker push nexus-docker-graalvm.in.devexperts.com/graalvm:win-x64-graal-25.6.5.1
 ```
 
 Example build Linux docker image (from `.teamcity`):
 ```shell
-docker build -m 8GB --build-arg GRAALVM_VERSION="graal-25.5.5.0.3" -t nexus-docker-graalvm.in.devexperts.com/graalvm:linux-x64-graal-25.5.5.0.3 -f docker/graalvm-linux-x64.Dockerfile .
-docker push nexus-docker-graalvm.in.devexperts.com/graalvm:linux-x64-graal-25.5.5.0.3
+docker build -m 8GB --build-arg GRAALVM_VERSION="graal-25.6.5.1" -t nexus-docker-graalvm.in.devexperts.com/graalvm:linux-x64-graal-25.6.5.1 -f docker/graalvm-linux-x64.Dockerfile .
+docker push nexus-docker-graalvm.in.devexperts.com/graalvm:linux-x64-graal-25.6.5.1
 ```
 
 ## GraalVM versions
@@ -281,11 +281,11 @@ and the argument of `scripts/install.sh graalvm` / `Install-GraalVM`) supports t
 |--------------------------------|---------------------------|------------------------------------------------------------|
 | `java<java_version>-<version>` | `java11-22.3.1`           | GraalVM CE, legacy numbering (before 2023)                 |
 | `jdk-<jdk_version>`            | `jdk-25.0.2`              | GraalVM Community, JDK-aligned releases                    |
-| `graal-<graal_version>`        | `graal-25.5.5.0.3`        | GraalVM Community, innovation releases (GraalVM 25.1+)     |
+| `graal-<graal_version>`        | `graal-25.6.5.1`          | GraalVM Community, innovation releases (GraalVM 25.1+)     |
 | `oracle-jdk-<jdk_version>`     | `oracle-jdk-25.0.4`       | Oracle GraalVM (GFTC license), JDK-aligned releases        |
-| `oracle-graal-<graal_version>` | `oracle-graal-25.5.5.0.3` | Oracle GraalVM (GFTC license), innovation releases         |
+| `oracle-graal-<graal_version>` | `oracle-graal-25.6.5.1`   | Oracle GraalVM (GFTC license), innovation releases         |
 
-An innovation release `graal-25.5.5.0.3` is GraalVM 25 Innovation 5 based on JDK 25.0.5.0.3.
+An innovation release `graal-25.6.5.1` is GraalVM 25 Innovation 6 based on JDK 25.0.5.1.
 
 GraalVM for macOS x64 is no longer published after `jdk-25.0.1`, so the macOS x64 and iOS simulator
 builds use a separate `env.GRAALVM_VERSION_MACOS_X64` TeamCity parameter.
@@ -440,7 +440,7 @@ it. Its parameters (Run with the "..." button):
   (`-Dsdk.variant`).
 - -march (`env.BENCHMARK_MARCH`): `-Dmarch`, `compatibility` by default, such as `x86-64-v3`.
 - GraalVM version (`env.BENCHMARK_GRAALVM`): the tag of the image `graalvm:linux-x64-<version>`, `%env.GRAALVM_VERSION%`
-  by default, such as `oracle-graal-25.5.5.0.3` or `jdk-25.0.1`. `-Dgraalvm.version` and `-Dsvm-core.version` are the
+  by default, such as `oracle-graal-25.6.5.1` or `jdk-25.0.1`. `-Dgraalvm.version` and `-Dsvm-core.version` are the
   `GRAALVM_VERSION` of the `release` file of that GraalVM.
 
 The image of the GraalVM version must exist: run "Build & Push a Docker Image [Linux, x64]" with `env.GRAALVM_VERSION`
