@@ -1,3 +1,9 @@
+* **\[MDAPI-674]\[GRAAL]** The tape writer formats text tapes on its file thread. The calling thread only packs each
+  record, so a text record costs it about 65 ns of CPU instead of 165 on Linux and Windows x64, close to a binary one;
+  the output is byte for byte the same. With two or more CPUs the wall time of a text tape is about the same or lower;
+  on a single CPU it is about 15% higher, since both threads share it. Running out of memory while formatting is sticky
+  like an error of the file: the later calls and `close` return `DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY`. `TapeBench` reports
+  the CPU of the rest of the process next to that of the calling thread.
 * **\[MDAPI-672]\[GRAAL]** The tape writer writes text tapes about twice as fast. Numbers and strings are formatted
   with fewer branches and divisions, the setters of a text record take the fast path of a binary one, and the offset
   of the local time zone is looked up once per 15 minutes of event time unless it changes within them. `TapeBench`

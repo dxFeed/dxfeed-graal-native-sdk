@@ -1737,6 +1737,77 @@ TEST_CASE("A text tape without records is empty") {
     CHECK(readFile(file).empty());
 }
 
+namespace {
+
+// An allocation function that fails once allocationsLeft reaches 0 (-1: no limit).
+std::atomic<int> allocationsLeft{-1};
+
+void *limitedReallocate(void *memory, std::size_t size) {
+    int left = allocationsLeft.load();
+
+    while (left > 0 && !allocationsLeft.compare_exchange_weak(left, left - 1)) {
+    }
+
+    return left == 0 ? nullptr : std::realloc(memory, size);
+}
+
+// A text encoder with its output in memory and the limited allocation function.
+struct TextOutput {
+    Bytes bytes;
+    TextEncoder encoder;
+
+    bool init() {
+        TextEncoder::Config config;
+        config.time = TapeTime::NONE;
+        config.output.context = &bytes;
+        config.output.write = &captureWrite;
+        config.reallocate = &limitedReallocate;
+        Error error;
+        const bool initialized = encoder.init(config, error);
+        CHECK((initialized || error.code == DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY));
+        return initialized;
+    }
+
+    bool add(const std::string &symbol) {
+        const std::vector<std::int64_t> values(static_cast<std::size_t>(scheme::RECORDS[recordIndex("Quote")].fieldCount));
+        TextRecord record;
+        record.record = recordIndex("Quote");
+        record.symbol = symbol.data();
+        record.symbolSize = symbol.size();
+        record.values = values.data();
+        return encoder.writeRecord(record);
+    }
+};
+
+} // namespace
+
+TEST_CASE("The text encoder out of memory: the init fails, a record fails and changes nothing") {
+    const std::string longSymbol(100000, 'S');
+    TextOutput expected;
+    allocationsLeft = -1;
+    REQUIRE(expected.init());
+    REQUIRE(expected.add("IBM"));
+    REQUIRE(expected.add(longSymbol));
+    expected.encoder.finish();
+
+    for (int allocations = 0; allocations < 4; allocations++) {
+        TextOutput failed;
+        allocationsLeft = allocations;
+        CHECK_FALSE(failed.init());
+    }
+
+    TextOutput output;
+    allocationsLeft = -1;
+    REQUIRE(output.init());
+    REQUIRE(output.add("IBM"));
+    allocationsLeft = 0;
+    CHECK_FALSE(output.add(longSymbol)); // more than the initial buffer
+    allocationsLeft = -1;
+    REQUIRE(output.add(longSymbol));
+    output.encoder.finish();
+    CHECK(output.bytes == expected.bytes);
+}
+
 // =====================================================================================================================
 // The file thread.
 
@@ -1938,6 +2009,613 @@ TEST_CASE("The file thread hands a part of a buffer over at the end of a batch a
     CHECK(readFile(file) == expected);
     CHECK(writer->close() == DXFG_EXECUTE_SUCCESSFULLY);
     CHECK(readFile(file) == expected + FOOTER);
+}
+
+// =====================================================================================================================
+// The file thread with text tapes: the file thread formats the text.
+
+namespace {
+
+std::atomic<int> clockCalls{0};
+
+std::int64_t countingClock() {
+    clockCalls++;
+    return clockMillis.load();
+}
+
+const std::string ZERO_QUOTE_LINE = "Quote\tIBM\t" + ZERO_QUOTE + EOL;
+
+std::string quoteText(const std::string &lines) {
+    return textHeader(nullptr) + "==RAW_DATA" + EOL + "=Quote\tEventSymbol\t" + QUOTE_FIELDS + EOL + lines;
+}
+
+// The times of the heartbeat lines of a text tape, in their order.
+std::vector<std::string> heartbeatsOf(const std::string &text) {
+    std::vector<std::string> times;
+    const std::string prefix = "==\ttime=";
+
+    for (std::size_t at = text.find(prefix); at != std::string::npos; at = text.find(prefix, at + 1)) {
+        if (at == 0 || text[at - 1] == '\n') {
+            const std::size_t start = at + prefix.size();
+            times.push_back(text.substr(start, text.find_first_of("\r\n", start) - start));
+        }
+    }
+
+    return times;
+}
+
+// A text tape of records that cross and exceed small buffers: a symbol of 10 000 bytes, a string of 100 000 bytes.
+std::string writeLongTextTape(const std::string &file, std::size_t bufferSize) {
+    const int32_t quote = recordIndex("Quote");
+    const int32_t textMessage = recordIndex("TextMessage");
+    const std::string longSymbol(10000, 'S');
+    std::string longString(100000, 'x');
+    longString[50000] = '\t';
+    clockMillis = NOON_MILLIS;
+    WriterConfig config;
+    config.bufferSize = bufferSize;
+    config.clock = &testClock;
+
+    {
+        OpenWriter writer(file + "[format=text]", &config);
+        const int32_t bidPrice = fieldOf(writer, quote, "BidPrice");
+        const int32_t text = fieldOf(writer, textMessage, "Text");
+
+        for (int i = 0; i < 40; i++) {
+            REQUIRE(writer->beginRecord(quote, "IBM", 3, 0, NOON_MILLIS + i) == DXFG_EXECUTE_SUCCESSFULLY);
+            REQUIRE(writer->setWideDecimal(bidPrice, i << 8 | 129) == DXFG_EXECUTE_SUCCESSFULLY);
+            REQUIRE(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+            REQUIRE(writer->beginRecord(quote, longSymbol.data(), static_cast<int32_t>(longSymbol.size()), 0, 0) ==
+                    DXFG_EXECUTE_SUCCESSFULLY);
+            REQUIRE(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+
+            if (i % 10 == 3) {
+                REQUIRE(writer->beginRecord(textMessage, "A B", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+                REQUIRE(writer->setString(text, longString.data(), static_cast<int32_t>(longString.size())) ==
+                        DXFG_EXECUTE_SUCCESSFULLY);
+                REQUIRE(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+            }
+
+            REQUIRE(writer->endBatch() == DXFG_EXECUTE_SUCCESSFULLY);
+        }
+
+        REQUIRE(writer->close() == DXFG_EXECUTE_SUCCESSFULLY);
+    }
+
+    return readText(file);
+}
+
+} // namespace
+
+TEST_CASE("A text tape is the same with buffers smaller than its records") {
+    ScopedTimeZone zone("XXX3:30");
+    TempDirectory directory("text-buffers");
+
+    const std::string tape = writeLongTextTape(directory.file("default.txt"), 0);
+
+    CHECK(tape.size() > 4 * 100000 + 40 * 10000);
+    CHECK(tape.rfind(EOL + "==" + EOL) == tape.size() - 2 - 2 * EOL.size());
+    CHECK(contains(tape, "\tA B\t") == false);
+    CHECK(contains(tape, "\t\"A B\"\t"));
+    CHECK(contains(tape, std::string(10000, 'S').c_str()));
+    CHECK(writeLongTextTape(directory.file("64.txt"), 64) == tape);
+    CHECK(writeLongTextTape(directory.file("256.txt"), 256) == tape);
+}
+
+namespace {
+
+// A short text tape with time=message: clock frames, records with and without strings, the ends of batches.
+std::string writeShortTextTape(const std::string &file, std::size_t bufferSize) {
+    const int32_t quote = recordIndex("Quote");
+    const int32_t textMessage = recordIndex("TextMessage");
+    clockMillis = NOON_MILLIS;
+    WriterConfig config;
+    config.bufferSize = bufferSize;
+    config.clock = &testClock;
+
+    {
+        OpenWriter writer(file + "[format=text,time=message]", &config);
+        const int32_t bidPrice = fieldOf(writer, quote, "BidPrice");
+        const int32_t text = fieldOf(writer, textMessage, "Text");
+
+        for (int i = 0; i < 3; i++) {
+            REQUIRE(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+            REQUIRE(writer->setWideDecimal(bidPrice, i << 8 | 129) == DXFG_EXECUTE_SUCCESSFULLY);
+            REQUIRE(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+            REQUIRE(writer->beginRecord(textMessage, "A B", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+            REQUIRE(writer->setString(text, "x\ty", 3) == DXFG_EXECUTE_SUCCESSFULLY);
+            REQUIRE(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+            REQUIRE(writer->endBatch() == DXFG_EXECUTE_SUCCESSFULLY);
+            clockMillis += 1000;
+        }
+
+        REQUIRE(writer->beginRecord(quote, "IBM", 3, 0, NOON_MILLIS + 123) == DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(writer->close() == DXFG_EXECUTE_SUCCESSFULLY);
+    }
+
+    return readText(file);
+}
+
+} // namespace
+
+TEST_CASE("A text tape is the same with buffers of 1 to 48 bytes: every frame split at each of its bytes") {
+    ScopedTimeZone zone("XXX3:30");
+    TempDirectory directory("text-tiny-buffers");
+
+    const std::string tape = writeShortTextTape(directory.file("default.txt"), 0);
+    REQUIRE(heartbeatsOf(tape).size() == 4);
+    CHECK(contains(tape, "\t\"A B\"\t"));
+
+    for (std::size_t size = 1; size <= 48; size++) {
+        CAPTURE(size);
+        CHECK(writeShortTextTape(directory.file((std::to_string(size) + ".txt").c_str()), size) == tape);
+    }
+}
+
+TEST_CASE("A text tape reads no clock with time=none or without records in a batch") {
+    TempDirectory directory("text-clock-none");
+    const int32_t quote = recordIndex("Quote");
+    WriterConfig config;
+    config.clock = &countingClock;
+    clockCalls = 0;
+
+    {
+        OpenWriter writer(directory.file("none.txt") + "[format=text,time=none]", &config);
+
+        for (int i = 0; i < 3; i++) {
+            CHECK(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+            CHECK(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+            CHECK(writer->endBatch() == DXFG_EXECUTE_SUCCESSFULLY);
+        }
+
+        CHECK(writer->close() == DXFG_EXECUTE_SUCCESSFULLY);
+    }
+
+    CHECK(clockCalls.load() == 0);
+
+    {
+        OpenWriter writer(directory.file("empty.txt") + "[format=text,time=message]", &config);
+        CHECK(writer->endBatch() == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->endBatch() == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->close() == DXFG_EXECUTE_SUCCESSFULLY);
+    }
+
+    CHECK(clockCalls.load() == 0);
+    CHECK(readFile(directory.file("empty.txt")).empty());
+}
+
+TEST_CASE("A stalled disk with a text tape: the caller waits once both buffers are full, and nothing is lost") {
+    TempDirectory directory("text-stall");
+    const std::string file = directory.file("stall.txt");
+    const int32_t quote = recordIndex("Quote");
+    constexpr int BATCHES = 1000;
+    constexpr std::size_t BUFFER_SIZE = 256;
+    StallingDisk disk;
+    WriterConfig config;
+    config.bufferSize = BUFFER_SIZE;
+    config.hook.context = &disk;
+    config.hook.beforeWrite = &StallingDisk::beforeWrite;
+    std::atomic<int> batches{0};
+    int batchesWhenReleased = -1;
+    std::thread releaser([&] {
+        std::this_thread::sleep_for(std::chrono::seconds(2));
+        batchesWhenReleased = batches.load();
+        disk.release();
+    });
+    struct Join {
+        std::thread &thread;
+
+        ~Join() {
+            if (thread.joinable()) {
+                thread.join();
+            }
+        }
+    } join{releaser};
+
+    {
+        OpenWriter writer(file + "[format=text,time=none]", &config);
+
+        for (int i = 0; i < BATCHES; i++) {
+            REQUIRE(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+            REQUIRE(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+            REQUIRE(writer->endBatch() == DXFG_EXECUTE_SUCCESSFULLY);
+            batches++;
+        }
+
+        CHECK(writer->close() == DXFG_EXECUTE_SUCCESSFULLY);
+    }
+
+    releaser.join();
+    std::string lines;
+
+    for (int i = 0; i < BATCHES; i++) {
+        lines += ZERO_QUOTE_LINE;
+    }
+
+    const std::string expected = quoteText(lines) + "==" + EOL;
+
+    // Each batch takes at least the bytes of its text line in a buffer: the caller stopped after two buffers.
+    CHECK(batchesWhenReleased >= 1);
+    CHECK(static_cast<std::size_t>(batchesWhenReleased) * ZERO_QUOTE_LINE.size() <=
+          2 * BUFFER_SIZE + ZERO_QUOTE_LINE.size());
+    CHECK(disk.bytes.load() == expected.size());
+    CHECK(readText(file) == expected);
+}
+
+TEST_CASE("A full disk with a text tape: the next call and the close return the error of the file") {
+    TempDirectory directory("text-full");
+    const int32_t quote = recordIndex("Quote");
+    FullDisk disk;
+    disk.failFrom = 2;
+    WriterConfig config;
+    config.bufferSize = 64;
+    config.hook.context = &disk;
+    config.hook.beforeWrite = &FullDisk::beforeWrite;
+    OpenWriter writer(directory.file("full.txt") + "[format=text,time=none]", &config);
+    int32_t result = DXFG_EXECUTE_SUCCESSFULLY;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+
+    while (result == DXFG_EXECUTE_SUCCESSFULLY && std::chrono::steady_clock::now() < deadline) {
+        result = writer->beginRecord(quote, "IBM", 3, 0, 0);
+
+        if (result == DXFG_EXECUTE_SUCCESSFULLY) {
+            result = writer->endRecord();
+        }
+
+        if (result == DXFG_EXECUTE_SUCCESSFULLY) {
+            result = writer->endBatch();
+        }
+    }
+
+    REQUIRE(result == DXFG_EXECUTE_FAIL);
+    CHECK(writer.code() == DXFG_V4_TAPE_ERROR_IO);
+    CHECK(writer->setInt(0, 1) == DXFG_EXECUTE_FAIL);
+    CHECK(writer.code() == DXFG_V4_TAPE_ERROR_IO);
+    CHECK(writer->endBatch() == DXFG_EXECUTE_FAIL);
+    CHECK(writer.code() == DXFG_V4_TAPE_ERROR_IO);
+    CHECK(writer->close() == DXFG_EXECUTE_FAIL);
+    CHECK(writer.code() == DXFG_V4_TAPE_ERROR_IO);
+    CHECK(contains(writer.message(), "No space left on the device (test)"));
+}
+
+TEST_CASE("The file thread writes the text of a batch at its end after some time") {
+    TempDirectory directory("text-flush");
+    const std::string file = directory.file("flush.txt");
+    const int32_t quote = recordIndex("Quote");
+    OpenWriter writer(file + "[format=text,time=none]");
+
+    CHECK(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+    CHECK(writer->endBatch() == DXFG_EXECUTE_SUCCESSFULLY);
+
+    const std::string expected = quoteText(ZERO_QUOTE_LINE);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+
+    while (readText(file).size() < expected.size() && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+
+    CHECK(readText(file) == expected);
+    CHECK(writer->close() == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(readText(file) == expected + "==" + EOL);
+}
+
+TEST_CASE("Close with a record open discards the record of a text tape") {
+    TempDirectory directory("text-discard");
+    const std::string file = directory.file("discard.txt");
+    const int32_t quote = recordIndex("Quote");
+
+    {
+        OpenWriter writer(file + "[format=text,time=none]");
+
+        CHECK(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->beginRecord(quote, "AAPL", 4, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->close() == DXFG_V4_TAPE_RECORD_DISCARDED);
+        CHECK(writer->close() == DXFG_V4_TAPE_RECORD_DISCARDED);
+    }
+
+    CHECK(readText(file) == quoteText(ZERO_QUOTE_LINE) + "==" + EOL);
+}
+
+TEST_CASE("A text tape with time=message: the wall clock of each batch until a record has a time") {
+    ScopedTimeZone zone("XXX3:30");
+    TempDirectory directory("text-clock-message");
+    const std::string file = directory.file("text.txt");
+    const int32_t quote = recordIndex("Quote");
+    WriterConfig config;
+    config.clock = &countingClock;
+    clockCalls = 0;
+
+    {
+        OpenWriter writer(file + "[format=text,time=message]", &config);
+
+        clockMillis = NOON_MILLIS - 5000;
+        CHECK(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->endBatch() == DXFG_EXECUTE_SUCCESSFULLY);
+        clockMillis = NOON_MILLIS - 4000;
+        CHECK(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->endBatch() == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(clockCalls.load() == 2);
+        // A record with a time: its time from here on, the clock is not read anymore.
+        clockMillis = NOON_MILLIS - 3000;
+        CHECK(writer->beginRecord(quote, "IBM", 3, 0, NOON_MILLIS + 123) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->endBatch() == DXFG_EXECUTE_SUCCESSFULLY);
+        clockMillis = NOON_MILLIS;
+        CHECK(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->endBatch() == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->close() == DXFG_EXECUTE_SUCCESSFULLY);
+    }
+
+    CHECK(clockCalls.load() == 2);
+    CHECK(readText(file) == textHeader("message") + "==\ttime=20261130-082955.000-0330" + EOL + "==RAW_DATA" + EOL +
+                                "=Quote\tEventSymbol\t" + QUOTE_FIELDS + EOL + ZERO_QUOTE_LINE +
+                                "==\ttime=20261130-082956.000-0330" + EOL + ZERO_QUOTE_LINE +
+                                "==\ttime=20261130-083000.123-0330" + EOL + ZERO_QUOTE_LINE + ZERO_QUOTE_LINE + "==" +
+                                EOL);
+}
+
+TEST_CASE("A text tape with time=field: the wall clock of each batch is the time of the records without one") {
+    ScopedTimeZone zone("XXX3:30");
+    TempDirectory directory("text-clock-field");
+    const std::string file = directory.file("text.txt");
+    const int32_t quote = recordIndex("Quote");
+    WriterConfig config;
+    config.clock = &testClock;
+
+    {
+        OpenWriter writer(file + "[format=text]", &config);
+
+        clockMillis = NOON_MILLIS - 5000;
+        CHECK(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->endBatch() == DXFG_EXECUTE_SUCCESSFULLY);
+        clockMillis = NOON_MILLIS - 4000;
+        CHECK(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->close() == DXFG_EXECUTE_SUCCESSFULLY);
+    }
+
+    CHECK(readText(file) == textHeader("field") + "==RAW_DATA" + EOL + "=Quote\tEventSymbol\tEventTime\t" +
+                                QUOTE_FIELDS + EOL + "Quote\tIBM\t20261130-082955.000-0330\t" + ZERO_QUOTE + EOL +
+                                "Quote\tIBM\t20261130-082956.000-0330\t" + ZERO_QUOTE + EOL + "==" + EOL);
+}
+
+TEST_CASE("A text tape with time=message: a message of a long batch takes the clock of that batch") {
+    ScopedTimeZone zone("XXX3:30");
+    TempDirectory directory("text-clock-split");
+    const std::string file = directory.file("text.txt");
+    const int32_t quote = recordIndex("Quote");
+    WriterConfig config;
+    config.clock = &countingClock;
+    clockCalls = 0;
+
+    {
+        OpenWriter writer(file + "[format=text,time=message]", &config);
+
+        clockMillis = NOON_MILLIS - 5000;
+        CHECK(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->endBatch() == DXFG_EXECUTE_SUCCESSFULLY);
+        clockMillis = NOON_MILLIS - 4000;
+
+        // One batch of several messages of 8000 bytes, with the clock changed after its first records.
+        for (int i = 0; i < 1000; i++) {
+            if (i == 10) {
+                clockMillis = NOON_MILLIS - 3000;
+            }
+
+            REQUIRE(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+            REQUIRE(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+        }
+
+        CHECK(writer->endBatch() == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->close() == DXFG_EXECUTE_SUCCESSFULLY);
+    }
+
+    // A sample for each batch and one for each 8000 bytes of frames, not one for each record.
+    CHECK(clockCalls.load() > 2);
+    CHECK(clockCalls.load() < 50);
+    const std::vector<std::string> times = heartbeatsOf(readText(file));
+    REQUIRE(times.size() >= 3);
+    CHECK(times[0] == "20261130-082955.000-0330");
+    CHECK(times[1] == "20261130-082956.000-0330");
+    CHECK(times.back() == "20261130-082957.000-0330");
+
+    for (std::size_t i = 2; i < times.size(); i++) {
+        CHECK(times[i] != times[0]);
+    }
+}
+
+namespace {
+
+// Lifts the limit of limitedReallocate at the end of a test, also when an assertion leaves it early.
+struct UnlimitedAtExit {
+    ~UnlimitedAtExit() {
+        allocationsLeft = -1;
+    }
+};
+
+// Writes records of a batch each until a call fails (the file thread has run out of memory), at most for 10 s.
+int32_t writeUntilFailure(OpenWriter &writer) {
+    const int32_t quote = recordIndex("Quote");
+    int32_t result = DXFG_EXECUTE_SUCCESSFULLY;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+
+    while (result == DXFG_EXECUTE_SUCCESSFULLY && std::chrono::steady_clock::now() < deadline) {
+        result = writer->beginRecord(quote, "IBM", 3, 0, 0);
+
+        if (result == DXFG_EXECUTE_SUCCESSFULLY) {
+            result = writer->endRecord();
+        }
+
+        if (result == DXFG_EXECUTE_SUCCESSFULLY) {
+            result = writer->endBatch();
+        }
+    }
+
+    return result;
+}
+
+// Checks that the error of the file thread comes from every later call and stays after other errors.
+void checkStickyOutOfMemory(OpenWriter &writer, const char *message) {
+    const int32_t quote = recordIndex("Quote");
+    CHECK(writer.code() == DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY);
+    CHECK_MESSAGE(contains(writer.message(), message), writer.message());
+    CHECK(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_FAIL);
+    CHECK(writer.code() == DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY);
+    CHECK(writer->setInt(0, 1) == DXFG_EXECUTE_FAIL);
+    CHECK(writer.code() == DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY);
+    CHECK(writer->endRecord() == DXFG_EXECUTE_FAIL);
+    CHECK(writer.code() == DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY);
+    int32_t field = 0;
+    CHECK(writer->findField(-1, "BidPrice", &field) == DXFG_EXECUTE_FAIL); // an error of the argument
+    CHECK(writer.code() == DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY);
+    CHECK_MESSAGE(contains(writer.message(), message), writer.message());
+    CHECK(writer->endBatch() == DXFG_EXECUTE_FAIL);
+    CHECK(writer.code() == DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY);
+
+    dxfg_v4_tape_record_t records[2] = {};
+    int32_t errors[2] = {};
+    int32_t failedCount = 0;
+
+    for (dxfg_v4_tape_record_t &record : records) {
+        record.struct_size = sizeof(record);
+        record.record = quote;
+        record.symbol = "IBM";
+        record.symbol_length = 3;
+    }
+
+    CHECK(writer->writeBatch(records, 2, errors, &failedCount) == DXFG_EXECUTE_FAIL);
+    CHECK(failedCount == 2);
+    CHECK(errors[0] == DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY);
+    CHECK(errors[1] == DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY);
+    CHECK(writer.code() == DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY);
+    CHECK(writer->close() == DXFG_EXECUTE_FAIL);
+    CHECK(writer.code() == DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY);
+    CHECK_MESSAGE(contains(writer.message(), message), writer.message());
+    CHECK(writer->endBatch() == DXFG_EXECUTE_FAIL); // closed
+    CHECK(writer.code() == DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY);
+}
+
+} // namespace
+
+TEST_CASE("No memory to format a text tape: every later call returns the error of the file thread") {
+    TempDirectory directory("text-oom");
+    const UnlimitedAtExit unlimited;
+    WriterConfig config;
+    config.reallocate = &limitedReallocate;
+    allocationsLeft = -1;
+    OpenWriter writer(directory.file("oom.txt") + "[format=text,time=none]", &config);
+    const int32_t textMessage = recordIndex("TextMessage");
+    const int32_t text = fieldOf(writer, textMessage, "Text");
+    const std::string longString(100000, 'x');
+
+    // A record longer than the first buffer of the encoder, in one buffer of the sink: the file thread grows the
+    // buffer of the encoder, and that fails (the stage has grown already, on the calling thread).
+    REQUIRE(writer->beginRecord(textMessage, "A", 1, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(writer->setString(text, longString.data(), static_cast<int32_t>(longString.size())) ==
+            DXFG_EXECUTE_SUCCESSFULLY);
+    allocationsLeft = 0;
+    REQUIRE(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+    int32_t result = DXFG_EXECUTE_SUCCESSFULLY;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+
+    while (result == DXFG_EXECUTE_SUCCESSFULLY && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20)); // the batch goes after 100 ms
+        result = writer->endBatch();
+    }
+
+    REQUIRE(result == DXFG_EXECUTE_FAIL);
+    checkStickyOutOfMemory(writer, "No memory to format a record of TextMessage");
+}
+
+TEST_CASE("No memory on the file thread for a frame that crosses its buffers: the same sticky error") {
+    TempDirectory directory("text-carry-oom");
+    const UnlimitedAtExit unlimited;
+    WriterConfig config;
+    config.bufferSize = 64; // a frame of a Quote is longer
+    config.reallocate = &limitedReallocate;
+    allocationsLeft = -1;
+    OpenWriter writer(directory.file("oom.txt") + "[format=text,time=none]", &config);
+
+    allocationsLeft = 0;
+    REQUIRE(writeUntilFailure(writer) == DXFG_EXECUTE_FAIL);
+    checkStickyOutOfMemory(writer, "on the file thread");
+}
+
+TEST_CASE("No memory on the file thread during write_batch: the call returns that error") {
+    TempDirectory directory("text-batch-oom");
+    const UnlimitedAtExit unlimited;
+    const int32_t quote = recordIndex("Quote");
+    WriterConfig config;
+    config.bufferSize = 64;
+    config.reallocate = &limitedReallocate;
+    allocationsLeft = -1;
+    OpenWriter writer(directory.file("oom.txt") + "[format=text,time=none]", &config);
+    std::vector<dxfg_v4_tape_record_t> records(100);
+    std::vector<int32_t> errors(records.size());
+    int32_t failedCount = 0;
+
+    for (dxfg_v4_tape_record_t &record : records) {
+        record.struct_size = sizeof(record);
+        record.record = quote;
+        record.symbol = "IBM";
+        record.symbol_length = 3;
+    }
+
+    allocationsLeft = 0;
+    int32_t result = DXFG_EXECUTE_SUCCESSFULLY;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+
+    while (result == DXFG_EXECUTE_SUCCESSFULLY && std::chrono::steady_clock::now() < deadline) {
+        result = writer->writeBatch(records.data(), static_cast<int32_t>(records.size()), errors.data(), &failedCount);
+    }
+
+    REQUIRE(result == DXFG_EXECUTE_FAIL);
+    CHECK(writer.code() == DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY);
+    CHECK(failedCount >= 1);
+    CHECK(errors.back() == DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY);
+    checkStickyOutOfMemory(writer, "on the file thread");
+}
+
+TEST_CASE("No memory to stage a long string of a text tape: the record fails, and the writer goes on") {
+    TempDirectory directory("text-stage-oom");
+    const std::string file = directory.file("stage.txt");
+    const UnlimitedAtExit unlimited;
+    const int32_t quote = recordIndex("Quote");
+    const int32_t textMessage = recordIndex("TextMessage");
+    const std::string longString(100000, 'x');
+    WriterConfig config;
+    config.reallocate = &limitedReallocate;
+    allocationsLeft = -1;
+
+    {
+        OpenWriter writer(file + "[format=text,time=none]", &config);
+        const int32_t text = fieldOf(writer, textMessage, "Text");
+
+        // Nothing has gone to the file thread yet: the limit holds for the stage only.
+        REQUIRE(writer->beginRecord(textMessage, "A", 1, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        allocationsLeft = 0;
+        CHECK(writer->setString(text, longString.data(), static_cast<int32_t>(longString.size())) ==
+              DXFG_EXECUTE_FAIL);
+        allocationsLeft = -1;
+        CHECK(writer.code() == DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY);
+        CHECK(writer->endRecord() == DXFG_EXECUTE_FAIL);
+        CHECK(writer.code() == DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY);
+        CHECK(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->endBatch() == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(writer->close() == DXFG_EXECUTE_SUCCESSFULLY);
+    }
+
+    CHECK(readText(file) == quoteText(ZERO_QUOTE_LINE) + "==" + EOL);
 }
 
 } // namespace dxfg::tape::test

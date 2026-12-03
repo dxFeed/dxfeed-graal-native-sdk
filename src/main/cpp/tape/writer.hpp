@@ -52,6 +52,9 @@ struct WriterConfig {
     WriteHook hook;
     /// The wall clock in milliseconds, nullptr for the clock of the system.
     std::int64_t (*clock)() = nullptr;
+    /// The allocations after the open (the stage of a long record, the encoder of the text format and its file
+    /// thread), nullptr for realloc.
+    Reallocate reallocate = nullptr;
 };
 
 /// A writer of a tape. It is allocated with malloc and constructed in place, so the writer needs no C++ runtime
@@ -63,8 +66,8 @@ struct WriterConfig {
 /// common calls are inline (the exported functions call them), the rest is in writer.cpp. A field set out of order
 /// (or twice) turns the record to the stored form: the values are kept by field and encoded at the end of the record.
 /// A record of the text format takes the same calls with its symbol and strings as given (UTF-8): the values are kept
-/// by field either way (the bytes staged in order are not used), and the record goes to the TextEncoder at its end;
-/// the binary one goes to the BinaryEncoder.
+/// by field either way (the bytes staged in order are not used), and its end packs them into a frame
+/// (text_frames.hpp) that the file thread formats with the TextEncoder; the binary one goes to the BinaryEncoder.
 class Writer {
   public:
     static Writer *open(const char *address, Error &error, const WriterConfig *config = nullptr);
@@ -260,7 +263,7 @@ class Writer {
         return encoding::copyAscii(p, symbol, size);
     }
 
-    // The text format: stages an ASCII symbol as it is (the TextEncoder takes its UTF-8).
+    // The text format: stages an ASCII symbol as it is (the frame carries its UTF-8 to the TextEncoder).
     DXFG_TAPE_INLINE bool stageTextSymbol(const char *symbol, std::uint32_t size) {
         cipher_ = 0;
         stageSize_ = size;
@@ -345,6 +348,8 @@ class Writer {
     bool reserveStage(std::size_t size);
     int32_t endRecordSlow();
     int32_t writeText();
+    void writeTextSlow(const unsigned char *header, std::size_t fieldCount, std::size_t virtualCount);
+    void sampleClock();
     void leaveRecord(State state);
     int32_t writeBatchRecord(const dxfg_v4_tape_record_t &record, int32_t stride);
     int32_t setValueSlow(int32_t field, const dxfg_v4_tape_value_t &value);
@@ -413,6 +418,21 @@ class Writer {
     const FieldInfo *fieldInfo_ = nullptr;
     void *tables_ = nullptr;
     std::size_t maxFieldEnd_ = 0;
+    Reallocate reallocate_ = nullptr;
+    // The text format: whether a record (by its number) has string fields, the slots of a record frame that does not
+    // fit the buffer of the sink.
+    unsigned char *stringRecords_ = nullptr;
+    std::int64_t *frameSlots_ = nullptr;
+    // The wall clock, and the samples of it that the file thread takes (FileWriterImpl.updateCurTime reads it where
+    // the time of the last record is 0): that time as the encoder will have it, the bytes of frames since the last
+    // sample, whether the batch needs a sample, whether a record was written since the end of the last batch.
+    std::int64_t (*clock_)() = nullptr;
+    std::int64_t lastIncomingTime_ = 0;
+    std::size_t sinceSample_ = 0;
+    bool needsSample_ = true;
+    bool batchHasRecords_ = false;
+    // Whether error_ is the error of the file thread or of the file: it stays.
+    bool fileFailed_ = false;
 
     Options options_;
     FileSink sink_;

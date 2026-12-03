@@ -10,6 +10,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 
 namespace dxfg::tape {
 
@@ -18,6 +19,14 @@ struct Output {
     void *context = nullptr;
     void (*write)(void *context, const unsigned char *data, std::size_t size) = nullptr;
 };
+
+/// An allocation function shaped as realloc, whose memory free() releases: the seam of the tests on running out of
+/// memory, nullptr for realloc.
+using Reallocate = void *(*)(void *memory, std::size_t size);
+
+inline void *reallocate(Reallocate function, void *memory, std::size_t size) {
+    return function != nullptr ? function(memory, size) : std::realloc(memory, size);
+}
 
 /// A record whose symbol and fields are encoded already (the writer encodes them as its calls come): the encoder adds
 /// the header and copies them.

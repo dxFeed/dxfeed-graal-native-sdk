@@ -85,14 +85,17 @@ bool TextEncoder::init(const Config &config, Error &error) {
         namesSize += tokenBound(scheme::RECORDS[r].name);
     }
 
-    described_ = static_cast<unsigned char *>(std::calloc(recordCount, 1));
-    recordTexts_ = static_cast<RecordText *>(std::calloc(recordCount, sizeof(RecordText)));
-    names_ = static_cast<char *>(std::calloc(namesSize, 1));
+    described_ = static_cast<unsigned char *>(reallocate(config.reallocate, nullptr, recordCount));
+    recordTexts_ = static_cast<RecordText *>(reallocate(config.reallocate, nullptr, recordCount * sizeof(RecordText)));
+    names_ = static_cast<char *>(reallocate(config.reallocate, nullptr, namesSize));
 
     if (described_ == nullptr || recordTexts_ == nullptr || names_ == nullptr || !reserve(INITIAL_CAPACITY)) {
         error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the encoder");
         return false;
     }
+
+    std::memset(described_, 0, recordCount);
+    std::memset(names_, 0, namesSize);
 
     // The tokens of the names, and the bounds: the ends of the lines, the name, the tabs, EventTime with time=field,
     // the fields but the strings, the flags; writeRecord() adds the symbol and the strings.
@@ -126,7 +129,7 @@ bool TextEncoder::grow(std::size_t capacity) {
         newCapacity = capacity;
     }
 
-    auto *grown = static_cast<char *>(std::realloc(message_, newCapacity));
+    auto *grown = static_cast<char *>(reallocate(config_.reallocate, message_, newCapacity));
 
     if (grown == nullptr) {
         return false;
@@ -413,12 +416,13 @@ void TextEncoder::writeHeader() {
 }
 
 void TextEncoder::updateCurTime() {
-    // FileWriterImpl.updateCurTime: the time of the last record, else the wall clock; a new time goes to the composer
-    // (AbstractQTPComposer.visitHeartbeat), which writes a heartbeat line for time=message, outside of a message.
+    // FileWriterImpl.updateCurTime: the time of the last record, else the wall clock (the sample that the writer took
+    // on the calling thread, setClock()); a new time goes to the composer (AbstractQTPComposer.visitHeartbeat), which
+    // writes a heartbeat line for time=message, outside of a message.
     curTime_ = lastIncomingTime_;
 
     if (curTime_ == 0) {
-        curTime_ = config_.clock();
+        curTime_ = clock_;
     }
 
     if (embeddedTime_ && curTime_ != lastTime_) {

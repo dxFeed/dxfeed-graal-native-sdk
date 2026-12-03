@@ -48,10 +48,10 @@ class TextEncoder {
         /// The value of the property "opt" of the header ("hs" or empty).
         const char *opt = "hs";
         Output output;
-        /// The wall clock in milliseconds, read when a batch has no time (FileWriterImpl.updateCurTime).
-        std::int64_t (*clock)() = nullptr;
         /// The offset of the local time zone.
         text::ZoneOffset zoneOffset = &text::localZoneOffset;
+        /// The allocation function of the buffers.
+        Reallocate reallocate = nullptr;
     };
 
     TextEncoder() = default;
@@ -61,6 +61,11 @@ class TextEncoder {
 
     /// Reads the local time zone anew (loadTimeZone()) and allocates the buffers.
     bool init(const Config &config, Error &error);
+
+    /// The wall clock in milliseconds for the next records, read where FileWriterImpl.updateCurTime reads the clock.
+    void setClock(std::int64_t millis) {
+        clock_ = millis;
+    }
 
     /// Writes a record; false (out of memory) leaves the tape and the state as they were.
     bool writeRecord(const TextRecord &record);
@@ -127,6 +132,7 @@ class TextEncoder {
     std::int64_t curTime_ = 0;
     std::int64_t lastTime_ = 0;
     std::int64_t lastPayloadTimeSequence_ = 0;
+    std::int64_t clock_ = 0;
     text::TimeFormat timeFormat_;
     // The text of the last DATE field (a tape has few days), dateSize_ chars; 0 before the first one.
     std::int32_t dayId_ = 0;

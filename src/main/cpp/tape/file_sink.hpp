@@ -6,6 +6,7 @@
 
 #include "error.hpp"
 #include "platform.hpp"
+#include "text_encoder.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -22,6 +23,10 @@ struct WriteHook {
 /// The bytes of a tape on their way to its file: the caller fills one buffer while the file thread writes the other.
 /// When both are full the caller waits. An error of the file thread is sticky: failed() tells it at any time, the
 /// later bytes are dropped and close() returns it.
+///
+/// In the text mode the bytes are the frames of text_frames.hpp: the file thread formats them with the TextEncoder,
+/// which it owns from the open on, into an output buffer of the size of the buffers, and writes that buffer when it is
+/// full and after each buffer of frames. Running out of memory there is an error of the file thread too.
 class FileSink {
   public:
     /// The size of each of the two buffers by default.
@@ -32,12 +37,38 @@ class FileSink {
     FileSink &operator=(const FileSink &) = delete;
     ~FileSink();
 
-    /// Creates the file, allocates the buffers (bufferSize 0 means the default) and starts the file thread.
-    bool open(const char *path, std::size_t bufferSize, const WriteHook &hook, Error &error);
+    /// Creates the file, allocates the buffers (bufferSize 0 means the default) and starts the file thread. With an
+    /// encoder (initialized with formattedOutput() as its output) the sink is in the text mode.
+    bool open(const char *path, std::size_t bufferSize, const WriteHook &hook, TextEncoder *encoder,
+              Reallocate allocator, Error &error);
+
+    /// The output of the encoder of the text mode: the output buffer of the file thread.
+    Output formattedOutput() {
+        return Output{this, &FileSink::putFormatted};
+    }
 
     /// Copies the bytes into the buffers, handing each full buffer to the file thread; waits while the file thread
     /// still writes the other buffer. Drops the bytes after an error of the file thread.
     void write(const void *data, std::size_t size);
+
+    /// The room for size bytes in the buffer when it has that room and the file thread has not failed (the bytes go
+    /// there, then commit()), else nullptr (the bytes go to write()).
+    unsigned char *reserve(std::size_t size) {
+        return bufferSize_ - used_ >= size && !failed() ? active_ + used_ : nullptr;
+    }
+
+    /// The end of the bytes put at reserve().
+    void commit(std::size_t size) {
+        used_ += size;
+
+        if (used_ == bufferSize_) {
+            handOver(true);
+        }
+    }
+
+    /// Puts one byte. It does not wait after write() or commit(), which hand a full buffer over, so the buffer has room
+    /// for it; a buffer that it fills is handed over by the next call, which may wait (as write() does).
+    void putByte(unsigned char byte);
 
     /// The end of a batch: hands the filled part of the buffer to the file thread when that thread is idle and either
     /// enough bytes have gathered or some time has passed since the last hand-over. Never waits.
@@ -57,9 +88,20 @@ class FileSink {
 
   private:
     static void run(void *self);
+    static void putFormatted(void *self, const unsigned char *data, std::size_t size);
 
     void runFileThread();
     void handOver(bool wait);
+    void freeBuffers();
+    bool writeOut(const unsigned char *data, std::size_t size, Error &error);
+    bool format(const unsigned char *data, std::size_t size, Error &error);
+    bool formatFrame(const unsigned char *frame);
+    bool reserveCarry(std::size_t size);
+    void flushFormatted();
+#if defined(__GNUC__) || defined(__clang__)
+    __attribute__((format(printf, 3, 4)))
+#endif
+    void failFormat(int32_t code, const char *message, ...);
 
     File file_;
     WriteHook hook_;
@@ -81,6 +123,21 @@ class FileSink {
     Error threadError_;
     std::int32_t failed_ = 0;
     bool open_ = false;
+    // The text mode, file thread only after the open: the encoder, the output buffer, the start of a frame that
+    // crossed the end of a buffer, the values of a record and the first error of the formatting.
+    TextEncoder *encoder_ = nullptr;
+    Reallocate reallocate_ = nullptr;
+    unsigned char *formatted_ = nullptr;
+    std::size_t formattedSize_ = 0;
+    unsigned char *carry_ = nullptr;
+    std::size_t carryCapacity_ = 0;
+    std::size_t carrySize_ = 0;
+    std::int64_t *values_ = nullptr;
+    std::size_t *stringOffsets_ = nullptr;
+    std::size_t *stringSizes_ = nullptr;
+    std::size_t maxFieldCount_ = 0;
+    Error formatError_;
+    bool formatFailed_ = false;
 };
 
 } // namespace dxfg::tape

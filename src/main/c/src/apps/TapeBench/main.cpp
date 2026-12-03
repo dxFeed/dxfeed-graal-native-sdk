@@ -483,9 +483,12 @@ int main(int argc, char **argv) {
                 options.cpu >= 0 ? (", calling thread on CPU " + std::to_string(options.cpu)).c_str() : "");
     std::printf("  rate: %.2fM records/s with the close (%.3f s), %.2fM records/s of the calls (%.3f s)\n",
                 records / seconds / 1e6, seconds, records / callSeconds / 1e6, callSeconds);
-    std::printf("  wall: %.1f ns/record; CPU: %.1f ns/record of the calling thread, %.1f ns/record of the process\n",
+    // The rest of the process: the file thread (it formats a text tape) and the close.
+    std::printf("  wall: %.1f ns/record; CPU: %.1f ns/record of the calling thread, %.1f ns/record of the process, "
+                "%.1f ns/record of the rest (the file thread and the close)\n",
                 seconds * 1e9 / records, static_cast<double>(cpu1 - cpu0) / records,
-                static_cast<double>(processCpu1 - processCpu0) / records);
+                static_cast<double>(processCpu1 - processCpu0) / records,
+                static_cast<double>((processCpu1 - processCpu0) - (cpu1 - cpu0)) / records);
     std::printf("  file: %.0f bytes, %.1f bytes/record, %.1f MiB/s\n", bytes, bytes / records,
                 bytes / seconds / 1048576.0);
     std::printf("  stalls (chunks of %lld records): %lld over 1 ms, %lld over 10 ms, %lld over 100 ms, max %.3f ms\n",

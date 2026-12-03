@@ -45,21 +45,24 @@ extern "C" {
  *
  *  The order of the calls:
  *
- *  | Call                      | No record open   | A record open                       | After an I/O error | Closed |
- *  |---------------------------|------------------|-------------------------------------|--------------------|--------|
- *  | begin record              | ok               | error; the record fails at its end  | error              | error  |
- *  | set a field               | error            | ok, or error: the record fails      | error              | error  |
- *  | end record                | error            | ok, or the error of the record      | error              | error  |
- *  | end batch, write batch    | ok               | error; the record fails at its end  | error              | error  |
- *  | close                     | ok               | #DXFG_V4_TAPE_RECORD_DISCARDED       | the I/O error      | no-op  |
+ *  | Call                      | No record open   | A record open                       | After a file thread error | Closed |
+ *  |---------------------------|------------------|-------------------------------------|---------------------------|--------|
+ *  | begin record              | ok               | error; the record fails at its end  | error                     | error  |
+ *  | set a field               | error            | ok, or error: the record fails      | error                     | error  |
+ *  | end record                | error            | ok, or the error of the record      | error                     | error  |
+ *  | end batch, write batch    | ok               | error; the record fails at its end  | error                     | error  |
+ *  | close                     | ok               | #DXFG_V4_TAPE_RECORD_DISCARDED       | that error                | no-op  |
  *
  *  A record fails at its end when one of the calls inside it failed: dxfg_v4_tape_writer_end_record() then returns the
  *  first of those errors, the record is not written, and the writer goes on with the next record.
  *
  *  The writer writes the file on a thread of its own, through two buffers: the calls fill one while the thread writes
  *  the other, and a call waits only when both are full. The bytes reach the file when a buffer is full, at the end of
- *  a batch when some time has passed since the last write, and at the close. An error of the file is sticky: the next
- *  call and the close return it.
+ *  a batch when some time has passed since the last write, and at the close. For a text tape that thread also formats
+ *  the text: the calls pass the records to it as they were set. An error of the file thread is sticky: an error of the
+ *  file (#DXFG_V4_TAPE_ERROR_IO) or, for a text tape, no memory to format it (#DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY). It
+ *  comes at a later call, which returns it, as do every call after it and the close, and
+ *  dxfg_v4_tape_writer_get_error() keeps it until the writer is released.
  *
  *  Each function returns #DXFG_EXECUTE_SUCCESSFULLY (0) on success, #DXFG_EXECUTE_FAIL (-1) on error, or a documented
  *  positive code for an outcome that is not an error. The error of a function of a writer is kept by the writer:
@@ -107,7 +110,8 @@ extern "C" {
 #define DXFG_V4_TAPE_ERROR_IO 3
 
 /**
- * @brief The memory of the writer cannot be allocated.
+ * @brief The memory of the writer cannot be allocated. When the file thread of a text tape cannot allocate the memory
+ * to format it, the error is sticky, as an error of the file.
  * @experimental
  * @since 3.20.0
  */
@@ -283,7 +287,7 @@ int32_t dxfg_v4_tape_writer_open(const char *address, char *error, int32_t error
  *
  * @param[in] writer The writer; must not be NULL.
  * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on success, #DXFG_V4_TAPE_RECORD_DISCARDED (1) when a record was open, or
- * #DXFG_EXECUTE_FAIL (-1) on error: a NULL `writer` or an error of the file, now or before
+ * #DXFG_EXECUTE_FAIL (-1) on error: a NULL `writer` or an error of the file thread, now or before
  * (dxfg_v4_tape_writer_get_error() tells which).
  * @experimental
  * @since 3.20.0
@@ -305,7 +309,7 @@ int32_t dxfg_v4_tape_writer_release(dxfg_v4_tape_writer_t *writer);
 
 /**
  * @brief Returns the error of the last failed function of a writer: its code and its message. A function that
- * succeeds does not clear it; an error of the file stays until the writer is released.
+ * succeeds does not clear it; an error of the file thread stays until the writer is released.
  *
  * @param[in] writer The writer; must not be NULL.
  * @param[out] message The buffer for the message, or NULL: it gets the message (an empty string without an error),
@@ -386,8 +390,8 @@ int32_t dxfg_v4_tape_writer_find_fields(dxfg_v4_tape_writer_t *writer, int32_t r
  * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on success or #DXFG_EXECUTE_FAIL (-1) on error: a NULL `writer`, a record out
  * of range, a negative length, a NULL symbol with a length, a symbol that is not valid UTF-8
  * (#DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT), a record already open (#DXFG_V4_TAPE_ERROR_INVALID_STATE: that record then
- * fails at its end), a closed writer (#DXFG_V4_TAPE_ERROR_INVALID_STATE), an error of the file
- * (#DXFG_V4_TAPE_ERROR_IO) or no memory (#DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY).
+ * fails at its end), a closed writer (#DXFG_V4_TAPE_ERROR_INVALID_STATE), an error of the file thread
+ * (#DXFG_V4_TAPE_ERROR_IO or #DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY) or no memory (#DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY).
  * @experimental
  * @since 3.20.0
  */
@@ -408,7 +412,7 @@ int32_t dxfg_v4_tape_writer_begin_record(dxfg_v4_tape_writer_t *writer, int32_t 
  * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on success or #DXFG_EXECUTE_FAIL (-1) on error: a NULL `writer`, no record
  * open or a closed writer (#DXFG_V4_TAPE_ERROR_INVALID_STATE), a field out of range, a field of another serial type or
  * a value out of range (#DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT: the record then fails at its end), or an error of the
- * file (#DXFG_V4_TAPE_ERROR_IO).
+ * file thread (#DXFG_V4_TAPE_ERROR_IO or #DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY).
  * @experimental
  * @since 3.20.0
  */
@@ -493,7 +497,8 @@ int32_t dxfg_v4_tape_writer_set_string(dxfg_v4_tape_writer_t *writer, int32_t fi
  * @param[in] writer The writer; must not be NULL.
  * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on success or #DXFG_EXECUTE_FAIL (-1) on error: a NULL `writer`, no record
  * open or a closed writer (#DXFG_V4_TAPE_ERROR_INVALID_STATE), the error of a call inside the record, an error of the
- * file (#DXFG_V4_TAPE_ERROR_IO) or no memory (#DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY).
+ * file thread (#DXFG_V4_TAPE_ERROR_IO or #DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY) or no memory
+ * (#DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY).
  * @experimental
  * @since 3.20.0
  */
@@ -510,7 +515,8 @@ int32_t dxfg_v4_tape_writer_end_record(dxfg_v4_tape_writer_t *writer);
  * @param[in] writer The writer; must not be NULL.
  * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on success or #DXFG_EXECUTE_FAIL (-1) on error: a NULL `writer`, a record
  * open (#DXFG_V4_TAPE_ERROR_INVALID_STATE: that record then fails at its end), a closed writer
- * (#DXFG_V4_TAPE_ERROR_INVALID_STATE) or an error of the file (#DXFG_V4_TAPE_ERROR_IO).
+ * (#DXFG_V4_TAPE_ERROR_INVALID_STATE) or an error of the file thread (#DXFG_V4_TAPE_ERROR_IO or
+ * #DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY).
  * @experimental
  * @since 3.20.0
  */
@@ -640,11 +646,12 @@ _Static_assert(offsetof(dxfg_v4_tape_record_t, values) == 48, "the layout of dxf
  * The call fails as a whole, writes no record and does not end the batch, when `records` is NULL with a `count`, the
  * `count` is negative, the `struct_size` of the first record is less than 8 or not a multiple of 8, a record is open
  * (#DXFG_V4_TAPE_ERROR_INVALID_STATE: that record then fails at its end, as with dxfg_v4_tape_writer_end_batch()), the
- * writer is closed, or an error of the file came before; then every record counts as failed. An error of the file
- * during the call fails the records from there on and the call. The file is written by a thread of the writer, so its
+ * writer is closed, or an error of the file thread came before; then every record counts as failed, with the code of
+ * that error. An error of the file thread during the call fails the records from there on and the call, with its own
+ * code (#DXFG_V4_TAPE_ERROR_IO or #DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY). That thread works apart from the calls, so its
  * error may come only when the batch is ended after the last record: then every code in `errors` is
- * #DXFG_V4_TAPE_ERROR_NONE and `failedCount` is 0, but the call fails with #DXFG_V4_TAPE_ERROR_IO. Check the result
- * of the call, not only the codes of the records.
+ * #DXFG_V4_TAPE_ERROR_NONE and `failedCount` is 0, but the call fails with that error. Check the result of the call,
+ * not only the codes of the records.
  *
  * @param[in] writer The writer; must not be NULL.
  * @param[in] records The records, an array of `count` structs of `struct_size` bytes each; it is read during the call
@@ -656,8 +663,9 @@ _Static_assert(offsetof(dxfg_v4_tape_record_t, values) == 48, "the layout of dxf
  * @param[out] failedCount The number of the records that were not written, or NULL. It is always written.
  * @return #DXFG_EXECUTE_SUCCESSFULLY (0) when every record is written and the batch is ended, or #DXFG_EXECUTE_FAIL (-1)
  * otherwise: a NULL `writer` (#DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT for each record), a failed record, an error of the
- * call as a whole or an error of the file. dxfg_v4_tape_writer_get_error() then returns the error of the first record
- * that failed, with its index in the message, the error of the call, or the error of the file, which stays.
+ * call as a whole or an error of the file thread. dxfg_v4_tape_writer_get_error() then returns the error of the first
+ * record that failed, with its index in the message, the error of the call, or the error of the file thread, which
+ * stays.
  * @experimental
  * @since 3.20.0
  */

@@ -71,8 +71,8 @@ language as the default.
   - Python (`ctypes`): keep the `bytes` objects of the symbols and strings referenced until the call returns.
   - Node.js: build the records in the native code of the addon, which owns the memory.
 - The call gives a code for each record (`errors`) and the number of failed records. A failed record is not written and
-  the next ones are. Check the result of the call too: an error of the file may come only when the batch is ended,
-  after codes that all say the records were written.
+  the next ones are. Check the result of the call too: an error of the file thread may come only when the batch is
+  ended, after codes that all say the records were written.
 
 ## Threads and lifetime {#wrapper_tape_lifetime}
 
@@ -80,13 +80,16 @@ language as the default.
   locks around a whole record (from dxfg_v4_tape_writer_begin_record() to dxfg_v4_tape_writer_end_record()) or around
   a batch call, not around each call: the calls of two records must not interleave.
 - A call may wait: the writer writes the file on a thread of its own through two buffers, and a call waits when both
-  are full. A host with an event loop writes from a thread of its own, not from the loop.
-- dxfg_v4_tape_writer_close() writes the rest and the end of the tape and returns the last error of the file; call it
-  explicitly and report its result. dxfg_v4_tape_writer_release() frees the writer and closes it first when it is
-  open, losing the error of that close, so a finalizer that releases a writer the application forgot to close loses
-  that error too. The handle is invalid after the release.
-- An error of the file is sticky: every later call returns it. An error of an argument or of the order of the calls
-  is not: inside a record it makes that record fail at its end, and the writer goes on.
+  are full. That thread also formats a text tape. A host with an event loop writes from a thread of its own, not from
+  the loop.
+- dxfg_v4_tape_writer_close() writes the rest and the end of the tape and returns the last error of the file thread;
+  call it explicitly and report its result. dxfg_v4_tape_writer_release() frees the writer and closes it first when
+  it is open, losing the error of that close, so a finalizer that releases a writer the application forgot to close
+  loses that error too. The handle is invalid after the release.
+- An error of the file thread is sticky: every later call returns it. It is an error of the file
+  (#DXFG_V4_TAPE_ERROR_IO) or, for a text tape, no memory to format it (#DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY). An error of
+  an argument or of the order of the calls is not sticky: inside a record it makes that record fail at its end, and
+  the writer goes on.
 - Close every writer before the library is unloaded.
 
 ## Not supported {#wrapper_tape_unsupported}

@@ -7,6 +7,7 @@
 #include "encoding.hpp"
 #include "qd_constants.hpp"
 #include "scheme.hpp"
+#include "text_frames.hpp"
 
 #include <cstdarg>
 #include <cstdint>
@@ -237,6 +238,11 @@ bool parseAddress(const char *address, char *&path, Options &options, Error &err
 
 namespace {
 
+// The bytes of the frames of a text tape after which the writer takes a new sample of the wall clock within a batch:
+// the encoder reads the clock again when a message ends at 8000 bytes of text (AbstractQTPComposer). The sample that
+// it reads is always one of the batch; this keeps it about as fresh as the clock that QD reads there.
+constexpr std::size_t CLOCK_SAMPLE_BYTES = 8000;
+
 const char *serialTypeName(int32_t serialType) {
     switch (serialType) {
     case qd::UTF_CHAR:
@@ -399,40 +405,67 @@ bool Writer::init(const char *path, const Options &options, const WriterConfig &
 
     // TapeConnector: opt is the supported set of QD ("hs") unless given.
     const char *opt = options_.optGiven ? options_.opt : "hs";
-    const Output output{&sink_, &writeToSink};
-    const auto clock = config.clock != nullptr ? config.clock : &wallClockMillis;
+    clock_ = config.clock != nullptr ? config.clock : &wallClockMillis;
+    reallocate_ = config.reallocate;
 
-    if (options_.format == Format::BINARY) {
+    if (binary_) {
         BinaryEncoder::Config encoderConfig;
         encoderConfig.time = time_;
         encoderConfig.opt = opt;
-        encoderConfig.output = output;
-        encoderConfig.clock = clock;
+        encoderConfig.output = Output{&sink_, &writeToSink};
+        encoderConfig.clock = clock_;
 
         if (!encoder_.init(encoderConfig, error)) {
             return false;
         }
-    } else {
-        TextEncoder::Config encoderConfig;
-        encoderConfig.time = time_;
-        encoderConfig.opt = opt;
-        encoderConfig.output = output;
-        encoderConfig.clock = clock;
 
-        if (!textEncoder_.init(encoderConfig, error)) {
-            return false;
+        return sink_.open(path, config.bufferSize, config.hook, nullptr, nullptr, error);
+    }
+
+    // The text format: the records go to the file thread as frames, and it formats them with the encoder, which it
+    // owns once the sink is open.
+    stringRecords_ = static_cast<unsigned char *>(std::calloc(recordCount, 1));
+    frameSlots_ = static_cast<int64_t *>(std::malloc((maxFieldCount + 1) * sizeof(int64_t)));
+
+    if (stringRecords_ == nullptr || frameSlots_ == nullptr) {
+        error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for a writer");
+        return false;
+    }
+
+    for (std::size_t record = 0; record < recordCount; record++) {
+        const scheme::Record &found = scheme::RECORDS[record];
+
+        for (int32_t i = 0; i < found.fieldCount; i++) {
+            if (found.fields[i].serialType == qd::UTF_CHAR_ARRAY) {
+                stringRecords_[record] = 1;
+            }
         }
     }
 
-    return sink_.open(path, config.bufferSize, config.hook, error);
+    TextEncoder::Config encoderConfig;
+    encoderConfig.time = time_;
+    encoderConfig.opt = opt;
+    encoderConfig.output = sink_.formattedOutput();
+    encoderConfig.reallocate = config.reallocate;
+
+    if (!textEncoder_.init(encoderConfig, error)) {
+        return false;
+    }
+
+    return sink_.open(path, config.bufferSize, config.hook, &textEncoder_, config.reallocate, error);
 }
 
 Writer::~Writer() {
+    // The file thread uses the text encoder, a member destroyed before the sink: it stops first.
+    Error ignored;
+    sink_.close(ignored);
     std::free(stage_);
     std::free(values_);
     std::free(stringOffsets_);
     std::free(stringSizes_);
     std::free(tables_);
+    std::free(stringRecords_);
+    std::free(frameSlots_);
 }
 
 void Writer::release(Writer *writer) {
@@ -447,8 +480,8 @@ void Writer::release(Writer *writer) {
 }
 
 int32_t Writer::fail(int32_t code, const char *format, ...) {
-    // An error of the file stays: it is the reason why the writer cannot write anymore.
-    if (error_.code != DXFG_V4_TAPE_ERROR_IO) {
+    // An error of the file or of the file thread stays: it is the reason why the writer cannot write anymore.
+    if (!fileFailed_) {
         va_list arguments;
         va_start(arguments, format);
         error_.setV(code, format, arguments);
@@ -471,6 +504,7 @@ bool Writer::checkIo() {
 
     if (sink_.failed()) {
         sink_.copyError(error_);
+        fileFailed_ = true;
         leaveRecord(State::FAILED);
         return false;
     }
@@ -526,7 +560,7 @@ int32_t Writer::close() {
         if (binary_) {
             encoder_.finish();
         } else {
-            textEncoder_.finish();
+            sink_.putByte(frames::FINISH);
         }
     }
 
@@ -536,6 +570,7 @@ int32_t Writer::close() {
 
     if (!closed) {
         error_ = ioError;
+        fileFailed_ = true;
         closeResult_ = DXFG_EXECUTE_FAIL;
     } else {
         closeResult_ = discarded ? DXFG_V4_TAPE_RECORD_DISCARDED : DXFG_EXECUTE_SUCCESSFULLY;
@@ -638,7 +673,7 @@ bool Writer::reserveStage(std::size_t size) {
     }
 
     const std::size_t capacity = needed > stageCapacity_ * 2 ? needed : stageCapacity_ * 2;
-    auto *grown = static_cast<unsigned char *>(std::realloc(stage_, capacity));
+    auto *grown = static_cast<unsigned char *>(reallocate(reallocate_, stage_, capacity));
 
     if (grown == nullptr) {
         return false;
@@ -941,7 +976,7 @@ int32_t Writer::endRecordSlow() {
     if (recordFailed_) {
         leaveRecord(State::IDLE);
 
-        if (error_.code != DXFG_V4_TAPE_ERROR_IO) {
+        if (!fileFailed_) {
             error_ = recordError_;
         }
 
@@ -1004,28 +1039,105 @@ int32_t Writer::endRecordSlow() {
 }
 
 int32_t Writer::writeText() {
-    static_assert(NULL_STRING == TextRecord::NULL_STRING, "the writer and the text encoder mark a null string alike");
     // The fields after the ones set in order: 0 and null strings. The bytes that the setters staged in order are not
-    // used: the TextEncoder takes the values and the strings by field.
+    // used: the frame takes the values and the strings by field (text_frames.hpp).
     toStored();
-    const auto virtualCount = static_cast<std::size_t>(virtualFieldCount());
-    TextRecord record;
-    record.record = record_;
-    record.eventFlags = eventFlags_;
-    record.eventTimeSequence = eventTimeSequence();
-    record.symbol = reinterpret_cast<const char *>(stage_);
-    record.symbolSize = fieldStart_;
-    record.values = values_ + virtualCount;
-    record.strings = stage_;
-    record.stringOffsets = stringOffsets_ + virtualCount;
-    record.stringSizes = stringSizes_ + virtualCount;
     leaveRecord(State::IDLE);
+    const auto virtualCount = static_cast<std::size_t>(virtualFieldCount());
+    const std::size_t fieldCount = fieldEnd_ - virtualCount;
+    const bool hasStrings = stringRecords_[record_] != 0;
+    std::size_t stringBytes = 0;
 
-    if (DXFG_TAPE_LIKELY(textEncoder_.writeRecord(record))) {
+    if (hasStrings) {
+        for (std::size_t i = virtualCount; i < fieldEnd_; i++) {
+            if (fields_[i].kind == Kind::CHAR_ARRAY && stringOffsets_[i] != NULL_STRING) {
+                stringBytes += stringSizes_[i];
+            }
+        }
+    }
+
+    const int64_t timeSequence = eventTimeSequence();
+    const std::size_t size = frames::recordSize(fieldStart_, fieldCount, stringBytes);
+
+    // The clock as the encoder will read it: the time of the last record with one, else a sample of the wall clock
+    // (FileWriterImpl.updateCurTime), taken for each batch and again after some bytes of a long batch.
+    if (timeSequence != 0) {
+        lastIncomingTime_ = encoding::millisOfTimeSequence(timeSequence);
+    }
+
+    if (lastIncomingTime_ == 0 && time_ != TapeTime::NONE && (needsSample_ || sinceSample_ >= CLOCK_SAMPLE_BYTES)) {
+        sampleClock();
+    }
+
+    sinceSample_ += size;
+    batchHasRecords_ = true;
+    unsigned char header[frames::RECORD_HEADER];
+    unsigned char *frame = sink_.reserve(size);
+    frames::storeRecordHeader(frame != nullptr ? frame : header, size, record_, eventFlags_, timeSequence, fieldStart_);
+
+    if (frame == nullptr) {
+        // No room in the buffer for the whole frame (or the file thread has failed): piece by piece.
+        writeTextSlow(header, fieldCount, virtualCount);
         return DXFG_TAPE_SUCCESS;
     }
 
-    return failEncode();
+    std::memcpy(frame + frames::RECORD_HEADER, stage_, fieldStart_);
+    unsigned char *slots = frame + frames::slotsAt(fieldStart_);
+    std::memcpy(slots, values_ + virtualCount, fieldCount * frames::SLOT_SIZE);
+
+    if (hasStrings) {
+        unsigned char *strings = slots + fieldCount * frames::SLOT_SIZE;
+
+        for (std::size_t i = virtualCount; i < fieldEnd_; i++) {
+            if (fields_[i].kind != Kind::CHAR_ARRAY) {
+                continue;
+            }
+
+            unsigned char *slot = slots + (i - virtualCount) * frames::SLOT_SIZE;
+
+            if (stringOffsets_[i] == NULL_STRING) {
+                frames::store<std::uint64_t>(slot, frames::NULL_STRING);
+            } else {
+                frames::store<std::uint64_t>(slot, stringSizes_[i]);
+                std::memcpy(strings, stage_ + stringOffsets_[i], stringSizes_[i]);
+                strings += stringSizes_[i];
+            }
+        }
+    }
+
+    sink_.commit(size);
+    return DXFG_TAPE_SUCCESS;
+}
+
+void Writer::writeTextSlow(const unsigned char *header, std::size_t fieldCount, std::size_t virtualCount) {
+    sink_.write(header, frames::RECORD_HEADER);
+    sink_.write(stage_, fieldStart_);
+    // The slots as writeText() puts them into the buffer.
+    auto *const slots = reinterpret_cast<unsigned char *>(frameSlots_);
+    std::memcpy(slots, values_ + virtualCount, fieldCount * frames::SLOT_SIZE);
+
+    for (std::size_t i = virtualCount; i < fieldEnd_; i++) {
+        if (fields_[i].kind == Kind::CHAR_ARRAY) {
+            const std::uint64_t slot = stringOffsets_[i] == NULL_STRING ? frames::NULL_STRING : stringSizes_[i];
+            frames::store<std::uint64_t>(slots + (i - virtualCount) * frames::SLOT_SIZE, slot);
+        }
+    }
+
+    sink_.write(slots, fieldCount * frames::SLOT_SIZE);
+
+    for (std::size_t i = virtualCount; i < fieldEnd_; i++) {
+        if (fields_[i].kind == Kind::CHAR_ARRAY && stringOffsets_[i] != NULL_STRING) {
+            sink_.write(stage_ + stringOffsets_[i], stringSizes_[i]);
+        }
+    }
+}
+
+void Writer::sampleClock() {
+    unsigned char frame[frames::CLOCK_SIZE];
+    frames::storeClock(frame, clock_());
+    sink_.write(frame, sizeof(frame));
+    needsSample_ = false;
+    sinceSample_ = 0;
 }
 
 int32_t Writer::endBatch() {
@@ -1035,8 +1147,11 @@ int32_t Writer::endBatch() {
 
     if (binary_) {
         encoder_.endBatch();
-    } else {
-        textEncoder_.endBatch();
+    } else if (batchHasRecords_) {
+        // The encoder ends nothing in a batch without records; the next batch takes a new sample of the clock.
+        sink_.putByte(frames::BATCH_END);
+        batchHasRecords_ = false;
+        needsSample_ = true;
     }
 
     sink_.endBatch();
@@ -1175,8 +1290,8 @@ int32_t Writer::writeBatch(const dxfg_v4_tape_record_t *records, int32_t count, 
         int32_t code = DXFG_V4_TAPE_ERROR_NONE;
 
         if (state_ == State::FAILED) {
-            // An error of the file: no record is written from here on.
-            code = DXFG_V4_TAPE_ERROR_IO;
+            // An error of the file or of the file thread: no record is written from here on.
+            code = error_.code;
         } else if (size == sizeof(dxfg_v4_tape_record_t)) {
             code = writeBatchRecord(*reinterpret_cast<const dxfg_v4_tape_record_t *>(at), stride) ==
                            DXFG_EXECUTE_SUCCESSFULLY
@@ -1223,8 +1338,8 @@ int32_t Writer::writeBatch(const dxfg_v4_tape_record_t *records, int32_t count, 
         *failedCount = failed;
     }
 
-    // The error of the first record that failed, unless an error of the file came: it stays.
-    if (failed != 0 && error_.code != DXFG_V4_TAPE_ERROR_IO) {
+    // The error of the first record that failed, unless an error of the file or of the file thread came: it stays.
+    if (failed != 0 && !fileFailed_) {
         error_ = firstError;
     }
 
