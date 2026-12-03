@@ -2,6 +2,7 @@
 
 - [Editing the Settings](#editing-the-settings)
   * [IntelliJ IDEA](#intellij-idea)
+  * [A Build Paused by ci-cd-admins-bot](#a-build-paused-by-ci-cd-admins-bot)
 - [Building on Windows](#building-on-windows)
   * [Requirements for a TeamCity Agent](#requirements-for-a-teamcity-agent)
   * [How to install docker on Windows](#how-to-install-docker-on-windows)
@@ -57,6 +58,28 @@ IDEA imports it, `settings.kts` and `Common.kt` are plain files: everything in t
 The project compiles with the language and API versions of Kotlin 2.0 (see above), so IntelliJ IDEA does not suggest
 the features of a newer Kotlin. `@file:Suppress("CanConvertToMultiDollarString")` in `settings.kts` turns off the
 inspection that the language version does not turn off.
+
+## A Build Paused by ci-cd-admins-bot
+
+`ci-cd-admins-bot` cancels a build that waits in the queue with no compatible agents and notifies the user who
+started it. A build started by a trigger (the schedule of the Jira syncs, for example) has no such user, so the bot
+pauses its configuration instead and replaces the description with "Build configuration is paused due to user not
+found to notify for hanged build...". TeamCity keeps both changes as a patch in `.teamcity/patches` of `main`. The
+cancel comment says "Cancelled after 24 hours", but the bot does not wait that long: on 2 Dec 2026 the four GitHub ->
+Jira syncs, queued at 17:35 UTC, were cancelled and paused 27 minutes to 3.5 hours later, while their regular scheduled
+builds ran on the agents.
+
+1. Check the last cancelled build of the configuration: when it was queued and cancelled, and whether other builds of
+   the configuration ran meanwhile (Compatible Agents shows the agents it may run on). If they did, the pause is a
+   false alarm.
+2. Resume the configuration through `main`: a pull request that deletes the patches of the bot
+   (`.teamcity/patches/buildTypes/<build>.kts`, which change only `paused` and `description`), as pull request #195
+   did. `mvn teamcity-configs:generate` compared with `main` must show that only `paused="true"` and the description
+   go. Activate... in the UI resumes the configuration at once, but TeamCity keeps that as one more patch and the
+   description of the bot stays: delete all these patches in the pull request.
+3. Report it to the CI/CD admins with the queued and cancelled times of the build, the cancel comment and the builds
+   that ran meanwhile: the bot pauses scheduled builds on a false alarm, and why the build got no agent is a question
+   of the server.
 
 # Building on Windows
 
