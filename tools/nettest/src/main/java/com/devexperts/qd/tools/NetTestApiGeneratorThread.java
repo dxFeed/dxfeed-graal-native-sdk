@@ -64,7 +64,9 @@ class NetTestApiGeneratorThread extends Thread {
         try {
             while (!side.stop.isRequested() && !isInterrupted()) {
                 long due = schedule.grant();
-                schedule.awaitDue(due);
+                if (!schedule.awaitDue(due, side.stop::isRequested)) {
+                    break;
+                }
                 long start = System.nanoTime();
                 long time = epochNanos();
                 schedule.recordSlip(due, start);

@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <limits>
+#include <string_view>
 
 namespace dxfg {
 namespace nettest {
@@ -843,6 +844,49 @@ bool isNanoTimeOn(const Options &options) {
     }
 
     return true;
+}
+
+std::vector<std::pair<std::string, std::string>> builderProperties(const Options &options) {
+    std::vector<std::pair<std::string, std::string>> properties;
+    const auto role = endpointRole(options);
+
+    if (role != DXFG_ENDPOINT_ROLE_STREAM_PUBLISHER && role != DXFG_ENDPOINT_ROLE_STREAM_FEED) {
+        return properties;
+    }
+
+    for (const auto &property : options.properties) {
+        if (property.first != NANO_TIME_PROPERTY) {
+            properties.push_back(property);
+        }
+    }
+
+    return properties;
+}
+
+bool hasTapeAddress(const std::string &address) {
+    static constexpr std::string_view TAPE = "tape:";
+
+    if (address.compare(0, TAPE.size(), TAPE) == 0) {
+        return true;
+    }
+
+    for (auto open = address.find('('); open != std::string::npos; open = address.find('(', open + 1)) {
+        if (address.compare(open + 1, TAPE.size(), TAPE) == 0) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+std::string tapeWarning(const Options &options) {
+    if (options.mode != Mode::PRODUCER || endpointRole(options) != DXFG_ENDPOINT_ROLE_PUBLISHER ||
+        !hasTapeAddress(options.address)) {
+        return {};
+    }
+
+    return "the tape of the role PUBLISHER drops the oldest records when it falls behind the publisher; "
+           "--role STREAM_PUBLISHER (or -c stream) slows the publisher down instead";
 }
 
 } // namespace nettest

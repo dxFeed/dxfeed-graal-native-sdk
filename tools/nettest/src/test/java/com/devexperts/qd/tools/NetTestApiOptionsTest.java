@@ -206,6 +206,32 @@ public class NetTestApiOptionsTest {
     }
 
     @Test
+    public void tapeAddressesAreFoundAtTheStartAndInMultipleAddresses() {
+        assertTrue(NetTestApi.hasTapeAddress("tape:out.qds"));
+        assertTrue(NetTestApi.hasTapeAddress("tape:out.txt[format=text]"));
+        assertTrue(NetTestApi.hasTapeAddress("(:7000)(tape:out.qds)"));
+        assertTrue(NetTestApi.hasTapeAddress("(:7000[name=a])(tape:out.qds)"));
+        assertFalse(NetTestApi.hasTapeAddress(":7000"));
+        assertFalse(NetTestApi.hasTapeAddress("file:tape.qds"));
+        assertFalse(NetTestApi.hasTapeAddress("(:7000)(file:tape:out.qds)"));
+        assertFalse(NetTestApi.hasTapeAddress(""));
+    }
+
+    @Test
+    public void aTapeOfTheProducerWithTheRolePublisherGivesTheWarning() {
+        String warning = NetTestApi.parseArguments("p", "tape:out.qds", "-S", "1").tapeWarning();
+
+        assertTrue(warning, warning.contains("PUBLISHER drops the oldest records"));
+        assertTrue(warning, warning.contains("--role STREAM_PUBLISHER (or -c stream)"));
+        assertEquals(warning,
+            NetTestApi.parseArguments("p", "(:7000)(tape:out.qds)", "-S", "1", "-c", "ticker").tapeWarning());
+        assertNull(NetTestApi.parseArguments("p", "tape:out.qds", "-S", "1", "--role", "STREAM_PUBLISHER")
+            .tapeWarning());
+        assertNull(NetTestApi.parseArguments("p", "tape:out.qds", "-S", "1", "-c", "stream").tapeWarning());
+        assertNull(NetTestApi.parseArguments("p", ":7000", "-S", "1").tapeWarning());
+    }
+
+    @Test
     public void modeAndAddressAreChecked() {
         assertRejected("no mode", "-S", "1");
         assertRejected("unknown mode 'x'; the mode is p or c", "x", ":7000", "-S", "1");

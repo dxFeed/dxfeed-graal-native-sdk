@@ -50,7 +50,7 @@ or after `<address>`.
 | `--warmup <time>` | common | p, c | none | the warm-up (@ref wrapper_nettest_consumer) |
 | `--summary <file>` | common | p, c | none | write the summary file (@ref wrapper_nettest_summary) |
 | `--metrics-port [<host>:]<port>` | common | p, c | none | serve `/metrics` (@ref wrapper_nettest_metrics); the host defaults to `127.0.0.1`, port 0 takes a free port |
-| `-D<key>=<value>` | common | p, c | | a system property, set before the first endpoint |
+| `-D<key>=<value>` | common | p, c | | a system property, set before the first endpoint; with a `STREAM_*` role also a property of every endpoint builder (see [Contracts and roles](#wrapper_nettest_roles)) |
 | `--help`, `-h`, `-help` | common | | | print the usage with the line `spec_version nettest/1` to stdout and exit with 0 |
 | `-X<option>`, `-XX:<option>` | optional | p, c | | an option of the runtime of a native tool, for example of a Graal isolate |
 | `--legacy` | optional | p | off | publish through a deprecated entry point of the API |
@@ -130,6 +130,24 @@ What each role delivers, as checked against the QD of the SDK:
   name Quote in place of Trade (`--role FEED conflicts with -c stream for Quote`).
 
 A multiplexor between the tools runs with `-c stream`.
+
+The STREAM_PUBLISHER and STREAM_FEED endpoints do not read the system properties (QD reads them for PUBLISHER and
+FEED only), so with a `STREAM_*` role a tool also sets the `-D` properties of the command line on the builder of
+every endpoint, which takes those it supports; `dxscheme.nanoTime` goes to every builder anyway (see
+[Time, sequence and symbols](#wrapper_nettest_time)). A tool whose runtime has system properties of its own (a JVM)
+may set all of them that the builder supports.
+
+A tape (a `tape:` address on `p`, alone or in a multiple address) writes the published records to a file; it
+subscribes to everything, so it needs `-Ddxfeed.wildcard.enable=true`. Before `p` closes its endpoints it waits until
+they have processed what was published (see [Exit codes and status](#wrapper_nettest_exit)), so the tape gets the
+records that were still in its buffer. The roles differ when the tape falls behind the publisher:
+
+- With PUBLISHER the buffer of the tape drops its oldest records, and the tape lacks them. `p` with the role PUBLISHER
+  and a tape prints one line on stderr at the start and runs as before:
+  `<tool>: warning: the tape of the role PUBLISHER drops the oldest records when it falls behind the publisher;
+  --role STREAM_PUBLISHER (or -c stream) slows the publisher down instead`.
+- With STREAM_PUBLISHER the publishing call waits for room in the buffer, so the tape has every published record and
+  the rate of `p` is the rate of the tape.
 
 ## Rate limit and schedule {#wrapper_nettest_rate}
 
@@ -510,6 +528,15 @@ Docker Desktop and the Podman machine (Windows, macOS) run the containers in a v
 
 Ctrl+C (SIGINT) and SIGTERM end the run like `--duration`: the last block, then the summary, then exit code 0.
 
+At the end of a run `p` stops its generators, prints the last block, then waits until each endpoint has processed
+what was published (Java `DXEndpoint.awaitProcessed()`, C `dxfg_v4_DXEndpoint_awaitProcessed`) and only then reads
+the last connector statistics and closes the endpoints. A connector that writes from a buffer (a tape) loses its
+buffered records when the endpoint closes without the wait; a failed wait is a failure of the run (exit code 1).
+A generator stops between its calls: the stop wakes a generator that sleeps until its batch is due but does not
+interrupt a publish call, which with `STREAM_PUBLISHER` may block on a full buffer. QD drops the rest of such a call
+when its Java thread is interrupted, while the tool would still count the batch. Only a generator that has not stopped
+in 5 s gets the interrupt, with a warning.
+
 - A tool takes the signals from the moment its runtime is up, before it reads the symbols. A signal that comes before
   the endpoints start (for example while a large symbol file is read) ends the tool with the summary of the status
   `stopped_by_signal` and exit code 0; the tool may skip the endpoints then. A signal before the runtime is up (the
@@ -546,6 +573,11 @@ both sides end with the status `ok`. The thresholds are parameters of the analyz
    the events of the tool's publisher and sees a nonzero nanosecond part; with `-Ddxscheme.nanoTime=false` on the
    publisher it sees 0 in every event. On `c`: against a publisher with `-Ddxscheme.nanoTime=false`, the tool's
    consumer stops with `nano_missing` by default and runs to the end with `-Ddxscheme.nanoTime=false`.
+10. The tape: `p` to a text tape with `--role STREAM_PUBLISHER --reuse`, `-Ddxfeed.wildcard.enable=true` and
+   `-Dcom.devexperts.qd.impl.matrix.Agent.MaxBufferSize=100000` for 250 ms exits with 0 and no warning, and the last
+   Trade line of the tape has the sequence `records - 1` of the summary (the tool publishes faster than the tape
+   writes, so without the wait before the close the tape lacks thousands of records); `p` to a tape with the role
+   PUBLISHER prints the warning.
 
 ## The kit {#wrapper_nettest_kit}
 

@@ -8,6 +8,7 @@ import com.dxfeed.api.DXEndpoint;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 
 /**
  * The producer side of {@link NetTestApi}: one {@link DXEndpoint} and one {@link NetTestApiGeneratorThread} per
@@ -72,10 +73,17 @@ class NetTestApiProducerSide extends NetTestApiSide {
         fail(STATUS_ERROR, "publishing failed: " + t, t);
     }
 
+    /**
+     * Stops the generators after the stop was requested: wakes the ones that sleep until their batch is due and waits
+     * for the rest to finish their call. No interrupt while a generator may be inside {@code publishEvents}: QD drops
+     * the rest of a batch blocked on a full buffer (a {@code STREAM_PUBLISHER} behind a slow tape) when its thread is
+     * interrupted, while the generator would still count it. A generator still alive after the join timeout gets the
+     * interrupt as the last resort.
+     */
     @Override
     void stopWork() {
         for (NetTestApiGeneratorThread generator : generators) {
-            generator.interrupt();
+            LockSupport.unpark(generator);
         }
         long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(JOIN_TIMEOUT_MILLIS);
         for (NetTestApiGeneratorThread generator : generators) {
@@ -89,6 +97,7 @@ class NetTestApiProducerSide extends NetTestApiSide {
                 break;
             }
             if (generator.isAlive()) {
+                generator.interrupt();
                 log.warn(generator.getName() + " did not stop in " + JOIN_TIMEOUT_MILLIS + " ms");
             }
         }

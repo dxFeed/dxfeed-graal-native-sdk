@@ -25,6 +25,9 @@
 #    --summary to a missing directory exits with 2.
 # 10. `c` against a dxlink address without a listener: the exit code is 0, the dxlink connector starts and stderr has
 #    no SLF4J warning.
+# 11. `p` with the role STREAM_PUBLISHER to a text tape: the exit code is 0, no warning, and the last record in the tape
+#    is the last published one (the tail of the buffer is written before the endpoint closes). `p` with the role
+#    PUBLISHER to a tape: the exit code is 0 and stderr has the warning that names --role STREAM_PUBLISHER.
 
 # string(JSON).
 cmake_minimum_required(VERSION 3.19)
@@ -534,4 +537,80 @@ endif ()
 
 if (errors MATCHES "SLF4J")
     message(FATAL_ERROR "c against a dxlink address printed an SLF4J warning")
+endif ()
+
+# 11. The tape. `p` with the role STREAM_PUBLISHER, unthrottled, to a text tape: the -D properties reach the builder of
+# the stream role (without dxfeed.wildcard.enable the tape stays empty), and the tool waits until the tape has written
+# its buffer before it closes the endpoint, so the last record in the tape is the last published one. With --reuse the
+# publisher is faster than the tape, so the buffer is full at the stop; its 100,000 records keep the wait and the file
+# short and take longer to write than the tool takes to stop (without the wait the tape lost thousands of records in
+# every run). The records of one generator carry the sequence 0, 1, 2, ... (22 bits, far above the records of the
+# run), so the sequence of the last Trade line is the published records minus 1; the tail of the file is enough.
+set(tape "${work}/tape.txt")
+file(REMOVE "${tape}")
+execute_process(COMMAND "${NETTEST}" p "tape:${tape}[format=text]" --role STREAM_PUBLISHER -S 10 --reuse
+        --duration 250ms -Ddxfeed.wildcard.enable=true -Dcom.devexperts.qd.impl.matrix.Agent.MaxBufferSize=100000
+        --summary "${work}/tape-summary.json"
+        RESULT_VARIABLE code
+        OUTPUT_VARIABLE output
+        ERROR_VARIABLE errors
+        TIMEOUT 40)
+message("exit code: ${code}\nstdout:\n${output}\nstderr:\n${errors}")
+
+if (NOT "${code}" STREQUAL "0")
+    message(FATAL_ERROR "p to a tape with the role STREAM_PUBLISHER exited with ${code}, expected 0")
+endif ()
+
+if (errors MATCHES "warning: the tape")
+    message(FATAL_ERROR "p to a tape with the role STREAM_PUBLISHER printed the warning of the role PUBLISHER")
+endif ()
+
+read_summary("${work}/tape-summary.json" producer ok 0)
+string(JSON records GET "${summary}" records)
+
+if (NOT EXISTS "${tape}")
+    message(FATAL_ERROR "no tape file ${tape}")
+endif ()
+
+file(SIZE "${tape}" tape_size)
+set(tail_offset 0)
+
+if (tape_size GREATER 4096)
+    math(EXPR tail_offset "${tape_size} - 4096")
+endif ()
+
+file(READ "${tape}" tape_tail OFFSET ${tail_offset})
+string(REGEX MATCHALL "\nTrade\t[^\t]*\t[^\t]*\t[^\t]*\t[0-9]+:[0-9]+\t" trade_lines "${tape_tail}")
+list(LENGTH trade_lines trade_count)
+
+if (trade_count EQUAL 0)
+    message(FATAL_ERROR "the tape ${tape} of ${tape_size} bytes ends without a Trade line")
+endif ()
+
+list(GET trade_lines -1 last_line)
+string(REGEX REPLACE ".*:([0-9]+)\t$" "\\1" last_sequence "${last_line}")
+math(EXPR expected_sequence "${records} - 1")
+message("the tape has ${tape_size} bytes, its last Trade line has the sequence ${last_sequence}, ${records} records "
+        "published")
+
+if (NOT last_sequence EQUAL expected_sequence)
+    message(FATAL_ERROR "the last record in the tape has the sequence ${last_sequence}, expected ${expected_sequence}: "
+            "the tape lost the records published before the stop")
+endif ()
+
+# The role PUBLISHER to a tape: the warning on stderr, the run as before.
+execute_process(COMMAND "${NETTEST}" p "tape:${work}/tape-publisher.txt[format=text]" -S 10 -r */5k --duration 250ms
+        -Ddxfeed.wildcard.enable=true
+        RESULT_VARIABLE code
+        OUTPUT_VARIABLE output
+        ERROR_VARIABLE errors
+        TIMEOUT 40)
+message("exit code: ${code}\nstdout:\n${output}\nstderr:\n${errors}")
+
+if (NOT "${code}" STREQUAL "0")
+    message(FATAL_ERROR "p to a tape with the role PUBLISHER exited with ${code}, expected 0")
+endif ()
+
+if (NOT errors MATCHES "NetTest: warning: the tape of the role PUBLISHER drops the oldest records[^\n]*--role STREAM_PUBLISHER")
+    message(FATAL_ERROR "p to a tape with the role PUBLISHER printed no warning about the role")
 endif ()

@@ -17,6 +17,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.RandomAccessFile;
 import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -127,6 +128,54 @@ public class NetTestApiProcessTest {
             assertEquals(process.describe(), 1, process.waitForExit());
             assertTrue(process.describe(), process.stderr().contains("NetTestApi: --metrics-port cannot bind"));
             assertTrue(process.describe(), process.output().contains("Closed 0 endpoint(s)"));
+        }
+    }
+
+    /**
+     * The role STREAM_PUBLISHER, unthrottled, to a text tape: the -D properties reach the builder of the stream role
+     * (without dxfeed.wildcard.enable the tape stays empty), and the tool waits until the tape has written its buffer
+     * before it closes the endpoint, so the last record in the tape is the last published one. With --reuse the
+     * publisher is faster than the tape, so the buffer of 100,000 records is full at the stop. The records of one
+     * generator carry the sequences 0, 1, 2, ..., so the last Trade line has the published records minus 1.
+     */
+    @Test
+    public void theStreamPublisherWritesTheWholeTapeAndThePublisherGetsTheWarning() throws Exception {
+        Path tape = folder.getRoot().toPath().resolve("tape.txt");
+        Path summary = folder.getRoot().toPath().resolve("tape.json");
+        ToolProcess process = ToolProcess.start("p", "tape:" + tape + "[format=text]", "--role", "STREAM_PUBLISHER",
+            "-S", "10", "--reuse", "--duration", "250ms", "--summary", summary.toString(),
+            "-Ddxfeed.wildcard.enable=true", "-Dcom.devexperts.qd.impl.matrix.Agent.MaxBufferSize=100000");
+
+        assertEquals(process.describe(), 0, process.waitForExit());
+        assertTrue(process.describe(), !process.stderr().contains("warning: the tape"));
+        long records = NetTestApiChecks.readSummary(summary).get("records").asLong();
+        assertTrue("no records published\n" + process.describe(), records > 0);
+        assertEquals("the sequence of the last record in the tape of " + Files.size(tape) + " bytes",
+            records - 1, lastTradeSequence(tape));
+
+        ToolProcess publisher = ToolProcess.start("p", "tape:" + folder.getRoot().toPath().resolve("publisher.txt") +
+            "[format=text]", "-S", "10", "-r", "*/5k", "--duration", "250ms", "-Ddxfeed.wildcard.enable=true");
+
+        assertEquals(publisher.describe(), 0, publisher.waitForExit());
+        assertTrue(publisher.describe(), publisher.stderr().contains("NetTestApi: warning: the tape of the role " +
+            "PUBLISHER drops the oldest records"));
+        assertTrue(publisher.describe(), publisher.stderr().contains("--role STREAM_PUBLISHER"));
+    }
+
+    // The sequence of the last Trade line of a text tape: the fifth field, <milliseconds>:<sequence>.
+    private static long lastTradeSequence(Path tape) throws IOException {
+        try (RandomAccessFile file = new RandomAccessFile(tape.toFile(), "r")) {
+            long offset = Math.max(0, file.length() - 4096);
+            byte[] tail = new byte[(int) (file.length() - offset)];
+            file.seek(offset);
+            file.readFully(tail);
+            Matcher matcher = Pattern.compile("\nTrade\t[^\t]*\t[^\t]*\t[^\t]*\t[0-9]+:([0-9]+)\t")
+                .matcher(new String(tail, StandardCharsets.US_ASCII));
+            long sequence = -1;
+            while (matcher.find()) {
+                sequence = Long.parseLong(matcher.group(1));
+            }
+            return sequence;
         }
     }
 

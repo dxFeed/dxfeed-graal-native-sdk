@@ -78,7 +78,7 @@ NetTest --help
 | `--warmup <time>`        | the statistics intervals that start within this time are `warmup` in the summary and stay out of its e2e lag totals; the time counts from the first record on `c` and from the first batch on `p` |
 | `--summary <file>`       | write the JSON summary of the run at the end (see [Summary file](#summary-file)); a directory that does not exist or cannot be written exits with 2 at the start |
 | `--metrics-port [<host>:]<port>` | serve `GET /metrics` in the Prometheus text format (see [Metrics](#metrics)); the host defaults to `127.0.0.1`, port 0 takes a free port; a port in use exits with 1 before the first endpoint |
-| `-D<key>=<value>`        | set a system property before the first endpoint, for example `-Dmonitoring.stat=10s`; `-Ddxscheme.nanoTime` also goes to the builder of every endpoint (see below) |
+| `-D<key>=<value>`        | set a system property before the first endpoint, for example `-Dmonitoring.stat=10s`; with a `STREAM_*` role it also goes to the builder of every endpoint, since the endpoints of those roles do not read the system properties; `-Ddxscheme.nanoTime` goes to the builder of every endpoint (see below) |
 | `-Xmx<size>`, `-Xms<size>`, `-Xmn<size>`, `-Xss<size>`, `-XX:<option>` | an option of the Graal isolate, as `java` takes it, for example `-Xmx512m` or `-XX:+PrintGC` (see [GC of the isolate](#gc-of-the-isolate)) |
 | `--help`, `-h`, `-help`  | print the usage text with the line `spec_version nettest/1` and exit with 0                   |
 
@@ -110,6 +110,22 @@ part 0.
 no ticker contract); `-c ticker` with a `STREAM_*` role and `-c stream` with `--role FEED` for Trade or Quote are
 errors. A consumer of the role `FEED` for Trade or Quote receives the ticker contract, which conflates the events of a
 symbol: its rate is not the rate of the producer.
+
+### A tape
+
+A `tape:` address on `p` writes the published records to a file; the tape subscribes to everything, so it needs
+`-Ddxfeed.wildcard.enable=true`:
+
+```
+NetTest p "tape:out.txt[format=text]" -S 10 --role STREAM_PUBLISHER -Ddxfeed.wildcard.enable=true --duration 10s
+```
+
+At the end `p` waits until its endpoints have processed what was published (`awaitProcessed`) and only then closes
+them, so the tape gets the records that were still in its buffer. With the role `PUBLISHER` the tape still loses
+records: its buffer drops the oldest ones when the tape falls behind the publisher, and `p` prints a warning at the
+start. With `--role STREAM_PUBLISHER` (or `-c stream`) the publisher waits for the tape instead, and the tape has every
+published record. The buffer holds up to 1,000,000 records (`-Dcom.devexperts.qd.impl.matrix.Agent.MaxBufferSize`),
+which the tape writes before the endpoint closes.
 
 ### The schedule
 

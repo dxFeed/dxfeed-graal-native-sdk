@@ -186,6 +186,10 @@ int runInIsolate(graal_isolatethread_t *thread, const dxfg::nettest::Options &op
         std::cerr << "NetTest: warning: " << pool.warning << "\n";
     }
 
+    if (const auto tape = tapeWarning(options); !tape.empty()) {
+        std::cerr << "NetTest: warning: " << tape << "\n";
+    }
+
     if (!pool.ok) {
         return failBeforeRun(pool.error);
     }

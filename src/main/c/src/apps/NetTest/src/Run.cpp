@@ -32,6 +32,12 @@ std::int64_t systemNanos() {
         .count();
 }
 
+// What the builder of every endpoint gets: the -D properties of builderProperties() and the value of dxscheme.nanoTime.
+struct EndpointProperties {
+    std::vector<std::pair<std::string, std::string>> builder;
+    std::string nanoTime;
+};
+
 // Releases a message connector list with its connectors.
 struct ConnectorList {
     graal_isolatethread_t *thread;
@@ -86,9 +92,10 @@ class Endpoint {
         }
     }
 
-    // Builds the endpoint of the role and the name with the value of dxscheme.nanoTime on its builder; returns false
-    // and fills the error on a failure.
-    bool build(dxfg_v4_endpoint_role_t role, const std::string &name, const std::string &nanoTime,
+    // Builds the endpoint of the role and the name with the properties (builderProperties(); the builder ignores those
+    // that it does not support) and the value of dxscheme.nanoTime on its builder; returns false and fills the error on
+    // a failure.
+    bool build(dxfg_v4_endpoint_role_t role, const std::string &name, const EndpointProperties &properties,
                std::string &error) {
         dxfg_v4_endpoint_builder_t *builder = nullptr;
 
@@ -98,12 +105,18 @@ class Endpoint {
             return false;
         }
 
-        const bool built =
-            dxfg_v4_DXEndpoint_Builder_withRole(thread_, builder, role) == DXFG_EXECUTE_SUCCESSFULLY &&
-            dxfg_v4_DXEndpoint_Builder_withName(thread_, builder, name.c_str()) == DXFG_EXECUTE_SUCCESSFULLY &&
-            dxfg_v4_DXEndpoint_Builder_withProperty(thread_, builder, NANO_TIME_PROPERTY, nanoTime.c_str()) ==
-                DXFG_EXECUTE_SUCCESSFULLY &&
-            dxfg_v4_DXEndpoint_Builder_build(thread_, builder, &endpoint_) == DXFG_EXECUTE_SUCCESSFULLY;
+        bool built = dxfg_v4_DXEndpoint_Builder_withRole(thread_, builder, role) == DXFG_EXECUTE_SUCCESSFULLY &&
+                     dxfg_v4_DXEndpoint_Builder_withName(thread_, builder, name.c_str()) == DXFG_EXECUTE_SUCCESSFULLY;
+
+        for (const auto &[key, value] : properties.builder) {
+            built = built && dxfg_v4_DXEndpoint_Builder_withProperty(thread_, builder, key.c_str(), value.c_str()) ==
+                                 DXFG_EXECUTE_SUCCESSFULLY;
+        }
+
+        built = built &&
+                dxfg_v4_DXEndpoint_Builder_withProperty(thread_, builder, NANO_TIME_PROPERTY,
+                                                        properties.nanoTime.c_str()) == DXFG_EXECUTE_SUCCESSFULLY &&
+                dxfg_v4_DXEndpoint_Builder_build(thread_, builder, &endpoint_) == DXFG_EXECUTE_SUCCESSFULLY;
 
         if (!built) {
             endpoint_ = nullptr;
@@ -164,6 +177,17 @@ class Endpoint {
 
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }
+    }
+
+    // Waits until the connectors of the endpoint have processed what it published: a tape connector writes the rest of
+    // its buffer, which the close drops (QD TapeConnector); the other connectors return at once. Returns an empty
+    // string, or the error.
+    std::string awaitProcessed(graal_isolatethread_t *waitingThread) const {
+        if (dxfg_v4_DXEndpoint_awaitProcessed(waitingThread, endpoint_) != DXFG_EXECUTE_SUCCESSFULLY) {
+            return takeThreadException(waitingThread);
+        }
+
+        return {};
     }
 
     // The open connections of all connectors of the endpoint.
@@ -275,9 +299,9 @@ class Instance final : public Endpoint {
     }
 
     // Creates the endpoint of the role and its publisher; returns false and fills the error on a failure.
-    bool create(dxfg_v4_endpoint_role_t role, const std::string &name, const std::string &nanoTime,
+    bool create(dxfg_v4_endpoint_role_t role, const std::string &name, const EndpointProperties &properties,
                 std::string &error) {
-        if (!build(role, name, nanoTime, error)) {
+        if (!build(role, name, properties, error)) {
             return false;
         }
 
@@ -680,7 +704,7 @@ class Consumer final : public Endpoint {
     // thread and then its symbols; returns false and fills the error on a failure. The endpoint connects later
     // (Endpoint::connect()).
     bool create(graal_isolate_t *isolate, dxfg_v4_endpoint_role_t role, const std::string &name,
-                const std::string &nanoTime, const std::vector<std::string> &symbols, std::string &error) {
+                const EndpointProperties &properties, const std::vector<std::string> &symbols, std::string &error) {
         // The index of the slice before the listener, whose calls read it.
         symbols_ = symbols;
         seen_.assign(symbols_.size(), false);
@@ -690,7 +714,7 @@ class Consumer final : public Endpoint {
             symbolIndex_.emplace(std::string_view(symbols_[index]), index);
         }
 
-        if (!build(role, name, nanoTime, error)) {
+        if (!build(role, name, properties, error)) {
             return false;
         }
 
@@ -889,7 +913,7 @@ RunResult runNetTest(graal_isolatethread_t *thread, const Options &options, cons
     graal_isolate_t *isolate = graal_get_isolate(thread);
     const bool producer = options.mode == Mode::PRODUCER;
     const auto role = endpointRole(options);
-    const auto nanoTime = endpointNanoTime(options);
+    const EndpointProperties properties{builderProperties(options), endpointNanoTime(options)};
     const bool connectorStatisticsV2 = hooks.connectorStatisticsV2 && hasConnectorStatisticsV2(thread);
     std::unique_ptr<LiveCounters> ownCounters;
 
@@ -923,7 +947,7 @@ RunResult runNetTest(graal_isolatethread_t *thread, const Options &options, cons
             auto instance = std::make_unique<Instance>(thread, instanceCounters, options.event, symbols,
                                                        0x9E3779B97F4A7C15ULL * static_cast<std::uint64_t>(index));
             const bool started =
-                instance->create(role, name, nanoTime, error) && instance->connect(name, options.address, error);
+                instance->create(role, name, properties, error) && instance->connect(name, options.address, error);
 
             endpoints.push_back(instance.get());
             instances.push_back(std::move(instance));
@@ -936,7 +960,7 @@ RunResult runNetTest(graal_isolatethread_t *thread, const Options &options, cons
             auto consumer =
                 std::make_unique<Consumer>(thread, instanceCounters, options.event, options.delivery, consumerState);
             const bool started =
-                consumer->create(isolate, role, name, nanoTime, consumerSlice(*symbols, index, options.instances),
+                consumer->create(isolate, role, name, properties, consumerSlice(*symbols, index, options.instances),
                                  error) &&
                 consumer->connect(name, options.address, error);
 
@@ -1206,6 +1230,16 @@ RunResult runNetTest(graal_isolatethread_t *thread, const Options &options, cons
 
     for (const auto &interval : report.intervals) {
         report.records += interval.records;
+    }
+
+    // A tape keeps what it has not written yet in the buffer of its connector, so the publisher waits for it before
+    // the close; after the end of the run, so the wait is outside its time and its rates.
+    if (producer) {
+        for (const auto *endpoint : endpoints) {
+            if (const auto waitError = endpoint->awaitProcessed(thread); !waitError.empty() && failure.empty()) {
+                failure = "cannot wait until the publisher has processed its records: " + waitError;
+            }
+        }
     }
 
     for (const auto *endpoint : endpoints) {

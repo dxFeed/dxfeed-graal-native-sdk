@@ -67,7 +67,7 @@ specification:
 | `--warmup <time>`        | the warm-up from the first grant (`p`) or the first received record (`c`): its intervals are marked `warmup` in the summary and left out of its totals; default 0 |
 | `--summary <file>`       | write the [summary file](#the-summary-file) when the run ends; a path whose directory is missing or not writable exits with 2 at once |
 | `--metrics-port [<host>:]<port>` | serve [`/metrics`](#metrics) on the host, default `127.0.0.1`; port 0 takes a free port. A port that cannot be bound, or a server that cannot start, exits with 1 before the first endpoint |
-| `-D<key>=<value>`        | set a system property before the first endpoint, for example `-Dmonitoring.stat=10s`; `-Ddxscheme.nanoTime` also goes to the builder of every endpoint (see below) |
+| `-D<key>=<value>`        | set a system property before the first endpoint, for example `-Dmonitoring.stat=10s`; with a `STREAM_*` role the system properties that the builder supports (these and the JVM options before `-jar`) also go to the builder of every endpoint, since the endpoints of those roles do not read the system properties; `-Ddxscheme.nanoTime` goes to the builder of every endpoint (see below) |
 | `--help`, `-h`, `-help`  | print the usage with the line `spec_version nettest/1` and exit with 0                        |
 
 The roles, as the specification sets them:
@@ -100,6 +100,14 @@ without it. The nanosecond part reaches a consumer only when every hop has the p
 `-Ddxscheme.nanoTime=true` on its command line, and a STREAM_FEED consumer needs it on its own builder (the system
 property reaches only PUBLISHER and FEED endpoints), which `NetTestApi c` has. A hop without it still passes the
 events, with the nanosecond part 0.
+
+A `tape:` address on `p` writes the published records to a file; the tape subscribes to everything, so it needs
+`-Ddxfeed.wildcard.enable=true`, for example `NetTestApi p "tape:out.txt[format=text]" -S 10 --role STREAM_PUBLISHER
+-Ddxfeed.wildcard.enable=true --duration 10s`. At the end `p` waits until its endpoints have processed what was
+published (`DXEndpoint.awaitProcessed()`) and only then closes them, so the tape gets the records that were still in
+its buffer. With the role `PUBLISHER` the tape still loses records: its buffer drops the oldest ones when the tape
+falls behind the publisher, and `p` prints a warning at the start. With `--role STREAM_PUBLISHER` (or `-c stream`) the
+publisher waits for the tape instead, and the tape has every published record.
 
 ## The consumer
 

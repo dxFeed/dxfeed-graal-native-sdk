@@ -53,6 +53,9 @@ public class NetTestApi extends AbstractTool {
     static final String TIME_SYNC_TRACKER_DISABLE_PROPERTY =
         "com.devexperts.qd.tools.TimeSyncTracker$PluginFactory.disable";
 
+    /** The prefix of the address of a tape connector. */
+    static final String TAPE_PREFIX = "tape:";
+
     /** The side of a run. */
     enum Mode {
         PRODUCER, CONSUMER
@@ -153,6 +156,10 @@ public class NetTestApi extends AbstractTool {
     @Override
     protected void executeImpl(String[] ignored) {
         disableTimeSyncTrackerByDefault();
+        String tapeWarning = settings.tapeWarning();
+        if (tapeWarning != null) {
+            System.err.println(getToolName() + ": warning: " + tapeWarning);
+        }
         Stop stop = new Stop();
         installSignalHandlers(stop);
         NetTestApiSide side = settings.mode == Mode.PRODUCER ?
@@ -269,6 +276,18 @@ public class NetTestApi extends AbstractTool {
         }
 
         /**
+         * The warning for a tape address on {@code p} with the role PUBLISHER, whose tape connector drops the oldest
+         * records when the tape falls behind; {@code null} otherwise.
+         */
+        String tapeWarning() {
+            if (!isProducer() || role != DXEndpoint.Role.PUBLISHER || !hasTapeAddress(address)) {
+                return null;
+            }
+            return "the tape of the role PUBLISHER drops the oldest records when it falls behind the publisher; " +
+                "--role STREAM_PUBLISHER (or -c stream) slows the publisher down instead";
+        }
+
+        /**
          * The settings under the names of the summary file of the specification ({@code side}, {@code name} and the
          * keys of its {@code config}), as {@code cli-vectors.json} names them; an absent value is {@code null}.
          */
@@ -296,6 +315,19 @@ public class NetTestApi extends AbstractTool {
             map.put("isolate_arguments", Collections.emptyList());
             return map;
         }
+    }
+
+    /** Whether the address has a tape connector: {@code tape:} at its start or after a {@code (} of a multiple address. */
+    static boolean hasTapeAddress(String address) {
+        if (address.startsWith(TAPE_PREFIX)) {
+            return true;
+        }
+        for (int open = address.indexOf('('); open >= 0; open = address.indexOf('(', open + 1)) {
+            if (address.startsWith(TAPE_PREFIX, open + 1)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The request to end the run: set once by the duration, a signal or a failure. */

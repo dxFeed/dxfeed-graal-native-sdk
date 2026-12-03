@@ -4,6 +4,7 @@
 package com.devexperts.qd.tools;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -18,15 +19,20 @@ import com.dxfeed.event.market.Quote;
 import com.dxfeed.event.market.TimeAndSale;
 import com.dxfeed.event.market.Trade;
 import com.dxfeed.promise.Promise;
+import com.fasterxml.jackson.databind.JsonNode;
 import java.net.ServerSocket;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.LockSupport;
 import org.junit.Test;
 
 /**
@@ -88,6 +94,44 @@ public class NetTestApiLoopbackTest {
         for (DXEndpoint endpoint : side.getEndpoints()) {
             assertEquals(DXEndpoint.State.CLOSED, endpoint.getState());
         }
+    }
+
+    @Test
+    public void theStopWaitsForAPublishCallInsteadOfInterruptingIt() throws Exception {
+        AtomicLong completedCalls = new AtomicLong();
+        AtomicBoolean interruptedInCall = new AtomicBoolean();
+        NetTestApiProducerSide side = new NetTestApiProducerSide(
+            NetTestApi.parseArguments("p", ":0", "-S", "10", "--batch", "100", "--duration", "300ms"),
+            new NetTestApi.Stop())
+        {
+            @Override
+            NetTestApiGeneratorThread createGenerator(int index, DXEndpoint endpoint) {
+                return new NetTestApiGeneratorThread(index, this, endpoint.getPublisher()) {
+                    @Override
+                    void publish(List<MarketEvent> batchEvents) {
+                        // A slow call, as publishEvents of a STREAM_PUBLISHER blocked on a full buffer behind a slow
+                        // tape: QD ends such a call on an interrupt and drops the rest of the batch.
+                        long end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(100);
+                        for (long left = end - System.nanoTime(); left > 0; left = end - System.nanoTime()) {
+                            LockSupport.parkNanos(left);
+                            if (Thread.interrupted()) {
+                                interruptedInCall.set(true);
+                                Thread.currentThread().interrupt();
+                                return;
+                            }
+                        }
+                        super.publish(batchEvents);
+                        completedCalls.incrementAndGet();
+                    }
+                };
+            }
+        };
+
+        assertNull(side.run());
+
+        assertFalse("the stop interrupted a publish call", interruptedInCall.get());
+        JsonNode json = NetTestApiChecks.checkSummary(side.summary().toJson());
+        assertEquals("every counted batch was published", completedCalls.get() * 100, json.get("records").asLong());
     }
 
     @Test

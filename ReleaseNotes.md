@@ -1,3 +1,13 @@
+* **\[MDAPI-652]\[GRAAL]** The NetTest tools (C `NetTest` and Java `NetTestApi`) no longer lose the tail of a tape.
+  At the end of a run `p` waits until its endpoints have processed what was published (`awaitProcessed`) and only
+  then closes them; before, the records still in the buffer of a `tape:` connector were dropped at the close. With
+  the role `PUBLISHER` a tape still drops its oldest records when it falls behind the publisher, so `p` with a tape and
+  that role prints a warning that names `--role STREAM_PUBLISHER`, with which the tape has every published record. The
+  `-D` properties of a run with a `STREAM_*` role now also go to the endpoint builders, since those endpoints do not
+  read the system properties: before, a `STREAM_PUBLISHER` tape ignored `-Ddxfeed.wildcard.enable=true` and stayed
+  empty. At the stop `NetTestApi` no longer interrupts a generator inside a publish call (only one that has not
+  stopped in 5 s), which dropped the rest of a batch blocked on a full `STREAM_PUBLISHER` buffer while it was still
+  counted. The [NetTest specification](docs/wrapper-guide/nettest.md) has these rules.
 * **\[MDAPI-647]\[GRAAL]** Documented a limit of the `oracle-g1` build variant: a wrong value of a heap or GC option
   of the isolate (`-Xmx64q`, also `-Xms`, `-Xmn`, `-XX:MaxHeapSize`, `-XX:ParallelGCThreads` and the others listed in
   `graal_isolate.h`), or a maximum heap size larger than the address space, ends the process with the exit code 1
@@ -110,6 +120,12 @@
 * With the `oracle-g1` variant, check the heap and GC options that the application passes to `graal_create_isolate`
   (sizes such as `-Xmx`, thread counts, percentages) before the call: a wrong value ends the process there instead of
   returning an error code.
+* To write a tape with a NetTest tool, run `p` with `--role STREAM_PUBLISHER` (or `-c stream`) and
+  `-Ddxfeed.wildcard.enable=true`: with the role `PUBLISHER` the tape lacks the records that it could not keep up
+  with. A run of a `STREAM_*` role with `-D` options now applies them to its endpoints too; drop an option that it
+  should not apply. The NetTest of a language API follows the [NetTest specification](docs/wrapper-guide/nettest.md):
+  `awaitProcessed` before the close of the endpoints of `p`, the `-D` properties on the builders of the stream roles,
+  and the warning for a tape of the role `PUBLISHER`.
 
 ## v3.19.0
 

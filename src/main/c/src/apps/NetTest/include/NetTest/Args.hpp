@@ -161,6 +161,18 @@ std::string endpointNanoTime(const Options &options);
 // Boolean.parseBoolean reads it.
 bool isNanoTimeOn(const Options &options);
 
+// The -D properties for the builders of the endpoints, in the command line order: all of them for the stream roles,
+// whose endpoints do not read the system properties (QD reads them for PUBLISHER and FEED only), none for the others.
+// NANO_TIME_PROPERTY is left out: every builder gets endpointNanoTime(). A builder takes those that it supports.
+std::vector<std::pair<std::string, std::string>> builderProperties(const Options &options);
+
+// Whether the address has a tape connector: `tape:` at its start or after a `(` of a multiple address.
+bool hasTapeAddress(const std::string &address);
+
+// The warning for a tape address on `p` with the role PUBLISHER, whose tape connector drops the oldest records when
+// the tape falls behind; empty otherwise.
+std::string tapeWarning(const Options &options);
+
 } // namespace nettest
 } // namespace dxfg
 

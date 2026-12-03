@@ -5,6 +5,7 @@ package com.devexperts.qd.tools;
 
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.LockSupport;
+import java.util.function.BooleanSupplier;
 
 /**
  * The intended schedule of the publisher (NetTest specification, section "Rate limit and schedule"): one budget for
@@ -57,15 +58,29 @@ class NetTestApiSchedule {
 
     /** Sleeps until {@code due} of {@link System#nanoTime} with the platform's sleep; at once without a schedule. */
     void awaitDue(long due) throws InterruptedException {
+        awaitDue(due, () -> false);
+    }
+
+    /**
+     * Sleeps until {@code due} of {@link System#nanoTime} with the platform's sleep, at once without a schedule; an
+     * {@link LockSupport#unpark unpark} of the thread ends the sleep early when {@code stopped} is true then.
+     *
+     * @return {@code false} when the sleep ended because of {@code stopped}.
+     */
+    boolean awaitDue(long due, BooleanSupplier stopped) throws InterruptedException {
         if (!isLimited()) {
-            return;
+            return !stopped.getAsBoolean();
         }
         for (long left = due - System.nanoTime(); left > 0; left = due - System.nanoTime()) {
+            if (stopped.getAsBoolean()) {
+                return false;
+            }
             LockSupport.parkNanos(this, left);
             if (Thread.interrupted()) {
                 throw new InterruptedException();
             }
         }
+        return !stopped.getAsBoolean();
     }
 
     /** Records the slip of a batch that started at {@code startNanos} of {@link System#nanoTime} and was due at

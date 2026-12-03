@@ -17,6 +17,7 @@ import java.net.BindException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Properties;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
@@ -228,9 +229,12 @@ abstract class NetTestApiSide {
         if (lastReporter != null) {
             lastReporter.finish();
         }
+        summary.ended(); // the end of the run, before the wait and the close (as in the C tool)
+        if (settings.isProducer()) {
+            awaitProcessed();
+        }
         readConnectorStatistics();
-        close();
-        summary.ended();
+        close(true);
         if (settings.summaryPath != null) {
             try {
                 summary.write(settings.summaryPath);
@@ -304,12 +308,24 @@ abstract class NetTestApiSide {
         return endpoint;
     }
 
-    /** The builder of the endpoint of the instance; a test may change its properties. */
+    /**
+     * The builder of the endpoint of the instance; a test may change its properties. The endpoints of the stream roles
+     * do not read the system properties (QD reads them for PUBLISHER and FEED only), so their builders get those that
+     * they support; every builder gets {@link #NANO_TIME_PROPERTY}.
+     */
     DXEndpoint.Builder endpointBuilder(int index) {
-        return DXEndpoint.newBuilder()
+        DXEndpoint.Builder builder = DXEndpoint.newBuilder()
             .withRole(settings.role)
-            .withName(config.name + "." + index)
-            .withProperty(NANO_TIME_PROPERTY, endpointNanoTime(System.getProperty(NANO_TIME_PROPERTY)));
+            .withName(config.name + "." + index);
+        if (settings.role == DXEndpoint.Role.STREAM_PUBLISHER || settings.role == DXEndpoint.Role.STREAM_FEED) {
+            Properties system = System.getProperties();
+            for (String key : system.stringPropertyNames()) {
+                if (!key.equals(NANO_TIME_PROPERTY) && builder.supportsProperty(key)) {
+                    builder.withProperty(key, system.getProperty(key));
+                }
+            }
+        }
+        return builder.withProperty(NANO_TIME_PROPERTY, endpointNanoTime(System.getProperty(NANO_TIME_PROPERTY)));
     }
 
     /** Connects the endpoint of the instance to the address and waits until a listening connector has its port. */
@@ -444,8 +460,32 @@ abstract class NetTestApiSide {
         }
     }
 
-    /** Closes all endpoints; called by the main thread and by the shutdown hook, at most once. */
+    /**
+     * Waits until the connectors of the endpoints have processed what they published: a tape connector writes the rest
+     * of its buffer, which the close drops (QD TapeConnector); the other connectors return at once. After the end of
+     * the run, so the wait is outside its time and its rates.
+     */
+    private void awaitProcessed() {
+        for (DXEndpoint endpoint : getEndpoints()) {
+            try {
+                endpoint.awaitProcessed();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                fail(STATUS_ERROR, "interrupted while waiting until the publisher has processed its records", null);
+                return;
+            }
+        }
+    }
+
+    /** Closes all endpoints without waiting; called by the shutdown hook, at most once with {@link #close(boolean)}. */
     void close() {
+        close(false);
+    }
+
+    /**
+     * Closes all endpoints, at most once: the main thread waits until they terminate, the shutdown hook does not.
+     */
+    private void close(boolean awaitTermination) {
         List<DXEndpoint> toClose;
         synchronized (this) {
             if (closed) {
@@ -457,7 +497,16 @@ abstract class NetTestApiSide {
         stop.request();
         for (DXEndpoint endpoint : toClose) {
             try {
-                endpoint.close();
+                if (awaitTermination) {
+                    try {
+                        endpoint.closeAndAwaitTermination();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        endpoint.close();
+                    }
+                } else {
+                    endpoint.close();
+                }
             } catch (RuntimeException e) {
                 log.error("Failed to close " + qdEndpoint(endpoint).getName(), e);
             }

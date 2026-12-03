@@ -516,6 +516,65 @@ TEST_CASE("U1: -D properties reach the system properties of the isolate") {
     }
 }
 
+TEST_CASE("U1: the builders of the stream roles get the -D properties except dxscheme.nanoTime") {
+    using Properties = std::vector<std::pair<std::string, std::string>>;
+
+    const std::vector<std::string> properties{"-Dnettest.a=1", "-Ddxscheme.nanoTime=false", "-Dnettest.b=x=y"};
+    const auto withProperties = [&](std::vector<std::string> args) {
+        args.insert(args.end(), properties.begin(), properties.end());
+
+        return parse(args);
+    };
+    const Properties forwarded{{"nettest.a", "1"}, {"nettest.b", "x=y"}};
+
+    for (const auto &args : std::vector<std::vector<std::string>>{{"p", ":7000", "-S", "1", "--role", "STREAM_PUBLISHER"},
+                                                                 {"p", ":7000", "-S", "1", "-c", "stream"},
+                                                                 {"c", "h:1", "-S", "1"}}) {
+        const auto result = withProperties(args);
+
+        INFO("the arguments: " << args[0] << " " << args[args.size() - 1]);
+        REQUIRE(result.ok);
+        CHECK(builderProperties(result.options) == forwarded);
+    }
+
+    // PUBLISHER and FEED read the system properties themselves.
+    for (const auto &args : std::vector<std::vector<std::string>>{{"p", ":7000", "-S", "1"},
+                                                                 {"c", "h:1", "-S", "1", "--role", "FEED"}}) {
+        const auto result = withProperties(args);
+
+        REQUIRE(result.ok);
+        CHECK(builderProperties(result.options).empty());
+    }
+}
+
+TEST_CASE("U1: a tape address of p with the role PUBLISHER gives the warning") {
+    CHECK(hasTapeAddress("tape:out.qds"));
+    CHECK(hasTapeAddress("tape:out.txt[format=text]"));
+    CHECK(hasTapeAddress("(:7000)(tape:out.qds)"));
+    CHECK(hasTapeAddress("(:7000[name=a])(tape:out.qds)"));
+    CHECK_FALSE(hasTapeAddress(":7000"));
+    CHECK_FALSE(hasTapeAddress("file:tape.qds"));
+    CHECK_FALSE(hasTapeAddress("(:7000)(file:tape:out.qds)"));
+    CHECK_FALSE(hasTapeAddress(""));
+
+    const auto warning = [](const std::vector<std::string> &args) {
+        const auto result = parse(args);
+
+        REQUIRE(result.ok);
+
+        return tapeWarning(result.options);
+    };
+
+    const auto text = warning({"p", "tape:out.qds", "-S", "1"});
+
+    CHECK(text.find("PUBLISHER drops the oldest records") != std::string::npos);
+    CHECK(text.find("--role STREAM_PUBLISHER (or -c stream)") != std::string::npos);
+    CHECK(warning({"p", "(:7000)(tape:out.qds)", "-S", "1", "-c", "ticker"}) == text);
+    CHECK(warning({"p", "tape:out.qds", "-S", "1", "--role", "STREAM_PUBLISHER"}).empty());
+    CHECK(warning({"p", "tape:out.qds", "-S", "1", "-c", "stream"}).empty());
+    CHECK(warning({"p", ":7000", "-S", "1"}).empty());
+}
+
 TEST_CASE("U2: the first symbols of the IPF file in file order") {
     const auto result = readSymbolsFromFile(isolateThread(), FIXTURE, 3);
 
