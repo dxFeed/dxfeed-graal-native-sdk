@@ -1,4 +1,4 @@
-## v3.20.0-rc1
+## v3.20.0
 
 * **\[MDAPI-676]\[GRAAL]** The file thread of the tape writer formats a text record with about 10-25% less CPU on
   Linux and Windows x64, so with two or more CPUs a text tape is written 7-30% faster, and on a single CPU it is again
