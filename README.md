@@ -232,6 +232,14 @@ GraalVM has no macOS x64 build, so there is no macOS x64 variant and no XCFramew
 **One isolate per process in `oracle-g1`.** A second `graal_create_isolate`, or one after `graal_tear_down_isolate`,
 aborts the process. Create one isolate and keep it for the lifetime of the process.
 
+**A wrong heap or GC value ends the process in `oracle-g1`.** The G1 GC reads `-Xmx`, `-Xms`, `-Xmn`,
+`-XX:MaxHeapSize`, `-XX:MinHeapSize`, `-XX:MaxNewSize`, `-XX:MaxRAM`, `-XX:MaxRAMPercentage`,
+`-XX:ReservedAddressSpaceSize`, `-XX:ParallelGCThreads`, `-XX:ConcGCThreads` and `-XX:MaxGCPauseMillis` when
+`graal_create_isolate` starts. A value that it cannot parse (`-Xmx64q`), or a maximum heap size larger than the address
+space, makes Oracle GraalVM print one line to stderr (`Error while parsing '-Xmx64q'`) and end the process with the exit
+code 1: `graal_create_isolate` does not return, also with `ignore_unrecognized_args`. Check these values before the
+call. Other wrong options fail `graal_create_isolate` as in the other variants.
+
 `docs/graal-native-sdk-build-info.properties` of an archive records the variant and what native-image resolved for it.
 
 **License.** The libraries of the variants are built with Oracle GraalVM and contain its runtime, which is distributed
@@ -594,7 +602,8 @@ if (graal_create_isolate(&params, &isolate, &thread) != 0) {
   `-XX:-EnableSignalHandling` (on Linux and macOS the isolate does not install its no-op handlers of `SIGPIPE` and
   `SIGXFSZ`).
 
-An unknown `-XX:` option or a wrong value fails `graal_create_isolate`, unless `ignore_unrecognized_args` is 1.
+An unknown `-XX:` option or a wrong value fails `graal_create_isolate`, unless `ignore_unrecognized_args` is 1. In the
+`oracle-g1` variant a wrong heap or GC value ends the process instead, see [Build variants](#build-variants).
 `graal_isolate_dynamic.h` declares the same functions as pointer types (`graal_create_isolate_fn_t`, etc.) for loading
 the library at run time (`dlopen`/`dlsym`, `LoadLibrary`/`GetProcAddress`); include it before `dxfg_api.h`, as both
 headers have the same include guard. The C API documentation describes both headers.

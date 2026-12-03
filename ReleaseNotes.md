@@ -1,3 +1,8 @@
+* **\[MDAPI-647]\[GRAAL]** Documented a limit of the `oracle-g1` build variant: a wrong value of a heap or GC option
+  of the isolate (`-Xmx64q`, also `-Xms`, `-Xmn`, `-XX:MaxHeapSize`, `-XX:ParallelGCThreads` and the others listed in
+  `graal_isolate.h`), or a maximum heap size larger than the address space, ends the process with the exit code 1
+  instead of failing `graal_create_isolate`. The G1 GC of Oracle GraalVM parses these options itself; the other
+  variants are not affected. See [Build variants](README.md#build-variants).
 * **\[MDAPI-674]\[GRAAL]** The tape writer formats text tapes on its file thread. The calling thread only packs each
   record, so a text record costs it about 65 ns of CPU instead of 165 on Linux and Windows x64, close to a binary one;
   the output is byte for byte the same. With two or more CPUs the wall time of a text tape is about the same or lower;
@@ -102,6 +107,9 @@
   a time; one in Go, Node.js or Python writes batches with `dxfg_v4_tape_writer_write_batch`, where an empty string
   needs a non-NULL pointer. Call `dxfg_v4_tape_writer_close` and check its result: it writes the rest of the tape, so
   its error may be the first. See [Tape writer](docs/wrapper-guide/tape.md).
+* With the `oracle-g1` variant, check the heap and GC options that the application passes to `graal_create_isolate`
+  (sizes such as `-Xmx`, thread counts, percentages) before the call: a wrong value ends the process there instead of
+  returning an error code.
 
 ## v3.19.0
 

@@ -10,7 +10,8 @@
 # 2. A run with an unknown flag: the exit code is not 0 and stderr names the flag.
 # 3. A run with the GC options of the isolate: the exit code is 0, and stderr has a GC line and, after the tear-down of
 #    the isolate, the GC summary.
-# 4. A run with an option that the isolate rejects: the exit code is 2 and stderr names the option.
+# 4. A run with an option that the isolate rejects: the exit code is 2 and stderr names the option. A run with a wrong
+#    heap size (-Xmx64q): the same, except with the G1 GC, where Oracle GraalVM ends the process with 1.
 # 5. --help: the exit code is 0 and stdout has the version of the specification.
 # 6. `c` against `p` in two processes over loopback: both exit with 0, the consumer prints its statistics with records
 #    and its two connections.
@@ -294,6 +295,35 @@ endif ()
 
 if (NOT errors MATCHES "Error: [^\n]*NetTestNoSuchOption")
     message(FATAL_ERROR "stderr has no reason of the isolate naming NetTestNoSuchOption")
+endif ()
+
+# A wrong heap size. The G1 GC of Oracle GraalVM parses it in graal_create_isolate and ends the process with 1 instead
+# of failing the call, so the tool prints nothing (README.md, Build variants; graal_isolate.h). Once Oracle GraalVM
+# fails the call there, this check fails: drop the G1 branch and the notes of these documents.
+execute_process(COMMAND "${NETTEST}" p 127.0.0.1:1 -S 100 --duration 1s -Xmx64q
+        RESULT_VARIABLE code
+        OUTPUT_VARIABLE output
+        ERROR_VARIABLE errors
+        TIMEOUT 40)
+message("exit code: ${code}\nstdout:\n${output}\nstderr:\n${errors}")
+
+if (NOT output STREQUAL "")
+    message(FATAL_ERROR "NetTest printed to stdout on a wrong heap size")
+endif ()
+
+if (g1)
+    if (NOT "${code}" STREQUAL "1" OR NOT errors MATCHES "^Error while parsing '-Xmx64q'${newline}$")
+        message(FATAL_ERROR "NetTest exited with ${code} on -Xmx64q with the G1 GC, expected 1 and only the line of "
+                "Oracle GraalVM: if graal_create_isolate fails now, update the oracle-g1 notes and this check")
+    endif ()
+else ()
+    if (NOT "${code}" STREQUAL "2")
+        message(FATAL_ERROR "NetTest exited with ${code} on -Xmx64q, expected 2")
+    endif ()
+
+    if (NOT errors MATCHES "(^|\n)NetTest: the isolate rejected one of the options: -Xmx64q${newline}$")
+        message(FATAL_ERROR "stderr does not end with the rejection line naming -Xmx64q")
+    endif ()
 endif ()
 
 # 5. --help.

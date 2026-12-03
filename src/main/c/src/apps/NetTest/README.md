@@ -324,6 +324,10 @@ expression `isolate_rejection` of the specification:
 ^NetTest: the isolate rejected one of the options: ([^ \t\r\n]+( [^ \t\r\n]+)*)$
 ```
 
+With the `oracle-g1` variant of the SDK, a wrong value of a heap or GC option (`-Xmx64q`) ends the process before the
+tool gets an answer: Oracle GraalVM prints `Error while parsing '-Xmx64q'`, the exit code is 1 and the tool's line is
+missing (see [Build variants](../../../../../../README.md#build-variants)).
+
 ## Differences from the specification
 
 None: since 3.19.0 the tool follows the whole [NetTest specification](../../../../../../docs/wrapper-guide/nettest.md).
