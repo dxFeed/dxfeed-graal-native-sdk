@@ -61,6 +61,48 @@ std::size_t tokenBound(const char *text) {
 // The chars that writeRecord() copies of the token of a name whatever its size, when it is not longer.
 constexpr std::size_t NAME_COPY = 32;
 
+// The operations of the plan of the fields: one per serial type of QD, dense so that putField() switches by a table.
+enum Op : unsigned char {
+    OP_COMPACT_INT,
+    OP_UTF_CHAR,
+    OP_STRING,
+    OP_DECIMAL,
+    OP_SHORT_STRING,
+    OP_TIME_SECONDS,
+    OP_SEQUENCE,
+    OP_DATE,
+    OP_LONG,
+    OP_WIDE_DECIMAL,
+    OP_TIME_MILLIS
+};
+
+Op opOf(std::int32_t serialType) {
+    switch (serialType) {
+    case qd::UTF_CHAR:
+        return OP_UTF_CHAR;
+    case qd::UTF_CHAR_ARRAY:
+        return OP_STRING;
+    case qd::DECIMAL:
+        return OP_DECIMAL;
+    case qd::SHORT_STRING:
+        return OP_SHORT_STRING;
+    case qd::TIME_SECONDS:
+        return OP_TIME_SECONDS;
+    case qd::SEQUENCE:
+        return OP_SEQUENCE;
+    case qd::DATE:
+        return OP_DATE;
+    case qd::LONG:
+        return OP_LONG;
+    case qd::WIDE_DECIMAL:
+        return OP_WIDE_DECIMAL;
+    case qd::TIME_MILLIS:
+        return OP_TIME_MILLIS;
+    default:
+        return OP_COMPACT_INT;
+    }
+}
+
 } // namespace
 
 TextEncoder::~TextEncoder() {
@@ -68,6 +110,7 @@ TextEncoder::~TextEncoder() {
     std::free(described_);
     std::free(recordTexts_);
     std::free(names_);
+    std::free(ops_);
 }
 
 bool TextEncoder::init(const Config &config, Error &error) {
@@ -80,16 +123,20 @@ bool TextEncoder::init(const Config &config, Error &error) {
     timeFormat_ = text::TimeFormat(config.zoneOffset);
     const auto recordCount = static_cast<std::size_t>(scheme::RECORD_COUNT);
     std::size_t namesSize = NAME_COPY;
+    std::size_t opCount = 1;
 
     for (std::size_t r = 0; r < recordCount; r++) {
         namesSize += tokenBound(scheme::RECORDS[r].name);
+        opCount += static_cast<std::size_t>(scheme::RECORDS[r].fieldCount);
     }
 
     described_ = static_cast<unsigned char *>(reallocate(config.reallocate, nullptr, recordCount));
     recordTexts_ = static_cast<RecordText *>(reallocate(config.reallocate, nullptr, recordCount * sizeof(RecordText)));
     names_ = static_cast<char *>(reallocate(config.reallocate, nullptr, namesSize));
+    ops_ = static_cast<unsigned char *>(reallocate(config.reallocate, nullptr, opCount));
 
-    if (described_ == nullptr || recordTexts_ == nullptr || names_ == nullptr || !reserve(INITIAL_CAPACITY)) {
+    if (described_ == nullptr || recordTexts_ == nullptr || names_ == nullptr || ops_ == nullptr ||
+        !reserve(INITIAL_CAPACITY)) {
         error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the encoder");
         return false;
     }
@@ -98,8 +145,10 @@ bool TextEncoder::init(const Config &config, Error &error) {
     std::memset(names_, 0, namesSize);
 
     // The tokens of the names, and the bounds: the ends of the lines, the name, the tabs, EventTime with time=field,
-    // the fields but the strings, the flags; writeRecord() adds the symbol and the strings.
+    // the fields but the strings, the flags; writeRecord() adds the symbol and the strings. The plans of the fields
+    // follow one another in ops_.
     char *name = names_;
+    std::size_t opsOffset = 0;
 
     for (std::size_t r = 0; r < recordCount; r++) {
         const scheme::Record &record = scheme::RECORDS[r];
@@ -107,11 +156,15 @@ bool TextEncoder::init(const Config &config, Error &error) {
         char *const end = text::putToken(name, record.name, std::strlen(record.name));
         text.nameOffset = static_cast<std::uint32_t>(name - names_);
         text.nameSize = static_cast<std::uint32_t>(end - name);
+        text.opsOffset = static_cast<std::uint32_t>(opsOffset);
+        text.fieldCount = static_cast<std::uint32_t>(record.fieldCount);
         text.bound = 2 * EOL_SIZE + text.nameSize + 1 + 1 + text::MAX_FIELD_TEXT + MAX_FLAGS_TEXT;
         text.strings = false;
 
         for (std::int32_t i = 0; i < record.fieldCount; i++) {
-            const bool string = record.fields[i].serialType == qd::UTF_CHAR_ARRAY;
+            const Op op = opOf(record.fields[i].serialType);
+            const bool string = op == OP_STRING;
+            ops_[opsOffset++] = op;
             text.bound += 1 + (string ? 0 : text::MAX_FIELD_TEXT);
             text.strings = text.strings || string;
         }
@@ -140,18 +193,67 @@ bool TextEncoder::grow(std::size_t capacity) {
     return true;
 }
 
+DXFG_TAPE_INLINE char *TextEncoder::putField(char *p, std::int64_t value, const unsigned char *&strings, unsigned op) {
+    // DataField.getString of each serial type of QD.
+    const auto intValue = static_cast<std::int32_t>(value);
+
+    switch (op) {
+    case OP_UTF_CHAR:
+        return text::putUtfChar(p, intValue);
+    case OP_STRING: {
+        if (static_cast<std::uint64_t>(value) == TextRecord::NULL_STRING) {
+            return text::putNullToken(p);
+        }
+
+        const auto size = static_cast<std::size_t>(value);
+        const char *const string = reinterpret_cast<const char *>(strings);
+        strings += size;
+        return text::putToken(p, string, size);
+    }
+    case OP_DECIMAL:
+        return text::putDecimal(p, intValue);
+    case OP_SHORT_STRING:
+        return text::putShortString(p, intValue);
+    case OP_TIME_SECONDS:
+        return timeFormat_.format(p, std::int64_t{intValue} * 1000, false);
+    case OP_SEQUENCE:
+        return text::putSequence(p, intValue);
+    case OP_DATE:
+        if (intValue != dayId_ || dateSize_ == 0) {
+            dayId_ = intValue;
+            dateSize_ = static_cast<std::size_t>(text::putDate(date_, intValue) - date_);
+        }
+
+        // All of date_ (up to 11 chars of an int and slack), within the MAX_FIELD_TEXT of the field.
+        static_assert(sizeof(date_) <= text::MAX_FIELD_TEXT, "the text of a date fits a field");
+        std::memcpy(p, date_, sizeof(date_));
+        return p + dateSize_;
+    case OP_LONG:
+        return text::putLong(p, value);
+    case OP_WIDE_DECIMAL:
+        return text::putWideDecimal(p, value);
+    case OP_TIME_MILLIS:
+        return timeFormat_.format(p, value, true);
+    default: // OP_COMPACT_INT
+        return text::putLong(p, intValue);
+    }
+}
+
 bool TextEncoder::writeRecord(const TextRecord &input) {
     const scheme::Record &record = scheme::RECORDS[input.record];
     // All the memory first, so that a failure changes nothing: the line of the record (after the end of the last
     // line), its description before it, and a heartbeat line or "==RAW_DATA" at the start of a new message.
     const RecordText &recordText = recordTexts_[input.record];
+    const unsigned char *const ops = ops_ + recordText.opsOffset;
+    const std::int32_t fieldCount = static_cast<std::int32_t>(recordText.fieldCount);
     std::size_t bound = recordText.bound + tokenBound(input.symbolSize);
 
     if (recordText.strings) {
-        for (std::int32_t i = 0; i < record.fieldCount; i++) {
-            if (record.fields[i].serialType == qd::UTF_CHAR_ARRAY) {
-                const bool null = input.stringOffsets[i] == TextRecord::NULL_STRING;
-                bound += null ? text::MAX_FIELD_TEXT : tokenBound(input.stringSizes[i]);
+        for (std::int32_t i = 0; i < fieldCount; i++) {
+            if (ops[i] == OP_STRING) {
+                const auto size = static_cast<std::uint64_t>(input.value(i));
+                bound += size == TextRecord::NULL_STRING ? text::MAX_FIELD_TEXT
+                                                         : tokenBound(static_cast<std::size_t>(size));
             }
         }
     }
@@ -196,9 +298,14 @@ bool TextEncoder::writeRecord(const TextRecord &input) {
         p = timeFormat_.format(p, encoding::millisOfTimeSequence(timeSequence), true);
     }
 
-    for (std::int32_t i = 0; i < record.fieldCount; i++) {
+    const unsigned char *strings = input.strings;
+    const unsigned char *slot = input.slots;
+
+    for (std::int32_t i = 0; i < fieldCount; i++, slot += sizeof(std::int64_t)) {
+        std::int64_t value;
+        std::memcpy(&value, slot, sizeof(value));
         *p++ = '\t';
-        p = putField(p, input, i, record.fields[i].serialType);
+        p = putField(p, value, strings, ops[i]);
     }
 
     if (input.eventFlags != 0) {
@@ -216,50 +323,6 @@ bool TextEncoder::writeRecord(const TextRecord &input) {
     position_ = static_cast<std::size_t>(p - message_);
     newLine_ = false;
     return true;
-}
-
-char *TextEncoder::putField(char *p, const TextRecord &input, std::int32_t field, std::int32_t serialType) {
-    // DataField.getString of each serial type of QD.
-    const std::int64_t value = input.values[field];
-    const auto intValue = static_cast<std::int32_t>(value);
-
-    switch (serialType) {
-    case qd::UTF_CHAR:
-        return text::putUtfChar(p, intValue);
-    case qd::UTF_CHAR_ARRAY:
-        if (input.stringOffsets[field] == TextRecord::NULL_STRING) {
-            return text::putNullToken(p);
-        }
-
-        return text::putToken(p, reinterpret_cast<const char *>(input.strings + input.stringOffsets[field]),
-                              input.stringSizes[field]);
-    case qd::DECIMAL:
-        return text::putDecimal(p, intValue);
-    case qd::SHORT_STRING:
-        return text::putShortString(p, intValue);
-    case qd::TIME_SECONDS:
-        return timeFormat_.format(p, std::int64_t{intValue} * 1000, false);
-    case qd::SEQUENCE:
-        return text::putSequence(p, intValue);
-    case qd::DATE:
-        if (intValue != dayId_ || dateSize_ == 0) {
-            dayId_ = intValue;
-            dateSize_ = static_cast<std::size_t>(text::putDate(date_, intValue) - date_);
-        }
-
-        // All of date_ (up to 11 chars of an int and slack), within the MAX_FIELD_TEXT of the field.
-        static_assert(sizeof(date_) <= text::MAX_FIELD_TEXT, "the text of a date fits a field");
-        std::memcpy(p, date_, sizeof(date_));
-        return p + dateSize_;
-    case qd::LONG:
-        return text::putLong(p, value);
-    case qd::WIDE_DECIMAL:
-        return text::putWideDecimal(p, value);
-    case qd::TIME_MILLIS:
-        return timeFormat_.format(p, value, true);
-    default: // COMPACT_INT
-        return text::putLong(p, intValue);
-    }
 }
 
 void TextEncoder::placeRecord(std::int32_t record, std::int64_t eventTimeSequence) {

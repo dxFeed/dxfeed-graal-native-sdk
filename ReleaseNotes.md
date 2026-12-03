@@ -1,3 +1,8 @@
+* **\[MDAPI-676]\[GRAAL]** The file thread of the tape writer formats a text record with about 10-25% less CPU on
+  Linux and Windows x64, so with two or more CPUs a text tape is written 7-30% faster, and on a single CPU it is again
+  at least as fast as before MDAPI-674. Records are formatted straight from the packed frame with one jump per field and
+  shorter paths for integers, decimals and symbols; the output is byte for byte the same. The CPU of the calling thread
+  and the binary format are unchanged.
 * **\[MDAPI-675]\[GRAAL]** The libraries are built with GraalVM 25.6 (`graal-25.6.5.1`, JDK 25.0.5.1). The GraalVM of
   the platforms: GraalVM Community 25.6.5.1 for Linux, Windows, macOS arm64, iOS and the iOS Simulator arm64; Oracle
   GraalVM 25.6.5.1 for the `oracle` and `oracle-g1` variants; GraalVM Community for JDK 25.0.1 for macOS x64 and the

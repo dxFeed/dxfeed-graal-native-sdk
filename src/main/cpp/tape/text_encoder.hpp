@@ -10,13 +10,15 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 
 namespace dxfg::tape {
 
-/// A record for the text format: its symbol and the values of its fields as set (the encoder formats them).
+/// A record for the text format: its symbol and the values of its fields as set (the encoder formats them), read in
+/// place from a record frame of text_frames.hpp.
 struct TextRecord {
-    /// The offset of a null string in stringOffsets.
-    static constexpr std::size_t NULL_STRING = SIZE_MAX;
+    /// The size in the slot of a null string.
+    static constexpr std::uint64_t NULL_STRING = ~std::uint64_t{0};
 
     /// The number of the record in scheme::RECORDS.
     std::int32_t record = 0;
@@ -27,13 +29,18 @@ struct TextRecord {
     /// The symbol: valid UTF-8.
     const char *symbol = nullptr;
     std::size_t symbolSize = 0;
-    /// The values of the fields of the record by its field: an int sign-extended or a long (unused for a string).
-    const std::int64_t *values = nullptr;
-    /// The strings (valid UTF-8) of the UTF_CHAR_ARRAY fields by the field: at strings + stringOffsets[i] with
-    /// stringSizes[i] bytes, or NULL_STRING for the null string.
+    /// A slot of 8 bytes for each field of the record, in the byte order of the platform and not aligned: the value (an
+    /// int sign-extended or a long), or the size of the string of a UTF_CHAR_ARRAY field (NULL_STRING for null).
+    const unsigned char *slots = nullptr;
+    /// The strings (valid UTF-8) of the UTF_CHAR_ARRAY fields one after another in the order of their fields.
     const unsigned char *strings = nullptr;
-    const std::size_t *stringOffsets = nullptr;
-    const std::size_t *stringSizes = nullptr;
+
+    /// The value in the slot of a field.
+    std::int64_t value(std::int32_t field) const {
+        std::int64_t value;
+        std::memcpy(&value, slots + static_cast<std::size_t>(field) * 8, sizeof(value));
+        return value;
+    }
 };
 
 /// The text format of a QD tape, byte for byte as QD's FileWriterImpl with TextQTPComposer writes it: the header line
@@ -90,7 +97,7 @@ class TextEncoder {
     void writeHeader();
     void updateCurTime();
     void writeln();
-    char *putField(char *p, const TextRecord &input, std::int32_t field, std::int32_t serialType);
+    char *putField(char *p, std::int64_t value, const unsigned char *&strings, unsigned op);
     void putDescription(const scheme::Record &record);
 
     Config config_;
@@ -110,16 +117,20 @@ class TextEncoder {
     bool prevRaw_ = false;
     // Records described in the tape so far, by the number of scheme::RECORDS.
     unsigned char *described_ = nullptr;
-    // By the number of scheme::RECORDS: the token of the name (in names_) and the part of the bound of the line that
-    // does not depend on the values, with the strings left out; read once per record instead of encoded again.
+    // By the number of scheme::RECORDS: the token of the name (in names_), the part of the bound of the line that does
+    // not depend on the values (with the strings left out), and the plan of the fields: an operation (Op) per field in
+    // ops_ from opsOffset, fieldCount of them; read once per record instead of the scheme.
     struct RecordText {
         std::size_t bound;
         std::uint32_t nameOffset;
         std::uint32_t nameSize;
+        std::uint32_t opsOffset;
+        std::uint32_t fieldCount;
         bool strings;
     };
     RecordText *recordTexts_ = nullptr;
     char *names_ = nullptr;
+    unsigned char *ops_ = nullptr;
     // FileWriterImpl and AbstractQTPComposer.
     bool headerWritten_ = false;
     bool composed_ = false;

@@ -206,6 +206,17 @@ std::int64_t monotonicMillis() {
     return static_cast<std::int64_t>(GetTickCount64());
 }
 
+#ifdef DXFG_TAPE_PROBE
+std::int64_t monotonicNanos() {
+    LARGE_INTEGER counter;
+    LARGE_INTEGER frequency;
+    QueryPerformanceCounter(&counter);
+    QueryPerformanceFrequency(&frequency);
+    const std::int64_t f = frequency.QuadPart;
+    return counter.QuadPart / f * 1000000000 + counter.QuadPart % f * 1000000000 / f;
+}
+#endif
+
 #else
 
 namespace {
@@ -352,6 +363,14 @@ std::int64_t monotonicMillis() {
     clock_gettime(CLOCK_MONOTONIC, &time);
     return static_cast<std::int64_t>(time.tv_sec) * 1000 + time.tv_nsec / 1000000;
 }
+
+#ifdef DXFG_TAPE_PROBE
+std::int64_t monotonicNanos() {
+    timespec time{};
+    clock_gettime(CLOCK_MONOTONIC, &time);
+    return static_cast<std::int64_t>(time.tv_sec) * 1000000000 + time.tv_nsec;
+}
+#endif
 
 #endif
 

@@ -1361,13 +1361,15 @@ TEST_CASE("Text tokens are TextCoding.encode, quoted with a space or when empty"
     CHECK(textOf([](char *p) { return textFormat::putToken(p, "opt=", "", 0); }) == "opt=");
 }
 
-TEST_CASE("Text tokens of 8 and 16 chars with a char to escape at each place") {
+TEST_CASE("Text tokens of 1 to 17 chars with a char to escape at each place") {
     const std::pair<std::string, std::string> escapes[] = {
         {"\\", "\\\\"}, {"\"", "\\\""}, {"\t", "\\t"}, {std::string("\0", 1), "\\0"},
         {"\x01", "\\u0001"}, {"\x7F", "\\u007F"}, {"\xC3\xA9", "\\u00E9"}, {" ", " "},
     };
+    const std::string letters = "ABCDEFGHIJKLMNOPQ";
 
-    for (const std::string plain : {"ABCDEFGH", "ABCDEFGHIJKLMNOP"}) {
+    for (std::size_t size = 1; size <= letters.size(); size++) {
+        const std::string plain = letters.substr(0, size);
         CHECK(token(plain) == plain);
 
         for (std::size_t i = 0; i < plain.size(); i++) {
@@ -1406,6 +1408,26 @@ TEST_CASE("Text of UTF_CHAR and SHORT_STRING fields") {
     // A negative int widened to a long: four bytes 0xFF in front.
     CHECK(shortString(-1) == "\\u00FF\\u00FF\\u00FF\\u00FF\\u00FF\\u00FF\\u00FF\\u00FF");
     CHECK(shortString(static_cast<std::int32_t>(0x80000000)) == "\\u00FF\\u00FF\\u00FF\\u00FF\\u0080");
+    CHECK(shortString(0x4142) == "AB");
+    CHECK(shortString(0x414243) == "ABC");
+    CHECK(shortString(0x41424344) == "ABCD");
+    CHECK(shortString(0x7E212324) == "~!#$");
+
+    // The usual chars word by word, as each char at a time: 1 to 4 chars with a byte of each kind at each place.
+    const auto other = [](std::int32_t value) {
+        return textOf([value](char *p) { return textFormat::detail::putShortStringOther(p, value); });
+    };
+    const std::uint32_t bytes[] = {0x00, 0x01, 0x09, 0x1F, 0x20, 0x21, 0x22, 0x41, 0x5C, 0x7E, 0x7F, 0x80, 0xC3, 0xFF};
+
+    for (std::uint32_t chars = 0x41; chars <= 0x41424344; chars = chars << 8 | (0x41 + (chars & 0xFF) - 0x40)) {
+        for (int place = 0; place < 4 && (chars >> 8 * place) != 0; place++) {
+            for (const std::uint32_t byte : bytes) {
+                const auto value =
+                    static_cast<std::int32_t>((chars & ~(std::uint32_t{0xFF} << 8 * place)) | byte << 8 * place);
+                CHECK(shortString(value) == other(value));
+            }
+        }
+    }
 }
 
 TEST_CASE("Text of DECIMAL fields is Decimal.toString") {
@@ -1437,6 +1459,16 @@ TEST_CASE("Text of WIDE_DECIMAL fields is WideDecimal.toString") {
     CHECK(wide(0, 200) == "0");
     CHECK(wide(12345, 128) == "12345");
     CHECK(wide(-12345, 128) == "-12345");
+    // Integers (a scale of 0): the digits alone up to 6 zeros at their end.
+    CHECK(wide(1, 128) == "1");
+    CHECK(wide(-1, 128) == "-1");
+    CHECK(wide(10, 128) == "10");
+    CHECK(wide(1000000, 128) == "1000000");
+    CHECK(wide(-1000000, 128) == "-1000000");
+    CHECK(wide(-10000000, 128) == "-1E7");
+    CHECK(wide(9999999, 128) == "9999999");
+    CHECK(wide(1000000000000000, 128) == "1E15");
+    CHECK(wide(1000000000000001, 128) == "1000000000000001");
     CHECK(wide(15, 129) == "1.5");
     CHECK(wide(150, 130) == "1.5");
     CHECK(wide(1500, 130) == "15");
@@ -1455,6 +1487,10 @@ TEST_CASE("Text of WIDE_DECIMAL fields is WideDecimal.toString") {
     CHECK(wide(100000000, 129) == "1E7");
     // The short way: one word up to 8 digits below a scale of 8, two words up to 16 digits or with a scale of 8.
     CHECK(wide(99999999, 128) == "99999999");
+    CHECK(wide(-99999999, 128) == "-99999999");
+    CHECK(wide(12345678, 128) == "12345678");
+    CHECK(wide(20000000, 128) == "2E7");
+    CHECK(wide(100000000, 128) == "1E8");
     CHECK(wide(12345678, 135) == "1.2345678");
     CHECK(wide(1, 135) == "0.0000001");
     CHECK(wide(1, 136) == "1E-8");
@@ -1507,8 +1543,12 @@ TEST_CASE("Text of SEQUENCE and DATE fields") {
 
 TEST_CASE("Text of times is TimeFormat with the time zone") {
     textFormat::TimeFormat format(&minus0330);
+    // Each time twice: the second one finds its second in the cache (valid or not).
     const auto time = [&format](std::int64_t millis, bool withMillis) {
-        return textOf([&](char *p) { return format.format(p, millis, withMillis); });
+        const std::string first = textOf([&](char *p) { return format.format(p, millis, withMillis); });
+        const std::string second = textOf([&](char *p) { return format.format(p, millis, withMillis); });
+        CHECK(second == first);
+        return first;
     };
 
     CHECK(time(0, true) == "0");
@@ -1689,6 +1729,114 @@ TEST_CASE("A text tape with time=field (the default of text) and opt empty") {
                                 ZERO_QUOTE + EOL + "==" + EOL);
 }
 
+TEST_CASE("A text tape: each field of each record has the text of its serial type") {
+    ScopedTimeZone zone("XXX3:30");
+    TempDirectory directory("text-types");
+    const std::string file = directory.file("text.txt");
+    textFormat::TimeFormat format(&minus0330);
+    std::vector<std::string> lines(scheme::RECORD_COUNT);
+
+    {
+        OpenWriter writer(file + "[format=text,time=none]");
+
+        for (int32_t record = 0; record < scheme::RECORD_COUNT; record++) {
+            const scheme::Record &desc = scheme::RECORDS[record];
+            std::string &line = lines[record];
+            line = std::string(desc.name) + "\tS";
+            REQUIRE(writer->beginRecord(record, "S", 1, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+
+            // A value of each field that no other serial type formats the same, different in each field.
+            for (int32_t i = 0; i < desc.fieldCount; i++) {
+                const int32_t field = fieldOf(writer, record, desc.fields[i].name);
+                std::string text;
+
+                switch (desc.fields[i].serialType) {
+                case qd::UTF_CHAR: {
+                    const std::int32_t value = 0xE9 + i;
+                    CHECK(writer->setInt(field, value) == DXFG_EXECUTE_SUCCESSFULLY);
+                    text = textOf([&](char *p) { return textFormat::putUtfChar(p, value); });
+                    break;
+                }
+                case qd::UTF_CHAR_ARRAY: {
+                    const std::string value = (i % 2 == 0 ? "s" : "s ") + std::to_string(i);
+                    CHECK(writer->setString(field, value.data(), static_cast<int32_t>(value.size())) ==
+                          DXFG_EXECUTE_SUCCESSFULLY);
+                    text = token(value);
+                    break;
+                }
+                case qd::SHORT_STRING: {
+                    const std::int32_t value = 'M' << 16 | 'X' << 8 | ('0' + i % 10);
+                    CHECK(writer->setInt(field, value) == DXFG_EXECUTE_SUCCESSFULLY);
+                    text = textOf([&](char *p) { return textFormat::putShortString(p, value); });
+                    break;
+                }
+                case qd::DECIMAL: {
+                    const std::int32_t value = standardDecimal(12345 + i, 2);
+                    CHECK(writer->setInt(field, value) == DXFG_EXECUTE_SUCCESSFULLY);
+                    text = decimal(value);
+                    break;
+                }
+                case qd::TIME_SECONDS: {
+                    const auto value = static_cast<std::int32_t>(NOON_MILLIS / 1000 + i);
+                    CHECK(writer->setInt(field, value) == DXFG_EXECUTE_SUCCESSFULLY);
+                    text = textOf([&](char *p) { return format.format(p, std::int64_t{value} * 1000, false); });
+                    break;
+                }
+                case qd::SEQUENCE: {
+                    const std::int32_t value = i << 22 | 77;
+                    CHECK(writer->setInt(field, value) == DXFG_EXECUTE_SUCCESSFULLY);
+                    text = textOf([&](char *p) { return textFormat::putSequence(p, value); });
+                    break;
+                }
+                case qd::DATE: {
+                    const std::int32_t value = 20787 + i;
+                    CHECK(writer->setInt(field, value) == DXFG_EXECUTE_SUCCESSFULLY);
+                    text = textOf([&](char *p) { return textFormat::putDate(p, value); });
+                    break;
+                }
+                case qd::LONG: {
+                    const std::int64_t value = 0x123456789ALL + i; // above 2^31
+                    CHECK(writer->setLong(field, value) == DXFG_EXECUTE_SUCCESSFULLY);
+                    text = textOf([&](char *p) { return textFormat::putLong(p, value); });
+                    break;
+                }
+                case qd::WIDE_DECIMAL: {
+                    const std::int64_t value = std::int64_t{1234567 + i} << 8 | 130;
+                    CHECK(writer->setWideDecimal(field, value) == DXFG_EXECUTE_SUCCESSFULLY);
+                    text = textOf([&](char *p) { return textFormat::putWideDecimal(p, value); });
+                    break;
+                }
+                case qd::TIME_MILLIS: {
+                    const std::int64_t value = NOON_MILLIS + 123 + i;
+                    CHECK(writer->setLong(field, value) == DXFG_EXECUTE_SUCCESSFULLY);
+                    text = textOf([&](char *p) { return format.format(p, value, true); });
+                    break;
+                }
+                default: {
+                    const std::int32_t value = -1000000 - i;
+                    CHECK(writer->setInt(field, value) == DXFG_EXECUTE_SUCCESSFULLY);
+                    text = textOf([&](char *p) { return textFormat::putLong(p, value); });
+                    break;
+                }
+                }
+
+                line += "\t" + text;
+            }
+
+            CHECK(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+        }
+
+        CHECK(writer->close() == DXFG_EXECUTE_SUCCESSFULLY);
+    }
+
+    const std::string text = readText(file);
+
+    for (int32_t record = 0; record < scheme::RECORD_COUNT; record++) {
+        CAPTURE(scheme::RECORDS[record].name);
+        CHECK(contains(text, (EOL + lines[record] + EOL).c_str()));
+    }
+}
+
 TEST_CASE("A text tape with time=message: heartbeat lines outside of the messages") {
     ScopedTimeZone zone("XXX3:30");
     TempDirectory directory("text-message");
@@ -1774,7 +1922,7 @@ struct TextOutput {
         record.record = recordIndex("Quote");
         record.symbol = symbol.data();
         record.symbolSize = symbol.size();
-        record.values = values.data();
+        record.slots = reinterpret_cast<const unsigned char *>(values.data());
         return encoder.writeRecord(record);
     }
 };
@@ -1790,10 +1938,19 @@ TEST_CASE("The text encoder out of memory: the init fails, a record fails and ch
     REQUIRE(expected.add(longSymbol));
     expected.encoder.finish();
 
-    for (int allocations = 0; allocations < 4; allocations++) {
+    // The flags, the texts and names of the records, the plans of the fields and the message.
+    constexpr int INIT_ALLOCATIONS = 5;
+
+    for (int allocations = 0; allocations < INIT_ALLOCATIONS; allocations++) {
         TextOutput failed;
         allocationsLeft = allocations;
         CHECK_FALSE(failed.init());
+    }
+
+    {
+        TextOutput enough;
+        allocationsLeft = INIT_ALLOCATIONS;
+        CHECK(enough.init());
     }
 
     TextOutput output;
@@ -2150,6 +2307,56 @@ TEST_CASE("A text tape is the same with buffers of 1 to 48 bytes: every frame sp
     for (std::size_t size = 1; size <= 48; size++) {
         CAPTURE(size);
         CHECK(writeShortTextTape(directory.file((std::to_string(size) + ".txt").c_str()), size) == tape);
+    }
+}
+
+TEST_CASE("A text tape: the strings of a record in the order of their fields, null ones among them") {
+    TempDirectory directory("text-strings");
+    const int32_t profile = recordIndex("Profile");
+    const int32_t quote = recordIndex("Quote");
+    const std::string profileZeros = "NaN\tNaN\tNaN\tNaN\t0\tNaN\tNaN\tNaN\tNaN\tNaN\tNaN\t0\t0\t0";
+    std::string expected;
+
+    for (std::size_t bufferSize : {std::size_t{0}, std::size_t{7}, std::size_t{40}}) {
+        CAPTURE(bufferSize);
+        const std::string file = directory.file(("strings" + std::to_string(bufferSize) + ".txt").c_str());
+        WriterConfig config;
+        config.bufferSize = bufferSize;
+
+        {
+            OpenWriter writer(file + "[format=text,time=none]", &config);
+            const int32_t description = fieldOf(writer, profile, "Description");
+            const int32_t statusReason = fieldOf(writer, profile, "StatusReason");
+
+            // The first string null, the second one set; both set (in the other order); the first one empty.
+            REQUIRE(writer->beginRecord(profile, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+            REQUIRE(writer->setString(statusReason, "s t", 3) == DXFG_EXECUTE_SUCCESSFULLY);
+            REQUIRE(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+            REQUIRE(writer->beginRecord(profile, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+            REQUIRE(writer->setString(statusReason, "r", 1) == DXFG_EXECUTE_SUCCESSFULLY);
+            REQUIRE(writer->setString(description, "d\xC3\xA9", 3) == DXFG_EXECUTE_SUCCESSFULLY);
+            REQUIRE(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+            REQUIRE(writer->beginRecord(profile, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+            REQUIRE(writer->setString(description, "", 0) == DXFG_EXECUTE_SUCCESSFULLY);
+            REQUIRE(writer->setString(statusReason, "x", 1) == DXFG_EXECUTE_SUCCESSFULLY);
+            REQUIRE(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+            // A record without strings after them.
+            REQUIRE(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+            REQUIRE(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+            REQUIRE(writer->close() == DXFG_EXECUTE_SUCCESSFULLY);
+        }
+
+        const std::string tape = readText(file);
+        CHECK(contains(tape, (EOL + "Profile\tIBM\t" + profileZeros + "\t\\NULL\t\"s t\"" + EOL).c_str()));
+        CHECK(contains(tape, (EOL + "Profile\tIBM\t" + profileZeros + "\td\\u00E9\tr" + EOL).c_str()));
+        CHECK(contains(tape, (EOL + "Profile\tIBM\t" + profileZeros + "\t\"\"\tx" + EOL).c_str()));
+        CHECK(contains(tape, (EOL + "Quote\tIBM\t" + ZERO_QUOTE + EOL).c_str()));
+
+        if (expected.empty()) {
+            expected = tape;
+        } else {
+            CHECK(tape == expected);
+        }
     }
 }
 

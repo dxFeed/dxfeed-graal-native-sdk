@@ -152,6 +152,11 @@ std::int64_t wallClockMillis();
 /// A clock that only goes forward, in milliseconds from an unspecified start.
 std::int64_t monotonicMillis();
 
+#ifdef DXFG_TAPE_PROBE
+/// The probe build only (file_sink.cpp): a clock that only goes forward, in nanoseconds.
+std::int64_t monotonicNanos();
+#endif
+
 /// Reads the local time zone of the C runtime anew (tzset: the variable TZ, else the zone of the system).
 void loadTimeZone();
 

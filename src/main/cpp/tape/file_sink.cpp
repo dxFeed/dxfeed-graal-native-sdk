@@ -4,13 +4,16 @@
 #include "file_sink.hpp"
 
 #include "dxfg_v4_tape.h"
-#include "qd_constants.hpp"
 #include "scheme.hpp"
 #include "text_frames.hpp"
 
 #include <cstdarg>
 #include <cstdlib>
 #include <cstring>
+
+#ifdef DXFG_TAPE_PROBE
+#    include <cstdio>
+#endif
 
 namespace dxfg::tape {
 
@@ -23,6 +26,11 @@ constexpr std::int64_t FLUSH_INTERVAL_MILLIS = 100;
 
 // The first room of the carry buffer.
 constexpr std::size_t MIN_CARRY_CAPACITY = 256;
+
+#ifdef DXFG_TAPE_PROBE
+// The probe times the decoding and the formatting of every this many-th record.
+constexpr std::uint64_t PROBE_SAMPLE = 64;
+#endif
 
 } // namespace
 
@@ -48,19 +56,9 @@ bool FileSink::open(const char *path, std::size_t bufferSize, const WriteHook &h
     bool allocated = buffers_[0] != nullptr && buffers_[1] != nullptr;
 
     if (allocated && encoder_ != nullptr) {
-        // The text mode: the output buffer and the values of the largest record.
-        for (std::int32_t r = 0; r < scheme::RECORD_COUNT; r++) {
-            const auto count = static_cast<std::size_t>(scheme::RECORDS[r].fieldCount);
-            maxFieldCount_ = count > maxFieldCount_ ? count : maxFieldCount_;
-        }
-
+        // The text mode: the output buffer.
         formatted_ = static_cast<unsigned char *>(reallocate(reallocate_, nullptr, bufferSize_));
-        values_ = static_cast<std::int64_t *>(reallocate(reallocate_, nullptr, (maxFieldCount_ + 1) * sizeof(*values_)));
-        stringOffsets_ = static_cast<std::size_t *>(
-            reallocate(reallocate_, nullptr, (maxFieldCount_ + 1) * sizeof(*stringOffsets_)));
-        stringSizes_ =
-            static_cast<std::size_t *>(reallocate(reallocate_, nullptr, (maxFieldCount_ + 1) * sizeof(*stringSizes_)));
-        allocated = formatted_ != nullptr && values_ != nullptr && stringOffsets_ != nullptr && stringSizes_ != nullptr;
+        allocated = formatted_ != nullptr;
     }
 
     if (!allocated) {
@@ -85,18 +83,12 @@ void FileSink::freeBuffers() {
     std::free(buffers_[1]);
     std::free(formatted_);
     std::free(carry_);
-    std::free(values_);
-    std::free(stringOffsets_);
-    std::free(stringSizes_);
     buffers_[0] = nullptr;
     buffers_[1] = nullptr;
     formatted_ = nullptr;
     carry_ = nullptr;
     carryCapacity_ = 0;
     carrySize_ = 0;
-    values_ = nullptr;
-    stringOffsets_ = nullptr;
-    stringSizes_ = nullptr;
 }
 
 void FileSink::write(const void *data, std::size_t size) {
@@ -225,10 +217,21 @@ bool FileSink::writeOut(const unsigned char *data, std::size_t size, Error &erro
         return false;
     }
 
+#ifdef DXFG_TAPE_PROBE
+    const std::int64_t start = monotonicNanos();
+    const bool written = file_.write(data, size, error);
+    probe_.write += monotonicNanos() - start;
+    probe_.writes++;
+    return written;
+#else
     return file_.write(data, size, error);
+#endif
 }
 
 bool FileSink::format(const unsigned char *data, std::size_t size, Error &error) {
+#ifdef DXFG_TAPE_PROBE
+    const std::int64_t probeStart = monotonicNanos();
+#endif
     const unsigned char *p = data;
     const unsigned char *const end = data + size;
 
@@ -285,6 +288,9 @@ bool FileSink::format(const unsigned char *data, std::size_t size, Error &error)
 
     // The text of the buffer goes to the file as soon as its bytes would without the formatting.
     flushFormatted();
+#ifdef DXFG_TAPE_PROBE
+    probe_.total += monotonicNanos() - probeStart;
+#endif
 
     if (formatFailed_) {
         error = formatError_;
@@ -297,38 +303,39 @@ bool FileSink::format(const unsigned char *data, std::size_t size, Error &error)
 bool FileSink::formatFrame(const unsigned char *frame) {
     switch (frame[0]) {
     case frames::RECORD: {
+#ifdef DXFG_TAPE_PROBE
+        const bool sample = ++probe_.records % PROBE_SAMPLE == 0;
+        const std::int64_t decodeStart = sample ? monotonicNanos() : 0;
+#endif
         TextRecord record;
         record.record = frames::load<std::int32_t>(frame + frames::RECORD_AT);
         record.eventFlags = frames::load<std::int32_t>(frame + frames::EVENT_FLAGS_AT);
         record.eventTimeSequence = frames::load<std::int64_t>(frame + frames::TIME_SEQUENCE_AT);
         record.symbolSize = static_cast<std::size_t>(frames::load<std::uint64_t>(frame + frames::SYMBOL_SIZE_AT));
         record.symbol = reinterpret_cast<const char *>(frame + frames::RECORD_HEADER);
-        const scheme::Record &desc = scheme::RECORDS[record.record];
-        const auto fieldCount = static_cast<std::size_t>(desc.fieldCount);
-        const unsigned char *const slots = frame + frames::slotsAt(record.symbolSize);
-        std::memcpy(values_, slots, fieldCount * frames::SLOT_SIZE);
-        record.values = values_;
-        record.strings = slots + fieldCount * frames::SLOT_SIZE;
-        record.stringOffsets = stringOffsets_;
-        record.stringSizes = stringSizes_;
-        std::size_t offset = 0;
+        // The values and the strings in place: the frame is whole here (in the buffer or in the carry buffer).
+        record.slots = frame + frames::slotsAt(record.symbolSize);
+        record.strings =
+            record.slots + static_cast<std::size_t>(scheme::RECORDS[record.record].fieldCount) * frames::SLOT_SIZE;
 
-        for (std::size_t i = 0; i < fieldCount; i++) {
-            if (desc.fields[i].serialType == qd::UTF_CHAR_ARRAY) {
-                const auto stringSize = static_cast<std::uint64_t>(values_[i]);
+#ifdef DXFG_TAPE_PROBE
+        const std::int64_t encodeStart = sample ? monotonicNanos() : 0;
+        const std::int64_t emitBefore = probe_.emit + probe_.write;
+        const bool written = encoder_->writeRecord(record);
 
-                if (stringSize == frames::NULL_STRING) {
-                    stringOffsets_[i] = TextRecord::NULL_STRING;
-                } else {
-                    stringOffsets_[i] = offset;
-                    stringSizes_[i] = static_cast<std::size_t>(stringSize);
-                    offset += static_cast<std::size_t>(stringSize);
-                }
-            }
+        if (sample) {
+            const std::int64_t encodeEnd = monotonicNanos();
+            probe_.decode += encodeStart - decodeStart;
+            probe_.encode += encodeEnd - encodeStart - (probe_.emit + probe_.write - emitBefore);
+            probe_.sampled++;
         }
 
+        if (!written) {
+#else
         if (!encoder_->writeRecord(record)) {
-            failFormat(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory to format a record of %s", desc.name);
+#endif
+            failFormat(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory to format a record of %s",
+                       scheme::RECORDS[record.record].name);
             return false;
         }
 
@@ -367,6 +374,18 @@ bool FileSink::reserveCarry(std::size_t size) {
 
 void FileSink::putFormatted(void *self, const unsigned char *data, std::size_t size) {
     auto *sink = static_cast<FileSink *>(self);
+#ifdef DXFG_TAPE_PROBE
+    const std::int64_t start = monotonicNanos();
+    const std::int64_t writeBefore = sink->probe_.write;
+    struct EmitTimer {
+        FileSink *sink;
+        std::int64_t start;
+        std::int64_t writeBefore;
+        ~EmitTimer() {
+            sink->probe_.emit += monotonicNanos() - start - (sink->probe_.write - writeBefore);
+        }
+    } timer{sink, start, writeBefore};
+#endif
 
     while (size > 0 && !sink->formatFailed_) {
         const std::size_t room = sink->bufferSize_ - sink->formattedSize_;
@@ -421,6 +440,9 @@ bool FileSink::close(Error &error) {
     }
 
     thread_.join();
+#ifdef DXFG_TAPE_PROBE
+    printProbe();
+#endif
     bool closed = true;
 
     if (loadRelaxed(&failed_) != 0) {
@@ -440,5 +462,39 @@ bool FileSink::close(Error &error) {
     used_ = 0;
     return closed;
 }
+
+#ifdef DXFG_TAPE_PROBE
+void FileSink::printProbe() const {
+    if (encoder_ == nullptr || probe_.records == 0 || probe_.sampled == 0) {
+        return;
+    }
+
+    // The cost of one read of the clock, which each timed interval holds once.
+    constexpr int CLOCK_READS = 10000;
+    const std::int64_t clockStart = monotonicNanos();
+
+    for (int i = 0; i < CLOCK_READS - 1; i++) {
+        monotonicNanos();
+    }
+
+    const double clock = static_cast<double>(monotonicNanos() - clockStart) / CLOCK_READS;
+
+    // Per record, in nanoseconds; the sampled stages scaled to all the records, the rest is the frame loop, the carry
+    // and the frames that are not records.
+    const double records = static_cast<double>(probe_.records);
+    const double sampled = static_cast<double>(probe_.sampled);
+    const double total = static_cast<double>(probe_.total) / records;
+    const double write = (static_cast<double>(probe_.write) - clock * static_cast<double>(probe_.writes)) / records;
+    const double emit = static_cast<double>(probe_.emit) / records;
+    const double decode = static_cast<double>(probe_.decode) / sampled - clock;
+    const double encode = static_cast<double>(probe_.encode) / sampled - clock;
+    std::fprintf(stderr,
+                 "probe: %llu records, %llu sampled, %llu writes, clock %.1f ns; ns/record: total %.1f, decode %.1f, "
+                 "encode %.1f, emit %.1f, write %.1f, other %.1f\n",
+                 static_cast<unsigned long long>(probe_.records), static_cast<unsigned long long>(probe_.sampled),
+                 static_cast<unsigned long long>(probe_.writes), clock, total, decode, encode, emit, write,
+                 total - decode - encode - emit - write);
+}
+#endif
 
 } // namespace dxfg::tape

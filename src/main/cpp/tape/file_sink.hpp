@@ -123,8 +123,16 @@ class FileSink {
     Error threadError_;
     std::int32_t failed_ = 0;
     bool open_ = false;
+    // Keeps the fields that the file thread writes for each record (formattedSize_, carrySize_) off the cache lines of
+    // failed_ and the fields before it, which the caller reads for each record: sharing a line costs both threads.
+    // 128 bytes: a cache line of Apple silicon, two of x64 (whose prefetcher fetches lines in pairs). Only clang warns
+    // of an unused private field, and GCC before 11 rejects [[maybe_unused]] on a field, so the attribute is clang's.
+#if defined(__clang__)
+    [[maybe_unused]]
+#endif
+    unsigned char cacheLineGap_[128] = {};
     // The text mode, file thread only after the open: the encoder, the output buffer, the start of a frame that
-    // crossed the end of a buffer, the values of a record and the first error of the formatting.
+    // crossed the end of a buffer and the first error of the formatting.
     TextEncoder *encoder_ = nullptr;
     Reallocate reallocate_ = nullptr;
     unsigned char *formatted_ = nullptr;
@@ -132,12 +140,25 @@ class FileSink {
     unsigned char *carry_ = nullptr;
     std::size_t carryCapacity_ = 0;
     std::size_t carrySize_ = 0;
-    std::int64_t *values_ = nullptr;
-    std::size_t *stringOffsets_ = nullptr;
-    std::size_t *stringSizes_ = nullptr;
-    std::size_t maxFieldCount_ = 0;
     Error formatError_;
     bool formatFailed_ = false;
+#ifdef DXFG_TAPE_PROBE
+    // The probe build: the time of the file thread by stage in nanoseconds, printed by close(). The write and the
+    // emit (without the writes in it) are timed at each call, the decoding and the formatting of a record on every
+    // PROBE_SAMPLE-th record (the formatting without the emits and the writes in it).
+    struct Probe {
+        std::int64_t total = 0;
+        std::int64_t write = 0;
+        std::int64_t emit = 0;
+        std::int64_t decode = 0;
+        std::int64_t encode = 0;
+        std::uint64_t records = 0;
+        std::uint64_t sampled = 0;
+        std::uint64_t writes = 0;
+    };
+    Probe probe_;
+    void printProbe() const;
+#endif
 };
 
 } // namespace dxfg::tape

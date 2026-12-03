@@ -10,6 +10,8 @@
 
 namespace dxfg::tape::text {
 
+using namespace detail;
+
 namespace {
 
 constexpr char HEX[] = "0123456789ABCDEF";
@@ -162,51 +164,6 @@ char *putWithDot(char *p, bool negative, std::uint64_t magnitude, int count, int
     return putDigits(p - whole, magnitude, count);
 }
 
-std::uint64_t magnitudeOf(std::int64_t value) {
-    const auto magnitude = static_cast<std::uint64_t>(value);
-    return value < 0 ? 0 - magnitude : magnitude;
-}
-
-// The 8 digits of a number below 10^8 (the zeros in front included) as the bytes of a word from its lowest byte, the
-// values 0 to 9 rather than the chars. In the lanes of the word: the halves of 4 digits, their pairs and their digits,
-// each a division by a multiplication (exact below 10000 and below 100).
-DXFG_TAPE_INLINE std::uint64_t eightDigits(std::uint32_t value) {
-    const std::uint64_t halves = value / 10000 | std::uint64_t{value % 10000} << 32;
-    const std::uint64_t hundreds = (halves * 10486 >> 20) & 0x0000007F0000007F;
-    const std::uint64_t pairs = hundreds | (halves - hundreds * 100) << 16;
-    const std::uint64_t tens = (pairs * 103 >> 10) & 0x000F000F000F000F;
-    return tens | (pairs - tens * 10) << 8;
-}
-
-// Stores the bytes of a word from its lowest one.
-void storeWord(char *p, std::uint64_t word) {
-#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
-    word = __builtin_bswap64(word);
-#endif
-    std::memcpy(p, &word, sizeof(word));
-}
-
-// The zero bits of a nonzero word above its highest one bit and below its lowest one bit.
-unsigned highZeroBits(std::uint64_t word) {
-#if defined(_MSC_VER) && !defined(__clang__)
-    unsigned long index = 0;
-    _BitScanReverse64(&index, word);
-    return 63 - static_cast<unsigned>(index);
-#else
-    return static_cast<unsigned>(__builtin_clzll(word));
-#endif
-}
-
-unsigned lowZeroBits(std::uint64_t word) {
-#if defined(_MSC_VER) && !defined(__clang__)
-    unsigned long index = 0;
-    _BitScanForward64(&index, word);
-    return static_cast<unsigned>(index);
-#else
-    return static_cast<unsigned>(__builtin_ctzll(word));
-#endif
-}
-
 char *putText(char *p, const char *text) {
     const std::size_t size = std::strlen(text);
     std::memcpy(p, text, size);
@@ -259,21 +216,6 @@ char *putUnit(char *p, std::uint32_t unit) {
     }
 
     return p;
-}
-
-constexpr std::uint64_t ONES = 0x0101010101010101;
-constexpr std::uint64_t HIGHS = 0x8080808080808080;
-
-// Whether a byte of a word is 0 (the high bit of its byte set, the bits above the first zero byte may be wrong).
-constexpr std::uint64_t zeroBytes(std::uint64_t word) {
-    return (word - ONES) & ~word & HIGHS;
-}
-
-// The high bits of the bytes of 8 chars that TextCoding.encode does not keep as they are (non-zero when any).
-constexpr std::uint64_t escapedBytes(std::uint64_t word) {
-    const std::uint64_t below = (word - 0x20 * ONES) & ~word & HIGHS; // < 0x20
-    const std::uint64_t above = ((word + ONES) | word) & HIGHS;       // >= 0x7F
-    return below | above | zeroBytes(word ^ ('\\' * ONES)) | zeroBytes(word ^ ('"' * ONES));
 }
 
 // TextCoding.encode of UTF-8 text, each char as its UTF-16 units; space tells whether the text has a space.
@@ -365,11 +307,6 @@ constexpr std::int64_t POWERS[] = {1,
                                    100000000000000000,
                                    1000000000000000000};
 
-// The range of TimeFormat: from 0001-01-01 (a day before, for the zones) to 9999-12-31 (two days after).
-constexpr std::int64_t DAY_MILLIS = 86400000;
-constexpr std::int64_t MIN_TIME = (-719162 - 1) * DAY_MILLIS;
-constexpr std::int64_t MAX_TIME = (2932896 + 2) * DAY_MILLIS;
-
 // The times that the C runtime converts on all the platforms: from 1970 to the year 3000 (Windows), two days in, so
 // that the local time of any zone is in that range too.
 constexpr std::int64_t LOW_CONVERTED = 2 * 86400;
@@ -388,9 +325,10 @@ char *putLong(char *p, std::int64_t value) {
     return putUnsigned(p, magnitude);
 }
 
-char *putToken(char *p, const char *text, std::size_t size) {
+char *detail::putTokenRest(char *p, const char *text, std::size_t size, std::size_t done) {
+    // The chars before done are plain and none of them is a space.
     bool space = false;
-    char *const end = putEncoded(p, text, size, space);
+    char *const end = putEncoded(p + done, text + done, size - done, space);
     return quoteToken(p, end, size == 0 || space);
 }
 
@@ -416,7 +354,7 @@ char *putUtfChar(char *p, std::int32_t value) {
     return putUnit(p, unit);
 }
 
-char *putShortString(char *p, std::int32_t value) {
+char *detail::putShortStringOther(char *p, std::int32_t value) {
     if (value == 0) {
         return putNullToken(p);
     }
@@ -485,95 +423,13 @@ char *putDecimal(char *p, std::int32_t decimal) {
     return putWithDot(p, mantissa < 0, magnitude, digitCount(magnitude), precision);
 }
 
-namespace {
-
-// The bias of the rank of a WideDecimal, and the largest scale (rank - WIDE_BIAS) and the limit of the magnitude that
-// putShortWide() takes.
-constexpr int WIDE_BIAS = 128;
-constexpr unsigned SHORT_WIDE_SCALE = 8;
-constexpr std::uint64_t SHORT_WIDE_LIMIT = 10000000000000000; // 10^16
-
-// putWideDecimal() of a magnitude from 1 below SHORT_WIDE_LIMIT and a scale up to SHORT_WIDE_SCALE, nullptr when the
-// text is in the scientific notation (an integer with 7 zeros or more at its end, 7 zeros or more after the dot) or
-// the magnitude has 8 zeros or more at its end. Without branches on the numbers of the digits and of the zeros, which
-// vary from value to value, and without reading back what it stores: the 16 digits (the zeros in front included) in
-// two words, the whole ones stored as 16 chars from the first one, the dot and the 8 last digits after them, then the
-// end moved by the counts. It stores up to 26 chars after p, within MAX_FIELD_TEXT.
-DXFG_TAPE_INLINE char *putShortWide(char *p, bool negative, std::uint64_t magnitude, unsigned scale) {
-    constexpr std::uint64_t ZEROS = '0' * ONES;
-
-    if (magnitude < 100000000 && scale < 8) {
-        // The same with one word, the most frequent case: the digits and the "0" before the dot fit 8 chars.
-        const std::uint64_t digits = eightDigits(static_cast<std::uint32_t>(magnitude));
-        const unsigned count = 8 - lowZeroBits(digits) / 8;
-        const unsigned zeros = highZeroBits(digits) / 8;
-
-        if (zeros >= scale + 7 || scale > count + 6) {
-            return nullptr;
-        }
-
-        const unsigned length = count > scale ? count : scale + 1;
-        const unsigned fraction = scale - (zeros < scale ? zeros : scale);
-        const std::uint64_t chars = digits + ZEROS;
-
-        if (negative) {
-            *p++ = '-';
-        }
-
-        storeWord(p, chars >> 8 * (8 - length));
-        p += length - scale;
-        *p = '.';
-        storeWord(p + 1, chars >> (8 * (8 - scale) & 63));
-        return p + fraction + (fraction != 0);
-    }
-
-    const auto upper = static_cast<std::uint32_t>(magnitude / 100000000);
-    const std::uint64_t high = eightDigits(upper);
-    const std::uint64_t low = eightDigits(static_cast<std::uint32_t>(magnitude - std::uint64_t{upper} * 100000000));
-
-    if (low == 0) {
-        return nullptr;
-    }
-
-    // The digits from the first one other than 0, and the zeros at the end of the magnitude (fewer than 8 here).
-    const unsigned count = high != 0 ? 16 - lowZeroBits(high) / 8 : 8 - lowZeroBits(low) / 8;
-    const unsigned zeros = highZeroBits(low) / 8;
-
-    if (zeros >= scale + 7 || scale > count + 6) {
-        return nullptr;
-    }
-
-    // The digits with a "0" before the dot when the number is below 1, and the digits of the fraction without the
-    // zeros at its end.
-    const unsigned length = count > scale ? count : scale + 1;
-    const unsigned fraction = scale - (zeros < scale ? zeros : scale);
-    // The 16 chars without the 16 - length first ones: a shift of the two words as one number of 128 bits. The length
-    // is at least 9 here (more than 8 digits or a scale of 8), so the shift stays within the high word.
-    const std::uint64_t first = high + ZEROS;
-    const std::uint64_t second = low + ZEROS;
-    const unsigned shift = 8 * (16 - length);
-
-    if (negative) {
-        *p++ = '-';
-    }
-
-    storeWord(p, first >> shift | (second << 1) << (63 - shift));
-    storeWord(p + 8, second >> shift);
-    p += length - scale;
-    *p = '.';
-    // The last scale digits (all 8 chars for a scale of 0, which the end leaves out).
-    storeWord(p + 1, (low + ZEROS) >> (8 * (8 - scale) & 63));
-    return p + fraction + (fraction != 0);
-}
-
-// putWideDecimal() of the numbers that putShortWide() does not take, out of line: the registers that it saves would
-// cost the short way.
+// Out of line: the registers that it saves would cost the short way.
 #if defined(_MSC_VER) && !defined(__clang__)
 __declspec(noinline)
 #else
 __attribute__((noinline))
 #endif
-char *putLongWide(char *p, std::int64_t significand, int rank) {
+char *detail::putLongWide(char *p, std::int64_t significand, int rank) {
     static constexpr int BIAS = WIDE_BIAS;
     static constexpr int EXACT_LONG_POWERS = 18;
     static constexpr int MAX_LEADING_ZEROES = 6;
@@ -653,26 +509,6 @@ char *putLongWide(char *p, std::int64_t significand, int rank) {
     return putLong(p, BIAS - rank + count - 1);
 }
 
-} // namespace
-
-char *putWideDecimal(char *p, std::int64_t wide) {
-    const std::int64_t significand = wide >> 8;
-    const int rank = static_cast<int>(wide & 0xFF);
-    const std::uint64_t magnitude = magnitudeOf(significand);
-    // A rank below WIDE_BIAS (NaN and infinities included) and a significand of 0 take the other way.
-    const auto scale = static_cast<unsigned>(rank - WIDE_BIAS);
-
-    if (scale <= SHORT_WIDE_SCALE && magnitude - 1 < SHORT_WIDE_LIMIT - 1) {
-        char *const end = putShortWide(p, significand < 0, magnitude, scale);
-
-        if (end != nullptr) {
-            return end;
-        }
-    }
-
-    return putLongWide(p, significand, rank);
-}
-
 char *putSequence(char *p, std::int32_t value) {
     const std::uint32_t millis = static_cast<std::uint32_t>(value) >> 22;
 
@@ -748,7 +584,7 @@ std::int32_t TimeFormat::offsetAt(std::int64_t second) {
     return zoneSteady_ ? zoneOffset_ : offset_(second);
 }
 
-char *TimeFormat::format(char *p, std::int64_t timeMillis, bool millis) {
+char *TimeFormat::formatOther(char *p, std::int64_t timeMillis, bool millis) {
     if (timeMillis == 0) {
         *p++ = '0';
         return p;
