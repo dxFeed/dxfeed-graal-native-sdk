@@ -12,6 +12,7 @@ into your projects.
 ![QDS](https://img.shields.io/badge/QDS-v3.359-yellow)
 ![MDD](https://img.shields.io/badge/MDD-v549-red)
 ![GraalVM](https://img.shields.io/badge/GraalVM-25.6-orange)
+[![NuGet](https://img.shields.io/nuget/v/DxFeed.Graal.Native)](https://www.nuget.org/packages/DxFeed.Graal.Native)
 ![Platform](https://img.shields.io/badge/platform-win--x64%20%7C%20linux--x64%20%7C%20linux--arm64%20%7C%20osx--x64%20%7C%20osx--arm64%20%7C%20ios%20%7C%20ios--simulator-lightgrey)
 [![License](https://img.shields.io/badge/license-MPL--2.0-orange)](./LICENSE)
 
