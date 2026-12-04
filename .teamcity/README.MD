@@ -336,7 +336,8 @@ One-time setup:
 # Deploying Artifacts
 
 `mvn deploy` publishes the pom and the platform zips to the internal repositories
-(`qd` for releases, `qd-snapshot` for snapshots, see `distributionManagement` in `pom.xml`).
+(`qd` for releases, `qd-snapshot` for snapshots, see `distributionManagement` in `pom.xml`); the release deploys after
+`release:perform` publish the zips only (see below).
 
 Releases (not snapshots) are additionally deployed to the public repository
 https://repo.devexperts.com/repository/mdd-maven/ by the `deploy-mdd-maven` execution of
@@ -350,7 +351,18 @@ repo.devexperts.com rejects the passed `%dxcity.namecode.nexus%` account (`dcsi-
 account) with 401, the credentials of the `dxcity` bot are needed there. To enable deploying again,
 set the property to `snapshots` and pass the `dxcity` credentials as `repo.user`/`repo.password`.
 
-Every platform build deploys the same pom, so the repository must allow redeploying (as `qd` does).
+The release repository does not allow redeploying a file of a release (Nexus rejects a second upload of the same
+file). So the pom of a release is deployed once, by `release:perform` with the Linux x64 archive and the C API
+documentation. The platform deploys after it (the Linux x64 debug archive of the release build, Linux aarch64,
+Windows, macOS and iOS) pass `-DdeployArchivesOnly` (`Mvn.ARCHIVES_ONLY` in `Common.kt`): the `deployArchivesOnly`
+profile of `pom.xml` skips `default-deploy` and deploys only the archives of the build with `deploy:deploy-file`
+(the Static CRT builds also their static library archive). The variants and the XCFramework deploy with
+`deploy:deploy-file` anyway.
+
+A rerun of a platform deploy whose archives are already in Nexus fails on the first of them. A deploy that fails before
+its upload (a failed build or test) can be rerun as is; one that has uploaded a part (the Static CRT builds upload two
+archives) needs the uploaded archive removed in Nexus first. `deploy-mdd-maven` must stay off for the archives-only
+deploys: it deploys the pom.
 
 `Deploy [NetTestApi]` (Release chain, `DeployNetTestApi` in `settings.kts`) builds `tools/nettest` of the latest tag,
 sets its version to that of the tag (`versions:set`; the pom keeps `0-SNAPSHOT` in git) and deploys

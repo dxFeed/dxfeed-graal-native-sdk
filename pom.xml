@@ -159,6 +159,11 @@
       (the nexus credentials are rejected with 401). Set to "snapshots" to deploy releases there again.
     -->
     <mdd-maven.deploy.skip>true</mdd-maven.deploy.skip>
+    <!-- The repository of the deployArchivesOnly profile: the release repository of distributionManagement. -->
+    <archives.deploy.repository.id>${project.distributionManagement.repository.id}</archives.deploy.repository.id>
+    <archives.deploy.repository.url>${project.distributionManagement.repository.url}</archives.deploy.repository.url>
+    <!-- The deployArchivesOnly profile deploys the static library archive only in the windowsStaticRuntime build. -->
+    <archives.deploy.static-lib.skip>true</archives.deploy.static-lib.skip>
   </properties>
 
   <!-- Keeps all QD modules at ${qd.version}, including the ones coming transitively with auther-api and orcs-api. -->
@@ -541,6 +546,76 @@
       </properties>
     </profile>
     <!--
+      The release deploys of the platforms after release:perform: deploys only the archives of this build with
+      deploy-file, not the pom. release:perform has deployed the pom with the amd64-linux archive, and
+      the release repository does not allow a redeploy: a second upload of the same pom fails. The windowsStaticRuntime
+      build deploys its static library archive as well. The c-api-docs archive is deployed by release:perform only.
+      deploy-mdd-maven keeps its own skip (mdd-maven.deploy.skip): it would deploy the pom again, so it must stay off
+      with this profile.
+      Activation: -DdeployArchivesOnly
+    -->
+    <profile>
+      <id>deployArchivesOnly</id>
+      <activation>
+        <property>
+          <name>deployArchivesOnly</name>
+        </property>
+      </activation>
+      <properties>
+        <!-- default-deploy: the pom and the attached archives. -->
+        <maven.deploy.skip>true</maven.deploy.skip>
+      </properties>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-deploy-plugin</artifactId>
+            <executions>
+              <execution>
+                <id>deploy-archive</id>
+                <phase>deploy</phase>
+                <goals>
+                  <goal>deploy-file</goal>
+                </goals>
+                <configuration>
+                  <!-- The archive of src/assembly/assembly.xml. -->
+                  <file>${project.build.directory}/${project.name}-${arch.name}${variant.suffix}${debug.suffix}${runtime.suffix}.zip</file>
+                  <classifier>${arch.name}${variant.suffix}${debug.suffix}${runtime.suffix}</classifier>
+                  <groupId>${project.groupId}</groupId>
+                  <artifactId>${project.artifactId}</artifactId>
+                  <version>${project.version}</version>
+                  <packaging>zip</packaging>
+                  <generatePom>false</generatePom>
+                  <repositoryId>${archives.deploy.repository.id}</repositoryId>
+                  <url>${archives.deploy.repository.url}</url>
+                </configuration>
+              </execution>
+              <execution>
+                <id>deploy-static-lib-archive</id>
+                <phase>deploy</phase>
+                <goals>
+                  <goal>deploy-file</goal>
+                </goals>
+                <configuration>
+                  <skip>${archives.deploy.static-lib.skip}</skip>
+                  <!-- The archive of src/assembly/static-lib.xml. -->
+                  <file>${project.build.directory}/${project.name}-${arch.name}${variant.suffix}${debug.suffix}-static-lib.zip</file>
+                  <classifier>${arch.name}${variant.suffix}${debug.suffix}-static-lib</classifier>
+                  <groupId>${project.groupId}</groupId>
+                  <artifactId>${project.artifactId}</artifactId>
+                  <version>${project.version}</version>
+                  <packaging>zip</packaging>
+                  <generatePom>false</generatePom>
+                  <repositoryId>${archives.deploy.repository.id}</repositoryId>
+                  <url>${archives.deploy.repository.url}</url>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+    <!--
       The build variants of Oracle GraalVM ${graalvm.version}, activated by -Dsdk.variant=<token>: the archive is
       graal-native-sdk-<version>-<arch>-<os>-<token>.zip (the classifier <arch>-<os>-<token>).
       - oracle: -O3 and the Serial GC, as the regular build otherwise.
@@ -917,6 +992,7 @@
       </activation>
       <properties>
         <runtime.suffix>-static-crt</runtime.suffix>
+        <archives.deploy.static-lib.skip>false</archives.deploy.static-lib.skip>
         <windows.static.runtime.dir>${project.build.directory}/windows-static-runtime</windows.static.runtime.dir>
         <!-- The check of the archive (verify): none, auto (servercore of this Windows) or a Windows container image. -->
         <windows.static.runtime.check.image>none</windows.static.runtime.check.image>
@@ -1607,6 +1683,8 @@
               <skip>${sbom.skip}</skip>
               <!-- Not deployed: the archives carry the SBOM. -->
               <skipAttach>true</skipAttach>
+              <!-- Also with maven.deploy.skip (deployArchivesOnly), which the plugin skips by default. -->
+              <skipNotDeployed>false</skipNotDeployed>
               <outputFormat>json</outputFormat>
               <outputName>${project.name}-maven-sbom</outputName>
               <schemaVersion>1.6</schemaVersion>
@@ -2291,7 +2369,10 @@
         <artifactId>maven-deploy-plugin</artifactId>
         <version>3.2.0</version>
         <configuration>
-          <!-- The jar is removed at the install phase, only the pom and the attached zips are deployed. -->
+          <!--
+            The jar is removed at the install phase, only the pom and the attached zips are deployed. The release
+            deploys of the platforms after release:perform deploy their zips without the pom (deployArchivesOnly).
+          -->
           <allowIncompleteProjects>true</allowIncompleteProjects>
         </configuration>
         <executions>

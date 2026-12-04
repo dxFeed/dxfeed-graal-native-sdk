@@ -40,6 +40,11 @@ object Mvn {
     const val POWERSHELL_NEXUS = "\"-Dnexus.user=%dxcity.namecode.nexus%\" \"-Dnexus.password=%dxcity.passcode.nexus%\""
     const val POWERSHELL_REPO = "\"-Drepo.user=%dxcity.namecode.nexus%\" \"-Drepo.password=%dxcity.passcode.nexus%\""
 
+    // The release deploys after release:perform deploy only their archives, not the pom (deployArchivesOnly of the
+    // pom): release:perform has deployed it, and the release repository rejects a second upload of the same file.
+    // Without "=" or ".", so PowerShell takes it unquoted too.
+    const val ARCHIVES_ONLY = "-DdeployArchivesOnly"
+
     // The Windows archive linked with the static C runtime, checked in a servercore container (the base image of the
     // Windows build image, already on the agents; Hyper-V isolation on their Windows 11).
     const val POWERSHELL_STATIC_RUNTIME = "\"-DwindowsStaticRuntime=true\" \"-Dwindows.static.runtime.check.image=mcr.microsoft.com/windows/servercore:ltsc2019\""
@@ -580,9 +585,10 @@ fun BuildSteps.cApiReferenceSteps(tagCommand: String, stepConditions: BuildStepC
 
 /**
  * The steps of the release builds of Linux x64: the header of the release notes, release:prepare, the push of the
- * release to Stash, the C API reference of the new tag (cApiReferenceSteps), release:perform (which deploys the release
- * archive and packs that reference), the baseline of the API description for a release (Util.apiBaselineUpdateScript
- * and Util.apiBaselinePushScript), then the debug archive of the tag that the release has made.
+ * release to Stash, the C API reference of the new tag (cApiReferenceSteps), release:perform (which deploys the pom, the
+ * release archive and that reference: the only deploy of the pom of a release), the baseline of the API description for
+ * a release (Util.apiBaselineUpdateScript and Util.apiBaselinePushScript), then the debug archive of the tag that the
+ * release has made (Mvn.ARCHIVES_ONLY, as all the platform deploys after it).
  *
  * Maven never logs in to Stash: release:prepare commits and tags without pushing (pushChanges=false), the git of the
  * agent pushes over SSH with the key of dxcity (the build needs stashSshAgent), and release:perform checks the tag out
@@ -676,7 +682,7 @@ fun BuildSteps.linuxReleaseSteps(tagCommand: String, prepareArguments: String) {
         name = "release:deploy debug"
         id = "release_deploy_debug"
         scriptContent = """
-            mvn ${Mvn.SETTINGS} ${Mvn.NEXUS} ${Mvn.REPO} clean deploy -P buildDebug
+            mvn ${Mvn.SETTINGS} ${Mvn.NEXUS} ${Mvn.REPO} ${Mvn.ARCHIVES_ONLY} clean deploy -P buildDebug
         """.trimIndent()
         formatStderrAsError = true
         inDocker(Images.GRAALVM_LINUX_X64, "--rm -m 8g")

@@ -318,7 +318,7 @@ object BuildAndDeployForLinuxAarch64Release : BuildType({
         script {
             name = "Deploy"
             scriptContent = """
-                mvn ${Mvn.SETTINGS} ${Mvn.NEXUS} ${Mvn.REPO} clean deploy
+                mvn ${Mvn.SETTINGS} ${Mvn.NEXUS} ${Mvn.REPO} ${Mvn.ARCHIVES_ONLY} clean deploy
             """.trimIndent()
             formatStderrAsError = true
             inDocker(Images.GRAALVM_LINUX_AARCH64, "--rm")
@@ -347,7 +347,7 @@ object BuildAndDeployForLinuxAarch64Debug : BuildType({
         script {
             name = "Deploy Debug"
             scriptContent = """
-                mvn ${Mvn.SETTINGS} ${Mvn.NEXUS} ${Mvn.REPO} clean deploy -P buildDebug
+                mvn ${Mvn.SETTINGS} ${Mvn.NEXUS} ${Mvn.REPO} ${Mvn.ARCHIVES_ONLY} clean deploy -P buildDebug
             """.trimIndent()
             formatStderrAsError = true
             inDocker(Images.GRAALVM_LINUX_AARCH64, "--rm")
@@ -388,7 +388,7 @@ object BuildAndDeployForWindowsRelease : BuildType({
 
     steps {
         checkoutLatestTagWithPowerShell()
-        mavenWithPowerShell("Deploy", "${Mvn.POWERSHELL_NEXUS} ${Mvn.POWERSHELL_REPO} clean deploy")
+        mavenWithPowerShell("Deploy", "${Mvn.POWERSHELL_NEXUS} ${Mvn.POWERSHELL_REPO} ${Mvn.ARCHIVES_ONLY} clean deploy")
     }
 
     requirements {
@@ -405,7 +405,7 @@ object BuildAndDeployForWindowsDebug : BuildType({
 
     steps {
         checkoutLatestTagWithPowerShell()
-        mavenWithPowerShell("Deploy", "${Mvn.POWERSHELL_NEXUS} ${Mvn.POWERSHELL_REPO} clean deploy -P buildDebug")
+        mavenWithPowerShell("Deploy", "${Mvn.POWERSHELL_NEXUS} ${Mvn.POWERSHELL_REPO} ${Mvn.ARCHIVES_ONLY} clean deploy -P buildDebug")
     }
 
     requirements {
@@ -429,7 +429,7 @@ object BuildAndDeployForWindowsStaticRuntimeRelease : BuildType({
 
     steps {
         checkoutLatestTagWithPowerShell()
-        mavenWithPowerShell("Deploy", "${Mvn.POWERSHELL_NEXUS} ${Mvn.POWERSHELL_REPO} clean deploy ${Mvn.POWERSHELL_STATIC_RUNTIME}")
+        mavenWithPowerShell("Deploy", "${Mvn.POWERSHELL_NEXUS} ${Mvn.POWERSHELL_REPO} ${Mvn.ARCHIVES_ONLY} clean deploy ${Mvn.POWERSHELL_STATIC_RUNTIME}")
     }
 
     requirements {
@@ -448,7 +448,7 @@ object BuildAndDeployForWindowsStaticRuntimeDebug : BuildType({
 
     steps {
         checkoutLatestTagWithPowerShell()
-        mavenWithPowerShell("Deploy", "${Mvn.POWERSHELL_NEXUS} ${Mvn.POWERSHELL_REPO} clean deploy -P buildDebug ${Mvn.POWERSHELL_STATIC_RUNTIME}")
+        mavenWithPowerShell("Deploy", "${Mvn.POWERSHELL_NEXUS} ${Mvn.POWERSHELL_REPO} ${Mvn.ARCHIVES_ONLY} clean deploy -P buildDebug ${Mvn.POWERSHELL_STATIC_RUNTIME}")
     }
 
     requirements {
@@ -493,11 +493,11 @@ object BuildAndDeployForMacOsAndIOS : BuildType({
             // set -e: a failed build of one platform fails the step, not only the last one.
             scriptContent = "set -e\n" + Util.prepareMacOS() + """
                 export JAVA_HOME=${'$'}{graalvm_arm64_path}/Contents/Home
-                arch -arm64 ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} ${Mvn.REPO} clean deploy
-                arch -arm64 ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} ${Mvn.REPO} -DmacIos=true clean deploy
+                arch -arm64 ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} ${Mvn.REPO} ${Mvn.ARCHIVES_ONLY} clean deploy
+                arch -arm64 ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} ${Mvn.REPO} ${Mvn.ARCHIVES_ONLY} -DmacIos=true clean deploy
                 export JAVA_HOME=${'$'}{graalvm_x64_path}/Contents/Home
-                arch -x86_64 ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} ${Mvn.REPO} -DmacIosSimulator=true deploy
-                arch -x86_64 ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} ${Mvn.REPO} clean deploy
+                arch -x86_64 ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} ${Mvn.REPO} ${Mvn.ARCHIVES_ONLY} -DmacIosSimulator=true deploy
+                arch -x86_64 ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} ${Mvn.REPO} ${Mvn.ARCHIVES_ONLY} clean deploy
             """.trimIndent()
             formatStderrAsError = true
         }
@@ -629,8 +629,9 @@ object DeployNetTestApi : BuildType({
         script {
             name = "Build, test and deploy"
             // release:prepare versions only the root pom: the tool takes the version from the tag. The repository of
-            // its distributionManagement (qd) allows a redeploy, so a rerun deploys the same version again. git runs in
-            // the container as another user than the owner of the checkout, hence safe.directory.
+            // its distributionManagement (qd) does not allow a redeploy of a release: a rerun after a failed upload
+            // deploys the version, a rerun after a successful one fails. git runs in the container as another user than
+            // the owner of the checkout, hence safe.directory.
             scriptContent = """
                 set -eu
                 TAG=$(git -c safe.directory='*' describe --abbrev=0)
