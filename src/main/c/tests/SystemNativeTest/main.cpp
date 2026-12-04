@@ -243,6 +243,8 @@ TEST_CASE("The build info is the one of the build") {
 
     CHECK(buildInfo(isolate.thread, DXFG_V4_BUILD_INFO_QD_VERSION) == DXFG_TEST_QD_VERSION);
     CHECK(buildInfo(isolate.thread, DXFG_V4_BUILD_INFO_MARCH) == buildInfoFileValue("native-image.march"));
+    // The build checks the level against the options; the runtime has no key for it, so only its presence here.
+    CHECK_FALSE(buildInfoFileValue("native-image.optimization-level").empty());
     CHECK(buildInfo(isolate.thread, DXFG_V4_BUILD_INFO_VENDOR) == buildInfoFileValue("native-image.vendor-version"));
 
     const auto gc = buildInfo(isolate.thread, DXFG_V4_BUILD_INFO_GC);

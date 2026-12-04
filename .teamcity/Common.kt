@@ -170,13 +170,17 @@ enum class NuGetPackage(val id: String, val readme: String, val note: String, va
 }
 
 /**
- * What a Test configuration builds and tests: the regular SDK (GraalVM CE; the pull requests and main), a build
- * variant (Oracle GraalVM; main and every night), or a variant at -O0 (every week): the reference for the failures of
- * the variant, since a test that fails at -O3 and passes at -O0 may be a miscompilation. The comparison is by hand.
+ * What a Test configuration builds and tests: the regular SDK (GraalVM CE, -O3; the pull requests and main), the
+ * regular SDK at -O0 (every week), a build variant (Oracle GraalVM; main and every night; [nightlyOnly] drops main),
+ * or a variant at -O0 (every week). An -O0 test is the reference for the failures of the -O3 test of the same build:
+ * a test that fails at -O3 and passes at -O0 may be a miscompilation. The comparison is by hand.
  */
-data class TestKind(val variant: Variant? = null, val optimizeO0: Boolean = false) {
+data class TestKind(val variant: Variant? = null, val optimizeO0: Boolean = false, val nightlyOnly: Boolean = false) {
+    /** The regular build at -O3, the only kind that runs for the pull requests. */
+    val isRegularPrTest: Boolean get() = variant == null && !optimizeO0
+
     val nameSuffix: String
-        get() = if (variant == null) "" else "[${variant.token}]" + if (optimizeO0) "[O0]" else ""
+        get() = (if (variant == null) "" else "[${variant.token}]") + if (optimizeO0) "[O0]" else ""
 
     private val mavenOptions: List<String>
         get() = listOfNotNull(variant?.let { "-Dsdk.variant=${it.token}" }, if (optimizeO0) "-Dsdk.optimize=O0" else null)
@@ -192,17 +196,22 @@ data class TestKind(val variant: Variant? = null, val optimizeO0: Boolean = fals
     val graalvmVersion: String get() = if (variant == null) "%env.GRAALVM_VERSION%" else OracleGraalVM.VERSION
 
     fun description(regular: String): String = when {
+        variant == null && optimizeO0 -> "Builds the regular library at -O0 (-Dsdk.optimize=O0) and runs the C tests " +
+            "every week: a test that fails in the regular tests and passes here may be a miscompilation"
         variant == null -> regular
         optimizeO0 -> "Builds the ${variant.token} library at -O0 (-Dsdk.variant=${variant.token} -Dsdk.optimize=O0) " +
             "and runs the C tests every week: a test that fails in the ${variant.token} tests and passes here may be " +
             "a miscompilation"
+        nightlyOnly -> "Builds the ${variant.token} library (-Dsdk.variant=${variant.token}, Oracle GraalVM) and runs the " +
+            "C tests every night"
         else -> "Builds the ${variant.token} library (-Dsdk.variant=${variant.token}, Oracle GraalVM) and runs the " +
             "C tests for main and every night"
     }
 
     fun triggers(triggers: Triggers) = when {
-        variant == null -> triggers.mainAndPullRequests()
+        isRegularPrTest -> triggers.mainAndPullRequests()
         optimizeO0 -> triggers.weekly()
+        nightlyOnly -> triggers.nightly()
         else -> triggers.mainAndNightly()
     }
 }
@@ -302,6 +311,11 @@ fun Triggers.mainAndNightly() {
     vcs {
         branchFilter = "+:<default>"
     }
+    nightly()
+}
+
+/** Every night for main; alone for the Oracle Windows test, whose agents are the scarcest. */
+fun Triggers.nightly() {
     schedule {
         schedulingPolicy = daily {
             hour = 2
@@ -312,7 +326,7 @@ fun Triggers.mainAndNightly() {
     }
 }
 
-/** The -O0 reference tests of the build variants run every week for main. */
+/** The -O0 reference tests run every week for main. */
 fun Triggers.weekly() {
     schedule {
         schedulingPolicy = weekly {
@@ -1038,7 +1052,7 @@ fun BuildType.testForLinux(kind: TestKind) {
             inDocker(Images.CPP_TEST_LINUX_X64, "--rm -m 4g")
         }
 
-        if (kind.variant == null) {
+        if (kind.isRegularPrTest) {
             script {
                 // The Java benchmark tool subclasses package-private classes of qds-tools: a QD bump that breaks it fails
                 // the pull request of the bump. Its own project, not part of the archive (tools/nettest/README.md).
@@ -1083,7 +1097,7 @@ fun BuildType.testForLinux(kind: TestKind) {
     }
 
     features {
-        if (kind.variant == null) {
+        if (kind.isRegularPrTest) {
             pullRequestsToMain()
             netTestApiTestsReport()
         }
@@ -1150,7 +1164,7 @@ fun BuildType.testForMacOS(kind: TestKind) {
     }
 
     features {
-        if (kind.variant == null) {
+        if (kind.isRegularPrTest) {
             pullRequestsToMain()
         }
         javaTestsReport()
@@ -1158,8 +1172,8 @@ fun BuildType.testForMacOS(kind: TestKind) {
     }
 
     failureConditions {
-        // The mac agents are shared with the releases: a hung build must not hold one. Oracle -O3 builds take longer.
-        executionTimeoutMin = if (kind.variant == null) 30 else 60
+        // The mac agents are shared with the releases: a hung build must not hold one. -O3 builds take longer.
+        executionTimeoutMin = 60
     }
 
     requirements {
@@ -1212,7 +1226,7 @@ fun BuildType.testForWindows(kind: TestKind) {
     }
 
     features {
-        if (kind.variant == null) {
+        if (kind.isRegularPrTest) {
             pullRequestsToMain()
         }
         javaTestsReport()
@@ -1221,8 +1235,8 @@ fun BuildType.testForWindows(kind: TestKind) {
 
     failureConditions {
         // The Windows agents are shared with the releases: a hung build must not hold one. The first run on an agent
-        // without the cache also installs the VS Build Tools. Oracle -O3 builds take longer.
-        executionTimeoutMin = if (kind.variant == null) 60 else 90
+        // without the cache also installs the VS Build Tools. -O3 builds take longer.
+        executionTimeoutMin = 90
     }
 
     requirements {

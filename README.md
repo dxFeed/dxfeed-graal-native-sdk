@@ -212,13 +212,15 @@ code with `-fomit-frame-pointer`.
 
 ### Build variants
 
-The regular archives are built with GraalVM Community Edition at `-O2`. Two build variants of the same version are
-built with Oracle GraalVM at `-O3`, for the platforms where Oracle GraalVM supports them. They have the same C API,
+The regular archives are built with GraalVM Community Edition at `-O3` (at `-O2` before 3.21.0): the Linux, Windows
+and macOS libraries, with their static C runtime and static library archives. The `-debug` archives are built at `-O0`,
+the iOS and iOS Simulator archives at the default level of native-image (`-O2`). Two build variants of the same version
+are built with Oracle GraalVM at `-O3`, for the platforms where Oracle GraalVM supports them. They have the same C API,
 headers, library names and layout as the regular archives, and the token of the variant at the end of the archive name:
 
 | Variant     | GraalVM        | Optimization | GC     | Isolates per process | Default maximum heap | Archives                                                       |
 |-------------|----------------|--------------|--------|----------------------|----------------------|----------------------------------------------------------------|
-| (regular)   | GraalVM CE     | `-O2`        | Serial | several              | 80 % of RAM          | all, see the table above                                       |
+| (regular)   | GraalVM CE     | `-O3`        | Serial | several              | 80 % of RAM          | all, see the table above                                       |
 | `oracle`    | Oracle GraalVM | `-O3`        | Serial | several              | 80 % of RAM          | `amd64-linux`, `aarch64-linux`, `aarch64-osx`, `amd64-windows` |
 | `oracle-g1` | Oracle GraalVM | `-O3`        | G1     | one                  | 25 % of RAM          | `amd64-linux`, `aarch64-linux`, `aarch64-osx`                  |
 
@@ -1291,7 +1293,9 @@ builds the library of the current platform in `target/native-image` and its arch
 - `-Dmarch=<level>` (`compatibility` by default) and `-Dgraalvm.version=<version>`: the CPU level and the GraalVM of a
   benchmark archive, see [Build variants](#build-variants);
 - `-Dsdk.optimize=O0`: the library is built at `-O0` (after the level of a variant), to tell a miscompilation from a
-  test failure; the archive keeps its name. Not for the iOS builds.
+  test failure; `-Dsdk.optimize=O2`: at `-O2`, the level of the regular build before 3.21.0 (a smaller and slower
+  library). The archive keeps its name, its build-info file records the level, and the build fails when native-image
+  resolved another one. Not for the iOS builds.
 
 ### IntelliJ IDEA
 

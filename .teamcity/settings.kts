@@ -204,12 +204,15 @@ object Checks : Project({
 
 object Tests : Project({
     name = "Tests"
-    description = "Started for the pull requests to main and for main; the tests of the build variants for main, " +
-        "every night and every week (-O0)"
+    description = "Started for the pull requests to main and for main; the tests of the build variants for main " +
+        "and every night (the Oracle Windows one every night only); the -O0 tests every week"
 
     buildType(TestForLinux)
     buildType(TestForMacOS)
     buildType(TestForWindows)
+    buildType(TestO0ForLinux)
+    buildType(TestO0ForMacOS)
+    buildType(TestO0ForWindows)
     buildType(TestOracleForLinux)
     buildType(TestOracleForMacOS)
     buildType(TestOracleForWindows)
@@ -1435,7 +1438,7 @@ object BenchmarkArchive : BuildType({
         select(
             "env.BENCHMARK_VARIANT", "regular",
             label = "Variant",
-            description = "regular: the options of the regular build (-O2, Serial GC); oracle, oracle-g1: -Dsdk.variant " +
+            description = "regular: the options of the regular build (-O3, Serial GC); oracle, oracle-g1: -Dsdk.variant " +
                 "(-O3 with the Serial or the G1 GC), which needs an Oracle GraalVM",
             options = listOf("regular" to "regular") + Variant.values().map { it.token to it.token },
         )
@@ -1519,10 +1522,16 @@ object TestForLinux : BuildType({ testForLinux(TestKind()) })
 object TestForMacOS : BuildType({ testForMacOS(TestKind()) })
 object TestForWindows : BuildType({ testForWindows(TestKind()) })
 
-// The tests of the build variants (Oracle GraalVM, -Dsdk.variant); oracle-g1 has no Windows build.
+// The -O0 reference of the regular tests (-O3).
+object TestO0ForLinux : BuildType({ testForLinux(TestKind(optimizeO0 = true)) })
+object TestO0ForMacOS : BuildType({ testForMacOS(TestKind(optimizeO0 = true)) })
+object TestO0ForWindows : BuildType({ testForWindows(TestKind(optimizeO0 = true)) })
+
+// The tests of the build variants (Oracle GraalVM, -Dsdk.variant); oracle-g1 has no Windows build. The Windows agents
+// are the scarcest, so the Oracle Windows test runs every night only, not for every change of main.
 object TestOracleForLinux : BuildType({ testForLinux(TestKind(Variant.ORACLE)) })
 object TestOracleForMacOS : BuildType({ testForMacOS(TestKind(Variant.ORACLE)) })
-object TestOracleForWindows : BuildType({ testForWindows(TestKind(Variant.ORACLE)) })
+object TestOracleForWindows : BuildType({ testForWindows(TestKind(Variant.ORACLE, nightlyOnly = true)) })
 object TestOracleG1ForLinux : BuildType({ testForLinux(TestKind(Variant.ORACLE_G1)) })
 object TestOracleG1ForMacOS : BuildType({ testForMacOS(TestKind(Variant.ORACLE_G1)) })
 

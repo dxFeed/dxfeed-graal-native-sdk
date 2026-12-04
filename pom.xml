@@ -5,7 +5,7 @@
 
   <groupId>com.dxfeed</groupId>
   <artifactId>graal-native-sdk</artifactId>
-  <version>3.20.1-SNAPSHOT</version>
+  <version>3.21.0-SNAPSHOT</version>
 
   <properties>
     <maven.plugin.validation>VERBOSE</maven.plugin.validation>
@@ -44,11 +44,18 @@
     <variant.optimization.level />
     <variant.buildArg1>-DDXFG1=0</variant.buildArg1>
     <variant.buildArg2>-DDXFG1=0</variant.buildArg2>
+    <!--
+      The optimization level of the regular build on the desktop platforms (README.md, "Build variants"): the first -O
+      of the desktop buildArgs lists, so -O0 of buildDebug, the level of a variant and -Dsdk.optimize come after it and
+      win (native-image takes the last -O). The iOS builds keep the default level of native-image (no -O in their lists).
+    -->
+    <regular.optimization.level>3</regular.optimization.level>
     <!-- The optimization level of the Oracle GraalVM variants. -->
     <oracle.optimization.level>3</oracle.optimization.level>
     <!--
-      -Dsdk.optimize=O0 (the optimize-O0 profile): the image is built at -O0, after the level of the variant, to tell a
-      miscompilation from a test failure. A diagnostic build: the archive gets no suffix of its own.
+      -Dsdk.optimize=O0 or O2 (the optimize-O0 and optimize-O2 profiles): the image is built at that level, after the
+      level of the variant. O0 tells a miscompilation from a test failure; O2 is the level of the regular build before
+      3.21.0, for a comparison or to step back on one platform. A diagnostic build: the archive gets no suffix of its own.
     -->
     <sdk.optimize />
     <optimize.buildArg>-DDXFG1=0</optimize.buildArg>
@@ -674,6 +681,18 @@
       </properties>
     </profile>
     <profile>
+      <id>optimize-O2</id>
+      <activation>
+        <property>
+          <name>sdk.optimize</name>
+          <value>O2</value>
+        </property>
+      </activation>
+      <properties>
+        <optimize.buildArg>-O2</optimize.buildArg>
+      </properties>
+    </profile>
+    <profile>
       <id>mac</id>
       <activation>
         <os>
@@ -941,6 +960,7 @@
                 <buildArg>-Ddxfg.sdk.march=${march}</buildArg>
                 <buildArg>-H:BuildOutputJSONFile=${native.image.build.report}</buildArg>
                 <buildArg>-H:NativeLinkerOption=${project.build.directory}\version.res</buildArg>
+                <buildArg>-O${regular.optimization.level}</buildArg>
                 <buildArg>${debug.buildArg1}</buildArg>
                 <buildArg>${debug.buildArg2}</buildArg>
                 <buildArg>${debug.buildArg3}</buildArg>
@@ -1402,8 +1422,8 @@
                   <message>Unknown build variant "${sdk.variant}": -Dsdk.variant takes oracle or oracle-g1.</message>
                 </evaluateBeanshell>
                 <evaluateBeanshell>
-                  <condition>"${sdk.optimize}".matches("|O0")</condition>
-                  <message>Unknown optimization "${sdk.optimize}": -Dsdk.optimize takes O0.</message>
+                  <condition>"${sdk.optimize}".matches("|O0|O2")</condition>
+                  <message>Unknown optimization "${sdk.optimize}": -Dsdk.optimize takes O0 or O2.</message>
                 </evaluateBeanshell>
                 <evaluateBeanshell>
                   <condition>"${variant.suffix}".equals("${sdk.variant}".isEmpty() ? "" : "-${sdk.variant}")</condition>
@@ -1553,6 +1573,7 @@
             <buildArg>${march.buildArg}</buildArg>
             <buildArg>-Ddxfg.sdk.march=${march}</buildArg>
             <buildArg>-H:BuildOutputJSONFile=${native.image.build.report}</buildArg>
+            <buildArg>-O${regular.optimization.level}</buildArg>
             <buildArg>${debug.buildArg1}</buildArg>
             <buildArg>${debug.buildArg2}</buildArg>
             <buildArg>${debug.buildArg3}</buildArg>
@@ -1567,7 +1588,7 @@
             <buildArg>${macos.x64.buildArg}</buildArg>
             <buildArg>${tape.writer.buildArg1}</buildArg>
             <buildArg>${tape.writer.buildArg2}</buildArg>
-            <!-- The variant and then -O0: native-image takes the last -O. -->
+            <!-- The variant and then -Dsdk.optimize: native-image takes the last -O. -->
             <buildArg>${variant.buildArg1}</buildArg>
             <buildArg>${variant.buildArg2}</buildArg>
             <buildArg>${optimize.buildArg}</buildArg>
@@ -2063,18 +2084,32 @@
                   </condition>
                 </fail>
                 <!--
-                  A variant and -Dsdk.optimize=O0: native-image resolved the options the build asked for (a placeholder
-                  missing from one of the buildArgs lists, or a -O after it, would leave the library as it is).
+                  The optimization level: native-image resolved the one the build asked for (a placeholder missing from
+                  one of the buildArgs lists, or a -O after it, would leave the library at another level unnoticed). The
+                  expected level follows the order of the buildArgs lists, the first match wins: -Dsdk.optimize, the
+                  level of the variant, -O0 of buildDebug, the regular level. Not for the iOS builds (no -O, no report).
                 -->
-                <condition property="build.info.expected.optimization.level" value="0" else="${variant.optimization.level}">
+                <condition property="build.info.expected.optimization.level" value="0">
                   <equals arg1="${sdk.optimize}" arg2="O0" />
                 </condition>
+                <condition property="build.info.expected.optimization.level" value="2">
+                  <equals arg1="${sdk.optimize}" arg2="O2" />
+                </condition>
+                <condition property="build.info.expected.optimization.level" value="${variant.optimization.level}">
+                  <not>
+                    <equals arg1="${variant.optimization.level}" arg2="" />
+                  </not>
+                </condition>
+                <condition property="build.info.expected.optimization.level" value="0">
+                  <not>
+                    <equals arg1="${debug.suffix}" arg2="" />
+                  </not>
+                </condition>
+                <property name="build.info.expected.optimization.level" value="${regular.optimization.level}" />
                 <fail message="native-image resolved -O${build.info.optimization.level}, the build expects -O${build.info.expected.optimization.level}: ${project.build.directory}/docs/${project.name}-build-info.properties">
                   <condition>
                     <and>
-                      <not>
-                        <equals arg1="${build.info.expected.optimization.level}" arg2="" />
-                      </not>
+                      <istrue value="${build.info.values.check}" />
                       <not>
                         <equals arg1="${build.info.optimization.level}" arg2="${build.info.expected.optimization.level}" />
                       </not>

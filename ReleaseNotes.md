@@ -1,3 +1,30 @@
+## v3.21.0-rc1
+
+* **\[MDAPI-643]\[GRAAL]** The regular libraries of Linux, Windows and macOS (with the static C runtime and static
+  library archives of Windows) are built at `-O3` instead of the default `-O2` of native-image. Against v3.20.0, the C
+  NetTest publishes 32% more events per second on Windows x64, 20% on macOS arm64 and 7% on Linux x64 (17-24% less CPU
+  per published event on Windows and macOS, 7% on Linux), and a consumer of 1 million records per second spends 14-21%
+  less CPU per event on Windows and macOS (3% on Linux). macOS x64 is built with GraalVM Community for JDK 25.0.1: it
+  is built at `-O3` too, but its library does not grow, and no speed-up is expected there. The libraries are larger
+  (MB, archive and library):
+
+  | Platform | Archive v3.20.0 | Archive v3.21.0 | Library v3.20.0 | Library v3.21.0 |
+  |---|---:|---:|---:|---:|
+  | Linux x64 | 21.1 | 37.4 | 54.9 | 94.8 |
+  | Linux aarch64 | 21.2 | 38.1 | 55.3 | 94.6 |
+  | Windows x64 | 21.2 | 37.0 | 56.1 | 94.4 |
+  | macOS arm64 | 21.7 | 38.2 | 55.5 | 94.1 |
+  | macOS x64 | 24.0 | 22.9 | 68.3 | 66.2 |
+
+  The `-debug` archives stay at `-O0`, the iOS and iOS Simulator archives at `-O2`, the `oracle` and `oracle-g1`
+  variants at `-O3`. The build-info file records the level (`native-image.optimization-level`), and the build fails when
+  native-image resolved another one than the build asked for. `-Dsdk.optimize=O2` builds the library at the old level.
+
+### For integrators
+
+* The regular libraries of Linux, Windows and macOS arm64 are about 39 MB larger (94 MB instead of 55 MB; the archives
+  about 16-17 MB larger). To keep the old size in your own build, build with `-Dsdk.optimize=O2`.
+
 ## v3.20.0
 
 * **\[MDAPI-676]\[GRAAL]** The file thread of the tape writer formats a text record with about 10-25% less CPU on

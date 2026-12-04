@@ -177,21 +177,28 @@ writes no log. It needs only the headers, so it runs also after a failed step.
 Before it, the step `Build and test NetTestApi` runs `mvn clean verify` of the separate Maven project `tools/nettest`
 (the Java publisher benchmark, see `tools/nettest/README.md`) in the GraalVM build image: its unit tests, loopback runs
 and the tests of the all-in-one jar. Its Surefire report is `tools/nettest/target/surefire-reports`
-(`netTestApiTestsReport` of `Common.kt`). Only the regular `Test [Linux, x64]` runs it, not the build variants.
+(`netTestApiTestsReport` of `Common.kt`). Only the regular `Test [Linux, x64]` runs it, neither the build variants nor
+`Test [Linux, x64][O0]`.
 
 The `Test [macOS, arm64]` build builds the library and runs the same C tests directly on a macOS agent (Apple Silicon,
 no Docker), so the tests also check the arm64 macOS library. The Doxygen check runs only in the Linux build.
 
 The `Test [Windows, x64]` build builds the library and runs the same C tests directly on a Windows agent (no Docker),
 with the toolchain of the Windows releases (see Building on Windows). It builds and tests the release variant only, as
-the Linux and macOS builds do; the static CRT and Debug variants are built only by the releases. Its timeout is 60
-minutes: the first run on an agent without the cache also installs the VS Build Tools.
+the Linux and macOS builds do; the static CRT and Debug variants are built only by the releases. Its timeout is 90
+minutes: the first run on an agent without the cache also installs the VS Build Tools. The timeout of
+`Test [macOS, arm64]` is 60 minutes, since the library is built at `-O3`.
 
 - The builds run for every pull request to `main` (the branches `pull-requests/<N>`) and for every change of `main`.
 - The status of each build is published to the pull request in Bitbucket (with a link to the build). The results of the
   tests are in the build in TeamCity: the JUnit report of CTest and the Surefire report of the Java tests, which TeamCity
   does not pick up by itself because Maven runs inside a script step (Docker, a shell or PowerShell).
 - A build configuration appears in TeamCity when `.teamcity/settings.kts` with it gets to `main`.
+
+`Test [Linux, x64][O0]`, `Test [macOS, arm64][O0]` and `Test [Windows, x64][O0]` build the regular library at `-O0`
+(`-Dsdk.optimize=O0`) and run the same C tests every week for `main`, not for the pull requests. They are the
+reference for the regular tests: a test that fails in `Test [...]` and passes in `Test [...][O0]` may be a
+miscompilation at `-O3`. The comparison is by hand.
 
 One-time setup:
 
@@ -418,7 +425,8 @@ Tests (`testForLinux`, `testForMacOS`, `testForWindows` of `Common.kt` with a `T
 
 - `Test [<platform>][oracle]` for Linux x64, macOS arm64 and Windows x64, and `Test [<platform>][oracle-g1]` for Linux x64
   and macOS arm64 (`ctest -LE multi-isolate`: G1 allows one isolate per process) run the steps of the regular tests for
-  every change of `main` and every night, not for the pull requests.
+  every change of `main` and every night, not for the pull requests. `Test [Windows, x64][oracle]` runs every night
+  only, not for every change of `main`.
 - `Test [<platform>][oracle][O0]` for Linux x64 and macOS arm64 builds the `oracle` library at `-O0`
   (`-Dsdk.optimize=O0`) every week. A test that fails in `Test [...][oracle]` and passes here may be a miscompilation
   at `-O3`; the comparison is by hand.
