@@ -56,7 +56,7 @@ object Images {
     const val GRAALVM_LINUX_X64 = "$REGISTRY/graalvm:linux-x64-%env.GRAALVM_VERSION%"
     const val GRAALVM_LINUX_AARCH64 = "$REGISTRY/graalvm:linux-aarch64-%env.GRAALVM_VERSION%"
     const val GRAALVM_WINDOWS_X64 = "$REGISTRY/graalvm:win-x64-%env.GRAALVM_VERSION%"
-    // The images of the build variants: the same Dockerfiles with Oracle GraalVM (see OracleGraalVM).
+    // The images of the Oracle GraalVM variants: the same Dockerfiles with Oracle GraalVM (see OracleGraalVM).
     const val GRAALVM_ORACLE_LINUX_X64 = "$REGISTRY/graalvm:linux-x64-${OracleGraalVM.VERSION}"
     const val GRAALVM_ORACLE_LINUX_AARCH64 = "$REGISTRY/graalvm:linux-aarch64-${OracleGraalVM.VERSION}"
     // The image of Benchmark archive: the GraalVM of its Run dialog.
@@ -67,7 +67,7 @@ object Images {
 }
 
 /**
- * The Oracle GraalVM of the build variants (pom.xml requires Oracle GraalVM of graalvm.version for -Dsdk.variant): the
+ * The Oracle GraalVM of the Oracle build variants (pom.xml requires Oracle GraalVM of graalvm.version for them): the
  * tag of the Linux images and the release on the macOS and Windows agents. The Linux images come from the regular
  * image builds run with env.GRAALVM_VERSION set to this value (.teamcity/README.MD, "Build variants").
  */
@@ -83,7 +83,10 @@ enum class VariantPlatform(val archName: String, val title: String, val rid: Str
     LINUX_X64("amd64-linux", "Linux, x64", "linux-x64", "libDxFeedGraalNativeSdk.so"),
     LINUX_AARCH64("aarch64-linux", "Linux, aarch64", "linux-arm64", "libDxFeedGraalNativeSdk.so"),
     MACOS_ARM64("aarch64-osx", "macOS, arm64", "osx-arm64", "libDxFeedGraalNativeSdk.dylib"),
-    WINDOWS_X64("amd64-windows", "Windows, x64", "win-x64", "DxFeedGraalNativeSdk.dll");
+    WINDOWS_X64("amd64-windows", "Windows, x64", "win-x64", "DxFeedGraalNativeSdk.dll"),
+
+    // Built with the GraalVM CE of the regular macOS x64 build (env.GRAALVM_VERSION_MACOS_X64), so no Oracle variant.
+    MACOS_X64("x86_64-osx", "macOS, x64", "osx-x64", "libDxFeedGraalNativeSdk.dylib");
 
     /** The library for Pack NuGet: <arch.name>:<runtime identifier>:<file in the archive>. */
     val nugetLibrary: String get() = "$archName:$rid:$library"
@@ -91,14 +94,38 @@ enum class VariantPlatform(val archName: String, val title: String, val rid: Str
 
 /**
  * A build variant of the SDK (-Dsdk.variant, "Build variants" in README.md): the archive
- * graal-native-sdk-<version>-<arch.name>-<token>.zip of each of its platforms, published only as a complete set and
- * only with the switch <token>.publish on.
+ * graal-native-sdk-<version>-<arch.name>-<token>.zip of each of its platforms, published only as a complete set.
+ * [oracleGraalVM]: built with Oracle GraalVM (OracleGraalVM, its images and releases), else with the GraalVM CE of the
+ * regular build. [required]: a release fails without the complete set (DxFeed.Graal.Native is packed from it); an
+ * optional variant is skipped with a warning and published only with the switch <token>.publish on.
  */
-enum class Variant(val token: String, val platforms: List<VariantPlatform>, val ctestArguments: String) {
+enum class Variant(
+    val token: String,
+    val platforms: List<VariantPlatform>,
+    val ctestArguments: String,
+    val oracleGraalVM: Boolean,
+    val required: Boolean
+) {
+    // -O2 and the Serial GC, the library of DxFeed.Graal.Native: the size of the regular build before 3.21.0.
+    COMPACT(
+        "compact",
+        listOf(
+            VariantPlatform.LINUX_X64,
+            VariantPlatform.LINUX_AARCH64,
+            VariantPlatform.MACOS_ARM64,
+            VariantPlatform.WINDOWS_X64,
+            VariantPlatform.MACOS_X64
+        ),
+        "",
+        oracleGraalVM = false,
+        required = true
+    ),
     ORACLE(
         "oracle",
         listOf(VariantPlatform.LINUX_X64, VariantPlatform.LINUX_AARCH64, VariantPlatform.MACOS_ARM64, VariantPlatform.WINDOWS_X64),
-        ""
+        "",
+        oracleGraalVM = true,
+        required = false
     ),
 
     // G1 aborts on a second isolate and on the re-creation of one (one isolate per process): the tests labelled
@@ -106,10 +133,35 @@ enum class Variant(val token: String, val platforms: List<VariantPlatform>, val 
     ORACLE_G1(
         "oracle-g1",
         listOf(VariantPlatform.LINUX_X64, VariantPlatform.LINUX_AARCH64, VariantPlatform.MACOS_ARM64),
-        " -LE multi-isolate"
+        " -LE multi-isolate",
+        oracleGraalVM = true,
+        required = false
     );
 
-    val publishParameter: String get() = "$token.publish"
+    init {
+        // Oracle GraalVM for macOS x64 stops at 25.0.1, before graalvm.version.
+        require(!oracleGraalVM || VariantPlatform.MACOS_X64 !in platforms) { "No Oracle GraalVM for macOS x64: $token" }
+    }
+
+    /** The GraalVM of the builds: the Oracle GraalVM release, or the GraalVM CE release of the regular build. */
+    val graalvmVersion: String get() = if (oracleGraalVM) OracleGraalVM.VERSION else "%env.GRAALVM_VERSION%"
+
+    /** The GraalVM for the descriptions. */
+    val graalvmName: String get() = if (oracleGraalVM) "Oracle GraalVM" else "GraalVM CE"
+
+    /** The Linux image of the builds of [platform] (Linux x64 or aarch64). */
+    fun linuxImage(platform: VariantPlatform): String = when (platform) {
+        VariantPlatform.LINUX_X64 -> if (oracleGraalVM) Images.GRAALVM_ORACLE_LINUX_X64 else Images.GRAALVM_LINUX_X64
+        VariantPlatform.LINUX_AARCH64 -> if (oracleGraalVM) Images.GRAALVM_ORACLE_LINUX_AARCH64 else Images.GRAALVM_LINUX_AARCH64
+        else -> throw IllegalArgumentException("Not a Linux platform: $platform")
+    }
+
+    /** The switch of an optional variant (ReleaseChain); a required variant has none. */
+    val publishParameter: String
+        get() {
+            require(!required) { "The required variant $token has no publish switch" }
+            return "$token.publish"
+        }
 
     /** The arch.name of the platforms, separated by spaces (for a shell loop). */
     val platformList: String get() = platforms.joinToString(" ") { it.archName }
@@ -122,30 +174,42 @@ enum class Variant(val token: String, val platforms: List<VariantPlatform>, val 
 }
 
 /**
- * A native NuGet package (NuGet/DxFeed.Graal.Native.nuspec, the tokens id, readme and note): DxFeed.Graal.Native from
- * the regular archives, or the package of a build variant from the archives of the variant, packed only when all of
- * them are in Nexus.
+ * A native NuGet package (NuGet/DxFeed.Graal.Native.nuspec, the tokens id, readme and note), packed from the archives of
+ * [variant] (null: the regular archives): DxFeed.Graal.Native, the dependency of DxFeed.Graal.Net, from the compact
+ * archives; DxFeed.Graal.Native.O3 from the regular (-O3) ones; the package of an Oracle variant from its archives.
+ * [required]: a missing archive fails Pack NuGet, and a missing package Publish GitHub Release; an optional package is
+ * packed only when all its archives are in Nexus.
  */
-enum class NuGetPackage(val id: String, val readme: String, val note: String, val variant: Variant?, val libraries: List<String>) {
-    REGULAR(
+enum class NuGetPackage(
+    val id: String,
+    val readme: String,
+    val note: String,
+    val variant: Variant?,
+    val required: Boolean,
+    val libraries: List<String>
+) {
+    NATIVE(
         "DxFeed.Graal.Native",
         "README.md",
         "",
+        Variant.COMPACT,
+        true,
+        Variant.COMPACT.platforms.map { it.nugetLibrary }
+    ),
+    O3(
+        "DxFeed.Graal.Native.O3",
+        "README-O3.md",
+        "The regular build at -O3: GraalVM CE and the Serial GC, faster and larger than DxFeed.Graal.Native.",
         null,
-        listOf(
-            VariantPlatform.LINUX_X64.nugetLibrary,
-            VariantPlatform.LINUX_AARCH64.nugetLibrary,
-            VariantPlatform.MACOS_ARM64.nugetLibrary,
-            // macOS x64 has no build variant.
-            "x86_64-osx:osx-x64:libDxFeedGraalNativeSdk.dylib",
-            VariantPlatform.WINDOWS_X64.nugetLibrary
-        )
+        true,
+        VariantPlatform.values().map { it.nugetLibrary }
     ),
     ORACLE(
         "DxFeed.Graal.Native.Oracle",
         "README-Oracle.md",
         "The build variant oracle: Oracle GraalVM, -O3 and the Serial GC, no macOS x64.",
         Variant.ORACLE,
+        false,
         Variant.ORACLE.platforms.map { it.nugetLibrary }
     ),
     ORACLE_G1(
@@ -153,12 +217,15 @@ enum class NuGetPackage(val id: String, val readme: String, val note: String, va
         "README-Oracle-G1.md",
         "The build variant oracle-g1: Oracle GraalVM, -O3 and the G1 GC, one isolate per process, Linux and macOS arm64 only.",
         Variant.ORACLE_G1,
+        false,
         Variant.ORACLE_G1.platforms.map { it.nugetLibrary }
     );
 
     init {
         // nuget pack -Properties separates the tokens with ';' and the names from the values with '='.
         require(!note.contains(';') && !note.contains('=')) { "The note of $id has ';' or '='" }
+        // A required package from an optional variant could be missing at a release that has to publish it.
+        require(!required || variant == null || variant.required) { "The required $id is packed from an optional variant" }
     }
 
     /** The suffix of the archive names after arch.name. */
@@ -166,12 +233,12 @@ enum class NuGetPackage(val id: String, val readme: String, val note: String, va
 
     /** The call of stage_package of the step "Download Artifacts" of Pack NuGet. */
     val stageCommand: String
-        get() = "stage_package $id \"$archiveSuffix\" ${variant == null} $readme \"$note\" " + libraries.joinToString(" ")
+        get() = "stage_package $id \"$archiveSuffix\" $required $readme \"$note\" " + libraries.joinToString(" ")
 }
 
 /**
  * What a Test configuration builds and tests: the regular SDK (GraalVM CE, -O3; the pull requests and main), the
- * regular SDK at -O0 (every week), a build variant (Oracle GraalVM; main and every night; [nightlyOnly] drops main),
+ * regular SDK at -O0 (every week), a build variant (main and every night; [nightlyOnly] drops main),
  * or a variant at -O0 (every week). An -O0 test is the reference for the failures of the -O3 test of the same build:
  * a test that fails at -O3 and passes at -O0 may be a miscompilation. The comparison is by hand.
  */
@@ -193,7 +260,10 @@ data class TestKind(val variant: Variant? = null, val optimizeO0: Boolean = fals
 
     val ctestArguments: String get() = variant?.ctestArguments ?: ""
 
-    val graalvmVersion: String get() = if (variant == null) "%env.GRAALVM_VERSION%" else OracleGraalVM.VERSION
+    val graalvmVersion: String get() = variant?.graalvmVersion ?: "%env.GRAALVM_VERSION%"
+
+    /** The image of the library build of Test [Linux, x64]. */
+    val linuxImage: String get() = variant?.linuxImage(VariantPlatform.LINUX_X64) ?: Images.GRAALVM_LINUX_X64
 
     fun description(regular: String): String = when {
         variant == null && optimizeO0 -> "Builds the regular library at -O0 (-Dsdk.optimize=O0) and runs the C tests " +
@@ -202,9 +272,9 @@ data class TestKind(val variant: Variant? = null, val optimizeO0: Boolean = fals
         optimizeO0 -> "Builds the ${variant.token} library at -O0 (-Dsdk.variant=${variant.token} -Dsdk.optimize=O0) " +
             "and runs the C tests every week: a test that fails in the ${variant.token} tests and passes here may be " +
             "a miscompilation"
-        nightlyOnly -> "Builds the ${variant.token} library (-Dsdk.variant=${variant.token}, Oracle GraalVM) and runs the " +
+        nightlyOnly -> "Builds the ${variant.token} library (-Dsdk.variant=${variant.token}, ${variant.graalvmName}) and runs the " +
             "C tests every night"
-        else -> "Builds the ${variant.token} library (-Dsdk.variant=${variant.token}, Oracle GraalVM) and runs the " +
+        else -> "Builds the ${variant.token} library (-Dsdk.variant=${variant.token}, ${variant.graalvmName}) and runs the " +
             "C tests for main and every night"
     }
 
@@ -306,7 +376,7 @@ fun Triggers.mainAndPullRequests() {
     }
 }
 
-/** The tests of the build variants run for main and every night, not for the pull requests (Oracle -O3 builds are slow). */
+/** The tests of the build variants run for main and every night, not for the pull requests (each is one more image build). */
 fun Triggers.mainAndNightly() {
     vcs {
         branchFilter = "+:<default>"
@@ -1035,7 +1105,7 @@ fun BuildType.testForLinux(kind: TestKind) {
                 mvn ${Mvn.SETTINGS} ${Mvn.NEXUS} clean package${kind.mavenArguments}
             """.trimIndent()
             formatStderrAsError = true
-            inDocker(if (kind.variant == null) Images.GRAALVM_LINUX_X64 else Images.GRAALVM_ORACLE_LINUX_X64, "--rm -m 8g")
+            inDocker(kind.linuxImage, "--rm -m 8g")
         }
 
         script {
@@ -1250,6 +1320,7 @@ fun BuildType.testForWindows(kind: TestKind) {
  * artifact of the configuration, so a failed build gives the deploy nothing to take.
  */
 fun BuildType.variantBuild(variant: Variant, platform: VariantPlatform) {
+    require(platform in variant.platforms) { "${variant.token} is not built for ${platform.archName}" }
     name = "Build [${platform.title}][${variant.token}]"
     description = "Builds the ${variant.token} archive (${platform.archName}-${variant.token}) of the latest tag for " +
         "Deploy [${variant.token}]"
@@ -1272,11 +1343,7 @@ fun BuildType.variantBuild(variant: Variant, platform: VariantPlatform) {
                         cp $archive staged/
                     """.trimIndent()
                     formatStderrAsError = true
-                    if (platform == VariantPlatform.LINUX_X64) {
-                        inDocker(Images.GRAALVM_ORACLE_LINUX_X64, "--rm -m 8g")
-                    } else {
-                        inDocker(Images.GRAALVM_ORACLE_LINUX_AARCH64, "--rm")
-                    }
+                    inDocker(variant.linuxImage(platform), if (platform == VariantPlatform.LINUX_X64) "--rm -m 8g" else "--rm")
                 }
             }
 
@@ -1284,10 +1351,26 @@ fun BuildType.variantBuild(variant: Variant, platform: VariantPlatform) {
                 checkoutLatestTag()
                 script {
                     name = "Build"
-                    scriptContent = "set -e\n" + Util.prepareMacOSArm64(OracleGraalVM.VERSION) + """
+                    scriptContent = "set -e\n" + Util.prepareMacOSArm64(variant.graalvmVersion) + """
                         rm -rf staged
                         export JAVA_HOME=${'$'}{graalvm_arm64_path}/Contents/Home
                         arch -arm64 ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} clean package -Dsdk.variant=${variant.token}
+                        mkdir staged
+                        cp $archive staged/
+                    """.trimIndent()
+                    formatStderrAsError = true
+                }
+            }
+
+            // The GraalVM CE and the Rosetta invocation of the regular macOS x64 build (Build & Deploy [macOS, iOS]).
+            VariantPlatform.MACOS_X64 -> {
+                checkoutLatestTag()
+                script {
+                    name = "Build"
+                    scriptContent = "set -e\n" + Util.prepareMacOS() + """
+                        rm -rf staged
+                        export JAVA_HOME=${'$'}{graalvm_x64_path}/Contents/Home
+                        arch -x86_64 ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} clean package -Dsdk.variant=${variant.token}
                         mkdir staged
                         cp $archive staged/
                     """.trimIndent()
@@ -1304,7 +1387,7 @@ fun BuildType.variantBuild(variant: Variant, platform: VariantPlatform) {
                     if (${'$'}LASTEXITCODE -ne 0) { exit ${'$'}LASTEXITCODE }
                     New-Item -ItemType Directory staged | Out-Null
                     Copy-Item $archive staged
-                """.trimIndent(), OracleGraalVM.VERSION)
+                """.trimIndent(), variant.graalvmVersion)
             }
         }
     }
@@ -1324,7 +1407,7 @@ fun BuildType.variantBuild(variant: Variant, platform: VariantPlatform) {
         when (platform) {
             VariantPlatform.LINUX_X64 -> linuxAgent()
             VariantPlatform.LINUX_AARCH64 -> macAgentForLinuxAarch64()
-            VariantPlatform.MACOS_ARM64 -> macAgent()
+            VariantPlatform.MACOS_ARM64, VariantPlatform.MACOS_X64 -> macAgent()
             VariantPlatform.WINDOWS_X64 -> windowsAgent()
         }
     }
@@ -1332,22 +1415,52 @@ fun BuildType.variantBuild(variant: Variant, platform: VariantPlatform) {
 
 /**
  * Deploy [<variant>] of the release chain: takes the archives of the variant [builds] (one per platform of the variant,
- * in their order) and, with the switch
- * <variant>.publish on, deploys them to Nexus under the release version (classifier <arch.name>-<variant>), where
- * Publish GitHub Release takes them. It runs after the regular deploys of the platforms ([regularDeploys]), so a variant
- * is never in Nexus without its release.
+ * in their order) and deploys them to Nexus under the release version (classifier <arch.name>-<variant>), where
+ * Pack NuGet and Publish GitHub Release take them; an optional variant only with the switch <variant>.publish on. It
+ * runs after the regular deploys of the platforms ([regularDeploys]), so a variant is never in Nexus without its
+ * release.
  *
- * Only a complete set is deployed. A failed variant build leaves the set incomplete: the deploy then skips the variant
- * with a warning and the release goes on without it. An archive that Nexus already has is skipped, so a rerun after a
- * failed upload deploys the rest.
+ * Only a complete set is deployed. A failed build of a required variant (Variant.required) fails or cancels the deploy,
+ * and so the release, as a failed regular platform does: rerun the failed build, then the chain after it. A failed build
+ * of an optional variant leaves the set incomplete: the deploy then skips the variant with a warning and the release
+ * goes on without it. An archive that Nexus already has is skipped, so a rerun after a failed upload deploys the rest.
  */
 fun BuildType.variantDeploy(variant: Variant, builds: List<BuildType>, regularDeploys: List<BuildType>) {
     require(builds.size == variant.platforms.size) { "One build per platform of ${variant.token}, in their order" }
     name = "Deploy [${variant.token}]"
-    description = "After the regular deploys: deploys the ${variant.token} archives of the latest tag to Nexus when " +
-        "${variant.publishParameter} is on and all of them are built"
+    description = if (variant.required) {
+        "After the regular deploys: deploys the ${variant.token} archives of the latest tag to Nexus; the release " +
+            "needs all of them"
+    } else {
+        "After the regular deploys: deploys the ${variant.token} archives of the latest tag to Nexus when " +
+            "${variant.publishParameter} is on and all of them are built"
+    }
 
     mainRepository()
+
+    // A required variant has no switch: a %<token>.publish% reference would leave the build waiting for a parameter.
+    val incompleteSetAndSwitch = if (variant.required) {
+        """
+            if [ -n "${'$'}{missing}" ]; then
+                echo "No ${variant.token} archive for:${'$'}{missing}. The release needs all of them: rerun the failed builds, then this deploy"
+                exit 1
+            fi
+        """.trimIndent()
+    } else {
+        """
+            if [ -n "${'$'}{missing}" ]; then
+                echo "##teamcity[message text='No ${variant.token} archive for:${'$'}{missing}. Nothing is deployed, the release goes on without ${variant.token}' status='WARNING']"
+                echo "##teamcity[buildStatus text='${variant.token} set incomplete, nothing deployed']"
+                exit 0
+            fi
+
+            if [ "%${variant.publishParameter}%" != "true" ]; then
+                echo "${variant.publishParameter} is off: the ${variant.token} archives are not deployed"
+                echo "##teamcity[buildStatus text='${variant.publishParameter} off, nothing deployed']"
+                exit 0
+            fi
+        """.trimIndent()
+    }
 
     steps {
         checkoutLatestTag()
@@ -1367,18 +1480,7 @@ fun BuildType.variantDeploy(variant: Variant, builds: List<BuildType>, regularDe
                         missing="${'$'}{missing} ${'$'}{platform}"
                     fi
                 done
-                if [ -n "${'$'}{missing}" ]; then
-                    echo "##teamcity[message text='No ${variant.token} archive for:${'$'}{missing}. Nothing is deployed, the release goes on without ${variant.token}' status='WARNING']"
-                    echo "##teamcity[buildStatus text='${variant.token} set incomplete, nothing deployed']"
-                    exit 0
-                fi
-
-                if [ "%${variant.publishParameter}%" != "true" ]; then
-                    echo "${variant.publishParameter} is off: the ${variant.token} archives are not deployed"
-                    echo "##teamcity[buildStatus text='${variant.publishParameter} off, nothing deployed']"
-                    exit 0
-                fi
-
+            """.trimIndent() + "\n" + incompleteSetAndSwitch + "\n\n" + """
                 for platform in ${variant.platformList}; do
                     archive="${variant.archive("${'$'}{platform}")}"
                     if curl --head --fail --location --silent --retry 3 --max-time 60 --output /dev/null "${'$'}{BASE_URL}/${'$'}{archive}"; then
@@ -1395,12 +1497,18 @@ fun BuildType.variantDeploy(variant: Variant, builds: List<BuildType>, regularDe
     }
 
     dependencies {
-        // A failed or cancelled variant build does not stop the deploy: it sees the incomplete set and skips the variant.
+        // A failed or cancelled build of a required variant fails or cancels the deploy; one of an optional variant does
+        // not stop the deploy: it sees the incomplete set and skips the variant.
         variant.platforms.zip(builds).forEach { (platform, build) ->
             dependency(build) {
                 snapshot {
-                    onDependencyFailure = FailureAction.IGNORE
-                    onDependencyCancel = FailureAction.IGNORE
+                    if (variant.required) {
+                        onDependencyFailure = FailureAction.FAIL_TO_START
+                        onDependencyCancel = FailureAction.CANCEL
+                    } else {
+                        onDependencyFailure = FailureAction.IGNORE
+                        onDependencyCancel = FailureAction.IGNORE
+                    }
                 }
                 artifacts {
                     cleanDestination = true

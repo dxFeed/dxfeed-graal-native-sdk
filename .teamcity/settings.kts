@@ -91,11 +91,12 @@ object ReleaseChain : Project({
     name = "Release chain"
     description = "Started by the release builds: the archives of the platforms, the XCFramework, NuGet, the GitHub release and the Jira release"
 
-    // The switches of the build variants: Deploy [<variant>] deploys the variant (and so the GitHub release takes it)
-    // only when its switch is on. On since 3.16.0; turn a switch off when the licence of Oracle GraalVM for the
-    // graalvm.version no longer allows the redistribution (see "Build Variants" in .teamcity/README.MD).
+    // The switches of the optional build variants (the Oracle ones): Deploy [<variant>] deploys the variant (and so the
+    // GitHub release takes it) only when its switch is on. On since 3.16.0; turn a switch off when the licence of Oracle
+    // GraalVM for the graalvm.version no longer allows the redistribution (see "Build Variants" in .teamcity/README.MD).
+    // The required compact variant has no switch: DxFeed.Graal.Native is packed from it.
     params {
-        for (variant in Variant.values()) {
+        for (variant in Variant.values().filter { !it.required }) {
             checkbox(
                 variant.publishParameter, "true",
                 label = "Publish ${variant.token}",
@@ -117,6 +118,12 @@ object ReleaseChain : Project({
     buildType(BuildAndDeployForWindowsStaticRuntimeDebug)
     buildType(BuildAndDeployForMacOsAndIOS)
     buildType(BuildAndDeployXCFramework)
+    buildType(BuildCompactForLinux)
+    buildType(BuildCompactForLinuxAarch64)
+    buildType(BuildCompactForMacOS)
+    buildType(BuildCompactForWindows)
+    buildType(BuildCompactForMacOSX64)
+    buildType(DeployCompact)
     buildType(BuildOracleForLinux)
     buildType(BuildOracleForLinuxAarch64)
     buildType(BuildOracleForMacOS)
@@ -143,6 +150,12 @@ object ReleaseChain : Project({
         BuildAndDeployForWindowsStaticRuntimeDebug,
         BuildAndDeployForMacOsAndIOS,
         BuildAndDeployXCFramework,
+        BuildCompactForLinux,
+        BuildCompactForLinuxAarch64,
+        BuildCompactForMacOS,
+        BuildCompactForWindows,
+        BuildCompactForMacOSX64,
+        DeployCompact,
         BuildOracleForLinux,
         BuildOracleForLinuxAarch64,
         BuildOracleForMacOS,
@@ -213,6 +226,9 @@ object Tests : Project({
     buildType(TestO0ForLinux)
     buildType(TestO0ForMacOS)
     buildType(TestO0ForWindows)
+    buildType(TestCompactForLinux)
+    buildType(TestCompactForMacOS)
+    buildType(TestCompactForWindows)
     buildType(TestOracleForLinux)
     buildType(TestOracleForMacOS)
     buildType(TestOracleForWindows)
@@ -571,7 +587,7 @@ object BuildAndDeployXCFramework : BuildType({
 object BuildAndDeployForAll : BuildType({
     name = "Build & Deploy [All]"
     description = "After a release build: the deploys of Linux aarch64, Windows, macOS, iOS, the XCFramework, the " +
-        "build variants and NetTestApi of the latest tag; then Pack NuGet"
+        "build variants (compact required) and NetTestApi of the latest tag; then Pack NuGet"
     type = Type.COMPOSITE
     allowExternalStatus = true
     artifactRules = "*.zip"
@@ -600,8 +616,12 @@ object BuildAndDeployForAll : BuildType({
         snapshot(BuildAndDeployXCFramework) {
             onDependencyFailure = FailureAction.CANCEL
         }
-        // The variants are in Nexus before Pack NuGet and Publish GitHub Release start; a failed variant does not stop
-        // the release (Deploy [<variant>] skips an incomplete set by itself).
+        // The variants are in Nexus before Pack NuGet and Publish GitHub Release start. compact is required, as a
+        // platform is: DxFeed.Graal.Native is packed from it. A failed Oracle variant does not stop the release
+        // (Deploy [<variant>] skips an incomplete set by itself).
+        snapshot(DeployCompact) {
+            onDependencyFailure = FailureAction.CANCEL
+        }
         snapshot(DeployOracle) {
             onDependencyFailure = FailureAction.IGNORE
             onDependencyCancel = FailureAction.IGNORE
@@ -662,7 +682,21 @@ object DeployNetTestApi : BuildType({
     }
 })
 
-// The build variants (Oracle GraalVM, -Dsdk.variant): one build per platform, then one deploy per variant (Common.kt).
+// The build variants (-Dsdk.variant): one build per platform, then one deploy per variant (Common.kt). compact is
+// built with the GraalVM CE of the regular build, macOS x64 included; the Oracle variants with Oracle GraalVM.
+object BuildCompactForLinux : BuildType({ variantBuild(Variant.COMPACT, VariantPlatform.LINUX_X64) })
+object BuildCompactForLinuxAarch64 : BuildType({ variantBuild(Variant.COMPACT, VariantPlatform.LINUX_AARCH64) })
+object BuildCompactForMacOS : BuildType({ variantBuild(Variant.COMPACT, VariantPlatform.MACOS_ARM64) })
+object BuildCompactForWindows : BuildType({ variantBuild(Variant.COMPACT, VariantPlatform.WINDOWS_X64) })
+object BuildCompactForMacOSX64 : BuildType({ variantBuild(Variant.COMPACT, VariantPlatform.MACOS_X64) })
+object DeployCompact : BuildType({
+    variantDeploy(
+        Variant.COMPACT,
+        listOf(BuildCompactForLinux, BuildCompactForLinuxAarch64, BuildCompactForMacOS, BuildCompactForWindows, BuildCompactForMacOSX64),
+        listOf(BuildAndDeployForLinuxAarch64, BuildAndDeployForWindows, BuildAndDeployForMacOsAndIOS)
+    )
+})
+
 object BuildOracleForLinux : BuildType({ variantBuild(Variant.ORACLE, VariantPlatform.LINUX_X64) })
 object BuildOracleForLinuxAarch64 : BuildType({ variantBuild(Variant.ORACLE, VariantPlatform.LINUX_AARCH64) })
 object BuildOracleForMacOS : BuildType({ variantBuild(Variant.ORACLE, VariantPlatform.MACOS_ARM64) })
@@ -686,14 +720,15 @@ object DeployOracleG1 : BuildType({
     )
 })
 
-// The package is published by the workflow .github/workflows/nuget-publish.yml that "Publish GitHub Release" runs:
+// The packages are published by the workflow .github/workflows/nuget-publish.yml that "Publish GitHub Release" runs:
 // nuget.org gives Trusted Publishing only to GitHub Actions and GitLab, and its API keys live 30 days at most. The id
 // DeployNuget keeps the history of the build.
 object DeployNuget : BuildType({
     name = "Pack NuGet"
     description = "After Build & Deploy [All]: packs DxFeed.Graal.Native.X.Y.Z.nupkg of the latest tag from its " +
-        "archives in Nexus (linux-x64, linux-arm64, osx-arm64, osx-x64, win-x64), and the package of each build " +
-        "variant (DxFeed.Graal.Native.Oracle, DxFeed.Graal.Native.Oracle.G1) whose archives are all in Nexus"
+        "compact archives in Nexus and DxFeed.Graal.Native.O3.X.Y.Z.nupkg from its regular archives (linux-x64, " +
+        "linux-arm64, osx-arm64, osx-x64, win-x64), and the package of each Oracle build variant " +
+        "(DxFeed.Graal.Native.Oracle, DxFeed.Graal.Native.Oracle.G1) whose archives are all in Nexus"
     artifactRules = "*.nupkg"
 
     mainRepository()
@@ -715,9 +750,9 @@ object DeployNuget : BuildType({
                 mkdir nuget-staging
 
                 # stage_package <id> <archive suffix> <required> <readme> <note> <arch.name>:<rid>:<library>...
-                # A missing archive of a required package fails the step; a build variant with a missing archive is
-                # not packed (it is published only as a complete set). No percent signs: TeamCity reads them as
-                # parameter references.
+                # A missing archive of a required package (NuGetPackage.required: DxFeed.Graal.Native, .O3) fails the
+                # step; an optional package with a missing archive is not packed (an Oracle variant is published only
+                # as a complete set). No percent signs: TeamCity reads them as parameter references.
                 stage_package() {
                     id=$1
                     suffix=$2
@@ -801,8 +836,9 @@ object DeployNuget : BuildType({
 
 object SyncGitHubWithMainAndPublishRelease : BuildType({
     name = "Publish GitHub Release"
-    description = "Pushes main and the release tag to GitHub, publishes the GitHub release with the archives, the " +
-        "NuGet packages, the SBOMs of the archives and SHA256SUMS, and publishes the packages to nuget.org with the workflow nuget-publish.yml"
+    description = "Pushes main and the release tag to GitHub, publishes the GitHub release with the archives (the " +
+        "compact ones required), the NuGet packages (DxFeed.Graal.Native and .O3 required), the SBOMs of the " +
+        "archives and SHA256SUMS, and publishes the packages to nuget.org with the workflow nuget-publish.yml"
 
     artifactRules = """
         release-artifacts/*.zip
@@ -814,8 +850,8 @@ object SyncGitHubWithMainAndPublishRelease : BuildType({
     mainRepository()
 
     dependencies {
-        // The package that "Pack NuGet" has just built from the release tag (the step "Prepare GitHub release" checks
-        // its version).
+        // The packages that "Pack NuGet" has just built from the release tag (the step "Prepare GitHub release" checks
+        // their version).
         artifacts(DeployNuget) {
             buildRule = lastSuccessful()
             cleanDestination = true
@@ -883,9 +919,20 @@ object SyncGitHubWithMainAndPublishRelease : BuildType({
                 fi
 
                 #
-                # A build variant goes to the release only with the archives of all its platforms (Deploy [<variant>]).
-                # The names are exact, so the oracle set never matches the oracle-g1 archives.
+                # A build variant goes to the release only with the archives of all its platforms (Deploy [<variant>]):
+                # a required variant fails the release without them, an optional one is dropped. The names are exact,
+                # so the oracle set never matches the oracle-g1 archives.
                 #
+                require_variant() {
+                    variant=${'$'}1
+                    shift
+                    for platform in "${'$'}@"; do
+                        if ! grep -qxF "graal-native-sdk-${'$'}VERSION-${'$'}platform-${'$'}variant.zip" release-artifacts.txt; then
+                            echo "No graal-native-sdk-${'$'}VERSION-${'$'}platform-${'$'}variant.zip in Nexus: the release needs all the ${'$'}variant archives"
+                            exit 1
+                        fi
+                    done
+                }
                 keep_complete_variant() {
                     variant=${'$'}1
                     shift
@@ -905,8 +952,7 @@ object SyncGitHubWithMainAndPublishRelease : BuildType({
                         done
                     fi
                 }
-                keep_complete_variant ${Variant.ORACLE.token} ${Variant.ORACLE.platformList}
-                keep_complete_variant ${Variant.ORACLE_G1.token} ${Variant.ORACLE_G1.platformList}
+                ${Variant.values().joinToString("\n                ") { (if (it.required) "require_variant " else "keep_complete_variant ") + "${it.token} ${it.platformList}" }}
 
                 echo "Artifacts:"
                 cat release-artifacts.txt
@@ -926,16 +972,18 @@ object SyncGitHubWithMainAndPublishRelease : BuildType({
                         --output "release-artifacts/${'$'}artifact"
                 done < release-artifacts.txt
 
-                PACKAGE="nuget/DxFeed.Graal.Native.${'$'}VERSION.nupkg"
-                if [ ! -f "${'$'}PACKAGE" ]; then
-                    echo "No NuGet package of version ${'$'}VERSION from Pack NuGet:"
-                    ls -l nuget || true
-                    exit 1
-                fi
-                cp "${'$'}PACKAGE" release-artifacts/
+                # The required packages (DxFeed.Graal.Native, the dependency of DxFeed.Graal.Net, and .O3, its drop-in).
+                for id in ${NuGetPackage.values().filter { it.required }.joinToString(" ") { it.id }}; do
+                    if [ ! -f "nuget/${'$'}{id}.${'$'}{VERSION}.nupkg" ]; then
+                        echo "No ${'$'}{id} package of version ${'$'}{VERSION} from Pack NuGet:"
+                        ls -l nuget || true
+                        exit 1
+                    fi
+                    cp "nuget/${'$'}{id}.${'$'}{VERSION}.nupkg" release-artifacts/
+                done
 
-                # The packages of the build variants: Pack NuGet packs one only when all its archives are in Nexus.
-                for id in ${NuGetPackage.values().filter { it.variant != null }.joinToString(" ") { it.id }}; do
+                # The packages of the Oracle variants: Pack NuGet packs one only when all its archives are in Nexus.
+                for id in ${NuGetPackage.values().filter { !it.required }.joinToString(" ") { it.id }}; do
                     if [ -f "nuget/${'$'}{id}.${'$'}{VERSION}.nupkg" ]; then
                         cp "nuget/${'$'}{id}.${'$'}{VERSION}.nupkg" release-artifacts/
                     else
@@ -1438,8 +1486,9 @@ object BenchmarkArchive : BuildType({
         select(
             "env.BENCHMARK_VARIANT", "regular",
             label = "Variant",
-            description = "regular: the options of the regular build (-O3, Serial GC); oracle, oracle-g1: -Dsdk.variant " +
-                "(-O3 with the Serial or the G1 GC), which needs an Oracle GraalVM",
+            description = "regular: the options of the regular build (-O3, Serial GC); compact: -Dsdk.variant (-O2, " +
+                "Serial GC), which needs a GraalVM CE; oracle, oracle-g1: -Dsdk.variant (-O3 with the Serial or the G1 " +
+                "GC), which needs an Oracle GraalVM",
             options = listOf("regular" to "regular") + Variant.values().map { it.token to it.token },
         )
         text(
@@ -1478,7 +1527,7 @@ object BenchmarkArchive : BuildType({
                     *) echo "Unknown variant ${'$'}{BENCHMARK_VARIANT}"; exit 1 ;;
                 esac
                 # graal-sdk (graalvm.version) and, before GraalVM 25.4, svm (svm-core.version) of the GraalVM of the image;
-                # pom.xml also requires this graalvm.version of the Oracle GraalVM of a variant.
+                # pom.xml also requires this graalvm.version of the Oracle GraalVM of an Oracle variant.
                 graalvm_version=${'$'}(sed -n 's/^GRAALVM_VERSION="\(.*\)"${'$'}/\1/p' "${'$'}{JAVA_HOME}/release")
                 if [ -z "${'$'}{graalvm_version}" ]; then
                     echo "No GRAALVM_VERSION in ${'$'}{JAVA_HOME}/release"
@@ -1527,8 +1576,14 @@ object TestO0ForLinux : BuildType({ testForLinux(TestKind(optimizeO0 = true)) })
 object TestO0ForMacOS : BuildType({ testForMacOS(TestKind(optimizeO0 = true)) })
 object TestO0ForWindows : BuildType({ testForWindows(TestKind(optimizeO0 = true)) })
 
-// The tests of the build variants (Oracle GraalVM, -Dsdk.variant); oracle-g1 has no Windows build. The Windows agents
-// are the scarcest, so the Oracle Windows test runs every night only, not for every change of main.
+// The tests of the build variants (-Dsdk.variant). compact, the library of DxFeed.Graal.Native, runs the whole suite
+// (multi-isolate included) for main and every night; macOS x64 has no test, as in the regular build.
+object TestCompactForLinux : BuildType({ testForLinux(TestKind(Variant.COMPACT)) })
+object TestCompactForMacOS : BuildType({ testForMacOS(TestKind(Variant.COMPACT)) })
+object TestCompactForWindows : BuildType({ testForWindows(TestKind(Variant.COMPACT)) })
+
+// oracle-g1 has no Windows build. The Windows agents are the scarcest, so the Oracle Windows test runs every night only,
+// not for every change of main.
 object TestOracleForLinux : BuildType({ testForLinux(TestKind(Variant.ORACLE)) })
 object TestOracleForMacOS : BuildType({ testForMacOS(TestKind(Variant.ORACLE)) })
 object TestOracleForWindows : BuildType({ testForWindows(TestKind(Variant.ORACLE, nightlyOnly = true)) })

@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    One nuspec for the three native packages: DxFeed.Graal.Native and the build variants DxFeed.Graal.Native.Oracle and
-    DxFeed.Graal.Native.Oracle.G1. "Pack NuGet" in TeamCity copies this directory per package, puts the libraries of
-    the package's runtime identifiers into runtimes/ and passes the tokens:
+    One nuspec for the four native packages: DxFeed.Graal.Native (the compact libraries, -O2), DxFeed.Graal.Native.O3
+    (the regular libraries, -O3) and the Oracle build variants DxFeed.Graal.Native.Oracle and
+    DxFeed.Graal.Native.Oracle.G1 (NuGetPackage in .teamcity/Common.kt). "Pack NuGet" in TeamCity copies this directory
+    per package, puts the libraries of the package's runtime identifiers into runtimes/ and passes the tokens:
         nuget pack DxFeed.Graal.Native.nuspec -Version <version> -Properties "id=<package id>;readme=<README file>;note=<text>"
     id: the package id; it also names the MSBuild files, which NuGet imports only as <package id>.targets.
     readme: the file in docs/ packed as docs/README.md.
-    note: the sentence on the build variant at the end of the description, empty for the regular package.
+    note: the sentence on the build at the end of the description, empty for DxFeed.Graal.Native.
 -->
 <package xmlns="http://schemas.microsoft.com/packaging/2010/07/nuspec.xsd">
     <metadata>

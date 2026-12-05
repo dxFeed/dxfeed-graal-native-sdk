@@ -14,7 +14,7 @@
 - [Creating and Publishing GraalVM Docker Image for Project Build](#creating-and-publishing-graalvm-docker-image-for-project-build)
 - [Creating and Publishing NuGet Package](#creating-and-publishing-nuget-package)
 - [Deploying Artifacts](#deploying-artifacts)
-- [Build Variants (Oracle GraalVM)](#build-variants-oracle-graalvm)
+- [Build Variants](#build-variants)
 - [Benchmark Archives](#benchmark-archives)
 - [Syncing the C++ API with Jira](#syncing-the-c-api-with-jira)
 - [Releasing the SDK in Jira](#releasing-the-sdk-in-jira)
@@ -306,26 +306,27 @@ otherwise (e.g. `jdk-25.0.x` and older) the `svm-core` Maven profile and `src/ma
 The `docker/nuget.Dockerfile` is used to build the docker image to create and publish NuGet packages.
 Documentation and examples of how to run the image can be found in the corresponding Dockerfile.
 
-The package `DxFeed.Graal.Native` of a release is published to nuget.org with
+The native packages of a release are published to nuget.org with
 [Trusted Publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing) from GitHub Actions, so no
 nuget.org API key is stored (nuget.org keys live 30 days at most):
 
 1. `Pack NuGet` (Release chain, after `Build & Deploy [All]`) packs the packages of `NuGetPackage` in `Common.kt` with
    the archives of the release from `qd` and keeps the `.nupkg` files as its artifacts. `NuGet/` is the template of all
    of them: per package, the build copies it, puts the libraries of the package's runtime identifiers into `runtimes/`
-   and passes the package id, its README and the note on the variant to `nuget pack -Properties`. The MSBuild files
-   are packed as `<package id>.targets`, which is the only name NuGet imports. `DxFeed.Graal.Native` needs all its
+   and passes the package id, its README and the note on the build to `nuget pack -Properties`. The MSBuild files
+   are packed as `<package id>.targets`, which is the only name NuGet imports. `DxFeed.Graal.Native` (the libraries of
+   the `-compact` archives) and `DxFeed.Graal.Native.O3` (the libraries of the regular archives) need all their
    archives (the build fails otherwise); `DxFeed.Graal.Native.Oracle` and `DxFeed.Graal.Native.Oracle.G1` are packed
    only when all the archives of their variant are in `qd` (otherwise a warning), that is, after `oracle.publish` /
    `oracle-g1.publish` deployed them.
 2. `Publish GitHub Release` takes these packages (an artifact dependency on the last successful `Pack NuGet`; the build
-   fails if the version of `DxFeed.Graal.Native` is not the one of the tag; a variant package of another version is left
-   out), attaches them to the GitHub release with the zips, runs the workflow
+   fails if `DxFeed.Graal.Native` or `DxFeed.Graal.Native.O3` of the version of the tag is missing; an Oracle package of
+   another version is left out), attaches them to the GitHub release with the zips, runs the workflow
    [`.github/workflows/nuget-publish.yml`](../.github/workflows/nuget-publish.yml) of the GitHub mirror with
    `gh workflow run` and polls the run with `gh run view` (not `gh run watch`, which does not work with a fine-grained
    token); the build fails if the run fails.
-3. The workflow downloads the packages of the version from the GitHub release (`DxFeed.Graal.Native` is required, the
-   variant packages are taken when the release has them), gets a one-hour API key from nuget.org with the OIDC token of
+3. The workflow downloads the packages of the version from the GitHub release (`DxFeed.Graal.Native` and
+   `DxFeed.Graal.Native.O3` are required, the Oracle packages are taken when the release has them), gets a one-hour API key from nuget.org with the OIDC token of
    the run (`NuGet/login`) and pushes the packages, `DxFeed.Graal.Native` first (`--skip-duplicate`: a rerun of a
    published version passes).
 
@@ -411,10 +412,17 @@ leaves the baseline as it is. The step never fails the build: on an error it log
 by hand (step 4 of "To release a new version" in the [README](../README.md)). "Publish GitHub Release" then pushes the
 commit to GitHub with `main`.
 
-# Build Variants (Oracle GraalVM)
+# Build Variants
 
-The build variants `oracle` and `oracle-g1` (`-Dsdk.variant`, see "Build variants" in the [README](../README.md)) are
-built with Oracle GraalVM of the `graalvm.version` of the regular build: the `env.GRAALVM_VERSION_ORACLE` parameter,
+The build variants (`-Dsdk.variant`, see "Build variants" in the [README](../README.md); `Variant` in `Common.kt`):
+
+- `compact` (`-O2`, Serial GC), the libraries of the `DxFeed.Graal.Native` NuGet package, is built with the GraalVM CE of
+  the regular build, in its images and on its agents: Linux x64 and aarch64, macOS arm64, Windows x64, and macOS x64
+  under Rosetta with `env.GRAALVM_VERSION_MACOS_X64` (`Util.prepareMacOS()`). It is required: a release fails without
+  all its archives.
+- `oracle` and `oracle-g1` (`-O3`) are optional: a release goes on without them.
+
+The Oracle variants are built with Oracle GraalVM of the `graalvm.version` of the regular build: the `env.GRAALVM_VERSION_ORACLE` parameter,
 `oracle-%env.GRAALVM_VERSION%` by default (`OracleGraalVM` in `Common.kt`). The macOS and Windows agents install it like
 GraalVM CE (`~/.graal/<version>-osx-arm64`, `C:\BuildCache\graalvm-<version>-win-x64`). The Linux images are the regular
 ones with Oracle GraalVM: after a GraalVM bump, run "Build & Push a Docker Image [Linux, x64]" and "[Linux, aarch64]"
@@ -423,10 +431,10 @@ with `env.GRAALVM_VERSION` set to the Oracle version (`oracle-graal-<graal_versi
 
 Tests (`testForLinux`, `testForMacOS`, `testForWindows` of `Common.kt` with a `TestKind`):
 
-- `Test [<platform>][oracle]` for Linux x64, macOS arm64 and Windows x64, and `Test [<platform>][oracle-g1]` for Linux x64
-  and macOS arm64 (`ctest -LE multi-isolate`: G1 allows one isolate per process) run the steps of the regular tests for
-  every change of `main` and every night, not for the pull requests. `Test [Windows, x64][oracle]` runs every night
-  only, not for every change of `main`.
+- `Test [<platform>][compact]` and `Test [<platform>][oracle]` for Linux x64, macOS arm64 and Windows x64, and
+  `Test [<platform>][oracle-g1]` for Linux x64 and macOS arm64 (`ctest -LE multi-isolate`: G1 allows one isolate per
+  process) run the steps of the regular tests for every change of `main` and every night, not for the pull requests.
+  `Test [Windows, x64][oracle]` runs every night only, not for every change of `main`.
 - `Test [<platform>][oracle][O0]` for Linux x64 and macOS arm64 builds the `oracle` library at `-O0`
   (`-Dsdk.optimize=O0`) every week. A test that fails in `Test [...][oracle]` and passes here may be a miscompilation
   at `-O3`; the comparison is by hand.
@@ -436,15 +444,20 @@ Release chain (`variantBuild` and `variantDeploy` of `Common.kt`):
 - `Build [<platform>][<variant>]` builds the archive of the variant from the latest tag (`mvn package`, no deploy) and
   keeps it as its artifact only when the build succeeds.
 - `Deploy [<variant>]` runs after the regular deploys of the platforms. It takes the archives of the variant builds and
-  deploys them with `deploy:deploy-file` (classifier `<arch.name>-<variant>`) only when all of them are built and the
-  switch `oracle.publish` / `oracle-g1.publish` of the Release chain project is on (`true` since 3.16.0). An archive
-  that Nexus already has is skipped, so a rerun after a failed upload deploys the rest. A failed variant build leaves the
-  set incomplete: the deploy then logs a warning and deploys nothing, and the release goes on without the variant.
-- `Build & Deploy [All]` waits for both deploys (a failure there does not cancel it), so the variants are in Nexus before
-  `Pack NuGet` and `Publish GitHub Release` start. `Publish GitHub Release` takes the archives of a variant only when
-  those of all its platforms are in Nexus.
+  deploys them with `deploy:deploy-file` (classifier `<arch.name>-<variant>`) only when all of them are built; an Oracle
+  variant only when the switch `oracle.publish` / `oracle-g1.publish` of the Release chain project is on (`true` since
+  3.16.0). An archive that Nexus already has is skipped, so a rerun after a failed upload deploys the rest.
+- A failed `compact` build fails or cancels `Deploy [compact]`, and with it `Build & Deploy [All]` and the release, as
+  a failed regular platform does: rerun the failed build, then the chain after it. `Deploy [compact]` itself fails on an
+  incomplete set; `compact` has no switch.
+- A failed Oracle variant build leaves the set incomplete: the deploy then logs a warning and deploys nothing, and the
+  release goes on without the variant. `Build & Deploy [All]` waits for the Oracle deploys too, but a failure there does
+  not cancel it.
+- So the variants are in Nexus before `Pack NuGet` and `Publish GitHub Release` start. `Publish GitHub Release` fails
+  without all the `compact` archives and takes the archives of an Oracle variant only when those of all its platforms
+  are in Nexus.
 
-The variants are redistributed under the
+The Oracle variants are redistributed under the
 [GraalVM Free Terms and Conditions](https://www.oracle.com/downloads/licenses/graal-free-license.html). At every bump of
 `graalvm.version`, check the licence of the new Oracle GraalVM release: if it is no longer under these terms, turn the
 switches off before the release.
@@ -456,7 +469,7 @@ branch or revision of its Run dialog for a benchmark (see "Build variants" in th
 by hand, has no trigger, and deploys nothing: no Nexus, NuGet or GitHub, and no build of the release chain depends on
 it. Its parameters (Run with the "..." button):
 
-- Variant (`env.BENCHMARK_VARIANT`): `regular` (the default, no `-Dsdk.variant`), `oracle` or `oracle-g1`
+- Variant (`env.BENCHMARK_VARIANT`): `regular` (the default, no `-Dsdk.variant`), `compact`, `oracle` or `oracle-g1`
   (`-Dsdk.variant`).
 - -march (`env.BENCHMARK_MARCH`): `-Dmarch`, `compatibility` by default, such as `x86-64-v3`.
 - GraalVM version (`env.BENCHMARK_GRAALVM`): the tag of the image `graalvm:linux-x64-<version>`, `%env.GRAALVM_VERSION%`
@@ -464,8 +477,8 @@ it. Its parameters (Run with the "..." button):
   `GRAALVM_VERSION` of the `release` file of that GraalVM.
 
 The image of the GraalVM version must exist: run "Build & Push a Docker Image [Linux, x64]" with `env.GRAALVM_VERSION`
-set to it first (see [GraalVM versions](#graalvm-versions)). The variants need an Oracle GraalVM image
-(`oracle-graal-<version>`). `-march=native` is the CPU of the build agent, not of the benchmark host.
+set to it first (see [GraalVM versions](#graalvm-versions)). `compact` needs a GraalVM CE image, the Oracle variants an
+Oracle GraalVM image (`oracle-graal-<version>`). `-march=native` is the CPU of the build agent, not of the benchmark host.
 
 The artifacts are `graal-native-sdk-<version>-amd64-linux-bench-<variant>-<GraalVM version>-<march>.zip` and its
 `.build-info.properties` (the `docs/graal-native-sdk-build-info.properties` of the archive), which names the GraalVM,

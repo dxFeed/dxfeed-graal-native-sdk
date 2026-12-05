@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: MPL-2.0
 
-# Publishes the native packages of a GitHub release to nuget.org with Trusted Publishing: DxFeed.Graal.Native, and
-# DxFeed.Graal.Native.Oracle and DxFeed.Graal.Native.Oracle.G1 when the release has them (a build variant is published
-# only as a complete set). The job gets an API key for one hour from nuget.org with the OIDC token of GitHub, so no key
-# is stored. "Publish GitHub Release" in TeamCity attaches the packages (built by "Pack NuGet") to the release, runs
-# this workflow and waits for it; it can also be run by hand for a release. The policy on nuget.org (owner dxFeed)
-# trusts this repository and this file name, and the secret NUGET_USER is the nuget.org profile name of the user who
-# created the policy (see .teamcity/README.MD).
+# Publishes the native packages of a GitHub release to nuget.org with Trusted Publishing: DxFeed.Graal.Native (the
+# compact libraries) and DxFeed.Graal.Native.O3 (the -O3 libraries), both required, and DxFeed.Graal.Native.Oracle and
+# DxFeed.Graal.Native.Oracle.G1 when the release has them (an Oracle variant is published only as a complete set). The
+# job gets an API key for one hour from nuget.org with the OIDC token of GitHub, so no key is stored. "Publish GitHub
+# Release" in TeamCity attaches the packages (built by "Pack NuGet") to the release, runs this workflow and waits for
+# it; it can also be run by hand for a release. The policy on nuget.org (owner dxFeed) trusts this repository and this
+# file name, and the secret NUGET_USER is the nuget.org profile name of the user who created the policy (see
+# .teamcity/README.MD).
 
 name: Publish NuGet
 
@@ -51,8 +52,12 @@ jobs:
             *) echo "::error::Not a release tag: $TAG"; exit 1 ;;
           esac
           VERSION="${TAG#v}"
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "DxFeed.Graal.Native.$VERSION.nupkg" --dir packages
-          # The packages of the build variants (NuGetPackage in .teamcity/Common.kt).
+          # The required packages (NuGetPackage in .teamcity/Common.kt): gh fails when the release has no such asset, so
+          # nothing is pushed without both.
+          for id in DxFeed.Graal.Native DxFeed.Graal.Native.O3; do
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$id.$VERSION.nupkg" --dir packages
+          done
+          # The packages of the Oracle build variants.
           ASSETS=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
           for id in DxFeed.Graal.Native.Oracle DxFeed.Graal.Native.Oracle.G1; do
             if grep -qxF "$id.$VERSION.nupkg" <<< "$ASSETS"; then
@@ -69,9 +74,12 @@ jobs:
         with:
           user: ${{ secrets.NUGET_USER }}
 
-      # A package is about 110 MB: the default timeout of 300 s is not enough for a slow upload.
+      # A package is up to about 170 MB (DxFeed.Graal.Native.O3): the default timeout of 300 s is not enough for a slow
+      # upload.
       # --skip-duplicate makes a rerun safe if a timed out push has been accepted after all.
-      # DxFeed.Graal.Native.<version>.nupkg sorts first, so the regular package goes before the build variants.
+      # DxFeed.Graal.Native.<version>.nupkg sorts first (a digit before a letter), so the dependency of DxFeed.Graal.Net
+      # goes before DxFeed.Graal.Native.O3 and the Oracle packages. A failed push leaves the earlier packages published:
+      # rerun the workflow, which skips them.
       - name: Push the packages
         env:
           NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}

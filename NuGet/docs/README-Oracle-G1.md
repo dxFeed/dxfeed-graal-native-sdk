@@ -13,6 +13,7 @@ shared library with a C API. It has the C API, library names and layout of
 | Package                         | GraalVM        | Optimization | GC     | Isolates per process | Default maximum heap |
 |---------------------------------|----------------|--------------|--------|----------------------|----------------------|
 | `DxFeed.Graal.Native`           | GraalVM CE     | `-O2`        | Serial | several              | 80 % of RAM          |
+| `DxFeed.Graal.Native.O3`        | GraalVM CE     | `-O3`        | Serial | several              | 80 % of RAM          |
 | `DxFeed.Graal.Native.Oracle`    | Oracle GraalVM | `-O3`        | Serial | several              | 80 % of RAM          |
 | `DxFeed.Graal.Native.Oracle.G1` | Oracle GraalVM | `-O3`        | G1     | one                  | 25 % of RAM          |
 

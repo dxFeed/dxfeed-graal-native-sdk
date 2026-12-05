@@ -42,6 +42,16 @@
     <variant.platforms />
     <variant.garbage.collector>Serial GC</variant.garbage.collector>
     <variant.optimization.level />
+    <!--
+      The GraalVM the variant is built with, checked by enforce-variant (the release file of java.home) and by
+      create-build-info-file (the vendor native-image resolved): oracle is Oracle GraalVM ${graalvm.version}
+      (IMPLEMENTOR="Oracle Corporation" and GRAALVM_VERSION="${graalvm.version}", vendor "Oracle GraalVM
+      ${graalvm.version}+..."); community is the GraalVM CE of the platform (IMPLEMENTOR="GraalVM Community", vendor
+      "GraalVM CE ..."), its version not compared with graalvm.version since macOS x64 is built with CE 25.0.1.
+      variant.graalvm.name names it in the messages.
+    -->
+    <variant.graalvm.edition />
+    <variant.graalvm.name />
     <variant.buildArg1>-DDXFG1=0</variant.buildArg1>
     <variant.buildArg2>-DDXFG1=0</variant.buildArg2>
     <!--
@@ -623,15 +633,37 @@
       </build>
     </profile>
     <!--
-      The build variants of Oracle GraalVM ${graalvm.version}, activated by -Dsdk.variant=<token>: the archive is
+      The build variants, activated by -Dsdk.variant=<token>: the archive is
       graal-native-sdk-<version>-<arch>-<os>-<token>.zip (the classifier <arch>-<os>-<token>).
-      - oracle: -O3 and the Serial GC, as the regular build otherwise.
-      - oracle-g1: -O3 and the G1 GC. G1 supports one isolate per process: a second isolate, or an isolate created
-        after a teardown, aborts the process (the C tests labelled multi-isolate).
-      No variant is built for macOS x64 (Oracle GraalVM for it stops at 25.0.1) or iOS.
+      - compact: GraalVM CE (the GraalVM of the regular build), -O2 and the Serial GC: the smaller library of the
+        DxFeed.Graal.Native NuGet package, built on the five desktop platforms, macOS x64 included.
+      - oracle (Oracle GraalVM ${graalvm.version}): -O3 and the Serial GC, as the regular build otherwise.
+      - oracle-g1 (Oracle GraalVM ${graalvm.version}): -O3 and the G1 GC. G1 supports one isolate per process: a second
+        isolate, or an isolate created after a teardown, aborts the process (the C tests labelled multi-isolate).
+      No Oracle variant is built for macOS x64 (Oracle GraalVM for it stops at 25.0.1), no variant for iOS.
       The enforce-variant execution refuses another GraalVM, another platform and a variant together with buildDebug or
-      windowsStaticRuntime; create-build-info-file checks the optimization level and the GC that native-image resolved.
+      windowsStaticRuntime; create-build-info-file checks the optimization level, the GC and the GraalVM vendor that
+      native-image resolved.
     -->
+    <profile>
+      <id>variant-compact</id>
+      <activation>
+        <property>
+          <name>sdk.variant</name>
+          <value>compact</value>
+        </property>
+      </activation>
+      <properties>
+        <variant.suffix>-compact</variant.suffix>
+        <variant.platforms>amd64-linux aarch64-linux aarch64-osx amd64-windows x86_64-osx</variant.platforms>
+        <variant.garbage.collector>Serial GC</variant.garbage.collector>
+        <variant.optimization.level>2</variant.optimization.level>
+        <variant.graalvm.edition>community</variant.graalvm.edition>
+        <variant.graalvm.name>GraalVM CE</variant.graalvm.name>
+        <variant.buildArg1>-O2</variant.buildArg1>
+        <variant.buildArg2>--gc=serial</variant.buildArg2>
+      </properties>
+    </profile>
     <profile>
       <id>variant-oracle</id>
       <activation>
@@ -645,6 +677,8 @@
         <variant.platforms>amd64-linux aarch64-linux aarch64-osx amd64-windows</variant.platforms>
         <variant.garbage.collector>Serial GC</variant.garbage.collector>
         <variant.optimization.level>${oracle.optimization.level}</variant.optimization.level>
+        <variant.graalvm.edition>oracle</variant.graalvm.edition>
+        <variant.graalvm.name>Oracle GraalVM ${graalvm.version}</variant.graalvm.name>
         <variant.buildArg1>-O${oracle.optimization.level}</variant.buildArg1>
         <variant.buildArg2>--gc=serial</variant.buildArg2>
       </properties>
@@ -663,6 +697,8 @@
         <variant.platforms>amd64-linux aarch64-linux aarch64-osx</variant.platforms>
         <variant.garbage.collector>G1 GC</variant.garbage.collector>
         <variant.optimization.level>${oracle.optimization.level}</variant.optimization.level>
+        <variant.graalvm.edition>oracle</variant.graalvm.edition>
+        <variant.graalvm.name>Oracle GraalVM ${graalvm.version}</variant.graalvm.name>
         <variant.buildArg1>-O${oracle.optimization.level}</variant.buildArg1>
         <variant.buildArg2>--gc=G1</variant.buildArg2>
         <tape.writer.cxx.runtime>allowed</tape.writer.cxx.runtime>
@@ -1408,8 +1444,9 @@
               -Dsdk.variant and -Dsdk.optimize take only the known values, -Dmarch only the name of a level (native-image
               checks the level); a variant profile is active only through -Dsdk.variant; -Dsdk.optimize and -Dmarch are
               not taken by the iOS builds (their buildArgs lists have no placeholder);
-              a variant is built only on its platforms, with Oracle GraalVM ${graalvm.version} (the release file of
-              java.home: a plain Oracle JDK has the same IMPLEMENTOR), without buildDebug and windowsStaticRuntime.
+              a variant is built only on its platforms, with its GraalVM (variant.graalvm.edition; the release file of
+              java.home: a plain Oracle JDK has the same IMPLEMENTOR as Oracle GraalVM, so oracle compares
+              GRAALVM_VERSION too), without buildDebug and windowsStaticRuntime.
             -->
             <id>enforce-variant</id>
             <goals>
@@ -1418,8 +1455,8 @@
             <configuration>
               <rules>
                 <evaluateBeanshell>
-                  <condition>"${sdk.variant}".matches("|oracle|oracle-g1")</condition>
-                  <message>Unknown build variant "${sdk.variant}": -Dsdk.variant takes oracle or oracle-g1.</message>
+                  <condition>"${sdk.variant}".matches("|compact|oracle|oracle-g1")</condition>
+                  <message>Unknown build variant "${sdk.variant}": -Dsdk.variant takes compact, oracle or oracle-g1.</message>
                 </evaluateBeanshell>
                 <evaluateBeanshell>
                   <condition>"${sdk.optimize}".matches("|O0|O2")</condition>
@@ -1462,15 +1499,22 @@
                       }
                       String implementor = release.getProperty("IMPLEMENTOR", "");
                       String version = release.getProperty("GRAALVM_VERSION", "");
-                      edition = implementor.equals("\"Oracle Corporation\"") &amp;&amp; version.equals("\"${graalvm.version}\"");
+                      String expected;
+                      if ("${variant.graalvm.edition}".equals("community")) {
+                        expected = "IMPLEMENTOR=\"GraalVM Community\"";
+                        edition = implementor.equals("\"GraalVM Community\"");
+                      } else {
+                        expected = "IMPLEMENTOR=\"Oracle Corporation\", GRAALVM_VERSION=\"${graalvm.version}\"";
+                        edition = implementor.equals("\"Oracle Corporation\"") &amp;&amp; version.equals("\"${graalvm.version}\"");
+                      }
                       if (!edition) {
                         System.err.println("[ERROR] The release file of " + System.getProperty("java.home") + ": IMPLEMENTOR="
-                          + implementor + ", GRAALVM_VERSION=" + version);
+                          + implementor + ", GRAALVM_VERSION=" + version + "; the variant expects " + expected);
                       }
                     }
                     edition;
                   </condition>
-                  <message>The variant ${sdk.variant} is built with Oracle GraalVM ${graalvm.version} (IMPLEMENTOR="Oracle Corporation" and GRAALVM_VERSION="${graalvm.version}" in the release file): set JAVA_HOME to it.</message>
+                  <message>The variant ${sdk.variant} is built with ${variant.graalvm.name} (the release file of java.home above): set JAVA_HOME to it.</message>
                 </evaluateBeanshell>
               </rules>
             </configuration>
@@ -2130,7 +2174,11 @@
                     </and>
                   </condition>
                 </fail>
-                <fail message="The variant ${sdk.variant} needs ${variant.garbage.collector} and Oracle GraalVM ${graalvm.version}, native-image resolved ${build.info.garbage.collector} and ${build.info.vendor.version}: ${project.build.directory}/docs/${project.name}-build-info.properties">
+                <!-- The vendor of the variant's GraalVM: any GraalVM CE version for community (see variant.graalvm.edition). -->
+                <condition property="build.info.expected.vendor.pattern" value="^GraalVM CE " else="^Oracle GraalVM ${graalvm.version}\+">
+                  <equals arg1="${variant.graalvm.edition}" arg2="community" />
+                </condition>
+                <fail message="The variant ${sdk.variant} needs ${variant.garbage.collector} and ${variant.graalvm.name}, native-image resolved ${build.info.garbage.collector} and ${build.info.vendor.version}: ${project.build.directory}/docs/${project.name}-build-info.properties">
                   <condition>
                     <and>
                       <not>
@@ -2141,7 +2189,7 @@
                           <equals arg1="${build.info.garbage.collector}" arg2="${variant.garbage.collector}" />
                         </not>
                         <not>
-                          <matches string="${build.info.vendor.version}" pattern="^Oracle GraalVM ${graalvm.version}\+" />
+                          <matches string="${build.info.vendor.version}" pattern="${build.info.expected.vendor.pattern}" />
                         </not>
                       </or>
                     </and>

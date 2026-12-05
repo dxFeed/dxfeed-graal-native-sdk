@@ -19,11 +19,22 @@
   The `-debug` archives stay at `-O0`, the iOS and iOS Simulator archives at `-O2`, the `oracle` and `oracle-g1`
   variants at `-O3`. The build-info file records the level (`native-image.optimization-level`), and the build fails when
   native-image resolved another one than the build asked for. `-Dsdk.optimize=O2` builds the library at the old level.
+  * The new build variant `compact` keeps the old build: GraalVM Community at `-O2` with the Serial GC, for Linux x64
+    and aarch64, Windows x64, macOS arm64 and macOS x64 (`graal-native-sdk-<version>-<platform>-compact.zip`), built for
+    every release and required for it. Its tests run on Linux x64, Windows x64 and macOS arm64 on every merge to `main`
+    and every night; Linux aarch64 and macOS x64 have no tests, like their regular builds. The NuGet package
+    `DxFeed.Graal.Native`, the dependency of `DxFeed.Graal.Net`, now has the `compact` libraries, so its size stays as
+    before; the new package `DxFeed.Graal.Native.O3` has the regular `-O3` libraries of all five platforms and replaces
+    it like `DxFeed.Graal.Native.Oracle` (`ExcludeAssets="all"` on `DxFeed.Graal.Native`, the same version).
 
 ### For integrators
 
-* The regular libraries of Linux, Windows and macOS arm64 are about 39 MB larger (94 MB instead of 55 MB; the archives
-  about 16-17 MB larger). To keep the old size in your own build, build with `-Dsdk.optimize=O2`.
+* The regular archives of Linux, Windows and macOS arm64 are about 39 MB larger (94 MB instead of 55 MB per library;
+  the archives about 16-17 MB larger). To keep the old size, take the `-compact` archive of your platform, or build with
+  `-Dsdk.variant=compact` (or `-Dsdk.optimize=O2`) yourself.
+* NuGet: `DxFeed.Graal.Native` keeps its size and speed (the `compact` libraries). For the faster `-O3` libraries,
+  reference `DxFeed.Graal.Native.O3` of the same version and exclude the assets of `DxFeed.Graal.Native` (see the README
+  of the package); a project that gets both packages fails the build with an error that names them.
 
 ## v3.20.0
 

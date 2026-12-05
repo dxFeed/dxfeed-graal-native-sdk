@@ -98,9 +98,9 @@ The archives of every version are attached to its
 | `graal-native-sdk-<version>-c-api-docs-html.zip`          | The C API documentation (HTML)                                                |
 
 The Linux and Windows archives have `-debug` variants (`amd64-windows-debug-static-crt`,
-`amd64-windows-debug-static-lib`), see [Debug builds](#debug-builds). Some archives also have the build variants
-`-oracle` and `-oracle-g1`, built with Oracle GraalVM, see [Build variants](#build-variants). Which Windows archive to
-take: see
+`amd64-windows-debug-static-lib`), see [Debug builds](#debug-builds). The desktop archives also have the build variant
+`-compact` (`-O2`, smaller), and some of them `-oracle` and `-oracle-g1`, built with Oracle GraalVM, see
+[Build variants](#build-variants). Which Windows archive to take: see
 [Windows archives](#windows-archives). There are no archives for Windows on ARM and 32-bit systems: see
 [Windows on ARM and 32-bit systems](#windows-on-arm-and-32-bit-systems).
 
@@ -137,7 +137,8 @@ On Windows, compare the output of `Get-FileHash <file> -Algorithm SHA256` (Power
 `SHA256SUMS`.
 
 The libraries for .NET are published to nuget.org as the package
-[DxFeed.Graal.Native](https://www.nuget.org/packages/DxFeed.Graal.Native). Inside Devexperts, the archives are also in
+[DxFeed.Graal.Native](https://www.nuget.org/packages/DxFeed.Graal.Native) (the `compact` libraries) and its drop-in
+replacements, see [Build variants](#build-variants). Inside Devexperts, the archives are also in
 the Maven repository `qd` of Nexus: `com.dxfeed:graal-native-sdk:<version>`, type `zip`, the classifier is the
 platform of the archive name (`amd64-linux`, `xcframework`, etc.).
 
@@ -214,23 +215,39 @@ code with `-fomit-frame-pointer`.
 
 The regular archives are built with GraalVM Community Edition at `-O3` (at `-O2` before 3.21.0): the Linux, Windows
 and macOS libraries, with their static C runtime and static library archives. The `-debug` archives are built at `-O0`,
-the iOS and iOS Simulator archives at the default level of native-image (`-O2`). Two build variants of the same version
-are built with Oracle GraalVM at `-O3`, for the platforms where Oracle GraalVM supports them. They have the same C API,
-headers, library names and layout as the regular archives, and the token of the variant at the end of the archive name:
+the iOS and iOS Simulator archives at the default level of native-image (`-O2`). Three build variants of the same
+version are built for the desktop platforms: `compact` with GraalVM CE at `-O2`, smaller and slower than the regular
+library (since 3.21.0), and two with Oracle GraalVM at `-O3`, for the platforms where Oracle GraalVM supports them.
+They have the same C API, headers, library names and layout as the regular archives, and the token of the variant at the
+end of the archive name:
 
-| Variant     | GraalVM        | Optimization | GC     | Isolates per process | Default maximum heap | Archives                                                       |
-|-------------|----------------|--------------|--------|----------------------|----------------------|----------------------------------------------------------------|
-| (regular)   | GraalVM CE     | `-O3`        | Serial | several              | 80 % of RAM          | all, see the table above                                       |
-| `oracle`    | Oracle GraalVM | `-O3`        | Serial | several              | 80 % of RAM          | `amd64-linux`, `aarch64-linux`, `aarch64-osx`, `amd64-windows` |
-| `oracle-g1` | Oracle GraalVM | `-O3`        | G1     | one                  | 25 % of RAM          | `amd64-linux`, `aarch64-linux`, `aarch64-osx`                  |
+| Variant     | GraalVM        | Optimization | GC     | Isolates per process | Default maximum heap | Archives                                                                     |
+|-------------|----------------|--------------|--------|----------------------|----------------------|------------------------------------------------------------------------------|
+| (regular)   | GraalVM CE     | `-O3`        | Serial | several              | 80 % of RAM          | all, see the table above                                                     |
+| `compact`   | GraalVM CE     | `-O2`        | Serial | several              | 80 % of RAM          | `amd64-linux`, `aarch64-linux`, `aarch64-osx`, `amd64-windows`, `x86_64-osx` |
+| `oracle`    | Oracle GraalVM | `-O3`        | Serial | several              | 80 % of RAM          | `amd64-linux`, `aarch64-linux`, `aarch64-osx`, `amd64-windows`               |
+| `oracle-g1` | Oracle GraalVM | `-O3`        | G1     | one                  | 25 % of RAM          | `amd64-linux`, `aarch64-linux`, `aarch64-osx`                                |
 
-For example, `graal-native-sdk-<version>-amd64-linux-oracle.zip` and
-`graal-native-sdk-<version>-aarch64-osx-oracle-g1.zip`; the classifier in the Maven repository is the platform and the
-variant (`amd64-linux-oracle`). The debug, static C runtime, static library and iOS archives have no variants. Oracle
-GraalVM has no macOS x64 build, so there is no macOS x64 variant and no XCFramework. For .NET, the packages
-[DxFeed.Graal.Native.Oracle](https://www.nuget.org/packages/DxFeed.Graal.Native.Oracle) and
-[DxFeed.Graal.Native.Oracle.G1](https://www.nuget.org/packages/DxFeed.Graal.Native.Oracle.G1) replace
-`DxFeed.Graal.Native` of the same version.
+For example, `graal-native-sdk-<version>-amd64-linux-compact.zip`, `graal-native-sdk-<version>-amd64-linux-oracle.zip`
+and `graal-native-sdk-<version>-aarch64-osx-oracle-g1.zip`; the classifier in the Maven repository is the platform and
+the variant (`amd64-linux-oracle`). The debug, static C runtime, static library and iOS archives have no variants, and
+no variant has an XCFramework. `compact` is built for macOS x64 with the GraalVM CE of the regular macOS x64 library
+(GraalVM for JDK 25.0.1, see below); Oracle GraalVM has no macOS x64 build, so there is no Oracle variant for macOS x64.
+
+The `compact` library is about 55 MB instead of 94 MB on Linux, Windows and macOS arm64, and spends more CPU per event:
+against it, the regular library publishes 7-32% more events per second in the C NetTest and spends 14-21% less CPU per
+received event on Windows and macOS (see the release notes of 3.21.0). On macOS x64 the two libraries are about the
+same size (66-68 MB), and no speed-up of the regular one is expected there. For .NET:
+
+| Package                                                                                       | Libraries              |
+|-----------------------------------------------------------------------------------------------|------------------------|
+| [DxFeed.Graal.Native](https://www.nuget.org/packages/DxFeed.Graal.Native)                     | `compact`              |
+| [DxFeed.Graal.Native.O3](https://www.nuget.org/packages/DxFeed.Graal.Native.O3)               | regular (since 3.21.0) |
+| [DxFeed.Graal.Native.Oracle](https://www.nuget.org/packages/DxFeed.Graal.Native.Oracle)       | `oracle`               |
+| [DxFeed.Graal.Native.Oracle.G1](https://www.nuget.org/packages/DxFeed.Graal.Native.Oracle.G1) | `oracle-g1`            |
+
+`DxFeed.Graal.Net` depends on `DxFeed.Graal.Native`; each of the other packages replaces it with the same version (its
+README shows how: `ExcludeAssets="all"` on `DxFeed.Graal.Native`).
 
 **One isolate per process in `oracle-g1`.** A second `graal_create_isolate`, or one after `graal_tear_down_isolate`,
 aborts the process. Create one isolate and keep it for the lifetime of the process.
@@ -245,7 +262,7 @@ call. Other wrong options fail `graal_create_isolate` as in the other variants.
 
 `docs/graal-native-sdk-build-info.properties` of an archive records the variant and what native-image resolved for it.
 
-**License.** The libraries of the variants are built with Oracle GraalVM and contain its runtime, which is distributed
+**License.** The libraries of the Oracle variants are built with Oracle GraalVM and contain its runtime, which is distributed
 under the [GraalVM Free Terms and Conditions](https://www.oracle.com/downloads/licenses/graal-free-license.html); the
 code of the SDK stays under MPL-2.0.
 
@@ -1283,12 +1300,16 @@ builds the library of the current platform in `target/native-image` and its arch
   `integration-test` or a later one (`verify` checks the archives), the same build packs the image object into the
   static library of the SDK, the archive `amd64-windows-static-lib` (`amd64-windows-debug-static-lib`), see
   [Windows archives](#windows-archives).
-- `-Dsdk.variant=oracle` with `JAVA_HOME` at Oracle GraalVM of the `graalvm.version` of `pom.xml`: the build variant
+- `-Dsdk.variant=compact` with `JAVA_HOME` at GraalVM CE (the GraalVM of the regular build of the platform): the build
+  variant `compact`, `-O2` and the Serial GC, the archive `<platform>-compact` (`amd64-linux`, `aarch64-linux`,
+  `aarch64-osx`, `amd64-windows`, `x86_64-osx`), the libraries of the `DxFeed.Graal.Native` NuGet package.
+  `-Dsdk.variant=oracle` with `JAVA_HOME` at Oracle GraalVM of the `graalvm.version` of `pom.xml`: the build variant
   `oracle`, `-O3` and the Serial GC, the archive `<platform>-oracle` (`amd64-linux`, `aarch64-linux`, `aarch64-osx`,
   `amd64-windows`). `-Dsdk.variant=oracle-g1`: `-O3` and the G1 GC, the archive `<platform>-oracle-g1` (`amd64-linux`,
   `aarch64-linux`, `aarch64-osx`); G1 supports one isolate per process, so its tests are run with
-  `ctest -LE multi-isolate`. The build fails on another GraalVM or platform, with `-P buildDebug` or
-  `-DwindowsStaticRuntime=true`, and when native-image did not resolve the level or the GC of the variant (the
+  `ctest -LE multi-isolate`. The build fails on another GraalVM (its `release` file: `IMPLEMENTOR` for `compact`, also
+  `GRAALVM_VERSION` for the Oracle variants) or platform, with `-P buildDebug` or `-DwindowsStaticRuntime=true`, and
+  when native-image did not resolve the level, the GC or the GraalVM vendor of the variant (the
   `docs/graal-native-sdk-build-info.properties` of the archive).
 - `-Dmarch=<level>` (`compatibility` by default) and `-Dgraalvm.version=<version>`: the CPU level and the GraalVM of a
   benchmark archive, see [Build variants](#build-variants);
@@ -1401,11 +1422,14 @@ the one before it succeeds:
 1. Run "Release (Major.Minor.Patch[-rcN])" with `env.RELEASE_VERSION` (`3.14.0`, `3.14.0-rc1`), or "Release The Next
    Patch\RC", which releases the version of `pom.xml` without `-SNAPSHOT` (`3.13.1-SNAPSHOT`: `3.13.1`). It tags the
    version and deploys the Linux x64 archives and the C API documentation.
-2. "Build & Deploy [All]" builds and deploys the archives of the other platforms and the XCFramework from the tag.
-3. "Pack NuGet" packs the `DxFeed.Graal.Native` package.
-4. "Publish GitHub Release" pushes `main` and the tag to GitHub, publishes the release with the archives, the package,
+2. "Build & Deploy [All]" builds and deploys the archives of the other platforms, the XCFramework and the `compact`
+   archives from the tag (the release needs all of them), and the Oracle variants, deployed when their switch is on (see
+   [.teamcity/README.MD](.teamcity/README.MD#build-variants)).
+3. "Pack NuGet" packs the `DxFeed.Graal.Native` package from the `compact` archives, `DxFeed.Graal.Native.O3` from the
+   regular archives and the packages of the Oracle variants whose archives are all deployed.
+4. "Publish GitHub Release" pushes `main` and the tag to GitHub, publishes the release with the archives, the packages,
    the SBOM of each archive with a library except the XCFramework (from its `docs/`; an archive without one fails the
-   build), `SHA256SUMS` of these files and the notes of the version from `ReleaseNotes.md`, and publishes the package to
+   build), `SHA256SUMS` of these files and the notes of the version from `ReleaseNotes.md`, and publishes the packages to
    nuget.org with a GitHub Actions workflow (see [Creating and Publishing NuGet Package](.teamcity/README.MD#creating-and-publishing-nuget-package)).
 5. After it, "Release in Jira" releases the Jira version of the SDK and resolves its tickets (see
    [Releasing the SDK in Jira](.teamcity/README.MD#releasing-the-sdk-in-jira); a pre-release changes nothing there),
@@ -1439,7 +1463,7 @@ GraalVM fixes a vulnerability:
    use.
 2. Update the GraalVM: `graalvm.version` in `pom.xml` and `env.GRAALVM_VERSION` in `.teamcity/settings.kts`, then rebuild
    the GraalVM images of the CI (the TeamCity builds that build `.teamcity/docker/graalvm-*.Dockerfile`), once more
-   with `env.GRAALVM_VERSION=oracle-<version>` for the images of the Oracle GraalVM variants (see "Build Variants (Oracle GraalVM)" in
+   with `env.GRAALVM_VERSION=oracle-<version>` for the images of the Oracle GraalVM variants (see "Build Variants" in
    [.teamcity/README.MD](.teamcity/README.MD)). Check whether a newer GraalVM exists for macOS x64
    (`env.GRAALVM_VERSION_MACOS_X64`).
 3. Release within 30 days of the GraalVM release, at once when a fixed vulnerability affects the libraries. The release
