@@ -1,5 +1,3 @@
-## v3.21.0-rc1
-
 * **\[MDAPI-643]\[GRAAL]** The regular libraries of Linux, Windows and macOS (with the static C runtime and static
   library archives of Windows) are built at `-O3` instead of the default `-O2` of native-image. Against v3.20.0, the C
   NetTest publishes 32% more events per second on Windows x64, 20% on macOS arm64 and 7% on Linux x64 (17-24% less CPU
@@ -26,6 +24,17 @@
     `DxFeed.Graal.Native`, the dependency of `DxFeed.Graal.Net`, now has the `compact` libraries, so its size stays as
     before; the new package `DxFeed.Graal.Native.O3` has the regular `-O3` libraries of all five platforms and replaces
     it like `DxFeed.Graal.Native.Oracle` (`ExcludeAssets="all"` on `DxFeed.Graal.Native`, the same version).
+* **\[MDAPI-708]\[GRAAL]** The new QDS tool `record` (`Qds help record`) records the data of a subscription into a tape
+  without losses: `qds record <address> <records> <symbols> -c stream -t <file>`. It writes on the reading thread of the
+  connection with the tape writer of the SDK, so a tape that falls behind makes the source wait instead of dropping
+  records, as `connect -t` does when the buffer of its endpoint is full. It writes binary and text tapes (no `.gz`,
+  `.zip` or split files) and the records of the default scheme that the writer has (a pattern leaves out Message and
+  Configuration with a warning); the run ends when a `file:` source ends, after `--stop-after <period>`, or with the
+  exit code 1 when the tape fails. Not on iOS. The description of `dxfg_v4_Tools_main` now explains the buffer of
+  `connect` (the system property `com.devexperts.qd.impl.matrix.Agent.MaxBufferSize`, about 250-350 bytes per buffered
+  record), `dump -t` and `record` for tapes without losses, and that the source must not drop records either.
+  * The tape writer no longer crashes when a text tape cannot be created (e.g. in a missing directory): the open fails
+    with the error of the file, as for a binary tape.
 
 ### For integrators
 
@@ -35,6 +44,9 @@
 * NuGet: `DxFeed.Graal.Native` keeps its size and speed (the `compact` libraries). For the faster `-O3` libraries,
   reference `DxFeed.Graal.Native.O3` of the same version and exclude the assets of `DxFeed.Graal.Native` (see the README
   of the package); a project that gets both packages fails the build with an error that names them.
+* To record a feed into a tape without losses, use `qds record ... -c stream -t <file>` instead of `qds connect ... -t`,
+  or `qds dump <address> -t <file>` for what a source sends; with `connect -t`, check the log for "Stream buffer
+  overflow".
 
 ## v3.20.0
 

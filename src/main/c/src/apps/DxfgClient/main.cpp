@@ -77,6 +77,7 @@ Examples:
     DxfgClient Qds help
     DxfgClient qds connect demo.dxfeed.com:7300 Quote AAPL
     DxfgClient qds -Ddxfeed.aggregationPeriod=1s connect demo.dxfeed.com:7300 Quote,TimeAndSale AAPL,IBM,/BTCUSD:CXBINA
+    DxfgClient qds record demo.dxfeed.com:7300 TimeAndSale AAPL,IBM -c stream -t tape.qds --stop-after 1m
 )";
 
     std::cout << usage << std::endl;
@@ -187,7 +188,9 @@ int main(int argc, char *argv[]) {
                                   "Qds [<properties>] <options>",
                                   {"Qds help", "qds connect %defaultAddress% Quote AAPL",
                                    "qds -Ddxfeed.aggregationPeriod=1s connect %defaultAddress% Quote,TimeAndSale "
-                                   "%defaultSymbols%,/BTCUSD:CXBINA"},
+                                   "%defaultSymbols%,/BTCUSD:CXBINA",
+                                   "qds record %defaultAddress% TimeAndSale %defaultSymbols% -c stream -t tape.qds "
+                                   "--stop-after 1m"},
                                   [](const Command & /*self*/, graal_isolatethread_t * /*isolateThread*/,
                                      const std::vector<std::string> &args, const dxfg::CommandsContext & /*context*/) {
                                       dxfg_string_list toolsArgs{};

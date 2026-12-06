@@ -497,6 +497,15 @@ runs one (the `-D` options set system properties).
 | System                     | `SystemPropertiesCase` (`sp`), `LoggingCase` (`l`), `ExceptionCase` (`ex`), `ExecutorBaseOnConcurrentLinkedQueueCase` (`eb`), `FinalizeListenerCase` (`fl`) |
 | QDS tools                  | `Qds`: the QDS tools of the Java API (`DxfgClient qds connect demo.dxfeed.com:7300 Quote AAPL`)                                         |
 
+To record a tape without losses, use `dump -t` for what a source sends (a file, a tape, data pushed to the address)
+and the tool `record` of the SDK for a subscription:
+`DxfgClient qds record demo.dxfeed.com:7300 TimeAndSale AAPL -c stream -t tape.qds --stop-after 1m`. Both write on the
+reading thread of the connection, so a tape that falls behind makes the source wait. `connect -t` writes from the
+buffer of its endpoint and drops the oldest records when the buffer is full. `record` writes with the tape writer of
+the SDK (no `.gz`, `.zip` or split files, not on iOS). The source must not drop records either: a `STREAM_PUBLISHER`
+endpoint, a tape, or a feed server with room for a slow client. The details and the size of the buffer of `connect`
+are in the description of `dxfg_v4_Tools_main` in [dxfg_v4_qds.h](src/main/c/api/dxfg_v4_qds.h).
+
 [NetTest](src/main/c/src/apps/NetTest) publishes generated events at a fixed rate and prints the statistics of the QD
 tool `NetTest p`, for publishing benchmarks over the C API.
 

@@ -556,7 +556,8 @@ int32_t Writer::close() {
 
     const bool discarded = state_ == State::IN_RECORD;
 
-    if (checkIo()) {
+    // A writer whose open failed (release() closes it) has no sink to finish: its buffers do not exist.
+    if (sink_.isOpen() && checkIo()) {
         if (binary_) {
             encoder_.finish();
         } else {

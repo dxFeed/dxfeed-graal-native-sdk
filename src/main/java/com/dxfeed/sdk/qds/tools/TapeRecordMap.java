@@ -1,0 +1,196 @@
+// Copyright (c) 2026 Devexperts LLC.
+// SPDX-License-Identifier: MPL-2.0
+
+package com.dxfeed.sdk.qds.tools;
+
+import com.devexperts.qd.DataField;
+import com.devexperts.qd.DataRecord;
+import com.devexperts.qd.SerialFieldType;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * The map of a QD record to the record of the tape writer: the writer's number of the record and, for each field of the
+ * writer in its order, the field of the QD record cursor that gives its value.
+ *
+ * <p>The scheme of the endpoint must equal the writer's tables (generated from the default scheme of the QD of the
+ * build): the same fields in the same order, with the same serial types. A difference (another scheme, or a QD bump that
+ * the tables missed) fails at start, before the tape is created, with the record and the field named.
+ */
+final class TapeRecordMap {
+
+    /** A field of the cursor read with {@code getInt}. */
+    static final byte INT = 0;
+
+    /** A 64-bit field of the cursor read with {@code getLong} (its second half is a VOID field). */
+    static final byte LONG = 1;
+
+    /** A field of the cursor read with {@code getObj}: a string. */
+    static final byte OBJ = 2;
+
+    /** The scheme tables of the tape writer (the scheme functions of dxfg_v4_tape.h). */
+    interface TapeScheme {
+        /** The number of the record, or -1 when the writer has no record of that name. */
+        int findRecord(String name);
+
+        int fieldCount(int record);
+
+        String fieldName(int record, int field);
+
+        /** The identifier of the QD serial type of the field ({@link SerialFieldType#getId()}). */
+        int serialType(int record, int field);
+    }
+
+    /** The records chosen for the tape and those that a pattern of the record list left out. */
+    static final class Selection {
+        final List<TapeRecordMap> maps;
+        final List<String> leftOut;
+
+        Selection(final List<TapeRecordMap> maps, final List<String> leftOut) {
+            this.maps = Collections.unmodifiableList(maps);
+            this.leftOut = Collections.unmodifiableList(leftOut);
+        }
+    }
+
+    final DataRecord record;
+    final int tapeRecord;
+    // Per field of the writer, without the EventTime and EventSequence of time=field: the kind and the index in the cursor.
+    final byte[] kinds;
+    final int[] indexes;
+    final String[] names;
+
+    private TapeRecordMap(final DataRecord record, final int tapeRecord, final byte[] kinds, final int[] indexes,
+            final String[] names)
+    {
+        this.record = record;
+        this.tapeRecord = tapeRecord;
+        this.kinds = kinds;
+        this.indexes = indexes;
+        this.names = names;
+    }
+
+    int fieldCount() {
+        return kinds.length;
+    }
+
+    /**
+     * Chooses the records for the tape and maps them.
+     *
+     * @param records       the records of the record list
+     * @param explicitNames the names that the record list gives as they are (not through a pattern)
+     * @param scheme        the scheme tables of the writer
+     * @return the maps of the records and the names of the records that a pattern matched but the writer does not have
+     * @throws IllegalArgumentException when a record named explicitly is not in the writer, or a record differs from
+     *                                  the writer's
+     */
+    static Selection select(final DataRecord[] records, final Set<String> explicitNames, final TapeScheme scheme) {
+        final List<TapeRecordMap> maps = new ArrayList<>();
+        final List<String> leftOut = new ArrayList<>();
+
+        for (final DataRecord record : records) {
+            final int tapeRecord = scheme.findRecord(record.getName());
+
+            if (tapeRecord < 0) {
+                if (explicitNames.contains(record.getName())) {
+                    throw new IllegalArgumentException("The tape writer does not support the record "
+                            + record.getName() + " (a field of it has a serial type that the writer does not write)");
+                }
+
+                leftOut.add(record.getName());
+                continue;
+            }
+
+            maps.add(map(record, tapeRecord, scheme));
+        }
+
+        if (maps.isEmpty()) {
+            throw new IllegalArgumentException("No record to write: the record list matches "
+                    + (records.length == 0 ? "no record" : "only records the tape writer does not support: "
+                    + String.join(", ", leftOut)));
+        }
+
+        return new Selection(maps, leftOut);
+    }
+
+    /**
+     * Maps a record to the record of the writer.
+     *
+     * @throws IllegalArgumentException when the fields differ from the writer's
+     */
+    static TapeRecordMap map(final DataRecord record, final int tapeRecord, final TapeScheme scheme) {
+        final List<DataField> fields = new ArrayList<>();
+        final List<Byte> kinds = new ArrayList<>();
+        final List<Integer> indexes = new ArrayList<>();
+
+        for (int i = 0; i < record.getIntFieldCount(); i++) {
+            final DataField field = record.getIntField(i);
+            final SerialFieldType type = field.getSerialType();
+
+            if (type.getId() == SerialFieldType.VOID.getId()) {
+                continue; // the second half of a 64-bit field: no bytes of its own
+            }
+
+            fields.add(field);
+            kinds.add(type.isLong() ? LONG : INT);
+            indexes.add(i);
+        }
+
+        for (int i = 0; i < record.getObjFieldCount(); i++) {
+            fields.add(record.getObjField(i));
+            kinds.add(OBJ);
+            indexes.add(i);
+        }
+
+        final int count = scheme.fieldCount(tapeRecord);
+
+        for (int i = 0; i < Math.max(count, fields.size()); i++) {
+            final String tapeName = i < count ? scheme.fieldName(tapeRecord, i) : null;
+            final DataField field = i < fields.size() ? fields.get(i) : null;
+
+            if (field == null) {
+                throw schemeError(record, "has no field " + tapeName + " (field " + i + " of the tape writer)");
+            }
+
+            if (tapeName == null) {
+                throw schemeError(record, "has the field " + field.getPropertyName()
+                        + " that the tape writer does not have");
+            }
+
+            if (!tapeName.equals(field.getPropertyName())) {
+                throw schemeError(record, "has the field " + field.getPropertyName() + " where the tape writer has "
+                        + tapeName + " (field " + i + ")");
+            }
+
+            final int tapeType = scheme.serialType(tapeRecord, i);
+
+            if (tapeType != field.getSerialType().getId()) {
+                throw schemeError(record, "has the field " + field.getPropertyName() + " of the serial type "
+                        + field.getSerialType() + " where the tape writer has the type " + tapeType);
+            }
+
+            if (kinds.get(i) == OBJ && field.getSerialType().getId() != SerialFieldType.UTF_CHAR_ARRAY.getId()) {
+                throw schemeError(record, "has the object field " + field.getPropertyName() + " of the serial type "
+                        + field.getSerialType() + ", which the tape writer does not take as a string");
+            }
+        }
+
+        final byte[] kindArray = new byte[kinds.size()];
+        final int[] indexArray = new int[indexes.size()];
+        final String[] nameArray = new String[fields.size()];
+
+        for (int i = 0; i < kindArray.length; i++) {
+            kindArray[i] = kinds.get(i);
+            indexArray[i] = indexes.get(i);
+            nameArray[i] = fields.get(i).getPropertyName();
+        }
+
+        return new TapeRecordMap(record, tapeRecord, kindArray, indexArray, nameArray);
+    }
+
+    private static IllegalArgumentException schemeError(final DataRecord record, final String what) {
+        return new IllegalArgumentException("The scheme differs from the tape writer's: the record " + record.getName()
+                + " " + what + ". The writer writes the default dxFeed scheme of the QD of the library");
+    }
+}
