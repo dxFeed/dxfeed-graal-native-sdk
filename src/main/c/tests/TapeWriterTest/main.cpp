@@ -3,7 +3,8 @@
 
 // The tape writer (dxfg_v4_tape.h): C++ code of the library that runs without an isolate. Its scheme functions, the
 // addresses that open a writer, the errors and the life cycle of a writer, the records through the C API with the order
-// of the calls, and a call of the writer next to an entry point of the image in one process.
+// of the calls, a call of the writer next to an entry point of the image in one process, and the QD version in the
+// header of a tape that the QD of the image writes.
 
 #include <doctest.h>
 #include <dxfg_api.h>
@@ -1217,6 +1218,62 @@ TEST_CASE("The writer and the entry points of the image are in one library") {
     // The tape header names the QD of the scheme tables, which is the QD of the image.
     CHECK(std::string(tapeQdVersion) == "QDS-" + std::string(buildQdVersion));
     CHECK(dxfg_v4_String_release(isolate.thread, buildQdVersion) == DXFG_EXECUTE_SUCCESSFULLY);
+}
+
+// MDAPI-710: the QD of the image wrote QDS-3.359+file-UNKNOWN into the header of its tapes on macOS x64.
+TEST_CASE("The QD of the image writes the QD version of the writer into the header of a tape") {
+    const Isolate &isolate = sharedIsolate();
+    const TempDirectory directory("dxfg-tape-writer-test-qd-header");
+    const std::string file = directory.file("qd.txt");
+    const std::string address = "tape:" + file + "[format=text,time=none]";
+    const char *tapeQdVersion = nullptr;
+    dxfg_v4_endpoint_builder_t *builder = nullptr;
+    dxfg_v4_endpoint_t *endpoint = nullptr;
+    dxfg_v4_publisher_t *publisher = nullptr;
+
+    REQUIRE(isolate.thread != nullptr);
+    REQUIRE(dxfg_v4_tape_get_qd_version(&tapeQdVersion) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_DXEndpoint_newBuilder(isolate.thread, &builder) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_DXEndpoint_Builder_withRole(isolate.thread, builder, DXFG_ENDPOINT_ROLE_PUBLISHER) ==
+          DXFG_EXECUTE_SUCCESSFULLY);
+    // Without a subscription a publisher drops its events; the wildcard subscribes the tape to everything.
+    CHECK(dxfg_v4_DXEndpoint_Builder_withProperty(isolate.thread, builder, "dxfeed.wildcard.enable", "true") ==
+          DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_DXEndpoint_Builder_build(isolate.thread, builder, &endpoint) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_JavaObjectHandler_release(isolate.thread, &builder->handler) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(endpoint != nullptr);
+    REQUIRE(dxfg_v4_DXEndpoint_getPublisher(isolate.thread, endpoint, &publisher) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_DXEndpoint_connect(isolate.thread, endpoint, address.c_str()) == DXFG_EXECUTE_SUCCESSFULLY);
+
+    dxfg_v4_quote_t quote{};
+    quote.market_event.event_type.clazz = DXFG_EVENT_QUOTE;
+    quote.market_event.event_symbol = "IBM";
+    quote.bid_price = 1.5;
+
+    dxfg_v4_event_type_t *events[] = {&quote.market_event.event_type};
+    dxfg_v4_event_type_list list{1, events};
+
+    CHECK(dxfg_v4_DXPublisher_publishEvents(isolate.thread, publisher, &list) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_JavaObjectHandler_release(isolate.thread, &publisher->handler) == DXFG_EXECUTE_SUCCESSFULLY);
+    // Waits for the quote to reach the tape and closes it, so the file has everything that QD wrote.
+    CHECK(dxfg_v4_DXEndpoint_awaitProcessed(isolate.thread, endpoint) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_DXEndpoint_closeAndAwaitTermination(isolate.thread, endpoint) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_JavaObjectHandler_release(isolate.thread, &endpoint->handler) == DXFG_EXECUTE_SUCCESSFULLY);
+
+    // The header is the first line, ==DXP3<TAB>type=tape<TAB>version=QDS-3.359<TAB>opt=hs...: the whole value of
+    // version= is compared, so a suffix such as +file-UNKNOWN fails the test.
+    const std::string bytes = readFile(file);
+    const std::string header = bytes.substr(0, bytes.find('\n'));
+    const std::string key = "\tversion=";
+    const auto keyStart = header.find(key);
+
+    CAPTURE(header);
+    REQUIRE(header.rfind("==DXP3\t", 0) == 0);
+    REQUIRE(keyStart != std::string::npos);
+
+    const auto valueStart = keyStart + key.size();
+
+    CHECK(header.substr(valueStart, header.find('\t', valueStart) - valueStart) == std::string(tapeQdVersion));
 }
 
 } // namespace test

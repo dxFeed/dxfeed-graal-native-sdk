@@ -35,6 +35,11 @@
   record), `dump -t` and `record` for tapes without losses, and that the source must not drop records either.
   * The tape writer no longer crashes when a text tape cannot be created (e.g. in a missing directory): the open fails
     with the error of the file, as for a binary tape.
+* **\[MDAPI-710]\[GRAAL]** The QD of the macOS x64 and iOS Simulator x86_64 libraries named itself
+  `QDS-3.359+file-UNKNOWN` instead of `QDS-3.359` in the header of its tapes and in the describe message of its
+  connections, so its tapes differed from those of the other platforms and of the tape writer (`dxfg_v4_tape`). Now it
+  is `QDS-<version>` on every platform. GraalVM for JDK 25.0.1, which builds these libraries, finds a package without
+  classes for any name, and QD took the absent package of `qds-file` for one of another version.
 
 ### For integrators
 
