@@ -18,12 +18,14 @@
 #include "qd_constants.hpp"
 #include "platform.hpp"
 #include "scheme.hpp"
+#include "stop_signals.hpp"
 #include "text_format.hpp"
 #include "writer.hpp"
 
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <csignal>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -2836,4 +2838,49 @@ TEST_CASE("No memory to stage a long string of a text tape: the record fails, an
     CHECK(readText(file) == quoteText(ZERO_QUOTE_LINE) + "==" + EOL);
 }
 
+namespace {
+
+volatile std::sig_atomic_t applicationSignals = 0;
+
+extern "C" void applicationHandler(int signalNumber) {
+    applicationSignals = applicationSignals + 1;
+    // The C runtime of Windows restores the default action before it calls a handler.
+    std::signal(signalNumber, applicationHandler);
+}
+
+} // namespace
+
+TEST_CASE("Stop signals: the first one is stored and the process goes on; the install forgets it") {
+    REQUIRE(qds_record_stop_signals_install() == 0);
+    CHECK(qds_record_stop_signals_received() == 0);
+    CHECK(std::raise(SIGINT) == 0);
+    CHECK(qds_record_stop_signals_received() == SIGINT);
+    qds_record_stop_signals_uninstall();
+    CHECK(qds_record_stop_signals_received() == SIGINT);
+
+    REQUIRE(qds_record_stop_signals_install() == 0);
+    CHECK(qds_record_stop_signals_received() == 0);
+    CHECK(std::raise(SIGTERM) == 0);
+    CHECK(qds_record_stop_signals_received() == SIGTERM);
+    qds_record_stop_signals_uninstall();
+}
+
+TEST_CASE("Stop signals: the uninstall restores the handlers of the application") {
+    const auto previousInt = std::signal(SIGINT, applicationHandler);
+    const auto previousTerm = std::signal(SIGTERM, applicationHandler);
+    REQUIRE(previousInt != SIG_ERR);
+    REQUIRE(previousTerm != SIG_ERR);
+    applicationSignals = 0;
+
+    REQUIRE(qds_record_stop_signals_install() == 0);
+    CHECK(std::raise(SIGINT) == 0);
+    CHECK(applicationSignals == 0);
+    qds_record_stop_signals_uninstall();
+
+    // The handler of the application is back: it gets the signal, and the stop handler stores nothing more.
+    CHECK(std::raise(SIGINT) == 0);
+    CHECK(applicationSignals == 1);
+    CHECK(std::signal(SIGTERM, previousTerm) == applicationHandler);
+    CHECK(std::signal(SIGINT, previousInt) == applicationHandler);
+}
 } // namespace dxfg::tape::test

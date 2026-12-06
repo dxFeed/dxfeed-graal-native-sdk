@@ -5,7 +5,9 @@
 # result of the tools):
 #   CLIENT     the DxfgClient executable (the SDK library lies next to it)
 #   TAPEBENCH  the TapeBench executable, which writes the input tapes with the tape writer of the SDK
-#   NETTEST    the NetTest executable, the socket source of the cases 10 and 11 (optional: the cases are skipped without it)
+#   NETTEST    the NetTest executable, the socket source of the cases 11 to 14 (optional: the cases are skipped without it)
+#   STOP_SIGNAL the QdsStopSignal executable, which sends the stop signals of the cases 10 and 13 (optional: the cases
+#              are skipped without it)
 #   SYMBOLS    the IPF file of the symbols of NetTest
 #   WORK       the directory of the files of the test
 #
@@ -24,13 +26,21 @@
 # 7. The explicit record Message: exit 1, the message names it, no tape file.
 # 8. A tape in a missing directory: exit 1 with the message of the writer.
 # 9. A wrong address: exit 1, an existing file of the tape keeps its content.
-# 10. A tape that fails after a few batches (the test property failAfterBatches) with a socket source and no time limit:
+# 10. A second stop signal while the tool stops (a tape slowed down to 30 s a batch, so the first signal waits for the
+#     batch): the process ends at once, with a non-zero exit code.
+# 11. A tape that fails after a few batches (the test property failAfterBatches) with a socket source and no time limit:
 #     exit 1 with the message, while the source still runs (no hang, no reconnection).
-# 11. --stop-after with a socket source: exit 0 after the limit, records on the tape.
+# 12. --stop-after with a socket source: exit 0 after the limit, records on the tape.
+# 13. A stop signal (SIGINT; Ctrl+Break on Windows) with a socket source: exit 0, and the binary tape, read back by
+#     `dump`, has as many records as the tool reports written.
+# 14. The clone form: two peers, `record` tools themselves, take Trade of IBM,AAPL for 5 s and of AAPL,MSFT for 9 s from
+#     the subscription address. The tape has Trade of these symbols only, each record once (the values of NetTest are
+#     random: a doubled subscription would repeat the line before), a run without IBM at its end, after its peer has
+#     gone; the peers get no data.
 
 cmake_minimum_required(VERSION 3.19)
 
-# The source of the cases 10 and 11, when the script runs itself with PRODUCER_ARGS: NetTest `p` with its stdout
+# The source of the cases 11 to 14, when the script runs itself with PRODUCER_ARGS: NetTest `p` with its stdout
 # discarded, so that it never writes into the pipe to the tool, which exits first.
 if (DEFINED PRODUCER_ARGS)
     execute_process(COMMAND "${NETTEST}" p ${PRODUCER_ARGS} RESULT_VARIABLE producer_result OUTPUT_QUIET
@@ -43,12 +53,27 @@ if (DEFINED PRODUCER_ARGS)
     return()
 endif ()
 
+# A peer of the case 14, when the script runs itself with PEER_ARGS: DxfgClient qds with the arguments, its output in
+# the file PEER_LOG of WORK and its exit code in PEER_LOG.code.
+if (DEFINED PEER_ARGS)
+    execute_process(COMMAND "${CLIENT}" qds ${PEER_ARGS}
+            WORKING_DIRECTORY "${WORK}"
+            RESULT_VARIABLE peer_result
+            OUTPUT_FILE "${WORK}/${PEER_LOG}"
+            ERROR_FILE "${WORK}/${PEER_LOG}"
+            TIMEOUT 60)
+    file(WRITE "${WORK}/${PEER_LOG}.code" "${peer_result}")
+
+    return()
+endif ()
+
 file(REMOVE_RECURSE "${WORK}")
 file(MAKE_DIRECTORY "${WORK}")
 
-# Runs DxfgClient qds with the arguments and sets code and output (stdout and stderr together) in the caller.
+# Runs DxfgClient qds with the arguments and sets code and output (stdout and stderr together) in the caller. The
+# variable launcher of the caller, when set, is the command that runs it (QdsStopSignal and its arguments).
 function(run_qds)
-    execute_process(COMMAND "${CLIENT}" qds ${ARGN}
+    execute_process(COMMAND ${launcher} "${CLIENT}" qds ${ARGN}
             WORKING_DIRECTORY "${WORK}"
             RESULT_VARIABLE result
             OUTPUT_VARIABLE out
@@ -244,6 +269,26 @@ if (NOT kept STREQUAL "the content of an earlier tape\n")
     message(FATAL_ERROR "record from a wrong address changed the existing tape: '${kept}'")
 endif ()
 
+# 10. A second stop signal ends the process while the first one waits for a slow batch (30 s); the clean stop would
+# take until the batch ends.
+if (DEFINED STOP_SIGNAL AND NOT STOP_SIGNAL STREQUAL "")
+    set(launcher "${STOP_SIGNAL}" term 3000 2 1000 60000)
+    run_qds(-Ddxfg.sdk.qds.record.test.batchDelayMicros=30000000 record "${large_input}" "*" all -c stream
+            -t "drain.txt[${text_options}]")
+    unset(launcher)
+    expect_output("Stopping: SIG" "a second stop signal")
+
+    if (code STREQUAL "0" OR code STREQUAL "124" OR code STREQUAL "125")
+        message(FATAL_ERROR "a second stop signal: exit code ${code}, expected the end by the signal")
+    endif ()
+
+    if (NOT output MATCHES "ended ([0-9]+) ms after the first signal" OR CMAKE_MATCH_1 GREATER 10000)
+        message(FATAL_ERROR "a second stop signal did not end the process at once")
+    endif ()
+else ()
+    message("No QdsStopSignal: the cases with stop signals are skipped")
+endif ()
+
 if (NOT DEFINED NETTEST OR NETTEST STREQUAL "")
     message("No NetTest: the cases with a socket source are skipped")
     return()
@@ -262,7 +307,7 @@ function(run_against_source duration)
     execute_process(COMMAND "${CMAKE_COMMAND}" "-DNETTEST=${NETTEST}"
             "-DPRODUCER_ARGS=:${port};-S;5@${SYMBOLS};-r;*/5k;--duration;${duration}"
             -P "${CMAKE_CURRENT_LIST_FILE}"
-            COMMAND "${CLIENT}" qds ${ARGN}
+            COMMAND ${launcher} "${CLIENT}" qds ${ARGN}
             WORKING_DIRECTORY "${WORK}"
             RESULTS_VARIABLE codes
             OUTPUT_VARIABLE out
@@ -276,13 +321,13 @@ function(run_against_source duration)
     set(output "${out}" PARENT_SCOPE)
 endfunction()
 
-# 10. The tape fails in the middle of the run: the tool ends with 1, it does not reconnect or wait for the source.
+# 11. The tape fails in the middle of the run: the tool ends with 1, it does not reconnect or wait for the source.
 run_against_source(12s -Ddxfg.sdk.qds.record.test.failAfterBatches=3 record "${source}" Trade "${symbols}"
         -t "failing.txt[${text_options}]")
 expect_code(1 "record into a failing tape")
 expect_output("The tape failed" "record into a failing tape")
 
-# 11. --stop-after ends a run against a socket source.
+# 12. --stop-after ends a run against a socket source.
 math(EXPR port "${port} + 1")
 set(source "127.0.0.1:${port}[reconnectDelay=200]")
 run_against_source(12s record "${source}" Trade "${symbols}" --stop-after 3s -t "limited.txt[${text_options}]")
@@ -292,4 +337,125 @@ list(LENGTH limited_text limited_written)
 
 if (NOT limited_written GREATER 0)
     message(FATAL_ERROR "record with --stop-after wrote no record")
+endif ()
+
+# 13. A stop signal ends a run against a socket source cleanly: every record that the tool reports is on the tape.
+if (DEFINED STOP_SIGNAL AND NOT STOP_SIGNAL STREQUAL "")
+    math(EXPR port "${port} + 1")
+    set(source "127.0.0.1:${port}[reconnectDelay=200]")
+    set(launcher "${STOP_SIGNAL}" int 5000 1 0 60000)
+    run_against_source(12s record "${source}" Trade "${symbols}" -t "stopped.qds")
+    unset(launcher)
+    expect_code(0 "record stopped by a signal")
+    expect_output("Stopping: SIG" "record stopped by a signal")
+
+    if (NOT output MATCHES "Records written: ([0-9]+) to")
+        message(FATAL_ERROR "record stopped by a signal does not report the records written")
+    endif ()
+
+    set(reported ${CMAKE_MATCH_1})
+    run_qds(dump "file:${WORK}/stopped.qds[speed=max]" -t "stopped.txt[${text_options},saveAs=raw_data]")
+    expect_code(0 "dump of the tape of a stopped record")
+    record_lines("${WORK}/stopped.txt" stopped_text)
+    list(LENGTH stopped_text stopped_written)
+
+    if (NOT stopped_written EQUAL reported OR NOT reported GREATER 0)
+        message(FATAL_ERROR "record stopped by a signal reported ${reported} records, the tape has ${stopped_written}")
+    endif ()
+endif ()
+
+# 14. The clone form: the source, two peers and the tool run together (a pipeline whose stdout nobody reads but the
+# test: the producer and the peers write into files).
+math(EXPR port "${port} + 1")
+math(EXPR subscription_port "${port} + 1")
+set(source "127.0.0.1:${port}[reconnectDelay=200]")
+set(peer_address "127.0.0.1:${subscription_port}[reconnectDelay=200]")
+execute_process(COMMAND "${CMAKE_COMMAND}" "-DNETTEST=${NETTEST}"
+        "-DPRODUCER_ARGS=:${port};-S;5@${SYMBOLS};-r;*/5k;--duration;16s"
+        -P "${CMAKE_CURRENT_LIST_FILE}"
+        COMMAND "${CMAKE_COMMAND}" "-DCLIENT=${CLIENT}" "-DWORK=${WORK}" "-DPEER_LOG=peer-a.log"
+        "-DPEER_ARGS=record;${peer_address};Trade;IBM,AAPL;--stop-after;5s;-t;peer-a.txt[${text_options}]"
+        -P "${CMAKE_CURRENT_LIST_FILE}"
+        COMMAND "${CMAKE_COMMAND}" "-DCLIENT=${CLIENT}" "-DWORK=${WORK}" "-DPEER_LOG=peer-b.log"
+        "-DPEER_ARGS=record;${peer_address};Trade;AAPL,MSFT;--stop-after;9s;-t;peer-b.txt[${text_options}]"
+        -P "${CMAKE_CURRENT_LIST_FILE}"
+        COMMAND "${CLIENT}" qds record "${source}" ":${subscription_port}" --stop-after 12s
+        -t "clone.txt[${text_options}]"
+        WORKING_DIRECTORY "${WORK}"
+        RESULTS_VARIABLE codes
+        OUTPUT_VARIABLE output
+        ERROR_VARIABLE output
+        TIMEOUT 90)
+message("record in the clone form with two peers\nexit codes ${codes}\noutput:\n${output}")
+list(GET codes 3 code)
+expect_code(0 "record in the clone form")
+expect_output("Using subscription address" "record in the clone form")
+
+foreach (peer IN ITEMS a b)
+    file(READ "${WORK}/peer-${peer}.log.code" peer_code)
+    file(READ "${WORK}/peer-${peer}.log" peer_output)
+    message("peer ${peer}: exit code ${peer_code}\n${peer_output}")
+
+    if (NOT peer_code STREQUAL "0" OR NOT peer_output MATCHES "Records written: 0 to")
+        message(FATAL_ERROR "the peer ${peer} of the clone form failed or got data")
+    endif ()
+endforeach ()
+
+record_lines("${WORK}/clone.txt" clone_text)
+list(LENGTH clone_text clone_written)
+set(others "${clone_text}")
+list(FILTER others EXCLUDE REGEX "^Trade\t(IBM|AAPL|MSFT)\t")
+
+if (NOT others STREQUAL "")
+    list(GET others 0 other)
+    message(FATAL_ERROR "the clone form wrote a record that no peer subscribed to: ${other}")
+endif ()
+
+foreach (symbol IN ITEMS IBM AAPL MSFT)
+    set(lines "${clone_text}")
+    list(FILTER lines INCLUDE REGEX "^Trade\t${symbol}\t")
+    list(LENGTH lines count)
+
+    if (count EQUAL 0)
+        message(FATAL_ERROR "the clone form wrote no Trade of ${symbol}")
+    endif ()
+
+    # Two peers of one symbol (AAPL) must not double its records. The ticker contract may deliver a current value
+    # again, so a rare repeat is not an error; a doubled subscription would repeat nearly every line.
+    set(previous "")
+    set(repeats 0)
+
+    foreach (line IN LISTS lines)
+        if (line STREQUAL previous)
+            math(EXPR repeats "${repeats} + 1")
+        endif ()
+
+        set(previous "${line}")
+    endforeach ()
+
+    message("the clone form wrote ${count} Trade of ${symbol}, ${repeats} of them repeat the line before")
+    math(EXPR repeats_limit "${count} / 20")
+
+    if (repeats GREATER repeats_limit)
+        message(FATAL_ERROR "the clone form wrote the records of ${symbol} twice (${repeats} repeats of ${count})")
+    endif ()
+endforeach ()
+
+# After the peer of IBM has gone (5 s), the other peer keeps AAPL and MSFT for 4 s more: the tape ends with a run of
+# them without IBM (about a quarter of that time is enough to tell).
+set(after_ibm 0)
+
+foreach (line IN LISTS clone_text)
+    if (line MATCHES "^Trade\tIBM\t")
+        set(after_ibm 0)
+    else ()
+        math(EXPR after_ibm "${after_ibm} + 1")
+    endif ()
+endforeach ()
+
+message("the clone form wrote ${clone_written} records, ${after_ibm} after the last IBM")
+
+if (after_ibm LESS 100)
+    message(FATAL_ERROR "the clone form wrote IBM until its end (${after_ibm} records after the last one), after the "
+            "peer of IBM had gone")
 endif ()

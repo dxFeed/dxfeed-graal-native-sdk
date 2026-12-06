@@ -79,8 +79,16 @@ int32_t dxfg_v4_Tools_parseSymbols(graal_isolatethread_t *thread, const char* sy
  *   `time` and `saveAs=raw_data`, and the records of the default scheme that the writer has, without `.gz`, `.zip`
  *   or split files. A record pattern leaves out the records that the writer does not have (Message, Configuration)
  *   with a warning; an explicit one is an error. The run ends when the sources end (a `file:` source), after
- *   `--stop-after <period>`, or with the exit code 1 when the tape fails. A library without the tape writer (iOS)
- *   refuses the tool at start.
+ *   `--stop-after <period>`, on Ctrl+C or SIGTERM (Ctrl+Break too on Windows), or with the exit code 1 when the tape
+ *   fails; except on a tape failure the tape is drained and closed, and the exit code is 0. A second Ctrl+C or SIGTERM
+ *   while it stops ends the process at once. The clone form `record <address> <subscription-address> -t <file>`
+ *   takes the subscription from the peers that connect to the subscription address, as `connect` does: it records
+ *   the union of their subscription, of the collectors of `-c`, follows its changes, and sends the peers no data. A
+ *   library without the tape writer (iOS) refuses the tool at start.
+ *
+ *   While `record` runs, the library has its own handler of SIGINT, SIGTERM and, on Windows, SIGBREAK, for the whole
+ *   process: it takes these signals over from the handlers of the application (of a Go or .NET host too) and gives
+ *   them back when the run ends. A signal that the process ignores stays ignored.
  *
  * The source must not drop either, or the loss only moves to it: record from a `STREAM_PUBLISHER` endpoint, a tape or
  * a file, or a feed server that has room for a slow client. A slow tape makes the source wait.

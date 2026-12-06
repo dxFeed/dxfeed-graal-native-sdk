@@ -12,10 +12,12 @@ import com.devexperts.qd.SymbolCodec;
 import com.devexperts.qd.kit.SymbolSetFilter;
 import com.devexperts.qd.ng.RecordBuffer;
 import com.devexperts.qd.ng.RecordMode;
+import com.devexperts.qd.qtp.AgentAdapter;
 import com.devexperts.qd.qtp.MessageConnector;
 import com.devexperts.qd.qtp.MessageConnectors;
 import com.devexperts.qd.qtp.ProtocolOption;
 import com.devexperts.qd.qtp.QDEndpoint;
+import com.devexperts.qd.stats.QDStats;
 import com.devexperts.qd.tools.AbstractTool;
 import com.devexperts.qd.tools.BadToolParametersException;
 import com.devexperts.qd.tools.Option;
@@ -35,6 +37,7 @@ import com.devexperts.util.TimeFormat;
 import com.devexperts.util.TimePeriod;
 import java.io.Closeable;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -43,6 +46,10 @@ import java.util.Set;
  * The {@code record} tool of {@code Qds}: records a tape without losses. Unlike {@code connect -t}, no agent buffer
  * sits between the connection and the tape: the records are written on the reading thread of the connection by the
  * tape writer of the library, so a tape that cannot keep up slows the reading instead of dropping records.
+ *
+ * <p>The clone form ({@code <address> <subscription-address>}) takes the subscription from the peers that connect to
+ * the subscription address, as {@code connect} does: their union is written and follows their changes, and the peers
+ * get no data.
  */
 @ToolSummary(
         info = "Records the data of the specified address(es) into a tape without losses. Unlike connect -t, no "
@@ -50,16 +57,23 @@ import java.util.Set;
                 + "are read, and when the tape cannot keep up, the reading waits (the source sees a slow consumer). "
                 + "The tape writer of the library writes the tape: binary or text, without .gz, .zip and split "
                 + "files. Use -c stream to record every event of a stream (the default ticker collector "
-                + "subscribes with the ticker contract, which the source conflates).",
+                + "subscribes with the ticker contract, which the source conflates). With a subscription address "
+                + "instead of records and symbols, it records the union of the subscription of the peers that "
+                + "connect there and follows its changes; the peers get no data. Ctrl+C or SIGTERM stops it: the "
+                + "tape is drained and closed (exit code 0); a second one ends the process at once.",
         argString = {
-                "<address> <records> <symbols> [<date-time>]"
+                "<address> <records> <symbols> [<date-time>]",
+                "<address> <subscription-address>"
         },
         arguments = {
-                "<address>   -- address to connect for data (see @link{address})",
-                "<records>   -- record names pattern (see @link{filters}); a pattern leaves out the records that the "
-                        + "tape writer does not support, with a warning",
-                "<symbols>   -- comma-separated list of symbols, or \"all\" for a wildcard subscription",
-                "<date-time> -- date and time for history subscription in standard format (see @link{time format})."
+                "<address>              -- address to connect for data (see @link{address})",
+                "<subscription-address> -- address to take the subscription from: the union of the subscription of "
+                        + "its peers, of the collectors of -c, for the records that the tape writer supports",
+                "<records>              -- record names pattern (see @link{filters}); a pattern leaves out the "
+                        + "records that the tape writer does not support, with a warning",
+                "<symbols>              -- comma-separated list of symbols, or \"all\" for a wildcard subscription",
+                "<date-time>            -- date and time for history subscription in standard format "
+                        + "(see @link{time format})."
         }
 )
 public class Record extends AbstractTool {
@@ -91,7 +105,7 @@ public class Record extends AbstractTool {
             noArguments();
         }
 
-        if (args.length < 3 || args.length > 5) {
+        if (args.length < 2 || args.length > 5) {
             wrongNumberOfArguments();
         }
 
@@ -106,45 +120,64 @@ public class Record extends AbstractTool {
             throw new BadToolParametersException("Cannot record: " + unavailable);
         }
 
+        final boolean cloneSubscription = args.length == 2;
         final String address = args[0];
-        final String recordList = args[1];
-        final String symbolList = args[2];
-        String dateTime = args.length > 3 ? args[3] : null;
-
-        if (args.length > 4) {
-            dateTime += "-" + args[4];
-        }
-
         endpoint = collector.createEndpoint(name.getName());
         final DataScheme scheme = endpoint.getScheme();
-        final DataRecord[] records = Tools.parseRecords(recordList, scheme);
-        final String[] symbols = Tools.parseSymbols(symbolList, scheme);
-        final long millis = dateTime == null ? 0 : TimeFormat.DEFAULT.parse(dateTime).getTime();
+        final String recordList = cloneSubscription ? null : args[1];
+        final String symbolList = cloneSubscription ? null : args[2];
+        final DataRecord[] records = cloneSubscription ? allRecords(scheme) : Tools.parseRecords(recordList, scheme);
 
         // The records and the scheme are checked before the tape is created.
         final TapeRecordMap.Selection selection;
 
         try {
-            selection = TapeRecordMap.select(records, explicitNames(recordList), TapeWriterNative.scheme());
+            selection = TapeRecordMap.select(records,
+                    cloneSubscription ? Collections.emptySet() : explicitNames(recordList), TapeWriterNative.scheme());
         } catch (final IllegalArgumentException e) {
             throw new BadToolParametersException(e.getMessage());
         }
 
         if (!selection.leftOut.isEmpty()) {
-            log.warn("The record list leaves out the records that the tape writer does not support: "
-                    + String.join(", ", selection.leftOut));
+            final String leftOut = String.join(", ", selection.leftOut);
+
+            if (cloneSubscription) {
+                log.info("The tape writer does not support, and the tape leaves out: " + leftOut);
+            } else {
+                log.warn("The record list leaves out the records that the tape writer does not support: " + leftOut);
+            }
         }
 
-        // The address is parsed before the tape is created: a wrong address must not truncate an existing tape file.
+        // The addresses are parsed before the tape is created: a wrong one must not truncate an existing tape file.
         final RecordingAdapter.Factory factory = new RecordingAdapter.Factory(endpoint);
         final List<MessageConnector> connectors =
                 MessageConnectors.createMessageConnectors(factory, address, endpoint.getRootStats());
-        subscribe(records(selection), symbols, millis);
+        final List<MessageConnector> subscriptionConnectors;
+        final QDFilter symbolFilter;
+
+        if (cloneSubscription) {
+            // The agents of the peers get no data: the data of the address goes to the tape, not to the collectors.
+            subscriptionConnectors = MessageConnectors.createMessageConnectors(
+                    new AgentAdapter.Factory(endpoint, null), args[1], QDStats.VOID);
+            symbolFilter = null;
+        } else {
+            String dateTime = args.length > 3 ? args[3] : null;
+
+            if (args.length > 4) {
+                dateTime += "-" + args[4];
+            }
+
+            final String[] symbols = Tools.parseSymbols(symbolList, scheme);
+            final long millis = dateTime == null ? 0 : TimeFormat.DEFAULT.parse(dateTime).getTime();
+            subscriptionConnectors = Collections.emptyList();
+            symbolFilter = symbolFilter(symbolList, symbols, scheme);
+            subscribe(records(selection), symbols, millis);
+        }
 
         final TapeSink sink;
 
         try {
-            sink = TapeSink.open(tape.getValue(), scheme, selection, symbolFilter(symbolList, symbols, scheme),
+            sink = TapeSink.open(tape.getValue(), scheme, selection, symbolFilter,
                     () -> {
                         if (lifetime != null) {
                             lifetime.wake();
@@ -158,11 +191,18 @@ public class Record extends AbstractTool {
         try {
             factory.setSink(sink);
             log.info("Recording " + LogUtil.hideCredentials(address) + " into " + tape.getValue());
-            lifetime = new RecordLifetime(endpoint, sink, factory, stopAfterMillis,
+            lifetime = new RecordLifetime(endpoint, sink, factory, subscriptionConnectors, stopAfterMillis,
                     stat.isSet() ? stat.getValue().getTime() : 0);
             endpoint.addConnectors(connectors).startConnectors();
+
+            if (cloneSubscription) {
+                log.info("Using subscription address " + LogUtil.hideCredentials(args[1]));
+                MessageConnectors.startMessageConnectors(subscriptionConnectors);
+            }
+
             lifetime.start(connectors);
         } catch (final RuntimeException | Error e) {
+            MessageConnectors.stopMessageConnectors(subscriptionConnectors);
             sink.close();
             throw e;
         }
@@ -209,6 +249,16 @@ public class Record extends AbstractTool {
         }
 
         return SymbolSetFilter.valueOf(symbolList, scheme);
+    }
+
+    private static DataRecord[] allRecords(final DataScheme scheme) {
+        final DataRecord[] records = new DataRecord[scheme.getRecordCount()];
+
+        for (int i = 0; i < records.length; i++) {
+            records[i] = scheme.getRecord(i);
+        }
+
+        return records;
     }
 
     private static DataRecord[] records(final TapeRecordMap.Selection selection) {

@@ -503,8 +503,11 @@ and the tool `record` of the SDK for a subscription:
 reading thread of the connection, so a tape that falls behind makes the source wait. `connect -t` writes from the
 buffer of its endpoint and drops the oldest records when the buffer is full. `record` writes with the tape writer of
 the SDK (no `.gz`, `.zip` or split files, not on iOS). The source must not drop records either: a `STREAM_PUBLISHER`
-endpoint, a tape, or a feed server with room for a slow client. The details and the size of the buffer of `connect`
-are in the description of `dxfg_v4_Tools_main` in [dxfg_v4_qds.h](src/main/c/api/dxfg_v4_qds.h).
+endpoint, a tape, or a feed server with room for a slow client. Ctrl+C or SIGTERM stops `record` cleanly: the tape is
+drained and closed, and the exit code is 0; a second one ends the process at once. The clone form
+`DxfgClient qds record <address> :7701 -t tape.qds` records the subscription of the peers that connect to `:7701` and
+sends them no data. The details and the size of the buffer of `connect` are in the description of `dxfg_v4_Tools_main`
+in [dxfg_v4_qds.h](src/main/c/api/dxfg_v4_qds.h).
 
 [NetTest](src/main/c/src/apps/NetTest) publishes generated events at a fixed rate and prints the statistics of the QD
 tool `NetTest p`, for publishing benchmarks over the C API.

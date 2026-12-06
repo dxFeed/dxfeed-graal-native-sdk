@@ -235,8 +235,17 @@ final class TapeSink {
         if (error == null) {
             recordsWritten += count;
 
-            if (batchDelayNanos > 0) {
-                LockSupport.parkNanos(batchDelayNanos);
+            // A slow disk: the whole delay, whatever interrupts the thread (the connector does when it stops).
+            final long delayEnd = System.nanoTime() + batchDelayNanos;
+            boolean interrupted = false;
+
+            for (long left = batchDelayNanos; left > 0; left = delayEnd - System.nanoTime()) {
+                LockSupport.parkNanos(left);
+                interrupted |= Thread.interrupted();
+            }
+
+            if (interrupted) {
+                Thread.currentThread().interrupt();
             }
 
             if (failAfterBatches > 0 && batches >= failAfterBatches) {

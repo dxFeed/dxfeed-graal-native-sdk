@@ -7,11 +7,17 @@
 
 message(STATUS "Test QdsRecordProcess")
 
+# The helper that sends the stop signals (Ctrl+Break on Windows, SIGINT or SIGTERM elsewhere) to the tool.
+add_executable(QdsStopSignal stop_signal.cpp)
+set_target_properties(QdsStopSignal PROPERTIES ${DEFAULT_PROJECT_OPTIONS} FOLDER "${IDE_FOLDER}")
+target_compile_options(QdsStopSignal PRIVATE ${DEFAULT_COMPILE_OPTIONS})
+
 add_test(NAME QdsRecordProcess
         COMMAND ${CMAKE_COMMAND}
         "-DCLIENT=$<TARGET_FILE:DxfgClient>"
         "-DTAPEBENCH=$<TARGET_FILE:TapeBench>"
         "-DNETTEST=$<TARGET_FILE:NetTest>"
+        "-DSTOP_SIGNAL=$<TARGET_FILE:QdsStopSignal>"
         "-DSYMBOLS=${CMAKE_CURRENT_SOURCE_DIR}/../NetTestTest/symbols.ipf"
         "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/QdsRecordProcess"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/QdsRecordProcess.cmake")
