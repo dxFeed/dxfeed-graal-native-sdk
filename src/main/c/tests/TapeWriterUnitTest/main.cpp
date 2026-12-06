@@ -1658,6 +1658,17 @@ TEST_CASE("The cached offset of the local zone at the changes of daylight saving
     checkZoneRange(&textFormat::localZoneOffset, AUTUMN - 1801, AUTUMN + 1800);
 }
 
+// After the case above: the text encoder of the writer loads the time zone of the C runtime, and on Windows a load
+// without TZ before that case changes how the C runtime later converts the times of EST5EDT at the change to DST.
+TEST_CASE("A text tape that cannot be created: the writer is released without finishing its sink") {
+    ScopedTimeZone zone("XXX3:30");
+    TempDirectory directory("open-text");
+    std::string message;
+
+    CHECK(openError(directory.file("missing/tape.txt[format=text]"), message) == DXFG_V4_TAPE_ERROR_IO);
+    CHECK(contains(message, "Cannot create the file"));
+}
+
 TEST_CASE("The local time zone of the C runtime, also out of the times it converts") {
     ScopedTimeZone zone("XXX3:30");
 

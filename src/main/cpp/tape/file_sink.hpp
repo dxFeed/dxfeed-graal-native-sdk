@@ -74,6 +74,11 @@ class FileSink {
     /// enough bytes have gathered or some time has passed since the last hand-over. Never waits.
     void endBatch();
 
+    /// Whether the sink is open: open() succeeded and close() has not been called.
+    bool isOpen() const {
+        return open_;
+    }
+
     /// Whether the file thread has failed; read without a lock.
     bool failed() const {
         return loadRelaxed(&failed_) != 0;

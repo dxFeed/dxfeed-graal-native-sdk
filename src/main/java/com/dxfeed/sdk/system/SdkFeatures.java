@@ -91,7 +91,14 @@ public final class SdkFeatures {
      */
     public static final String TAPE_WRITER = "tape_writer";
 
-    private static final Set<String> FEATURES = features(!Boolean.getBoolean(TAPE_WRITER_SKIP_PROPERTY));
+    /**
+     * Whether the library has the tape writer linked in: {@code false} when it is built without it (see
+     * {@link #TAPE_WRITER_SKIP_PROPERTY}). A constant of the build, so the Java calls of the writer are not compiled
+     * into a library without it and do not reach its link.
+     */
+    public static final boolean TAPE_WRITER_LINKED = !Boolean.getBoolean(TAPE_WRITER_SKIP_PROPERTY);
+
+    private static final Set<String> FEATURES = features(TAPE_WRITER_LINKED);
 
     private SdkFeatures() {
     }
