@@ -217,10 +217,14 @@ One-time setup:
    binary for the check of the C API documentation (`docker/docs-check-linux-x64.Dockerfile`; the version and the SHA-256
    of the release archive are `Doxygen` in `Common.kt`). Run it again when the Dockerfile changes, and right after a new
    Doxygen version gets to `main`: the image of a new version has a new tag, which the check finds only once it is built.
-3. To block merging a pull request until the builds succeed, enable the `Minimum successful builds` merge check in the
-   settings of the repository in Bitbucket with 3 builds: `Test [Linux, x64]`, `Test [macOS, arm64]` and
-   `Test [Windows, x64]`; 4 with `Test [macOS, x64]` once it is green on `main`. Add a new build to the check only after
-   its first run on `main` is green. While the macOS or Windows agents are unavailable, the pull requests wait for them.
+3. To block merging a pull request until the builds succeed, add a condition under Required builds in the settings of
+   the repository in Bitbucket for the target branch `main` with the build keys of `Test [Linux, x64]`,
+   `Test [macOS, arm64]`, `Test [Windows, x64]` and `Test [macOS, x64]`: `Mdapi_DxfeedGraalNativeSdk_TestForLinux`,
+   `Mdapi_DxfeedGraalNativeSdk_TestForMacOS`, `Mdapi_DxfeedGraalNativeSdk_TestForWindows` and
+   `Mdapi_DxfeedGraalNativeSdk_TestForMacOSX64` (TeamCity publishes the status of a build under the ID of its
+   configuration). Each of them must succeed on the latest commit of the pull request. Add a new build to the condition
+   only after its first run on `main` is green. While the macOS or Windows agents are unavailable, the pull requests
+   wait for them; a failed build is rerun in TeamCity.
 
 The same locally (after `mvn clean package` in the Linux build image):
 
