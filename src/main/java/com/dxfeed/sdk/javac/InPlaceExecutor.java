@@ -4,6 +4,7 @@
 package com.dxfeed.sdk.javac;
 
 import com.devexperts.logging.Logging;
+import com.dxfeed.sdk.common.CredentialMasker;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -52,7 +53,8 @@ public final class InPlaceExecutor implements Executor {
             try {
                 task.run();
             } catch (final RuntimeException e) {
-                log.error("A task of the in-place executor failed", e);
+                // The text, masked, instead of the throwable: the log handlers print the throwable as is.
+                log.error("A task of the in-place executor failed: " + CredentialMasker.maskedStackTrace(e));
             }
         }
     }

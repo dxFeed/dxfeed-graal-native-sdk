@@ -336,12 +336,13 @@ int32_t dxfg_v4_MessageConnector_getKind(graal_isolatethread_t *thread, dxfg_v4_
                                          DXFG_OUT int32_t *kind);
 
 /**
- * @brief Returns the address a message connector was configured with (e.g. `127.0.0.1:7300`), the user and the
- * password masked as in QD's log.
+ * @brief Returns the address a message connector was configured with (e.g. `127.0.0.1:7300`), the credentials masked
+ * as in the texts of an exception (see dxfg_exception_t). Before 3.21.0 only the user and the password were masked, as
+ * in QD's log.
  *
  * A server socket connector of the address `:7400` returns `*:7400`.
  *
- * Java: `MessageConnector.getAddress()`, `LogUtil.hideCredentials(Object)`.
+ * Java: `MessageConnector.getAddress()`, `LogUtil.hideCredentials(Object)` and the masking of the SDK.
  *
  * @param[in] thread The current GraalVM Isolate's thread.
  * @param[in] connector The connector; must not be NULL.

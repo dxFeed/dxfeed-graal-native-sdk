@@ -61,6 +61,7 @@ public class LoggingNative {
                 try {
                     var nativeThreadName = NativeUtils.MAPPER_STRING.toNative(threadName);
                     var nativeLoggerName = NativeUtils.MAPPER_STRING.toNative(loggerName);
+                    // The texts come masked from InterceptableLogging; the exception is masked by its mapper.
                     var nativeMessage = NativeUtils.MAPPER_STRING.toNative(message);
                     var nativeException = NativeUtils.MAPPER_EXCEPTION.toNative(exception);
                     var nativeFormattedMessage = NativeUtils.MAPPER_STRING.toNative(formattedMessage);

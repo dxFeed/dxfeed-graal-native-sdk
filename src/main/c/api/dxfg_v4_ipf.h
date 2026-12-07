@@ -92,6 +92,9 @@ int32_t dxfg_v4_InstrumentProfileConnection_createConnection(graal_isolatethread
  *
  * Java: `InstrumentProfileConnection.getAddress()`.
  *
+ * Unlike the address of a message connector, it is not masked: the user and the password of a URL stay as they were
+ * given. Do not log it as is.
+ *
  * @param[in] thread The current GraalVM Isolate's thread.
  * @param[in] connection The connection handle.
  * @param[out] address The pointer to the variable that receives the address (a UTF-8 string; release it with

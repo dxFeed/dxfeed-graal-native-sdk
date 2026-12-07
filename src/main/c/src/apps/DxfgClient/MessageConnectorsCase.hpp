@@ -136,8 +136,9 @@ inline Command messageConnectorsCase{
         }
 
         if (dxfg_v4_DXEndpoint_connect(isolateThread, endpoint, address.c_str()) != DXFG_EXECUTE_SUCCESSFULLY) {
-            // E.g. a malformed address: the endpoint has no connectors.
-            printf("The connect to %s failed\n", address.c_str());
+            // E.g. a malformed address: the endpoint has no connectors. The address is not printed, since it may hold
+            // credentials; the exception has it with the credentials masked.
+            puts("The connect failed");
             getException(isolateThread);
         }
 

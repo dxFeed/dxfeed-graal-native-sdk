@@ -5,6 +5,7 @@ package com.dxfeed.sdk.connector;
 
 import com.devexperts.logging.Logging;
 import com.devexperts.qd.qtp.MessageConnector;
+import com.dxfeed.sdk.common.CredentialMasker;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -94,7 +95,8 @@ public final class ConnectorDispatcher {
             try {
                 monitor.dispatch(connector);
             } catch (final RuntimeException | Error e) {
-                log.error("A connector listener failed", e);
+                // The text, masked, instead of the throwable: the log handlers print the throwable as is.
+                log.error("A connector listener failed: " + CredentialMasker.maskedStackTrace(e));
             }
         }
     }

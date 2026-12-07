@@ -184,6 +184,17 @@ public class MessageConnectorsTest extends ConnectorTestSupport {
         assertFalse(address, address.contains("secret"));
     }
 
+    // QD's own masking would leave a token in `login=` as it is; QD's connector does not keep it in its address (QDS
+    // 3.359), and the SDK masks it if a later QD does.
+    @Test
+    public void addressHasNoToken() {
+        final DXEndpoint feed = create(DXEndpoint.Role.FEED).connect("127.0.0.1:1[login=entitle:SECRET-TOKEN]");
+        final String address = MessageConnectors.getAddress(MessageConnectors.getConnectors(feed).getFirst());
+
+        assertTrue(address, address.startsWith("127.0.0.1:1"));
+        assertFalse(address, address.contains("SECRET"));
+    }
+
     @Test
     public void closedEndpointReturnsNoConnectorsAndOldOnesStayReadable() throws InterruptedException {
         final DXEndpoint feed = create(DXEndpoint.Role.FEED).connect("127.0.0.1:1");

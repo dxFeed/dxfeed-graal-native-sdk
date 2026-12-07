@@ -3,6 +3,7 @@
 
 package com.dxfeed.sdk.mappers;
 
+import com.dxfeed.sdk.common.CredentialMasker;
 import com.dxfeed.sdk.exception.DxfgException;
 import com.dxfeed.sdk.exception.DxfgStackTraceElement;
 import com.dxfeed.sdk.exception.DxfgStackTraceElementList;
@@ -49,17 +50,27 @@ public class ExceptionMapper extends Mapper<Throwable, DxfgException> {
             cleanNative(nativeObject);
         }
 
+        // The texts are masked: QD puts the address, credentials included, into the message of an exception, and the
+        // wrappers and applications print and log these texts. The class names and the frames carry no data.
         nativeObject.setClassName(this.stringMapper.toNative(javaObject.getClass().getCanonicalName()));
-        nativeObject.setMessage(this.stringMapper.toNative(javaObject.getMessage()));
+        nativeObject.setMessage(this.stringMapper.toNative(CredentialMasker.maskedMessage(javaObject)));
         final StackTraceElement[] stackTrace = javaObject.getStackTrace();
         final ArrayList<StackTraceElement> stackTraceElements = new ArrayList<>(stackTrace.length);
         Collections.addAll(stackTraceElements, stackTrace);
         nativeObject.setStackTrace(this.stackTraceElementListMapper.toNativeList(stackTraceElements));
         nativeObject.setCause(toNative(javaObject.getCause()));
+        nativeObject.setPrintStackTrace(this.stringMapper.toNative(printStackTrace(javaObject)));
+    }
+
+    /**
+     * Returns the text of {@code dxfg_exception_t.print_stack_trace}: the output of {@link Throwable#printStackTrace()}
+     * without its first line (the class name and the message), the credentials masked.
+     */
+    static String printStackTrace(final Throwable javaObject) {
         final StringWriter sw = new StringWriter();
         javaObject.printStackTrace(new PrintWriter(sw));
-        nativeObject.setPrintStackTrace(
-                this.stringMapper.toNative(sw.toString().replaceFirst("^.*" + System.lineSeparator(), "")));
+
+        return CredentialMasker.mask(sw.toString().replaceFirst("^.*" + System.lineSeparator(), ""));
     }
 
     @Override

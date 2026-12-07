@@ -1,3 +1,12 @@
+* **\[MDAPI-753]\[GRAAL]** The SDK masks the credentials in the texts it passes on to C and to its own logs. A typo in
+  the address of a connect (`dxfg_v4_DXEndpoint_connect`, `dxfg_DXEndpoint_connect`) returned the password or the token
+  in the exception, since QD puts the address into the message: `Port number format error in "host:1[password=...`.
+  Now the `message` and `print_stack_trace` of `dxfg_exception_t` and of its causes, the texts of the logging listener
+  (`message`, `exception`, `formatted_message`), the address and the message of a connection error, the address of a
+  message connector and the SDK's own log lines show `****` for the values of `user=`, `password=`, `login=`, `token=`,
+  `authToken=` and `auth=` and for the userinfo of `scheme://user:password@host` and `scheme://user:password`. QD's own
+  masking knew only `user=`, `password=` and the userinfo before `@`. The class names and the stack frames stay as they
+  are. The `DxfgClient mc` sample no longer prints the address of a failed connect.
 * **\[MDAPI-744]\[GRAAL]** `dxfg_v4_tape_writer_set_double()` converts a price with cents or sub-cent digits to the
   decimal of the tape 2.5-3 times faster (about 45 ns to about 16 ns a call on Windows x64 and Linux x64), with the same
   bits as QD: TapeBench writes a tape whose prices it sets from doubles 1.45 times faster on Windows x64, and the tape is
@@ -64,6 +73,12 @@
 
 ### For integrators
 
+* An application or a wrapper that compares the text of an exception or of a log record with the address it connected
+  to sees `****` in place of the credentials. The masking is best effort: a secret under another key passes, so keep
+  secrets out of the application's own logs of an address. The address of an instrument profile connection
+  (`dxfg_v4_InstrumentProfileConnection_getAddress`) is not masked: do not log it as is. A failure of a connector
+  listener or of a task of the in-place executor reaches the logging listener as a message with the masked stack
+  trace and `exception` NULL.
 * The regular archives of Linux, Windows and macOS arm64 are about 39 MB larger (94 MB instead of 55 MB per library;
   the archives about 16-17 MB larger). To keep the old size, take the `-compact` archive of your platform, or build with
   `-Dsdk.variant=compact` (or `-Dsdk.optimize=O2`) yourself.

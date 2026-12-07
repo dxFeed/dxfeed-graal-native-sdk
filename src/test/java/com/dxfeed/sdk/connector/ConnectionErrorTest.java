@@ -281,6 +281,8 @@ public class ConnectionErrorTest extends ConnectorTestSupport {
         assertEquals(ConnectionErrorCapture.MAX_MESSAGE_LENGTH, pending.message().length());
         assertNull("taken once", ConnectionErrorCapture.take());
         assertFalse(ConnectionErrorCapture.bound("host:7300[user=me,password=secret]").contains("secret"));
+        assertFalse(ConnectionErrorCapture.bound("host:7300[login=entitle:secret]").contains("secret"));
+        assertFalse(ConnectionErrorCapture.bound("in \"https://me:secret\"").contains("secret"));
     }
 
     // QD's socket thread that closes the connection after the other one notifies no listeners: the other thread takes

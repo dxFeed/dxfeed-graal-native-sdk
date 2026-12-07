@@ -3,6 +3,7 @@
 
 package com.devexperts.logging;
 
+import com.dxfeed.sdk.common.CredentialMasker;
 import com.dxfeed.sdk.connector.ConnectionErrors;
 import java.io.IOException;
 import java.util.LinkedHashMap;
@@ -216,10 +217,12 @@ public class InterceptableLogging extends DefaultLogging {
                     return;
                 }
 
+                // The texts with the credentials masked: the listener passes them on to C. The formatted message holds
+                // the stack trace of the exception; the exception itself is masked by its mapper to C.
                 listener_.onLog(record.getLevel(), record.getMillis(), Thread.currentThread().getName(),
                         Thread.currentThread().threadId(), record.getLoggerName(),
-                        getFormatter().formatMessage(record), record.getThrown(),
-                        getFormatter().format(record));
+                        CredentialMasker.mask(getFormatter().formatMessage(record)), record.getThrown(),
+                        CredentialMasker.mask(getFormatter().format(record)));
             }
         }
 

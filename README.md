@@ -872,6 +872,12 @@ An address carries its credentials in one of three ways:
   application can replace at any time, and calls a C function when the server asks for a login and the handler has no
   token to send. A token can thus be renewed without a restart.
 
+The SDK masks the credentials as `****` in the texts it gives back: the message and the printed stack trace of an
+exception (QD puts the address of a failed connect into it), the records of the logging listener, the address of a
+message connector and of a connection error. It knows the keys `user`, `password`, `login`, `token`, `authToken` and
+`auth` and the userinfo of a URL (`https://user:password@host`); a secret under another key passes, so an application
+that logs an address itself masks it too.
+
 A sketch of a token that expires, without error handling; `fetchTokenAsync` stands for the application's own code that
 gets a token on another thread (an HTTP request) and then calls `onTokenFetched` on a thread attached to the isolate.
 The `DxfgClient` case [LoginHandlerCase](src/main/c/src/apps/DxfgClient/LoginHandlerCase.hpp) is a complete sample:

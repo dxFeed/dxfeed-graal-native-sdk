@@ -5,7 +5,7 @@ package com.dxfeed.sdk.connector;
 
 import com.devexperts.qd.qtp.MessageConnector;
 import com.devexperts.qd.qtp.QTPWorkerThread;
-import com.devexperts.util.LogUtil;
+import com.dxfeed.sdk.common.CredentialMasker;
 import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.function.Consumer;
@@ -303,7 +303,7 @@ final class ConnectionErrorCapture extends Handler {
             return null;
         }
 
-        final String masked = LogUtil.hideCredentials(message);
+        final String masked = CredentialMasker.mask(message);
 
         return masked.length() <= MAX_MESSAGE_LENGTH ? masked : masked.substring(0, MAX_MESSAGE_LENGTH);
     }

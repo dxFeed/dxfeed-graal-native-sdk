@@ -32,9 +32,9 @@ import com.devexperts.qd.tools.OptionStripe;
 import com.devexperts.qd.tools.ToolSummary;
 import com.devexperts.qd.tools.Tools;
 import com.devexperts.util.InvalidFormatException;
-import com.devexperts.util.LogUtil;
 import com.devexperts.util.TimeFormat;
 import com.devexperts.util.TimePeriod;
+import com.dxfeed.sdk.common.CredentialMasker;
 import java.io.Closeable;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -190,13 +190,13 @@ public class Record extends AbstractTool {
         // Tools closes nothing when this method throws: until the lifetime runs, the tape is closed here.
         try {
             factory.setSink(sink);
-            log.info("Recording " + LogUtil.hideCredentials(address) + " into " + tape.getValue());
+            log.info("Recording " + CredentialMasker.mask(address) + " into " + tape.getValue());
             lifetime = new RecordLifetime(endpoint, sink, factory, subscriptionConnectors, stopAfterMillis,
                     stat.isSet() ? stat.getValue().getTime() : 0);
             endpoint.addConnectors(connectors).startConnectors();
 
             if (cloneSubscription) {
-                log.info("Using subscription address " + LogUtil.hideCredentials(args[1]));
+                log.info("Using subscription address " + CredentialMasker.mask(args[1]));
                 MessageConnectors.startMessageConnectors(subscriptionConnectors);
             }
 

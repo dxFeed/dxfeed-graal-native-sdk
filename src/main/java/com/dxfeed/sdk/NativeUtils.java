@@ -57,6 +57,7 @@ import com.dxfeed.schedule.SessionFilter;
 import com.dxfeed.sdk.candlewebservice.DxfgHistoryEndpointBuilderHandle;
 import com.dxfeed.sdk.candlewebservice.DxfgHistoryEndpointHandle;
 import com.dxfeed.sdk.candlewebservice.HistoryEndpoint;
+import com.dxfeed.sdk.common.CredentialMasker;
 import com.dxfeed.sdk.connector.ConnectorStateListener;
 import com.dxfeed.sdk.connector.DxfgMessageConnectorHandle;
 import com.dxfeed.sdk.connector.DxfgMessageConnectorListenerHandle;
@@ -346,7 +347,7 @@ public final class NativeUtils {
                     try {
                         FINALIZER.finalizeResources();
                     } catch (final Throwable throwable) {
-                        throwable.printStackTrace();
+                        System.err.print(CredentialMasker.maskedStackTrace(throwable));
                     }
                 },
                 1000

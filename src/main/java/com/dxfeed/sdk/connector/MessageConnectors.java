@@ -9,9 +9,9 @@ import com.devexperts.qd.qtp.socket.ClientSocketConnector;
 import com.devexperts.qd.qtp.socket.ServerSocketConnector;
 import com.devexperts.qd.stats.QDStats;
 import com.devexperts.transport.stats.EndpointStats;
-import com.devexperts.util.LogUtil;
 import com.dxfeed.api.DXEndpoint;
 import com.dxfeed.api.impl.DXEndpointImpl;
+import com.dxfeed.sdk.common.CredentialMasker;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -87,12 +87,12 @@ public final class MessageConnectors {
     }
 
     /**
-     * Returns the address the connector was configured with, user and password masked as in QD's own log.
+     * Returns the address the connector was configured with, the credentials masked by {@link CredentialMasker}.
      */
     public static String getAddress(final MessageConnector connector) {
         Objects.requireNonNull(connector, "connector");
 
-        return LogUtil.hideCredentials(connector.getAddress());
+        return CredentialMasker.mask(connector.getAddress());
     }
 
     /**
