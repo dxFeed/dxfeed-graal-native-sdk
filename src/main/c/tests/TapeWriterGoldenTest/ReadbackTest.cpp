@@ -96,8 +96,24 @@ void collectEvents(graal_isolatethread_t *, dxfg_event_type_list *events, void *
     }
 }
 
+// The options of the file connector for a tape of the spec: QD's reader gives TICKER_DATA and HISTORY_DATA to their
+// own contracts only (AbstractQTPParser.processRecordsMessage), so the stream feed of the readback reads them as
+// stream_data.
+std::string readOptions(const std::string &tapeOptions) {
+    std::string options = tapeOptions;
+
+    for (char &c : options) {
+        c = c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+    }
+
+    const bool otherContract = options.find("saveas=ticker_data") != std::string::npos ||
+                               options.find("saveas=history_data") != std::string::npos;
+
+    return otherContract ? "speed=max,readAs=stream_data" : "speed=max";
+}
+
 // The number of the events of the tape (a relative path: the file connector of Windows needs one), by record.
-std::map<std::string, int64_t> readTape(const std::string &path) {
+std::map<std::string, int64_t> readTape(const std::string &path, const std::string &options) {
     graal_isolatethread_t *thread = isolateThread();
 
     REQUIRE(thread != nullptr);
@@ -131,7 +147,7 @@ std::map<std::string, int64_t> readTape(const std::string &path) {
         subscriptions.push_back(subscription);
     }
 
-    const auto address = "file:" + path + "[speed=max]";
+    const auto address = "file:" + path + "[" + options + "]";
 
     REQUIRE(dxfg_DXEndpoint_connect(thread, endpoint, address.c_str()) == 0);
     REQUIRE(dxfg_DXEndpoint_awaitNotConnected(thread, endpoint) == 0);
@@ -199,7 +215,7 @@ TEST_CASE("The tapes of the spec read back through the feed") {
             continue;
         }
 
-        const auto events = readTape(file);
+        const auto events = readTape(file, readOptions(tape.options));
 
         CHECK_MESSAGE(events == result.counts, "Written: ", describe(result.counts), "; read: ", describe(events));
 
@@ -237,7 +253,7 @@ TEST_CASE("The tape of TapeBench reads back through the feed") {
 
     REQUIRE(!written.empty());
 
-    const auto events = readTape(tape);
+    const auto events = readTape(tape, "speed=max");
 
     CHECK_MESSAGE(events == written, "Written: ", describe(written), "; read: ", describe(events));
 }

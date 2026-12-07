@@ -83,7 +83,8 @@ public class Record extends AbstractTool {
     private final OptionStripe stripe = new OptionStripe();
     private final OptionString tape = new OptionString('t', "tape", "<file>[<opts>]",
             "Tape file to write (required): its options are format (binary or text), time (message, none or "
-                    + "field), saveAs (raw_data) and opt (hs or empty). See @link{tape} for their meaning.");
+                    + "field), saveAs (a QD message type, raw_data by default) and opt (hs or empty). See "
+                    + "@link{tape} for their meaning.");
     private final OptionString stopAfter = new OptionString('\0', "stop-after", "<time-period>",
             "Stop after the specified time period (e.g. 30s, 10m), drain and close the tape.");
     private final OptionName name = new OptionName("record");

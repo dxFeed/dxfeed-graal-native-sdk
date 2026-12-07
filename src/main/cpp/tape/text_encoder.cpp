@@ -27,11 +27,12 @@ constexpr std::size_t COMPOSER_THRESHOLD = 8000;
 
 constexpr std::size_t INITIAL_CAPACITY = std::size_t{64} << 10;
 
-// The room at the start of the buffer for a heartbeat line or the line "==RAW_DATA" that may precede a record.
+// The room at the start of the buffer for a heartbeat line or the line of the data message type ("==RAW_DATA") that
+// may precede a record.
 constexpr std::size_t MESSAGE_START = 64;
 
-// EventFlag of RAW_DATA (MASKS_BY_MESSAGE_TYPE) in the order of EventFlag.ALL_FLAGS, as named in a text tape. The
-// flags are not masked by the option "hs" in the text format.
+// EventFlag of a data message type (MASKS_BY_MESSAGE_TYPE, the same for each) in the order of EventFlag.ALL_FLAGS,
+// as named in a text tape. The flags are not masked by the option "hs" in the text format.
 struct FlagName {
     std::int32_t flag;
     const char *name;
@@ -119,6 +120,8 @@ bool TextEncoder::init(const Config &config, Error &error) {
     heartbeats_ = config.time == TapeTime::MESSAGE;
     embeddedTime_ = config.time != TapeTime::NONE;
     slipMessageOnTime_ = config.time == TapeTime::MESSAGE;
+    // FileWriterImpl.visitData: saveAs if it is a data type, else the type of the data (RAW_DATA here).
+    dataTypeName_ = config.saveAs->data ? config.saveAs->name : qd::RAW_DATA.name;
     loadTimeZone();
     timeFormat_ = text::TimeFormat(config.zoneOffset);
     const auto recordCount = static_cast<std::size_t>(scheme::RECORD_COUNT);
@@ -401,15 +404,16 @@ void TextEncoder::writeln() {
 }
 
 void TextEncoder::beginMessage() {
-    // TextQTPComposer.writeMessageHeader: "==RAW_DATA" unless it is the current message type already.
+    // TextQTPComposer.writeMessageHeader: "==RAW_DATA" (or the data type of saveAs) unless it is the current message
+    // type already.
     position_ = 0;
     inMessage_ = true;
     newLine_ = true;
-    prevRaw_ = raw_;
+    prevDataTypeWritten_ = dataTypeWritten_;
 
-    if (!raw_) {
-        raw_ = true;
-        char *p = putText(message_, "==RAW_DATA");
+    if (!dataTypeWritten_) {
+        dataTypeWritten_ = true;
+        char *p = putText(putText(message_, "=="), dataTypeName_);
         position_ = static_cast<std::size_t>(p - message_);
         newLine_ = false;
         writeln();
@@ -426,7 +430,7 @@ void TextEncoder::endMessage() {
     inMessage_ = false;
 
     if (position_ == payloadStart_) {
-        raw_ = prevRaw_; // an empty message collapses (undoWriteMessageHeaderStateChange)
+        dataTypeWritten_ = prevDataTypeWritten_; // an empty message collapses (undoWriteMessageHeaderStateChange)
         return;
     }
 
@@ -460,7 +464,7 @@ void TextEncoder::writeData() {
 
 void TextEncoder::writeHeader() {
     // FileWriterImpl.writeHeader with TextQTPComposer.writeDescribeProtocolMessage: "==DXP3", the properties type,
-    // version, opt and time (none for time=none), and RAW_DATA to send.
+    // version, opt and time (none for time=none), and saveAs to send (FileWriterImpl adds it as the only one).
     char line[512];
     char *p = putText(line, "==DXP3\ttype=tape\t");
     p = text::putToken(p, "version=", scheme::QD_VERSION, std::strlen(scheme::QD_VERSION));
@@ -471,7 +475,7 @@ void TextEncoder::writeHeader() {
         p = putText(p, config_.time == TapeTime::MESSAGE ? "\ttime=message" : "\ttime=field");
     }
 
-    p = putText(p, "\t+RAW_DATA");
+    p = putText(putText(p, "\t+"), config_.saveAs->name);
     p = putText(p, EOL);
     headerWritten_ = true;
     config_.output.write(config_.output.context, reinterpret_cast<const unsigned char *>(line),

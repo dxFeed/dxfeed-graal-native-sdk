@@ -40,6 +40,8 @@ struct Options {
     char opt[OPT_SIZE] = {};
     /// "dxscheme.bat": the precision of the Bid and Ask times of the scheme.
     scheme::BidAskTime bidAskTime = scheme::BidAskTime::SECONDS;
+    /// "saveAs": the message type that the header names, and the type of the data messages if it is a data type.
+    const qd::MessageType *saveAs = &qd::RAW_DATA;
 };
 
 /// Parses a tape address: an optional "tape:" prefix, the file name and the options in square brackets at its end.

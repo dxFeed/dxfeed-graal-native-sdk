@@ -19,7 +19,6 @@ namespace enc = encoding;
 constexpr int HEARTBEAT = 0;
 constexpr int DESCRIBE_PROTOCOL = 1;
 constexpr int DESCRIBE_RECORDS = 2;
-constexpr int RAW_DATA = 5;
 
 // AbstractQTPComposer: a data message ends before a record once its payload has this many bytes.
 constexpr std::size_t COMPOSER_THRESHOLD = 8000;
@@ -29,8 +28,9 @@ constexpr std::size_t TYPE_START = enc::MAX_COMPACT_LONG;
 
 constexpr std::size_t INITIAL_CAPACITY = std::size_t{64} << 10;
 
-// EventFlag.getSupportedEventFlags for RAW_DATA with the option "hs": TX_PENDING, REMOVE_EVENT, SNAPSHOT_BEGIN,
-// SNAPSHOT_END, SNAPSHOT_SNIP and SNAPSHOT_MODE; nothing without the option.
+// EventFlag.getSupportedEventFlags for a data message type (RAW_DATA, TICKER_DATA, STREAM_DATA or HISTORY_DATA) with
+// the option "hs": TX_PENDING, REMOVE_EVENT, SNAPSHOT_BEGIN, SNAPSHOT_END, SNAPSHOT_SNIP and SNAPSHOT_MODE; nothing
+// without the option.
 constexpr std::int32_t HISTORY_SNAPSHOT_FLAGS = 0x01 | qd::REMOVE_EVENT | 0x04 | 0x08 | 0x10 | 0x40;
 
 // The bytes of the flags of a record: F9 and a compact int.
@@ -62,7 +62,9 @@ BinaryEncoder::~BinaryEncoder() {
 bool BinaryEncoder::init(const Config &config, Error &error) {
     config_ = config;
     historySnapshot_ = std::strcmp(config.opt, "hs") == 0;
-    rawDataFlags_ = historySnapshot_ ? HISTORY_SNAPSHOT_FLAGS : 0;
+    dataFlags_ = historySnapshot_ ? HISTORY_SNAPSHOT_FLAGS : 0;
+    // FileWriterImpl.visitData: saveAs if it is a data type, else the type of the data (RAW_DATA here).
+    dataType_ = config.saveAs->data ? config.saveAs->id : qd::RAW_DATA.id;
     // TimestampsType: usingEmbeddedTime and slipMessageOnTime; the composer writes heartbeats for MESSAGE only.
     heartbeats_ = config.time == TapeTime::MESSAGE;
     embeddedTime_ = config.time != TapeTime::NONE;
@@ -183,12 +185,12 @@ void BinaryEncoder::placeRecord(std::int32_t record, std::int64_t eventTimeSeque
     if (!inBatch_) {
         inBatch_ = true;
         first_ = true;
-        beginMessage(RAW_DATA);
+        beginMessage(dataType_);
     } else if (position_ - payloadStart_ >= COMPOSER_THRESHOLD) {
         endBatch();
         inBatch_ = true;
         first_ = true;
-        beginMessage(RAW_DATA);
+        beginMessage(dataType_);
     }
 
     // FileWriterImpl.TimestampedSink.append.
@@ -204,12 +206,12 @@ void BinaryEncoder::placeRecord(std::int32_t record, std::int64_t eventTimeSeque
             endMessage();
             writeData();
             updateCurTime();
-            beginMessage(RAW_DATA);
+            beginMessage(dataType_);
         }
     } else if (first_) {
         endMessage(); // an empty message collapses
         updateCurTime();
-        beginMessage(RAW_DATA);
+        beginMessage(dataType_);
     }
 
     first_ = false;
@@ -220,7 +222,7 @@ void BinaryEncoder::placeRecord(std::int32_t record, std::int64_t eventTimeSeque
         beginMessage(DESCRIBE_RECORDS);
         putDescription(config_.records[record]);
         endMessage();
-        beginMessage(RAW_DATA);
+        beginMessage(dataType_);
         described_[record] = 1;
     }
 }
@@ -253,7 +255,7 @@ void BinaryEncoder::beginMessage(int type) {
     payloadStart_ = position_;
     inMessage_ = true;
     // BinaryQTPComposer.writeMessageHeader resets the symbol writer and takes the flags of the message type.
-    supportedFlags_ = type == RAW_DATA && historySnapshot_ ? HISTORY_SNAPSHOT_FLAGS : 0;
+    supportedFlags_ = type == dataType_ ? dataFlags_ : 0;
     lastCipher_ = 0;
     hasLastSymbol_ = false;
     mruEventFlags_ = 1;
@@ -300,7 +302,7 @@ void BinaryEncoder::writeData() {
 
 void BinaryEncoder::writeHeader() {
     // FileWriterImpl.writeHeader: DESCRIBE_PROTOCOL with the properties type, version, opt and time (none for
-    // time=none), RAW_DATA to send and nothing to receive.
+    // time=none), saveAs to send (FileWriterImpl adds it as the only one) and nothing to receive.
     unsigned char payload[512];
     unsigned char *p = payload;
     *p++ = DESCRIBE_PROTOCOL;
@@ -320,8 +322,8 @@ void BinaryEncoder::writeHeader() {
     }
 
     p = enc::putCompactInt(p, 1);
-    p = enc::putCompactInt(p, RAW_DATA);
-    p = putUtfString(p, "RAW_DATA");
+    p = enc::putCompactInt(p, config_.saveAs->id);
+    p = putUtfString(p, config_.saveAs->name);
     p = enc::putCompactInt(p, 0);
     p = enc::putCompactInt(p, 0);
     headerWritten_ = true;

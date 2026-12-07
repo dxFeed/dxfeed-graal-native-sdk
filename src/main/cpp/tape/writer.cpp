@@ -38,6 +38,48 @@ namespace {
 
 constexpr char PREFIX[] = "tape:";
 
+// The most bytes of an unknown value of saveAs that its error shows, so that the list of the names fits.
+constexpr std::size_t MAX_SHOWN_VALUE = 32;
+
+char toLowerAscii(char c) {
+    return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+}
+
+// The size of the start of a UTF-8 text of the given size that has at most `limit` bytes and ends between characters.
+std::size_t utf8Prefix(const char *text, std::size_t size, std::size_t limit) {
+    if (size <= limit) {
+        return size;
+    }
+
+    std::size_t prefix = limit;
+
+    while (prefix > 0 && (static_cast<unsigned char>(text[prefix]) & 0xC0) == 0x80) {
+        prefix--; // a continuation byte starts the rest
+    }
+
+    return prefix;
+}
+
+// The names of qd::MESSAGE_TYPES in lower case, "a, b or c", for the error of an unknown saveAs.
+void putMessageTypeNames(char *text, std::size_t size) {
+    std::size_t position = 0;
+    const std::size_t count = sizeof(qd::MESSAGE_TYPES) / sizeof(qd::MESSAGE_TYPES[0]);
+
+    for (std::size_t i = 0; i < count; i++) {
+        const char *separator = i == 0 ? "" : i + 1 == count ? " or " : ", ";
+
+        for (const char *p = separator; *p != '\0' && position + 1 < size; p++) {
+            text[position++] = *p;
+        }
+
+        for (const char *p = qd::MESSAGE_TYPES[i].name; *p != '\0' && position + 1 < size; p++) {
+            text[position++] = toLowerAscii(*p);
+        }
+    }
+
+    text[position] = '\0';
+}
+
 struct Span {
     const char *begin;
     std::size_t size;
@@ -46,16 +88,14 @@ struct Span {
         return std::strlen(text) == size && std::memcmp(begin, text, size) == 0;
     }
 
-    // Whether it is the text in any case of ASCII letters (the text is lower-case ASCII).
+    // Whether it is the text in any case of ASCII letters.
     bool isIgnoringCase(const char *text) const {
         if (std::strlen(text) != size) {
             return false;
         }
 
         for (std::size_t i = 0; i < size; i++) {
-            const char c = begin[i];
-
-            if ((c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c) != text[i]) {
+            if (toLowerAscii(begin[i]) != toLowerAscii(text[i])) {
                 return false;
             }
         }
@@ -107,11 +147,25 @@ bool applyOption(Span item, Options &options, unsigned &seen, Error &error) {
     } else if (key.is("saveAs")) {
         bit = 4;
 
-        if (!value.is("raw_data")) {
-            error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "Unsupported saveAs=%.*s: raw_data",
-                      static_cast<int>(value.size), value.begin);
+        // A message type of QD in any case (ConfigUtil upper-cases the name of an enum).
+        const qd::MessageType *found = nullptr;
+
+        for (const qd::MessageType &type : qd::MESSAGE_TYPES) {
+            if (value.isIgnoringCase(type.name)) {
+                found = &type;
+                break;
+            }
+        }
+
+        if (found == nullptr) {
+            char names[Error::MESSAGE_SIZE];
+            putMessageTypeNames(names, sizeof(names));
+            error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "Unsupported saveAs=%.*s: %s",
+                      static_cast<int>(utf8Prefix(value.begin, value.size, MAX_SHOWN_VALUE)), value.begin, names);
             return false;
         }
+
+        options.saveAs = found;
     } else if (key.is("opt")) {
         bit = 8;
 
@@ -444,6 +498,7 @@ bool Writer::init(const char *path, const Options &options, const WriterConfig &
         BinaryEncoder::Config encoderConfig;
         encoderConfig.time = time_;
         encoderConfig.opt = opt;
+        encoderConfig.saveAs = options_.saveAs;
         encoderConfig.records = scheme_;
         encoderConfig.output = Output{&sink_, &writeToSink};
         encoderConfig.clock = clock_;
@@ -478,6 +533,7 @@ bool Writer::init(const char *path, const Options &options, const WriterConfig &
     TextEncoder::Config encoderConfig;
     encoderConfig.time = time_;
     encoderConfig.opt = opt;
+    encoderConfig.saveAs = options_.saveAs;
     encoderConfig.records = scheme_;
     encoderConfig.output = sink_.formattedOutput();
     encoderConfig.reallocate = config.reallocate;

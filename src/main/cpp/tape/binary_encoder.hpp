@@ -96,14 +96,17 @@ constexpr std::int32_t virtualFieldCountOf(TapeTime time) {
 
 /// The binary QTP format of a QD tape, byte for byte as QD's FileWriterImpl with BinaryQTPComposer writes it: the
 /// header (DESCRIBE_PROTOCOL) in front of the first message, DESCRIBE_RECORDS before the first record of each record,
-/// RAW_DATA messages ended at the end of a batch or before a record once 8000 bytes are composed, heartbeats by the
-/// time rules of FileWriterImpl and the empty heartbeat as the footer.
+/// data messages (RAW_DATA, or the data type of saveAs) ended at the end of a batch or before a record once 8000 bytes
+/// are composed, heartbeats by the time rules of FileWriterImpl and the empty heartbeat as the footer.
 class BinaryEncoder {
   public:
     struct Config {
         TapeTime time = TapeTime::MESSAGE;
         /// The value of the property "opt" of the header ("hs" or empty); "hs" lets the event flags through.
         const char *opt = "hs";
+        /// The option saveAs: the message type that the header names to send, and the type of the data messages if it
+        /// is a data type (FileWriterImpl.visitData), else they stay RAW_DATA.
+        const qd::MessageType *saveAs = &qd::RAW_DATA;
         /// The records of the scheme of the tape (scheme::recordsOf()), scheme::RECORD_COUNT of them.
         const scheme::Record *records = scheme::RECORDS;
         Output output;
@@ -122,10 +125,10 @@ class BinaryEncoder {
     /// they were.
     bool writeRecord(const EncodedRecord &record);
 
-    /// The event flags that a record keeps in the tape: with the option "hs" those of EventFlag for RAW_DATA, else
-    /// none.
+    /// The event flags that a record keeps in the tape: with the option "hs" those of EventFlag for a data message
+    /// type (the same for each of them), else none.
     std::int32_t recordFlags(std::int32_t eventFlags) const {
-        return eventFlags & rawDataFlags_;
+        return eventFlags & dataFlags_;
     }
 
     /// The end of a batch (one FileWriterImpl.visitData): the open data message goes to the output.
@@ -158,7 +161,9 @@ class BinaryEncoder {
     bool heartbeats_ = true;
     bool embeddedTime_ = true;
     bool slipMessageOnTime_ = true;
-    std::int32_t rawDataFlags_ = 0;
+    std::int32_t dataFlags_ = 0;
+    // The type id of the data messages: RAW_DATA, or saveAs if it is a data type.
+    int dataType_ = qd::RAW_DATA.id;
     // The message being composed; its type id starts at TYPE_START, after room for its length.
     unsigned char *message_ = nullptr;
     std::size_t capacity_ = 0;

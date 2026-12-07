@@ -260,7 +260,12 @@ int32_t dxfg_v4_tape_find_record(const char *name, DXFG_OUT int32_t *record);
  *  - `time`: how the times of the records go into the tape: `message` (heartbeat messages, the default of the binary
  *    format), `none`, or `field` (the fields `EventTime` and `EventSequence` in front of the fields of each record,
  *    the default of the text format);
- *  - `saveAs`: `raw_data`;
+ *  - `saveAs`: the message type of QD that the header of the tape names, in any case, as the option `saveAs` of QD
+ *    takes it: `raw_data` (the default), `ticker_data`, `stream_data` or `history_data` write the records as data
+ *    messages of that type; another type (such as `history_add_subscription` or `heartbeat`) only goes into the
+ *    header, and the records stay `RAW_DATA`, as QD writes the `RAW_DATA` it receives. A reader of QD gives the data
+ *    of `ticker_data`, `stream_data` or `history_data` to that contract only (see the option `readAs` of a `file:`
+ *    address). An unknown name is an error that lists the names. Values other than `raw_data` since 3.21.0;
  *  - `opt`: the options of the protocol, `hs` (the default: the event flags are written) or empty (they are not);
  *  - `dxscheme.bat`: the precision of the Bid and Ask times (`BidTime` and `AskTime` of `Quote`, its regional records
  *    such as `Quote&Q`, and `MarketMaker`), as the property `dxscheme.bat` of QD selects it: `seconds` (the default:

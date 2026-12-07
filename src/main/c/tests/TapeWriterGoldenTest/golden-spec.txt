@@ -236,3 +236,31 @@ B
 records 7 0 1796040001000
 B
 records 8 0x45 1796040001001
+
+# saveAs: the header names the message type to send (FileWriterImpl adds it as the only one); a data type
+# (ticker_data, stream_data, history_data) is the type of the data messages too, another type leaves them RAW_DATA
+# (FileWriterImpl.visitData). The name in any case. With opt=hs each data type keeps the event flags of RAW_DATA; a
+# message split at 8000 bytes and a description in the middle start a message of the data type again.
+tape saveas-ticker:saveAs=ticker_data saveas-ticker-none:saveAs=TICKER_DATA,time=none saveas-ticker-text:format=text,saveAs=ticker_data saveas-stream:saveAs=Stream_Data saveas-stream-text:format=text,saveAs=stream_data,time=message saveas-history:saveAs=history_data saveas-history-field:saveAs=history_data,time=field saveas-history-noopt:saveAs=history_data,opt= saveas-history-text:format=text,saveAs=history_data saveas-history-text-noopt:format=text,saveAs=history_data,opt= saveas-history-add:saveAs=history_add_subscription saveas-history-add-text:format=text,saveAs=history_add_subscription saveas-heartbeat:saveAs=heartbeat saveas-heartbeat-text:format=text,saveAs=HEARTBEAT saveas-raw:saveAs=RAW_DATA
+R Quote AAPL 0 1796040000123 BidPrice=5 AskPrice=7
+R Candle IBM 0x0D 1796040000123 Time=1796040000 Sequence=5 Count=7
+R Candle IBM 0x02 1796040000123 Time=1796040000 Sequence=6
+R Candle IBM 0x08 1796040000124 Time=1796040000 Sequence=7 Count=9
+B
+R Quote MSFT 0 1796040001123
+repeat 900 R Quote IBM 0x40 1796040001123 BidSize={i}
+R Order IBM 3 1796040001123 Index=-5 Time=1796040000 Sequence=9 MarketMaker=4276803
+B
+records 1 0x45 1796040002000
+B
+
+# saveAs tapes with the event types that the readback checks, so that they read back through the feed. QD's reader
+# gives RAW_DATA to every contract and TICKER_DATA, STREAM_DATA or HISTORY_DATA only to its own one
+# (AbstractQTPParser.processRecordsMessage), so the readback, a stream feed, reads the ticker and history tapes with
+# readAs=stream_data.
+tape saveas-read-ticker:saveAs=ticker_data saveas-read-stream:saveAs=stream_data saveas-read-stream-text:format=text,saveAs=stream_data saveas-read-history:saveAs=history_data saveas-read-history-none:saveAs=history_data,time=none saveas-read-history-add:saveAs=history_add_subscription
+R Quote AAPL 0 1796040000123 BidPrice=5 AskPrice=7
+R Trade AAPL 0 1796040000124 Time=1796040000 Sequence=6 Price=15025 Size=300
+B
+quotes 3000 300 23 77 30
+B

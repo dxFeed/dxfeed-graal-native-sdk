@@ -274,6 +274,54 @@ TEST_CASE("A malformed address or an unsupported option is an error with a messa
     CHECK(openError(nullptr).find("must not be NULL") != std::string::npos);
 }
 
+TEST_CASE("saveAs takes each message type of QD in any case, and an unknown one is an error that lists them") {
+    const TempDirectory directory("dxfg-tape-writer-test-save-as");
+    const std::string file = directory.file("save-as.qds");
+
+    for (const char *type : {"heartbeat", "RAW_DATA", "Ticker_Data", "stream_data", "history_data",
+                             "history_add_subscription", "ticker_remove_subscription", "rmi_request", "text_format"}) {
+        for (const char *format : {"binary", "text"}) {
+            const std::string address = "tape:" + file + "[saveAs=" + type + ",format=" + format + "]";
+            dxfg_v4_tape_writer_t *writer = nullptr;
+            char error[256] = {};
+
+            INFO(address);
+            CHECK(dxfg_v4_tape_writer_open(address.c_str(), error, sizeof(error), &writer) ==
+                  DXFG_EXECUTE_SUCCESSFULLY);
+            CHECK(std::string(error).empty());
+            CHECK(dxfg_v4_tape_writer_release(writer) == DXFG_EXECUTE_SUCCESSFULLY);
+        }
+    }
+
+    // The whole list fits the message with a long value too, which is cut short.
+    const std::string longValue(200, 'x');
+
+    for (const std::string &value : {std::string("events"), std::string("raw data"), std::string(), longValue}) {
+        const std::string message = openError(("file.qds[saveAs=" + value + "]").c_str());
+
+        INFO(message);
+        CHECK(message.find("saveAs=" + value.substr(0, 32) + ":") != std::string::npos);
+        CHECK(message.find("heartbeat, ") != std::string::npos);
+        CHECK(message.find("raw_data, ticker_data, ") != std::string::npos);
+        CHECK(message.find("history_add_subscription, ") != std::string::npos);
+        CHECK(message.find("or text_format") != std::string::npos);
+    }
+
+    // The cut of a long value falls between UTF-8 characters: "x" and 20 two-byte "e acute" are cut to 31 bytes.
+    std::string utf8Value = "x";
+    std::string utf8Shown = "x";
+
+    for (int i = 0; i < 20; i++) {
+        utf8Value += "\xC3\xA9";
+        utf8Shown += i < 15 ? "\xC3\xA9" : "";
+    }
+
+    CHECK(openError(("file.qds[saveAs=" + utf8Value + "]").c_str()).find("saveAs=" + utf8Shown + ": heartbeat, ") !=
+          std::string::npos);
+
+    CHECK(openError("file.qds[saveAs=raw_data,saveAs=heartbeat]").find("twice") != std::string::npos);
+}
+
 TEST_CASE("A file that cannot be created is an error with the message of the system") {
     const TempDirectory directory("dxfg-tape-writer-test-io");
     const std::string file = directory.file("missing-directory/file.qds");
@@ -290,6 +338,30 @@ TEST_CASE("A file that cannot be created is an error with the message of the sys
     CHECK(dxfg_v4_tape_writer_open(file.c_str(), tiny, sizeof(tiny), &writer) == DXFG_EXECUTE_FAIL);
     CHECK(tiny[0] == '\0');
     CHECK(dxfg_v4_tape_writer_open(file.c_str(), nullptr, 0, &writer) == DXFG_EXECUTE_FAIL);
+}
+
+// Up to 3.20.0 the open of a text tape that could not be created crashed the process: the failed open finished a sink
+// that had never opened.
+TEST_CASE("A text or binary tape that cannot be created fails to open, with or without a buffer for the error") {
+    const TempDirectory directory("dxfg-tape-writer-test-uncreatable");
+    // A file in a directory that does not exist, and a directory as the file.
+    const std::string files[] = {directory.file("missing-directory/file.qds"), directory.file("directory")};
+
+    REQUIRE(std::filesystem::create_directory(toPath(files[1])));
+
+    for (const char *format : {"text", "binary"}) {
+        for (const auto &file : files) {
+            const std::string address = "tape:" + file + "[format=" + format + "]";
+            INFO(address);
+
+            CHECK(openError(address.c_str()).find("Cannot create the file") != std::string::npos);
+
+            dxfg_v4_tape_writer_t *writer = nullptr;
+
+            CHECK(dxfg_v4_tape_writer_open(address.c_str(), nullptr, 0, &writer) == DXFG_EXECUTE_FAIL);
+            CHECK(writer == nullptr);
+        }
+    }
 }
 
 TEST_CASE("The writer functions check their arguments") {

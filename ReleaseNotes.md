@@ -1,3 +1,8 @@
+* **\[MDAPI-737]\[GRAAL]** The tape writer (`dxfg_v4_tape.h`) takes every message type of QD as the option `saveAs` of
+  the address of dxfg_v4_tape_writer_open(), in any case, as QD does: `ticker_data`, `stream_data` and `history_data`
+  write the records as data messages of that type, and another type (such as `history_add_subscription`) only goes
+  into the header of the tape while the records stay `RAW_DATA`. The tapes have the bytes that QD writes with the same
+  option. An unknown name is an error that lists the names. `Qds record -t` takes these values too.
 * **\[MDAPI-754]\[GRAAL]** The description of `dxfg_v4_DXEndpoint_removeMessageConnectorListener` now says that the
   function does not wait: a state change whose delivery is in progress may still reach the removed listener after it
   returns; release the listener to wait. The behaviour is unchanged. The flaky JVM test of this case is fixed.

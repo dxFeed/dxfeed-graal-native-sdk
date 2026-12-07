@@ -62,6 +62,13 @@ language as the default.
   them with the property `dxscheme.bat=millis`; `seconds` (`TIME_SECONDS`) is the default. A wrapper that offers the
   option takes the types from dxfg_v4_tape_writer_get_field_serial_type(), not from the default scheme. The numbers of
   the records and the fields are the same with either value.
+- The option `saveAs` names a message type of QD, in any case, as QD's `saveAs` does: `raw_data` (the default),
+  `ticker_data`, `stream_data` or `history_data` write the records as data messages of that type; another type (such
+  as `history_add_subscription` or `heartbeat`) only goes into the header of the tape, and the records stay
+  `RAW_DATA`, as QD writes the `RAW_DATA` it receives. A reader of QD gives `RAW_DATA` to every contract, but
+  `ticker_data`, `stream_data` or `history_data` only to the subscription of that contract: a stream feed (such as
+  `DXEndpoint` with the role `STREAM_FEED` and a wildcard subscription) reads nothing from a `ticker_data` tape unless
+  the address reads it as another type, `file:tape.qds[readAs=stream_data]`.
 
 ## The batch call {#wrapper_tape_batch}
 
@@ -105,7 +112,7 @@ language as the default.
 - A scheme other than the default dxFeed scheme of the QD version of the library (dxfg_v4_tape_get_qd_version()), and
   the `dxscheme.` properties of QD other than `dxscheme.bat` (`dxscheme.price`, `dxscheme.size`, `dxscheme.wide`,
   `dxscheme.fob` and the others): dxfg_v4_tape_writer_open() rejects them.
-- Compressed tapes (`.gz`, `.zip`), split tapes (the option `split` and the `~` marker), `saveAs` values other than
-  `raw_data`: dxfg_v4_tape_writer_open() rejects them.
+- Compressed tapes (`.gz`, `.zip`) and split tapes (the option `split` and the `~` marker):
+  dxfg_v4_tape_writer_open() rejects them.
 - Reading tapes, and publishing the records to a feed: a tape is read and published with an endpoint, as any QD tape.
 - A writer that does not wait when its buffers are full.

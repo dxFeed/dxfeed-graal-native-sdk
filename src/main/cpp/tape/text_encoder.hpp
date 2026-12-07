@@ -44,16 +44,18 @@ struct TextRecord {
 };
 
 /// The text format of a QD tape, byte for byte as QD's FileWriterImpl with TextQTPComposer writes it: the header line
-/// "==DXP3" before the first message, "==RAW_DATA" once, a description line "=Record" before the first record of each
-/// record, one tab-separated line per record, heartbeat lines "==<tab>time=" for time=message and the footer "==".
-/// The lines end with the line separator of the platform (CR LF on Windows); the times are in the local time zone.
-/// The messages, the batches and the times follow the same rules as BinaryEncoder.
+/// "==DXP3" before the first message, "==RAW_DATA" (or "==<saveAs>" of a data type) once, a description line
+/// "=Record" before the first record of each record, one tab-separated line per record, heartbeat lines "==<tab>time="
+/// for time=message and the footer "==". The lines end with the line separator of the platform (CR LF on Windows); the
+/// times are in the local time zone. The messages, the batches and the times follow the same rules as BinaryEncoder.
 class TextEncoder {
   public:
     struct Config {
         TapeTime time = TapeTime::FIELD;
         /// The value of the property "opt" of the header ("hs" or empty).
         const char *opt = "hs";
+        /// The option saveAs, as in BinaryEncoder::Config.
+        const qd::MessageType *saveAs = &qd::RAW_DATA;
         /// The records of the scheme of the tape (scheme::recordsOf()), scheme::RECORD_COUNT of them.
         const scheme::Record *records = scheme::RECORDS;
         Output output;
@@ -118,10 +120,13 @@ class TextEncoder {
     std::size_t payloadStart_ = 0;
     bool inMessage_ = false;
     // TextQTPComposer: whether the last line is ended (the end of a line is written before the next one), whether
-    // "==RAW_DATA" is written (the current message type) and its value before the current message.
+    // the line of the data message type is written (the current message type) and its value before the current
+    // message.
     bool newLine_ = true;
-    bool raw_ = false;
-    bool prevRaw_ = false;
+    bool dataTypeWritten_ = false;
+    bool prevDataTypeWritten_ = false;
+    // The line of the data message type: "==RAW_DATA", or "==" and saveAs if it is a data type.
+    const char *dataTypeName_ = qd::RAW_DATA.name;
     // Records described in the tape so far, by the number of scheme::RECORDS.
     unsigned char *described_ = nullptr;
     // By the number of scheme::RECORDS: the token of the name (in names_), the part of the bound of the line that does
