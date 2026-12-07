@@ -288,7 +288,8 @@ build-info file name the build. Two Maven options make them:
     another version;
   - the plugin version: native-maven-plugin `graalvm-native-maven-plugin.version` is 1.1.14 for GraalVM 25.4 and later
     and 0.10.6 in the `svm-core` profile; another GraalVM may need another `-Dgraalvm-native-maven-plugin.version`;
-  - the build fails when `graal_isolate.h` of that GraalVM declares something else than the headers of the SDK;
+  - the build fails when `graal_isolate.h` of that GraalVM declares something else than the headers of the SDK (not
+    checked in the `svm-core` profile: a GraalVM before 25.4 generates an older version of the header);
   - the `oracle` and `oracle-g1` variants need Oracle GraalVM of exactly that version;
   - the Docker image tag: on TeamCity, a Linux build runs in the image `graalvm:linux-x64-<GraalVM version>`
     (`graal-<version>`, `oracle-graal-<version>`, `jdk-<version>`, see

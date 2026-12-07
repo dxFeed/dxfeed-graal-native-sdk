@@ -1,3 +1,6 @@
+* **\[MDAPI-747]\[GRAAL]** The Windows library can be built with GraalVM before 25.4 (such as GraalVM Community for
+  JDK 25.0.1, which builds macOS x64) with no extra options, to reproduce defects of that GraalVM on Windows. The
+  released libraries are not affected.
 * **\[MDAPI-738]\[GRAAL]** The tape writer (`dxfg_v4_tape.h`) writes the Bid and Ask times in milliseconds with the
   new option `dxscheme.bat=millis` of the address of dxfg_v4_tape_writer_open(): `BidTime` and `AskTime` of `Quote`,
   `Quote&A` to `Quote&Z` and `MarketMaker` are then `TIME_MILLIS`, set as a long, and the tape has the bytes and the

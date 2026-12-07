@@ -393,6 +393,11 @@
         <svm-core.buildArg2>--add-exports=org.graalvm.nativeimage.builder/com.oracle.svm.core.jdk=ALL-UNNAMED</svm-core.buildArg2>
         <svm-core.buildArg3>--add-exports=org.graalvm.nativeimage.builder/com.oracle.svm.core.posix.headers=ALL-UNNAMED</svm-core.buildArg3>
         <svm-core.buildArg4>--add-exports=org.graalvm.nativeimage.builder/com.oracle.svm.core.option=ALL-UNNAMED</svm-core.buildArg4>
+        <!--
+          GraalVM before 25.4 generates an older version of graal_isolate.h (see the mac-x86_64 profile), so the
+          check against the documented headers runs only in the builds with the main GraalVM, on every platform.
+        -->
+        <graal.isolate.headers.check.skip>true</graal.isolate.headers.check.skip>
       </properties>
       <dependencies>
         <dependency>
@@ -989,6 +994,10 @@
                 <buildArg>-H:Path=${native.image.path}</buildArg>
                 <buildArg>--add-exports=org.graalvm.nativeimage.builder/com.oracle.svm.core=ALL-UNNAMED</buildArg>
                 <buildArg>--add-exports=org.graalvm.nativeimage.builder/com.oracle.svm.core.jni=ALL-UNNAMED</buildArg>
+                <!-- The svm-core exports (JDK without svm-shared.jar, see the svm-core profile); buildArg1 is a POSIX signal feature. -->
+                <buildArg>${svm-core.buildArg2}</buildArg>
+                <buildArg>${svm-core.buildArg3}</buildArg>
+                <buildArg>${svm-core.buildArg4}</buildArg>
                 <buildArg>
                   --initialize-at-build-time=${initialize-at-build-time}
                 </buildArg>
