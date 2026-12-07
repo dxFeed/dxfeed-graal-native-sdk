@@ -199,12 +199,21 @@ public class MessageConnectorListenerTest extends ConnectorTestSupport {
         // A remove of a listener that is not added is no error.
         ConnectorMonitor.removeListener(feed, new RecordingListener());
 
-        final int removedCalls = removed.calls.size();
+        // The deactivation waits for a call in progress: no call comes after it returns.
         final int deactivatedCalls = deactivated.calls.size();
         final int watched = watcher.calls.size();
 
+        // The remove does not wait: the change that the dispatcher delivers at that moment may still reach the removed
+        // listener. The listeners are called in the order they were added and the watcher is the last one, so once it is
+        // called again, that delivery has passed the removed listener.
         feed.reconnect();
         await("a call of the listener that stays", () -> watcher.calls.size() > watched);
+
+        final int removedCalls = removed.calls.size();
+        final int watchedAfterRemove = watcher.calls.size();
+
+        feed.reconnect();
+        await("a later call of the listener that stays", () -> watcher.calls.size() > watchedAfterRemove);
         Thread.sleep(QUIET_MILLIS);
 
         assertEquals(removedCalls, removed.calls.size());

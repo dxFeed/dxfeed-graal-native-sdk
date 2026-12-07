@@ -551,8 +551,9 @@ int32_t dxfg_v4_DXEndpoint_addMessageConnectorListener(graal_isolatethread_t *th
 /**
  * @brief Removes a listener of the state changes of the message connectors from an endpoint.
  *
- * Removing a listener that is not added is no error. A call of the function that is already running finishes; to wait
- * until no call runs, release the listener.
+ * Removing a listener that is not added is no error. The function does not wait: a call of the listener that is already
+ * running finishes, and a state change whose delivery to the listeners of the endpoint is in progress may still reach
+ * it after the function returns. To wait until no call runs and none comes, release the listener.
  *
  * @param[in] thread The current GraalVM Isolate's thread.
  * @param[in] endpoint The endpoint; must not be NULL.

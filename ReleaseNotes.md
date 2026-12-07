@@ -1,3 +1,6 @@
+* **\[MDAPI-754]\[GRAAL]** The description of `dxfg_v4_DXEndpoint_removeMessageConnectorListener` now says that the
+  function does not wait: a state change whose delivery is in progress may still reach the removed listener after it
+  returns; release the listener to wait. The behaviour is unchanged. The flaky JVM test of this case is fixed.
 * **\[MDAPI-753]\[GRAAL]** The SDK masks the credentials in the texts it passes on to C and to its own logs. A typo in
   the address of a connect (`dxfg_v4_DXEndpoint_connect`, `dxfg_DXEndpoint_connect`) returned the password or the token
   in the exception, since QD puts the address into the message: `Port number format error in "host:1[password=...`.

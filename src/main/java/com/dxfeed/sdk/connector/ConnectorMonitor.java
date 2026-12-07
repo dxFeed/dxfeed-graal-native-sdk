@@ -66,7 +66,8 @@ final class ConnectorMonitor implements MessageConnectorListener {
     }
 
     /**
-     * Removes a listener from the endpoint; a listener that is not added is no error.
+     * Removes a listener from the endpoint; a listener that is not added is no error. Does not wait: a delivery that
+     * {@link #dispatch} runs at that moment may still call the listener, unless it is deactivated.
      *
      * @throws IllegalArgumentException if the endpoint is null or not created by {@code DXEndpoint.newBuilder()}
      */
