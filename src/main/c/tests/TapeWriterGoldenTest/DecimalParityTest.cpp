@@ -4,9 +4,10 @@
 // The double conversion of the tape writer (src/main/cpp/tape/decimal.cpp, dxfg_v4_tape_writer_set_double()) is bit
 // for bit that of QD: WideDecimal.composeWide(double) and Decimal.compose(double) of QD 3.359, on the table that the
 // Maven build writes with the QD of the build next to the golden tapes (src/build/GenerateTapeGolden.java): edge values
-// and a few hundred thousand random doubles, each as its raw bits. The conversion is checked twice: compiled into this
-// test, and in the library as it ships, through dxfg_v4_tape_writer_set_double(), since the flags of the two builds
-// differ and a fused multiply-add in one of them would change the bits.
+// and a few hundred thousand random doubles and prices, each as its raw bits. The conversion is checked twice: compiled
+// into this test, and in the library as it ships, through dxfg_v4_tape_writer_set_double(), since the flags of the two
+// builds differ and a fused multiply-add in one of them would change the bits. The test also recomputes the hashes of
+// the conversions by QD of 13 million prices (decimal-sweeps.txt: every cent to $100000.00 and sub-cent steps).
 
 #include "GoldenSpec.hpp"
 
@@ -32,9 +33,16 @@ using namespace dxfg::test;
 
 namespace {
 
-// The fewest rows that a table of the generator has (its random doubles alone are 320000): fewer means a broken
-// table, not a pass.
-constexpr std::size_t MIN_ROWS = 330000;
+// The fewest rows that a table of the generator has (its random doubles and prices alone are 450000): fewer means a
+// broken table, not a pass.
+constexpr std::size_t MIN_ROWS = 460000;
+
+// The doubles that the hashes of decimal-sweeps.txt cover: every cent to $100000.00 and three sweeps of a million
+// sub-cent steps.
+constexpr int64_t SWEPT_DOUBLES = 13000000;
+
+constexpr uint64_t FNV_OFFSET = 0xcbf29ce484222325;
+constexpr uint64_t FNV_PRIME = 0x100000001b3;
 
 // The bits of edge values that the table must have: +0.0, -0.0, NaN, the infinities, the smallest subnormal and the
 // largest double.
@@ -214,6 +222,78 @@ TEST_CASE("The doubles convert to WideDecimal and Decimal bit for bit as QD conv
             " Decimal mismatches");
     CHECK(wideMismatches == 0);
     CHECK(decimalMismatches == 0);
+}
+
+// decimal-sweeps.txt: a line per block of the doubles n / divisor, with the hashes of their conversions by QD.
+TEST_CASE("Every cent to $100000.00 and the sub-cent sweeps convert bit for bit as QD converts them") {
+    const std::string goldenDir = TAPE_GOLDEN_DIR;
+
+    REQUIRE_MESSAGE(!goldenDir.empty(), "TAPE_GOLDEN_DIR is not set");
+
+    std::string table;
+
+    REQUIRE_MESSAGE(readFile(goldenDir + "/decimal-sweeps.txt", table), "No decimal-sweeps.txt in ", goldenDir,
+                    ": run the Maven build first (it writes it with QD)");
+
+    std::istringstream lines(table);
+    std::string line;
+    int64_t lineNumber = 0;
+    int64_t swept = 0;
+    int64_t mismatches = 0;
+
+    while (std::getline(lines, line)) {
+        lineNumber++;
+
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+
+        if (line.empty() || line[0] == '#') {
+            continue;
+        }
+
+        // <divisor> <first n> <last n> <hash of WideDecimal.composeWide> <hash of Decimal.compose>: decimal, then hex.
+        std::istringstream fields(line);
+        int64_t divisor = 0;
+        int64_t first = 0;
+        int64_t last = 0;
+        std::string wideText;
+        std::string decimalText;
+
+        fields >> divisor >> first >> last >> wideText >> decimalText;
+        REQUIRE_MESSAGE((fields && divisor > 0 && first > 0 && last >= first && wideText.size() == 16 &&
+                         decimalText.size() == 16),
+                        "Malformed line ", lineNumber, ": ", line);
+
+        const uint64_t wideExpected = std::strtoull(wideText.c_str(), nullptr, 16);
+        const uint64_t decimalExpected = std::strtoull(decimalText.c_str(), nullptr, 16);
+        uint64_t wideHash = FNV_OFFSET;
+        uint64_t decimalHash = FNV_OFFSET;
+
+        for (int64_t n = first; n <= last; n++) {
+            // (double) n / divisor of Java: both are exact doubles, and the division rounds once.
+            const double value = static_cast<double>(n) / static_cast<double>(divisor);
+
+            wideHash = (wideHash ^ static_cast<uint64_t>(dxfg::tape::decimal::composeWide(value))) * FNV_PRIME;
+            decimalHash =
+                (decimalHash ^ static_cast<uint32_t>(dxfg::tape::decimal::composeDecimal(value))) * FNV_PRIME;
+        }
+
+        swept += last - first + 1;
+
+        if ((wideHash != wideExpected || decimalHash != decimalExpected) && mismatches++ < 10) {
+            std::ostringstream text;
+
+            text << "The conversions of n / " << divisor << " for n from " << first << " to " << last
+                 << " differ from QD:" << (wideHash != wideExpected ? " WideDecimal" : "")
+                 << (decimalHash != decimalExpected ? " Decimal" : "");
+            FAIL_CHECK(text.str());
+        }
+    }
+
+    MESSAGE("Compared with the hashes of QD: ", swept, " doubles, ", mismatches, " blocks differ");
+    CHECK(swept == SWEPT_DOUBLES);
+    CHECK(mismatches == 0);
 }
 
 // The scheme of the SDK has no DECIMAL field (every decimal is WIDE_DECIMAL), so only the WideDecimal conversion is

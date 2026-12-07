@@ -5,12 +5,16 @@
 // (com.devexperts.util.WideDecimal and com.devexperts.qd.util.Decimal). The port does not follow the QD of the build by
 // itself: when QD changes these classes, port them again (the tables below are their static arrays, as hex doubles).
 // DecimalParityTest of TapeWriterGoldenTest is the tripwire: it compares the port, and the library as it ships, with a
-// table that the QD of the build writes in the Maven build (src/build/GenerateTapeGolden.java): its edge values and a
-// few hundred thousand random doubles.
+// table that the QD of the build writes in the Maven build (src/build/GenerateTapeGolden.java): its edge values, a
+// few hundred thousand random doubles and prices, and the hashes of every cent to $100000.00 and of sub-cent steps.
+// Two steps are faster than in QD and give the same results by construction, as their comments say: the search of the
+// rank (findRank) and the stripping of the trailing zeros (composeFitting). A price with cents converts about 2.5-3 times
+// faster so (MDAPI-744: about 45 ns to about 16 ns with MSVC and GCC on x64); a whole number takes the same time.
 
 #include "decimal.hpp"
 
 #include <cstdint>
+#include <cstring>
 #include <limits>
 
 // No fused multiply-add: Java rounds the product and the sum (value * divisor + 0.5) one by one. GCC fuses by default
@@ -268,6 +272,28 @@ std::int64_t composeFitting(std::int64_t significand, int rank, int targetRank) 
         return targetRank;
     }
 
+    // The trailing zeros in chunks of 8, 4 and 2 first, then one by one as QD strips them. A chunk goes only when the
+    // loop of QD would strip all its zeros too (they are zeros, and the rank stays at least the target), and the loop
+    // ends where that of QD ends: the same significand and rank with about 4 divisions instead of up to 16 (123.45
+    // comes here as 1234500000000000 at the rank 141, 11 zeros). A significand with less than 2 zeros skips the chunks
+    // with one check: a sum like 123.45000000000002 has none.
+    if (rank - targetRank >= 2 && significand % 100 == 0) {
+        if (rank - targetRank >= 8 && significand % 100000000 == 0) {
+            significand /= 100000000;
+            rank -= 8;
+        }
+
+        if (rank - targetRank >= 4 && significand % 10000 == 0) {
+            significand /= 10000;
+            rank -= 4;
+        }
+
+        if (rank - targetRank >= 2 && significand % 100 == 0) {
+            significand /= 100;
+            rank -= 2;
+        }
+    }
+
     while (rank > targetRank && significand % 10 == 0) {
         significand /= 10;
         rank--;
@@ -327,15 +353,44 @@ std::int64_t composeWideLong(std::int64_t value) {
                                                                 : composeNonFitting(value, WIDE_BIAS, WIDE_BIAS);
 }
 
+// The table must fall: the rank of findRank() is then the only one whose bound is at least the value while the bound of
+// the next rank is not.
+constexpr bool fallsStrictly(const double (&table)[256]) {
+    for (int rank = 1; rank < 256; rank++) {
+        if (!(table[rank] < table[rank - 1])) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+static_assert(fallsStrictly(WIDE_MAX_DOUBLES), "WIDE_MAX_DOUBLES must fall strictly");
+
+// findRank of WideDecimal (a binary search over the 256 ranks): the largest rank whose MAX_DOUBLES is at least the
+// value. The search costs 8 dependent loads and comparisons, and its last branches are random for prices of a few
+// magnitudes. The binary exponent of the value gives the rank within one instead, and the comparisons with the same
+// table move it to the rank that meets the condition, which is unique since the table falls: so the rank is that of
+// QD for any value, and the estimate decides only how many comparisons it takes (one or two).
 int findRank(double value) {
-    int rank = value > WIDE_MAX_DOUBLES[128] ? 0 : 128;
-    rank += value > WIDE_MAX_DOUBLES[rank + 64] ? 0 : 64;
-    rank += value > WIDE_MAX_DOUBLES[rank + 32] ? 0 : 32;
-    rank += value > WIDE_MAX_DOUBLES[rank + 16] ? 0 : 16;
-    rank += value > WIDE_MAX_DOUBLES[rank + 8] ? 0 : 8;
-    rank += value > WIDE_MAX_DOUBLES[rank + 4] ? 0 : 4;
-    rank += value > WIDE_MAX_DOUBLES[rank + 2] ? 0 : 2;
-    rank += value > WIDE_MAX_DOUBLES[rank + 1] ? 0 : 1;
+    std::uint64_t bits = 0;
+    std::memcpy(&bits, &value, sizeof(bits));
+
+    // The value (positive, or the infinity) is at least 2 ^ exponent, and MAX_DOUBLES[rank] is about
+    // 2 ^ 51 * 10 ^ (128 - rank): so the rank is about 128 + (51 - exponent) * log10(2). 1233 / 4096 is log10(2) to
+    // 4 digits, and the bias of 400 * 4096 keeps the shifted number non-negative for every exponent.
+    const int exponent = static_cast<int>(bits >> 52) - 1023;
+    int rank = 128 + (((51 - exponent) * 1233 + 400 * 4096) >> 12) - 400;
+    rank = rank < 0 ? 0 : rank > 255 ? 255 : rank;
+
+    while (rank < 255 && value <= WIDE_MAX_DOUBLES[rank + 1]) {
+        rank++;
+    }
+
+    while (rank > 0 && value > WIDE_MAX_DOUBLES[rank]) {
+        rank--;
+    }
+
     return rank;
 }
 

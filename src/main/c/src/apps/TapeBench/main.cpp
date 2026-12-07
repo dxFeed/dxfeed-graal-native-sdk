@@ -15,6 +15,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <limits>
 #include <map>
 #include <memory>
 #include <string>
@@ -52,6 +53,7 @@ struct Options {
     std::string file = "TapeBench.qds";
     std::string counts{};
     int32_t cpu = -1;
+    std::string decimals = "raw";
 };
 
 void usage() {
@@ -70,7 +72,10 @@ void usage() {
         "  --file <path>    the tape, with the options of the address in brackets after it, e.g.\n"
         "                   TapeBench.txt[format=text] (default TapeBench.qds)\n"
         "  --counts <path>  writes the number of the records of each record type into the file\n"
-        "  --cpu <n>        pins the calling thread to the CPU n after the open (the file thread is not pinned)\n");
+        "  --cpu <n>        pins the calling thread to the CPU n after the open (the file thread is not pinned)\n"
+        "  --decimals <how> raw: the decimal fields by dxfg_v4_tape_writer_set_long() with their raw WideDecimal;\n"
+        "                   double: by dxfg_v4_tape_writer_set_double() from doubles, as a wrapper with the prices\n"
+        "                   of events sets them (with --api record only; default raw)\n");
 }
 
 // The path of the tape: the file without the options in brackets after its name, as in "TapeBench.txt[format=text]".
@@ -121,6 +126,8 @@ bool parse(int argc, char **argv, Options &options) {
             options.counts = value;
         } else if (name == "--cpu") {
             options.cpu = std::stoi(value);
+        } else if (name == "--decimals") {
+            options.decimals = value;
         } else {
             std::fprintf(stderr, "Unknown option %s\n", name.c_str());
             return false;
@@ -130,7 +137,8 @@ bool parse(int argc, char **argv, Options &options) {
     if (options.records <= 0 || options.symbols <= 0 || options.batch <= 0 || options.tickMillis < 0 ||
         options.perTick <= 0 || options.pool <= 0 ||
         (options.time != "message" && options.time != "field" && options.time != "none") ||
-        (options.api != "record" && options.api != "batch")) {
+        (options.api != "record" && options.api != "batch") ||
+        (options.decimals != "raw" && (options.decimals != "double" || options.api != "record"))) {
         std::fprintf(stderr, "Wrong options (--help)\n");
         return false;
     }
@@ -194,8 +202,46 @@ bool pinCallingThread(int32_t cpu) {
 #endif
 }
 
-// How a field is set: by dxfg_v4_tape_writer_set_int, _set_long or _set_string.
-enum class Setter : uint8_t { INT, LONG, STRING };
+// How a field is set: by dxfg_v4_tape_writer_set_int, _set_long, _set_string or _set_double (--decimals double).
+enum class Setter : uint8_t { INT, LONG, STRING, DOUBLE };
+
+// The double of a raw WideDecimal of the generator (the rank 0 is NaN or an infinity, by the sign), whose
+// dxfg_v4_tape_writer_set_double() writes the same number.
+double wideToDouble(int64_t wide) {
+    const int64_t significand = wide >= 0 ? wide >> 8 : ~(~wide >> 8);
+    const int32_t scale = static_cast<int32_t>(wide & 0xFF) - 128;
+
+    if (scale == -128) {
+        return significand == 0  ? std::numeric_limits<double>::quiet_NaN()
+               : significand > 0 ? std::numeric_limits<double>::infinity()
+                                 : -std::numeric_limits<double>::infinity();
+    }
+
+    double power = 1;
+
+    for (int32_t i = 0; i < (scale < 0 ? -scale : scale); i++) {
+        power *= 10;
+    }
+
+    return scale >= 0 ? static_cast<double>(significand) / power : static_cast<double>(significand) * power;
+}
+
+// The bits of a double in a value of the pool.
+int64_t doubleBits(double value) {
+    int64_t bits = 0;
+
+    std::memcpy(&bits, &value, sizeof(bits));
+
+    return bits;
+}
+
+double bitsDouble(int64_t bits) {
+    double value = 0;
+
+    std::memcpy(&value, &bits, sizeof(value));
+
+    return value;
+}
 
 // A record of the pool: its kind, flags, the offset of the values of its fields and of its symbol. The symbol is copied
 // next to the other records of the pool, as a packet of a feed carries it: a lookup in the table of all the symbols at
@@ -257,6 +303,7 @@ int main(int argc, char **argv) {
         return 1;
     }
 
+    const bool decimalsAsDoubles = options.decimals == "double";
     std::vector<PoolRecord> pool(static_cast<size_t>(poolSize));
     std::vector<int64_t> values{};
     std::string poolSymbols{};
@@ -272,6 +319,15 @@ int main(int argc, char **argv) {
                                         static_cast<int32_t>(symbol.size())};
         values.insert(values.end(), generator->values.begin(), generator->values.begin() + kind.fieldCount);
         poolSymbols += symbol;
+
+        // --decimals double: the doubles of the decimal fields, made before the run as a wrapper has them in events.
+        for (int32_t f = 0; decimalsAsDoubles && f < kind.fieldCount; f++) {
+            if (kind.types[static_cast<size_t>(f)] == WIDE_DECIMAL) {
+                int64_t &value = values[values.size() - static_cast<size_t>(kind.fieldCount - f)];
+
+                value = doubleBits(wideToDouble(value));
+            }
+        }
     }
 
     const auto &kinds = generator->kinds;
@@ -281,8 +337,10 @@ int main(int argc, char **argv) {
         for (int32_t f = 0; f < kinds[k].fieldCount; f++) {
             const int32_t type = kinds[k].types[static_cast<size_t>(f)];
 
-            setters[k][static_cast<size_t>(f)] =
-                type == UTF_CHAR_ARRAY ? Setter::STRING : isLong(type) ? Setter::LONG : Setter::INT;
+            setters[k][static_cast<size_t>(f)] = type == UTF_CHAR_ARRAY                       ? Setter::STRING
+                                                 : type == WIDE_DECIMAL && decimalsAsDoubles ? Setter::DOUBLE
+                                                 : isLong(type)                               ? Setter::LONG
+                                                                                              : Setter::INT;
         }
     }
 
@@ -341,6 +399,7 @@ int main(int argc, char **argv) {
                     slot.string = nullptr;
                     break;
                 case Setter::LONG:
+                case Setter::DOUBLE: // Not with --api batch: parse() refuses --decimals double.
                     slot.value = value;
                     slot.string = nullptr;
                     break;
@@ -416,6 +475,9 @@ int main(int argc, char **argv) {
             case Setter::LONG:
                 failed |= dxfg_v4_tape_writer_set_long(raw, f + shift, value);
                 break;
+            case Setter::DOUBLE:
+                failed |= dxfg_v4_tape_writer_set_double(raw, f + shift, bitsDouble(value));
+                break;
             case Setter::STRING:
                 if (value >= 0) {
                     const char *text = OpraGenerator::string(value);
@@ -475,9 +537,10 @@ int main(int argc, char **argv) {
         perKind[static_cast<size_t>(pool[static_cast<size_t>(i % poolSize)].kind)]++;
     }
 
-    std::printf("TapeBench: %s, api %s, %lld records, %d symbols, seed %llu, batch %d, %d ms x %d records, time=%s, "
-                "pool %lld, %u hardware threads%s\n",
-                qdVersion, options.api.c_str(), static_cast<long long>(options.records), options.symbols,
+    std::printf("TapeBench: %s, api %s, decimals %s, %lld records, %d symbols, seed %llu, batch %d, %d ms x %d "
+                "records, time=%s, pool %lld, %u hardware threads%s\n",
+                qdVersion, options.api.c_str(), options.decimals.c_str(), static_cast<long long>(options.records),
+                options.symbols,
                 static_cast<unsigned long long>(options.seed), options.batch, options.tickMillis, options.perTick,
                 options.time.c_str(), static_cast<long long>(poolSize), std::thread::hardware_concurrency(),
                 options.cpu >= 0 ? (", calling thread on CPU " + std::to_string(options.cpu)).c_str() : "");

@@ -162,10 +162,11 @@ public final class GenerateTapeGolden {
         }
 
         final int doubles = writeDecimalParity(output.resolve("decimal-parity.txt"));
+        final long swept = writeDecimalSweeps(output.resolve("decimal-sweeps.txt"));
 
         Files.copy(spec, output.resolve("spec.txt"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        System.out.println("Wrote " + tapes + " golden tapes and " + doubles + " decimal conversions of "
-                + QDFactory.getVersion() + " to " + output);
+        System.out.println("Wrote " + tapes + " golden tapes, " + doubles + " decimal conversions and the hashes of "
+                + swept + " more of " + QDFactory.getVersion() + " to " + output);
     }
 
     /**
@@ -174,7 +175,8 @@ public final class GenerateTapeGolden {
      * and {@code Decimal.compose(double)}, in hex. The doubles are the edge values of both conversions (the
      * thresholds of their tables, the powers of 10 and 2 and their neighbours, the rounding boundaries, the 128ths of
      * Decimal) and their negations, then seeded random doubles: random bits, random decimals of 0 to 8 digits after the
-     * point, random magnitudes and near-128ths.
+     * point, random magnitudes, near-128ths and prices: every cent to $100.00, random cents to $100000.00, random
+     * sub-cent prices and random walks summed in doubles (so not short decimals).
      */
     static int writeDecimalParity(final Path file) throws IOException {
         final List<Double> values = new ArrayList<>();
@@ -193,8 +195,18 @@ public final class GenerateTapeGolden {
             addWithNeighbours(values, Double.parseDouble("5E" + exponent));
         }
 
-        for (int exponent = -1080; exponent <= 1030; exponent += 7) {
+        // Each binary exponent: the rank of WideDecimal is estimated from it before the comparisons with MAX_DOUBLES.
+        for (int exponent = -1080; exponent <= 1030; exponent++) {
             addWithNeighbours(values, Math.scalb(1.0, exponent));
+            addWithNeighbours(values, Math.scalb(1.5, exponent));
+        }
+
+        // 1 to 17 significant digits at 0 to 20 digits after the point: the trailing zeros of the significand of
+        // WideDecimal, stripped in chunks of 8, 4 and 2 and then one by one, at every rank of prices.
+        for (int digits = 1; digits <= 17; digits++) {
+            for (int scale = 0; scale <= 20; scale++) {
+                addWithNeighbours(values, Double.parseDouble("12345678901234567".substring(0, digits) + "E-" + scale));
+            }
         }
 
         for (int exponent = 0; exponent <= 64; exponent++) {
@@ -260,6 +272,36 @@ public final class GenerateTapeGolden {
             values.add(random.nextBoolean() ? value : -value);
         }
 
+        // Prices as a feed has them: every cent to $100.00, random cents to $100000.00, random sub-cent prices of 3 to
+        // 8 digits after the point, and random walks of a cent per step summed in doubles (100.03000000000001 and the
+        // like). The library takes them in the check of dxfg_v4_tape_writer_set_double() too; decimal-sweeps.txt has
+        // every cent to $100000.00.
+        for (int cents = 1; cents <= 10_000; cents++) {
+            values.add(cents / 100.0);
+        }
+
+        for (int i = 0; i < 50_000; i++) {
+            final double value = random.nextInt(1, 10_000_001) / 100.0;
+
+            values.add(random.nextInt(8) == 0 ? -value : value);
+        }
+
+        for (int i = 0; i < 50_000; i++) {
+            final int scale = random.nextInt(3, 9);
+            final double value = random.nextLong(1, (long) Math.pow(10, scale + 4)) / Math.pow(10, scale);
+
+            values.add(random.nextInt(8) == 0 ? -value : value);
+        }
+
+        for (int walk = 0; walk < 20; walk++) {
+            double price = random.nextInt(100, 100_000) / 100.0;
+
+            for (int i = 0; i < 1_000; i++) {
+                price += (random.nextInt(3) - 1) * 0.01;
+                values.add(price);
+            }
+        }
+
         try (BufferedWriter out = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
             out.write("# The double conversion of " + QDFactory.getVersion()
                     + ": the bits of the double, WideDecimal.composeWide(double), Decimal.compose(double)\n");
@@ -272,6 +314,57 @@ public final class GenerateTapeGolden {
 
         return values.size();
     }
+
+    // The sweeps of decimal-sweeps.txt: the doubles n / divisor for n from 1 to the last, as {divisor, last}. Every cent
+    // to $100000.00 and every step of 4, 6 and 8 digits after the point over a million steps.
+    static final long[][] SWEEPS = {{100, 10_000_000}, {10_000, 1_000_000}, {1_000_000, 1_000_000},
+            {100_000_000, 1_000_000}};
+
+    // The doubles of a line of decimal-sweeps.txt.
+    static final int SWEEP_BLOCK = 100_000;
+
+    /**
+     * Writes the hashes of the double conversion of QD on long runs of prices (DecimalParityTest of
+     * TapeWriterGoldenTest recomputes them): a line per block of {@link #SWEEP_BLOCK} doubles {@code n / divisor}
+     * ({@code (double) n / divisor}, as C++ divides), with the divisor, the first and the last n, and the FNV-1a hashes
+     * (over 64-bit words) of {@code WideDecimal.composeWide(double)} and of {@code Decimal.compose(double)} of the
+     * block, in hex. A table of each double would take hundreds of megabytes; a mismatch names its block.
+     */
+    static long writeDecimalSweeps(final Path file) throws IOException {
+        long count = 0;
+
+        try (BufferedWriter out = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
+            out.write("# The double conversion of " + QDFactory.getVersion() + " on the doubles n / divisor: the divisor,"
+                    + " the first and the last n, the FNV-1a hashes of WideDecimal.composeWide(double) and of"
+                    + " Decimal.compose(double)\n");
+
+            for (final long[] sweep : SWEEPS) {
+                final double divisor = sweep[0];
+
+                for (long first = 1; first <= sweep[1]; first += SWEEP_BLOCK) {
+                    final long last = Math.min(first + SWEEP_BLOCK - 1, sweep[1]);
+                    long wideHash = FNV_OFFSET;
+                    long decimalHash = FNV_OFFSET;
+
+                    for (long n = first; n <= last; n++) {
+                        final double value = n / divisor;
+
+                        wideHash = (wideHash ^ WideDecimal.composeWide(value)) * FNV_PRIME;
+                        decimalHash = (decimalHash ^ (Decimal.compose(value) & 0xFFFFFFFFL)) * FNV_PRIME;
+                    }
+
+                    out.write(sweep[0] + " " + first + " " + last + " " + hex(wideHash, 16) + " " + hex(decimalHash, 16)
+                            + "\n");
+                    count += last - first + 1;
+                }
+            }
+        }
+
+        return count;
+    }
+
+    static final long FNV_OFFSET = 0xcbf29ce484222325L;
+    static final long FNV_PRIME = 0x100000001b3L;
 
     static void addWithNeighbours(final List<Double> values, final double value) {
         values.add(value);
