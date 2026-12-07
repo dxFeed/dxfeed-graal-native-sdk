@@ -259,6 +259,11 @@ TEST_CASE("The tape batch function, its structs, the field helpers and the tape 
         CHECK(entryOf(name).find("\"tier\": \"experimental\"") != std::string::npos);
         CHECK(entryOf(name).find("\"since\": \"3.20.0\"") != std::string::npos);
     }
+
+    // The serial type of a field as a writer writes it (dxscheme.bat) is experimental since 3.21.0.
+    CHECK(entryOf("dxfg_v4_tape_writer_get_field_serial_type").find("\"tier\": \"experimental\"") !=
+          std::string::npos);
+    CHECK(entryOf("dxfg_v4_tape_writer_get_field_serial_type").find("\"since\": \"3.21.0\"") != std::string::npos);
 }
 
 } // namespace test

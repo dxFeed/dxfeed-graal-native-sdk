@@ -6,8 +6,9 @@
 
 #include <cstdint>
 
-/// The default dxFeed scheme of the bundled QD: tables that src/build/GenerateTapeScheme.java generates from QD at
-/// build time (target/tape-writer/generated/tape_scheme.cpp). Nothing here is written by hand.
+/// The default dxFeed scheme of the bundled QD and its variants by the dxscheme. properties of QD: tables that
+/// src/build/GenerateTapeScheme.java generates from QD at build time (target/tape-writer/generated/tape_scheme.cpp).
+/// Nothing here is written by hand.
 namespace dxfg::tape::scheme {
 
 /// A field of a record that a tape carries (the VOID halves of the 64-bit fields are left out).
@@ -45,6 +46,19 @@ constexpr int MAX_VERSION_LENGTH = 64;
 /// The records that the writer supports, in the order of the scheme.
 extern const Record RECORDS[];
 extern const std::int32_t RECORD_COUNT;
+
+/// The records of the scheme with the property dxscheme.bat=millis of QD: the same records and fields in the same order
+/// as RECORDS, with the Bid and Ask times (BidTime and AskTime of Quote, its regional records and MarketMaker) of the
+/// serial type TIME_MILLIS instead of TIME_SECONDS.
+extern const Record RECORDS_BAT_MILLIS[];
+
+/// The precision of the Bid and Ask times: the property dxscheme.bat of QD.
+enum class BidAskTime { SECONDS, MILLIS };
+
+/// The records of the scheme with the precision of the Bid and Ask times.
+inline const Record *recordsOf(BidAskTime bidAskTime) {
+    return bidAskTime == BidAskTime::MILLIS ? RECORDS_BAT_MILLIS : RECORDS;
+}
 
 } // namespace dxfg::tape::scheme
 

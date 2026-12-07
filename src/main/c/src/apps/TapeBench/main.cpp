@@ -236,9 +236,21 @@ int main(int argc, char **argv) {
 
     dxfg_v4_tape_get_qd_version(&qdVersion);
 
-    // The pool of records, generated before the run.
+    const std::string address = "tape:" + options.file + "[time=" + options.time + "]";
+    dxfg_v4_tape_writer_t *raw = nullptr;
+    char error[512] = {};
+
+    if (dxfg_v4_tape_writer_open(address.c_str(), error, sizeof(error), &raw) != 0) {
+        std::fprintf(stderr, "Cannot open %s: %s\n", address.c_str(), error);
+        return 1;
+    }
+
+    std::unique_ptr<dxfg_v4_tape_writer_t, WriterDeleter> writer(raw);
+    const int32_t shift = options.time == "field" ? 2 : 0;
+
+    // The pool of records, generated before the run, with the serial types of the writer (dxscheme.bat of --file).
     const auto poolSize = std::min(options.pool, options.records);
-    auto generator = std::make_unique<OpraGenerator>(options.seed, options.symbols);
+    auto generator = std::make_unique<OpraGenerator>(options.seed, options.symbols, raw, shift);
 
     if (!generator->error.empty()) {
         std::fprintf(stderr, "%s\n", generator->error.c_str());
@@ -263,7 +275,6 @@ int main(int argc, char **argv) {
     }
 
     const auto &kinds = generator->kinds;
-    const int32_t shift = options.time == "field" ? 2 : 0;
     std::vector<std::array<Setter, OpraGenerator::MAX_FIELDS>> setters(kinds.size());
 
     for (size_t k = 0; k < kinds.size(); k++) {
@@ -274,17 +285,6 @@ int main(int argc, char **argv) {
                 type == UTF_CHAR_ARRAY ? Setter::STRING : isLong(type) ? Setter::LONG : Setter::INT;
         }
     }
-
-    const std::string address = "tape:" + options.file + "[time=" + options.time + "]";
-    dxfg_v4_tape_writer_t *raw = nullptr;
-    char error[512] = {};
-
-    if (dxfg_v4_tape_writer_open(address.c_str(), error, sizeof(error), &raw) != 0) {
-        std::fprintf(stderr, "Cannot open %s: %s\n", address.c_str(), error);
-        return 1;
-    }
-
-    std::unique_ptr<dxfg_v4_tape_writer_t, WriterDeleter> writer(raw);
 
     if (options.cpu >= 0 && !pinCallingThread(options.cpu)) {
         std::fprintf(stderr, "Cannot pin the calling thread to the CPU %d\n", options.cpu);

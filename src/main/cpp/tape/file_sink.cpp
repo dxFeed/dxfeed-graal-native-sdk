@@ -316,7 +316,7 @@ bool FileSink::formatFrame(const unsigned char *frame) {
         // The values and the strings in place: the frame is whole here (in the buffer or in the carry buffer).
         record.slots = frame + frames::slotsAt(record.symbolSize);
         record.strings =
-            record.slots + static_cast<std::size_t>(scheme::RECORDS[record.record].fieldCount) * frames::SLOT_SIZE;
+            record.slots + static_cast<std::size_t>(encoder_->records()[record.record].fieldCount) * frames::SLOT_SIZE;
 
 #ifdef DXFG_TAPE_PROBE
         const std::int64_t encodeStart = sample ? monotonicNanos() : 0;
@@ -335,7 +335,7 @@ bool FileSink::formatFrame(const unsigned char *frame) {
         if (!encoder_->writeRecord(record)) {
 #endif
             failFormat(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory to format a record of %s",
-                       scheme::RECORDS[record.record].name);
+                       encoder_->records()[record.record].name);
             return false;
         }
 

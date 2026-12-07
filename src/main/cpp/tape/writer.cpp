@@ -45,6 +45,23 @@ struct Span {
     bool is(const char *text) const {
         return std::strlen(text) == size && std::memcmp(begin, text, size) == 0;
     }
+
+    // Whether it is the text in any case of ASCII letters (the text is lower-case ASCII).
+    bool isIgnoringCase(const char *text) const {
+        if (std::strlen(text) != size) {
+            return false;
+        }
+
+        for (std::size_t i = 0; i < size; i++) {
+            const char c = begin[i];
+
+            if ((c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c) != text[i]) {
+                return false;
+            }
+        }
+
+        return true;
+    }
 };
 
 // Applies one key=value option; strict: an unknown key or value is an error.
@@ -109,9 +126,23 @@ bool applyOption(Span item, Options &options, unsigned &seen, Error &error) {
         std::memcpy(options.opt, value.begin, value.size);
         options.opt[value.size] = '\0';
         options.optGiven = true;
+    } else if (key.is("dxscheme.bat")) {
+        bit = 16;
+
+        // The property of the scheme of QD (SchemeProperties.selectTime), whose values it takes in any case; QD
+        // ignores another value, the writer rejects it.
+        if (value.isIgnoringCase("seconds")) {
+            options.bidAskTime = scheme::BidAskTime::SECONDS;
+        } else if (value.isIgnoringCase("millis")) {
+            options.bidAskTime = scheme::BidAskTime::MILLIS;
+        } else {
+            error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "Unsupported dxscheme.bat=%.*s: seconds or millis",
+                      static_cast<int>(value.size), value.begin);
+            return false;
+        }
     } else {
         error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
-                  "Unsupported option \"%.*s\" of the address: format, time, saveAs or opt",
+                  "Unsupported option \"%.*s\" of the address: format, time, saveAs, opt or dxscheme.bat",
                   static_cast<int>(key.size), key.begin);
         return false;
     }
@@ -309,6 +340,7 @@ Writer *Writer::open(const char *address, Error &error, const WriterConfig *conf
 
 bool Writer::init(const char *path, const Options &options, const WriterConfig &config, Error &error) {
     options_ = options;
+    scheme_ = scheme::recordsOf(options.bidAskTime);
     binary_ = options.format == Format::BINARY;
 
     switch (options.time) {
@@ -334,7 +366,7 @@ bool Writer::init(const char *path, const Options &options, const WriterConfig &
     std::size_t maxFieldCount = 0;
 
     for (std::size_t record = 0; record < recordCount; record++) {
-        const auto count = static_cast<std::size_t>(scheme::RECORDS[record].fieldCount);
+        const auto count = static_cast<std::size_t>(scheme_[record].fieldCount);
         fieldCount += virtualCount + count + 1;
         maxFieldCount = count > maxFieldCount ? count : maxFieldCount;
     }
@@ -360,7 +392,7 @@ bool Writer::init(const char *path, const Options &options, const WriterConfig &
     std::size_t next = 0;
 
     for (std::size_t record = 0; record < recordCount; record++) {
-        const scheme::Record &found = scheme::RECORDS[record];
+        const scheme::Record &found = scheme_[record];
         records[record].fieldStart = static_cast<std::uint32_t>(next);
         records[record].fieldEnd = static_cast<std::uint16_t>(virtualCount + static_cast<std::size_t>(found.fieldCount));
         records[record].eventFieldEnd =
@@ -412,6 +444,7 @@ bool Writer::init(const char *path, const Options &options, const WriterConfig &
         BinaryEncoder::Config encoderConfig;
         encoderConfig.time = time_;
         encoderConfig.opt = opt;
+        encoderConfig.records = scheme_;
         encoderConfig.output = Output{&sink_, &writeToSink};
         encoderConfig.clock = clock_;
 
@@ -433,7 +466,7 @@ bool Writer::init(const char *path, const Options &options, const WriterConfig &
     }
 
     for (std::size_t record = 0; record < recordCount; record++) {
-        const scheme::Record &found = scheme::RECORDS[record];
+        const scheme::Record &found = scheme_[record];
 
         for (int32_t i = 0; i < found.fieldCount; i++) {
             if (found.fields[i].serialType == qd::UTF_CHAR_ARRAY) {
@@ -445,6 +478,7 @@ bool Writer::init(const char *path, const Options &options, const WriterConfig &
     TextEncoder::Config encoderConfig;
     encoderConfig.time = time_;
     encoderConfig.opt = opt;
+    encoderConfig.records = scheme_;
     encoderConfig.output = sink_.formattedOutput();
     encoderConfig.reallocate = config.reallocate;
 
@@ -546,7 +580,7 @@ int32_t Writer::failRecord() {
 }
 
 int32_t Writer::failEncode() {
-    return fail(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory to encode a record of %s", scheme::RECORDS[record_].name);
+    return fail(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory to encode a record of %s", scheme_[record_].name);
 }
 
 int32_t Writer::close() {
@@ -592,7 +626,7 @@ int32_t Writer::findField(int32_t record, const char *name, int32_t *field) {
     const int32_t number = fieldNumber(record, name);
 
     if (number < 0) {
-        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The record %s has no field %s", scheme::RECORDS[record].name,
+        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The record %s has no field %s", scheme_[record].name,
                     name);
     }
 
@@ -627,7 +661,7 @@ int32_t Writer::findFields(int32_t record, const char *const *names, int32_t cou
         return DXFG_EXECUTE_SUCCESSFULLY;
     }
 
-    const char *recordName = scheme::RECORDS[record].name;
+    const char *recordName = scheme_[record].name;
 
     if (names[missing] == nullptr) {
         return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The name %d of the fields of %s is NULL", missing,
@@ -638,8 +672,34 @@ int32_t Writer::findFields(int32_t record, const char *const *names, int32_t cou
                 names[missing], missing);
 }
 
+int32_t Writer::fieldSerialType(int32_t record, int32_t field, int32_t *serialType) {
+    if (record < 0 || record >= scheme::RECORD_COUNT) {
+        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "There is no record %d", record);
+    }
+
+    if (serialType == nullptr) {
+        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The result must not be NULL");
+    }
+
+    const scheme::Record &found = scheme_[record];
+    const int32_t virtualCount = virtualFieldCount();
+
+    if (field < 0 || field >= virtualCount + found.fieldCount) {
+        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The record %s has no field %d", found.name, field);
+    }
+
+    // The virtual fields of time=field: EventTime (the seconds of the time) and EventSequence.
+    if (field < virtualCount) {
+        *serialType = field == 0 ? qd::TIME_SECONDS : qd::SEQUENCE;
+    } else {
+        *serialType = found.fields[field - virtualCount].serialType;
+    }
+
+    return DXFG_EXECUTE_SUCCESSFULLY;
+}
+
 int32_t Writer::fieldNumber(int32_t record, const char *name) const {
-    const scheme::Record &found = scheme::RECORDS[record];
+    const scheme::Record &found = scheme_[record];
     const int32_t virtualCount = virtualFieldCount();
 
     if (virtualCount != 0 && std::strcmp(name, qd::EVENT_TIME) == 0) {
@@ -754,7 +814,7 @@ int32_t Writer::prepareField(int32_t field, Setter setter, Kind &kind) {
         return result;
     }
 
-    const scheme::Record &record = scheme::RECORDS[record_];
+    const scheme::Record &record = scheme_[record_];
     const int32_t virtualCount = virtualFieldCount();
 
     if (field < 0 || static_cast<std::uint32_t>(field) >= fieldEnd_) {
@@ -1032,7 +1092,7 @@ int32_t Writer::endRecordSlow() {
 
     if (removeEvent) {
         const int64_t *values = values_ + virtualCount;
-        p = encoding::putCompactLong(p, recordTime(scheme::RECORDS[record_], [values](int32_t i) { return values[i]; }));
+        p = encoding::putCompactLong(p, recordTime(scheme_[record_], [values](int32_t i) { return values[i]; }));
     }
 
     stageSize_ = static_cast<std::size_t>(p - stage_);

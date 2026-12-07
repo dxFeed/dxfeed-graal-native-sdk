@@ -126,8 +126,8 @@ bool TextEncoder::init(const Config &config, Error &error) {
     std::size_t opCount = 1;
 
     for (std::size_t r = 0; r < recordCount; r++) {
-        namesSize += tokenBound(scheme::RECORDS[r].name);
-        opCount += static_cast<std::size_t>(scheme::RECORDS[r].fieldCount);
+        namesSize += tokenBound(config_.records[r].name);
+        opCount += static_cast<std::size_t>(config_.records[r].fieldCount);
     }
 
     described_ = static_cast<unsigned char *>(reallocate(config.reallocate, nullptr, recordCount));
@@ -151,7 +151,7 @@ bool TextEncoder::init(const Config &config, Error &error) {
     std::size_t opsOffset = 0;
 
     for (std::size_t r = 0; r < recordCount; r++) {
-        const scheme::Record &record = scheme::RECORDS[r];
+        const scheme::Record &record = config_.records[r];
         RecordText &text = recordTexts_[r];
         char *const end = text::putToken(name, record.name, std::strlen(record.name));
         text.nameOffset = static_cast<std::uint32_t>(name - names_);
@@ -240,7 +240,7 @@ DXFG_TAPE_INLINE char *TextEncoder::putField(char *p, std::int64_t value, const 
 }
 
 bool TextEncoder::writeRecord(const TextRecord &input) {
-    const scheme::Record &record = scheme::RECORDS[input.record];
+    const scheme::Record &record = config_.records[input.record];
     // All the memory first, so that a failure changes nothing: the line of the record (after the end of the last
     // line), its description before it, and a heartbeat line or "==RAW_DATA" at the start of a new message.
     const RecordText &recordText = recordTexts_[input.record];
@@ -364,7 +364,7 @@ void TextEncoder::placeRecord(std::int32_t record, std::int64_t eventTimeSequenc
     // AbstractQTPComposer.beginRecord and TextQTPComposer.describeRecord: the description goes with the data.
     if (described_[record] == 0) {
         writeln();
-        putDescription(scheme::RECORDS[record]);
+        putDescription(config_.records[record]);
         writeln();
         described_[record] = 1;
     }

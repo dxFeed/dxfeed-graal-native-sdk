@@ -113,8 +113,10 @@ class OpraGenerator : public Random {
     std::array<int64_t, MAX_FIELDS> values{};
 
     // Check error after the construction: it is not empty when the scheme lacks a record or a record has too many
-    // fields.
-    OpraGenerator(uint64_t seed, int32_t symbolCount) : Random(seed) {
+    // fields. The serial types of the fields are those of the writer (its dxscheme.bat), of the default scheme without
+    // one; firstField is the number of the first field of a record for the writer (2 with time=field).
+    OpraGenerator(uint64_t seed, int32_t symbolCount, dxfg_v4_tape_writer_t *writer = nullptr, int32_t firstField = 0)
+        : Random(seed) {
         std::vector<std::string> names{};
 
         for (const char *base : {"Quote", "Trade", "TimeAndSale", "Summary"}) {
@@ -146,7 +148,13 @@ class OpraGenerator : public Random {
             }
 
             for (int32_t f = 0; f < k.fieldCount; f++) {
-                dxfg_v4_tape_get_field_serial_type(k.record, f, &k.types[static_cast<size_t>(f)]);
+                auto *type = &k.types[static_cast<size_t>(f)];
+
+                if (writer == nullptr) {
+                    dxfg_v4_tape_get_field_serial_type(k.record, f, type);
+                } else {
+                    dxfg_v4_tape_writer_get_field_serial_type(writer, k.record, firstField + f, type);
+                }
             }
 
             // The indexed and time series records, which carry the event flags.

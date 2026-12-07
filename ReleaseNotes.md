@@ -1,3 +1,9 @@
+* **\[MDAPI-738]\[GRAAL]** The tape writer (`dxfg_v4_tape.h`) writes the Bid and Ask times in milliseconds with the
+  new option `dxscheme.bat=millis` of the address of dxfg_v4_tape_writer_open(): `BidTime` and `AskTime` of `Quote`,
+  `Quote&A` to `Quote&Z` and `MarketMaker` are then `TIME_MILLIS`, set as a long, and the tape has the bytes and the
+  record descriptions that QD writes with the property `dxscheme.bat=millis`. `seconds` (any case) is the default,
+  whose tapes stay byte for byte as before. The new function dxfg_v4_tape_writer_get_field_serial_type() (experimental)
+  tells the serial type of a field as a writer writes it. The other `dxscheme.` properties are still rejected.
 * **\[MDAPI-643]\[GRAAL]** The regular libraries of Linux, Windows and macOS (with the static C runtime and static
   library archives of Windows) are built at `-O3` instead of the default `-O2` of native-image. Against v3.20.0, the C
   NetTest publishes 32% more events per second on Windows x64, 20% on macOS arm64 and 7% on Linux x64 (17-24% less CPU

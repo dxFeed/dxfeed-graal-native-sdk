@@ -32,6 +32,7 @@
 #    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_get_error")
 #    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_find_field")
 #    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_find_fields")
+#    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_get_field_serial_type")
 #    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_begin_record")
 #    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_set_int")
 #    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_set_long")
@@ -217,6 +218,15 @@ DXFG_TAPE_EXPORT int32_t dxfg_v4_tape_writer_find_fields(dxfg_v4_tape_writer_t *
     }
 
     return toWriter(writer)->findFields(record, names, count, fields);
+}
+
+DXFG_TAPE_EXPORT int32_t dxfg_v4_tape_writer_get_field_serial_type(dxfg_v4_tape_writer_t *writer, int32_t record,
+                                                                   int32_t field, int32_t *serialType) {
+    if (writer == nullptr) {
+        return DXFG_EXECUTE_FAIL;
+    }
+
+    return toWriter(writer)->fieldSerialType(record, field, serialType);
 }
 
 DXFG_TAPE_EXPORT int32_t dxfg_v4_tape_writer_begin_record(dxfg_v4_tape_writer_t *writer, int32_t record,

@@ -38,6 +38,8 @@ struct Options {
     /// Whether "opt" is given, and its value: "hs" or empty.
     bool optGiven = false;
     char opt[OPT_SIZE] = {};
+    /// "dxscheme.bat": the precision of the Bid and Ask times of the scheme.
+    scheme::BidAskTime bidAskTime = scheme::BidAskTime::SECONDS;
 };
 
 /// Parses a tape address: an optional "tape:" prefix, the file name and the options in square brackets at its end.
@@ -79,6 +81,9 @@ class Writer {
 
     /// dxfg_v4_tape_writer_find_fields(): findField() of each name, -1 for a name that is not a field.
     int32_t findFields(int32_t record, const char *const *names, int32_t count, int32_t *fields);
+
+    /// dxfg_v4_tape_writer_get_field_serial_type(): the serial type of a field numbered for this writer.
+    int32_t fieldSerialType(int32_t record, int32_t field, int32_t *serialType);
 
     DXFG_TAPE_INLINE int32_t beginRecord(int32_t record, const char *symbol, int32_t symbolLength, int32_t eventFlags,
                         int64_t timeMillis) {
@@ -414,6 +419,8 @@ class Writer {
     // NULL_STRING for null.
     std::size_t *stringOffsets_ = nullptr;
     std::size_t *stringSizes_ = nullptr;
+    // The records of the scheme of the tape (dxscheme.bat), and the writer's tables of their fields.
+    const scheme::Record *scheme_ = scheme::RECORDS;
     const RecordInfo *records_ = nullptr;
     const FieldInfo *fieldInfo_ = nullptr;
     void *tables_ = nullptr;

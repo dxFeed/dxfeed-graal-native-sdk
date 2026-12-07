@@ -29,6 +29,10 @@
 #   opra <records> <symbols> <seed> <batch> <tickMillis> <recordsPerTick>
 #       the OPRA-like mix of TapeBench: option symbols in random order with repeats, regional records, TimeAndSale and
 #       OptionSale, event flags; the time grows by <tickMillis> after each <recordsPerTick> records.
+#
+# The option dxscheme.bat=millis (or seconds) is a property of the scheme in QD: the generator writes the tape with the
+# scheme of that property instead of putting it into the address. The values follow the serial types of that scheme
+# (dxfg_v4_tape_writer_get_field_serial_type()): the times of quotes are in milliseconds with it.
 
 # The symbol forms, the fields of each kind, the event flags and a message split at 8000 bytes, in each time mode
 # and without the event flags (opt empty).
@@ -209,3 +213,26 @@ R TimeAndSale IBM 0 1796040000125 Time=1796040000 Sequence=5 SaleConditions=S%0D
 # TapeWriterGoldenTest skips this tape; the bytes are still compared.
 tape strings-backslash-text:format=text strings-backslash-binary:
 R Quote IBM 0 1796040000124 BidExchangeCode=0x5C AskExchangeCode=S%5C
+
+# dxscheme.bat=millis: the Bid and Ask times of Quote and of its regional records in milliseconds (TIME_MILLIS, with
+# the description of the records of that scheme), in each time mode and in the text format; the value in any case;
+# seconds as without the option. These tapes read back through the feed, which takes the times in milliseconds.
+tape bat-millis-message:dxscheme.bat=millis bat-millis-field:time=field,dxscheme.bat=millis bat-millis-none:time=none,dxscheme.bat=millis bat-millis-text:format=text,dxscheme.bat=millis bat-millis-text-none:dxscheme.bat=Millis,format=text,time=none bat-seconds-message:dxscheme.bat=seconds bat-seconds-text:format=text,dxscheme.bat=SECONDS
+R Quote AAPL 0 1796040000123 BidTime=1796040000123 BidExchangeCode=81 BidPrice=78187493530 BidSize=-1 AskTime=-9223372036854775808 AskExchangeCode=233 AskPrice=5 AskSize=128512
+R Quote AAPL 0 1796040000124 BidTime=0x7FFFFFFFFFFFFFFF AskTime=1796040000
+R Quote&Q AAPL 0 1796040000124 BidTime=1796039999999 BidPrice=D150.55 AskTime=N AskPrice=D150.56
+R Trade AAPL 0 1796040000125 Time=1796040000 Sequence=6 Price=15025 Size=300
+B
+quotes 3000 300 21 77 30
+B
+opra 3000 2000 22 7 1 5
+B
+
+# dxscheme.bat=millis in every record that the writer supports: MarketMaker has the Bid and Ask times in milliseconds
+# too, the other records are as without the option.
+tape bat-millis-records-message:dxscheme.bat=millis bat-millis-records-field:time=field,dxscheme.bat=millis bat-millis-records-text:format=text,dxscheme.bat=millis
+R MarketMaker IBM 0x04 1796040000125 MarketMaker=SNSDQ BidTime=1796040000001 BidPrice=D10 AskTime=-1 AskPrice=D11
+B
+records 7 0 1796040001000
+B
+records 8 0x45 1796040001001

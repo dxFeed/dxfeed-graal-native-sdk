@@ -214,6 +214,11 @@ class QuoteGen : public Random {
         askSize = wide(rnd(100000), 0);
     }
 
+    // A time of TIME_MILLIS (dxscheme.bat=millis): the seconds of the time with the milliseconds of the record, 0 for 0.
+    static int64_t millis(int32_t seconds, int64_t timeMillis) {
+        return seconds == 0 ? 0 : seconds * int64_t{1000} + timeMillis % 1000;
+    }
+
   private:
     int32_t exchange() {
         const int32_t r = rnd(32);
@@ -578,12 +583,8 @@ class SpecWriter {
                 return fail(t[1] + " has no field " + name);
             }
 
-            // EventTime and EventSequence of time=field are of the writer only.
-            if (field < shift()) {
-                type = field == 0 ? TIME_SECONDS : SEQUENCE;
-            } else {
-                dxfg_v4_tape_get_field_serial_type(record, field - shift(), &type);
-            }
+            // The type of the scheme of the writer (dxscheme.bat), with EventTime and EventSequence of time=field.
+            dxfg_v4_tape_writer_get_field_serial_type(writer_, record, field, &type);
 
             const bool alternate = (number + static_cast<int64_t>(i)) % 2 == 0;
             int64_t number64 = 0;
@@ -645,12 +646,13 @@ class SpecWriter {
                 int32_t type = 0;
 
                 dxfg_v4_tape_get_field_name(record, f, &fieldName);
-                dxfg_v4_tape_get_field_serial_type(record, f, &type);
+                const int32_t field = f + shift();
+
+                dxfg_v4_tape_writer_get_field_serial_type(writer_, record, field, &type);
 
                 const uint32_t pick = edge::pick(recordName, fieldName, variant);
                 // Which of the setters that take the value: picked by other bits of the same hash.
                 const bool alternate = (pick / 7) % 2 == 1;
-                const int32_t field = f + shift();
                 bool ok = true;
 
                 if (type == UTF_CHAR_ARRAY) {
@@ -715,6 +717,16 @@ class SpecWriter {
             }
         }
 
+        // The times: TIME_SECONDS, or TIME_MILLIS with dxscheme.bat=millis.
+        int32_t timeType = 0;
+
+        dxfg_v4_tape_writer_get_field_serial_type(writer_, quote, fields[0], &timeType);
+
+        const auto setTime = [&](int32_t field, int32_t seconds, int64_t timeMillis) {
+            return timeType == TIME_MILLIS ? setLong(field, QuoteGen::millis(seconds, timeMillis), timeType, false)
+                                           : setInt(field, seconds);
+        };
+
         QuoteGen gen(seed, symbolCount, perMs);
 
         for (int32_t i = 0; i < count; i++) {
@@ -723,9 +735,10 @@ class SpecWriter {
             const bool alternate = i % 2 == 0;
 
             if (!begin(quote, gen.symbols[static_cast<size_t>(gen.symbol)], 0, gen.timeMillis, "Quote") ||
-                !setInt(fields[0], gen.bidTime) || !setInt(fields[1], gen.bidExchange) ||
+                !setTime(fields[0], gen.bidTime, gen.timeMillis) || !setInt(fields[1], gen.bidExchange) ||
                 !setLong(fields[2], gen.bidPrice, WIDE_DECIMAL, alternate) ||
-                !setLong(fields[3], gen.bidSize, WIDE_DECIMAL, !alternate) || !setInt(fields[4], gen.askTime) ||
+                !setLong(fields[3], gen.bidSize, WIDE_DECIMAL, !alternate) ||
+                !setTime(fields[4], gen.askTime, gen.timeMillis) ||
                 !setInt(fields[5], gen.askExchange) || !setLong(fields[6], gen.askPrice, WIDE_DECIMAL, alternate) ||
                 !setLong(fields[7], gen.askSize, WIDE_DECIMAL, !alternate) || !end()) {
                 return false;
@@ -742,7 +755,7 @@ class SpecWriter {
     // opra <records> <symbols> <seed> <batch> <tickMillis> <recordsPerTick>
     bool opra(int32_t count, int32_t symbolCount, uint64_t seed, int32_t batch, int32_t tickMillis,
               int32_t perTick) {
-        auto gen = std::make_unique<OpraGenerator>(seed, symbolCount);
+        auto gen = std::make_unique<OpraGenerator>(seed, symbolCount, writer_, shift());
 
         if (!gen->error.empty()) {
             result_.error = gen->error;

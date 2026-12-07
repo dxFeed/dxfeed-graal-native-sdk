@@ -261,6 +261,10 @@ TEST_CASE("A malformed address or an unsupported option is an error with a messa
     CHECK(openError("file.qds[saveAs=events]").find("saveAs=events") != std::string::npos);
     CHECK(openError("file.qds[opt=h1]").find("opt=h1") != std::string::npos);
     CHECK(openError("file.qds[compression=gzip]").find("compression") != std::string::npos);
+    CHECK(openError("file.qds[dxscheme.bat=nanos]").find("dxscheme.bat=nanos") != std::string::npos);
+    CHECK(openError("file.qds[dxscheme.bat=]").find("dxscheme.bat=") != std::string::npos);
+    CHECK(openError("file.qds[dxscheme.bat=millis,dxscheme.bat=millis]").find("twice") != std::string::npos);
+    CHECK(openError("file.qds[dxscheme.price=int]").find("dxscheme.price") != std::string::npos);
     CHECK(openError("file.qds[format]").find("no value") != std::string::npos);
     CHECK(openError("file.qds[format=text][format=binary]").find("twice") != std::string::npos);
     CHECK(openError("[format=text]").find("no file name") != std::string::npos);
@@ -391,6 +395,134 @@ TEST_CASE("Records and fields are found by name") {
     CHECK(dxfg_v4_tape_writer_find_field(message.writer, quote, "BidTime", nullptr) == DXFG_EXECUTE_FAIL);
     CHECK(dxfg_v4_tape_writer_find_field(nullptr, quote, "BidTime", &number) == DXFG_EXECUTE_FAIL);
     CHECK(number == -7);
+}
+
+TEST_CASE("The serial types of a writer follow its dxscheme.bat: the Bid and Ask times in milliseconds with millis") {
+    constexpr int32_t TIME_SECONDS = 56;
+    constexpr int32_t SEQUENCE = 72;
+    constexpr int32_t TIME_MILLIS = 152;
+    const TempDirectory directory("dxfg-tape-writer-test-bat");
+    const CWriter byDefault(directory.file("default.qds"));
+    const CWriter seconds(directory.file("seconds.qds[dxscheme.bat=Seconds]"));
+    const CWriter millis(directory.file("millis.qds[dxscheme.bat=millis]"));
+    const CWriter millisField(directory.file("millis-field.qds[time=field,dxscheme.bat=MILLIS]"));
+    const int32_t quote = findRecord("Quote");
+    const int32_t marketMaker = findRecord("MarketMaker");
+    int32_t count = 0;
+    int32_t type = -1;
+    std::set<std::string> differ{};
+
+    REQUIRE(quote >= 0);
+    REQUIRE(marketMaker >= 0);
+    REQUIRE(dxfg_v4_tape_get_record_count(&count) == DXFG_EXECUTE_SUCCESSFULLY);
+
+    // Every field: the type of the default scheme without the option and with seconds; with millis, TIME_MILLIS for
+    // the Bid and Ask times of Quote, its regional records and MarketMaker only, as QD with dxscheme.bat=millis.
+    for (int32_t record = 0; record < count; record++) {
+        const char *recordName = nullptr;
+        int32_t fields = 0;
+
+        REQUIRE(dxfg_v4_tape_get_record_name(record, &recordName) == DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(dxfg_v4_tape_get_field_count(record, &fields) == DXFG_EXECUTE_SUCCESSFULLY);
+
+        for (int32_t field = 0; field < fields; field++) {
+            const char *fieldName = nullptr;
+            int32_t schemeType = -1;
+            int32_t defaultType = -1;
+            int32_t secondsType = -1;
+            int32_t millisType = -1;
+
+            REQUIRE(dxfg_v4_tape_get_field_name(record, field, &fieldName) == DXFG_EXECUTE_SUCCESSFULLY);
+            REQUIRE(dxfg_v4_tape_get_field_serial_type(record, field, &schemeType) == DXFG_EXECUTE_SUCCESSFULLY);
+            REQUIRE(dxfg_v4_tape_writer_get_field_serial_type(byDefault.writer, record, field, &defaultType) ==
+                    DXFG_EXECUTE_SUCCESSFULLY);
+            REQUIRE(dxfg_v4_tape_writer_get_field_serial_type(seconds.writer, record, field, &secondsType) ==
+                    DXFG_EXECUTE_SUCCESSFULLY);
+            REQUIRE(dxfg_v4_tape_writer_get_field_serial_type(millis.writer, record, field, &millisType) ==
+                    DXFG_EXECUTE_SUCCESSFULLY);
+
+            const std::string name = std::string(recordName) + "." + fieldName;
+
+            CAPTURE(name);
+            CHECK(defaultType == schemeType);
+            CHECK(secondsType == schemeType);
+
+            if (millisType != schemeType) {
+                differ.insert(name);
+                CHECK(schemeType == TIME_SECONDS);
+                CHECK(millisType == TIME_MILLIS);
+            }
+        }
+    }
+
+    // Quote, Quote&A to Quote&Z and MarketMaker, two fields each.
+    CHECK(differ.size() == 56);
+
+    for (const auto &name : differ) {
+        CAPTURE(name);
+
+        const auto dot = name.find('.');
+        const std::string record = name.substr(0, dot);
+        const std::string field = name.substr(dot + 1);
+
+        CHECK((field == "BidTime" || field == "AskTime"));
+        CHECK((record == "Quote" || record == "MarketMaker" || (record.size() == 7 && record.rfind("Quote&", 0) == 0)));
+    }
+
+    // The fields as the writer numbers them: the virtual time fields of time=field first.
+    CHECK(dxfg_v4_tape_writer_get_field_serial_type(millisField.writer, quote, 0, &type) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(type == TIME_SECONDS);
+    CHECK(dxfg_v4_tape_writer_get_field_serial_type(millisField.writer, quote, 1, &type) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(type == SEQUENCE);
+    CHECK(dxfg_v4_tape_writer_get_field_serial_type(millisField.writer, quote, millisField.field(quote, "BidTime"),
+                                                    &type) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(type == TIME_MILLIS);
+    CHECK(dxfg_v4_tape_writer_get_field_serial_type(millisField.writer, marketMaker,
+                                                    millisField.field(marketMaker, "AskTime"),
+                                                    &type) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(type == TIME_MILLIS);
+
+    int32_t fields = 0;
+
+    REQUIRE(dxfg_v4_tape_get_field_count(quote, &fields) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_tape_writer_get_field_serial_type(millisField.writer, quote, fields + 1, &type) ==
+          DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(type != TIME_SECONDS);
+
+    // The arguments: the type is written on success only, and the error is the last error of the writer.
+    type = -7;
+
+    CHECK(dxfg_v4_tape_writer_get_field_serial_type(millis.writer, quote, fields, &type) == DXFG_EXECUTE_FAIL);
+    CHECK(millis.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(dxfg_v4_tape_writer_get_field_serial_type(millisField.writer, quote, fields + 2, &type) ==
+          DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_tape_writer_get_field_serial_type(millis.writer, quote, -1, &type) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_tape_writer_get_field_serial_type(millis.writer, -1, 0, &type) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_tape_writer_get_field_serial_type(millis.writer, count, 0, &type) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_tape_writer_get_field_serial_type(millis.writer, quote, 0, nullptr) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_tape_writer_get_field_serial_type(nullptr, quote, 0, &type) == DXFG_EXECUTE_FAIL);
+    CHECK(type == -7);
+
+    // A millis time takes a long, not an int: the int fails the record. The type is told with a record open, without
+    // changing the record, and after the close.
+    const int32_t bidTime = millis.field(quote, "BidTime");
+
+    REQUIRE(dxfg_v4_tape_writer_begin_record(millis.writer, quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_tape_writer_set_int(millis.writer, bidTime, 1796040000) == DXFG_EXECUTE_FAIL);
+    CHECK(millis.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(millis.message().find("BidTime") != std::string::npos);
+    CHECK(dxfg_v4_tape_writer_end_record(millis.writer) == DXFG_EXECUTE_FAIL);
+    REQUIRE(dxfg_v4_tape_writer_begin_record(millis.writer, quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_tape_writer_set_long(millis.writer, bidTime, 1796040000123) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_tape_writer_get_field_serial_type(millis.writer, quote, bidTime, &type) ==
+          DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(type == TIME_MILLIS);
+    CHECK(dxfg_v4_tape_writer_end_record(millis.writer) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_tape_writer_close(millis.writer) == DXFG_EXECUTE_SUCCESSFULLY);
+    type = -7;
+    CHECK(dxfg_v4_tape_writer_get_field_serial_type(millis.writer, quote, bidTime, &type) ==
+          DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(type == TIME_MILLIS);
 }
 
 TEST_CASE("A writer writes records into a binary tape") {

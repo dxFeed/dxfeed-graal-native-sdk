@@ -221,6 +221,9 @@ int32_t dxfg_v4_tape_get_field_name(int32_t record, int32_t field, DXFG_OUT cons
  * @brief Returns the serial type of a field of a record: the identifier of the QD serial type
  * (`SerialFieldType.getId()`), e.g. 120 for `WIDE_DECIMAL` or 56 for `TIME_SECONDS`.
  *
+ * It is the type of the default scheme. A writer opened with `dxscheme.bat=millis` writes the Bid and Ask times as
+ * `TIME_MILLIS`: dxfg_v4_tape_writer_get_field_serial_type() tells the type of a field for a writer.
+ *
  * @param[in] record The number of the record, from 0 to dxfg_v4_tape_get_record_count() minus 1.
  * @param[in] field The number of the field, from 0 to dxfg_v4_tape_get_field_count() minus 1.
  * @param[out] serialType The identifier of the serial type. It is written on success only.
@@ -258,7 +261,13 @@ int32_t dxfg_v4_tape_find_record(const char *name, DXFG_OUT int32_t *record);
  *    format), `none`, or `field` (the fields `EventTime` and `EventSequence` in front of the fields of each record,
  *    the default of the text format);
  *  - `saveAs`: `raw_data`;
- *  - `opt`: the options of the protocol, `hs` (the default: the event flags are written) or empty (they are not).
+ *  - `opt`: the options of the protocol, `hs` (the default: the event flags are written) or empty (they are not);
+ *  - `dxscheme.bat`: the precision of the Bid and Ask times (`BidTime` and `AskTime` of `Quote`, its regional records
+ *    such as `Quote&Q`, and `MarketMaker`), as the property `dxscheme.bat` of QD selects it: `seconds` (the default:
+ *    `TIME_SECONDS`, set with dxfg_v4_tape_writer_set_int()) or `millis` (`TIME_MILLIS`, set with
+ *    dxfg_v4_tape_writer_set_long()), in any case. The tape describes these fields with the type, as QD with this
+ *    property writes it; dxfg_v4_tape_writer_get_field_serial_type() tells the type of each field. QD itself takes the
+ *    property from the endpoint, not from the address of the tape. Since 3.21.0.
  *
  * Another option or another value is an error, and so is a file name that QD treats in its own way: a compressed one
  * (`.gz`, `.zip`) and one with the `~` marker of split tapes. The file is created now, so a wrong path fails here; no
@@ -370,6 +379,30 @@ int32_t dxfg_v4_tape_writer_find_field(dxfg_v4_tape_writer_t *writer, int32_t re
 DXFG_EXPERIMENTAL
 int32_t dxfg_v4_tape_writer_find_fields(dxfg_v4_tape_writer_t *writer, int32_t record, const char *const *names,
                                         int32_t count, DXFG_OUT int32_t *fields);
+
+/**
+ * @brief Returns the serial type of a field of a record as this writer writes it: the identifier of the QD serial type
+ * (`SerialFieldType.getId()`), e.g. 56 for `TIME_SECONDS` or 152 for `TIME_MILLIS`.
+ *
+ * The field is numbered as the setters of this writer number it (dxfg_v4_tape_writer_find_field()): with
+ * `time=field`, `EventTime` (0) is `TIME_SECONDS` and `EventSequence` (1) is `SEQUENCE`. The type follows the scheme
+ * of the writer: with `dxscheme.bat=millis` the Bid and Ask times are `TIME_MILLIS`, which
+ * dxfg_v4_tape_get_field_serial_type() (the default scheme) does not tell. Like dxfg_v4_tape_writer_find_field(), it
+ * changes nothing in the writer but the last error on failure, so it can be called with a record open or after
+ * dxfg_v4_tape_writer_close().
+ *
+ * @param[in] writer The writer; must not be NULL.
+ * @param[in] record The number of the record, from 0 to dxfg_v4_tape_get_record_count() minus 1.
+ * @param[in] field The number of the field for this writer.
+ * @param[out] serialType The identifier of the serial type. It is written on success only.
+ * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on success or #DXFG_EXECUTE_FAIL (-1) on error
+ * (#DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT): a NULL `writer` or `serialType`, or a record or field out of range.
+ * @experimental
+ * @since 3.21.0
+ */
+DXFG_EXPERIMENTAL
+int32_t dxfg_v4_tape_writer_get_field_serial_type(dxfg_v4_tape_writer_t *writer, int32_t record, int32_t field,
+                                                  DXFG_OUT int32_t *serialType);
 
 /**
  * @brief Opens a record: its fields start as 0 (null for the strings) until they are set.

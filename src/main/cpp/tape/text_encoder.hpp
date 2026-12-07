@@ -54,6 +54,8 @@ class TextEncoder {
         TapeTime time = TapeTime::FIELD;
         /// The value of the property "opt" of the header ("hs" or empty).
         const char *opt = "hs";
+        /// The records of the scheme of the tape (scheme::recordsOf()), scheme::RECORD_COUNT of them.
+        const scheme::Record *records = scheme::RECORDS;
         Output output;
         /// The offset of the local time zone.
         text::ZoneOffset zoneOffset = &text::localZoneOffset;
@@ -68,6 +70,11 @@ class TextEncoder {
 
     /// Reads the local time zone anew (loadTimeZone()) and allocates the buffers.
     bool init(const Config &config, Error &error);
+
+    /// The records of the scheme of the tape.
+    const scheme::Record *records() const {
+        return config_.records;
+    }
 
     /// The wall clock in milliseconds for the next records, read where FileWriterImpl.updateCurTime reads the clock.
     void setClock(std::int64_t millis) {

@@ -104,6 +104,8 @@ class BinaryEncoder {
         TapeTime time = TapeTime::MESSAGE;
         /// The value of the property "opt" of the header ("hs" or empty); "hs" lets the event flags through.
         const char *opt = "hs";
+        /// The records of the scheme of the tape (scheme::recordsOf()), scheme::RECORD_COUNT of them.
+        const scheme::Record *records = scheme::RECORDS;
         Output output;
         /// The wall clock in milliseconds, read when a batch has no time (FileWriterImpl.updateCurTime).
         std::int64_t (*clock)() = nullptr;

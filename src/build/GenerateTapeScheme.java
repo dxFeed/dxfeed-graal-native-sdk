@@ -7,13 +7,18 @@ import com.devexperts.qd.DataRecord;
 import com.devexperts.qd.DataScheme;
 import com.devexperts.qd.QDFactory;
 import com.devexperts.qd.SerialFieldType;
+import com.dxfeed.api.impl.ConfigurableDataScheme;
+import com.dxfeed.api.impl.DXFeedScheme;
+import com.dxfeed.api.impl.SchemeProperties;
 
 import java.io.IOException;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Properties;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -21,6 +26,11 @@ import java.util.TreeSet;
  * Generates the scheme tables of the tape writer (src/main/cpp/tape/scheme.hpp) from the default dxFeed scheme of the
  * QD on the classpath: the records, their fields with the QD serial types and the version of QD that a tape names in
  * its header. A new QD regenerates them; no table is written by hand.
+ *
+ * <p>Besides the default scheme, it generates its variants by the {@code dxscheme.} properties of QD that the writer
+ * takes (RECORDS_BAT_MILLIS for {@code dxscheme.bat=millis}), built as an endpoint with that property builds its scheme.
+ * A variant must have the same records and fields in the same order, only other serial types; the build fails
+ * otherwise, and when the property changes nothing.
  *
  * <p>A record is left out when one of its fields has a serial type that the writer does not support (SERIAL_OBJECT:
  * serialized Java objects); the report lists those records. The build fails when a record of the OPRA feed would be
@@ -41,6 +51,11 @@ public final class GenerateTapeScheme {
             SerialFieldType.COMPACT_INT, SerialFieldType.UTF_CHAR_ARRAY, SerialFieldType.TIME_SECONDS,
             SerialFieldType.SEQUENCE, SerialFieldType.DATE, SerialFieldType.DECIMAL, SerialFieldType.SHORT_STRING,
             SerialFieldType.WIDE_DECIMAL, SerialFieldType.LONG, SerialFieldType.TIME_MILLIS);
+
+    // The variants of the scheme by dxscheme. properties: the suffix of the table (RECORDS_<suffix>), the property and
+    // its value. dxscheme.bat=millis: the Bid and Ask times (BidTime, AskTime of Quote, its regional records and
+    // MarketMaker) in milliseconds, TIME_MILLIS instead of TIME_SECONDS.
+    private static final String[][] VARIANTS = {{"BAT_MILLIS", "dxscheme.bat", "millis"}};
 
     // The prefix of the names of the event fields (com.devexperts.qd.kit.BuiltinFields.EVENT_FIELDS_PREFIX).
     private static final String EVENT_FIELDS_PREFIX = "Event";
@@ -64,47 +79,15 @@ public final class GenerateTapeScheme {
         final List<String> unsupported = new ArrayList<>();
         final Set<String> unknownTypes = new TreeSet<>();
         final List<String> nameErrors = new ArrayList<>();
-        int recordCount = 0;
+        final List<RecordRows> tables = new ArrayList<>();
         int fieldCount = 0;
 
         for (int r = 0; r < scheme.getRecordCount(); r++) {
             final DataRecord record = scheme.getRecord(r);
-            final List<String> recordFields = new ArrayList<>();
-            final List<String> recordFieldNames = new ArrayList<>();
-            String reason = null;
+            final RecordRows rows = rows(record, unknownTypes, nameErrors);
 
-            for (int i = 0; i < record.getIntFieldCount() + record.getObjFieldCount(); i++) {
-                final boolean object = i >= record.getIntFieldCount();
-                final int qdIndex = object ? i - record.getIntFieldCount() : i;
-                final DataField field = object ? record.getObjField(qdIndex) : record.getIntField(qdIndex);
-                final SerialFieldType type = field.getSerialType();
-
-                if (type.hasSameRepresentationAs(SerialFieldType.SERIAL_OBJECT)) {
-                    reason = field.getPropertyName() + " is " + type;
-                    continue;
-                }
-
-                if (type.getId() == SerialFieldType.VOID.getId()) {
-                    continue; // the second half of a 64-bit field: no bytes of its own
-                }
-
-                if (SUPPORTED.stream().noneMatch(supported -> supported.getId() == type.getId())) {
-                    unknownTypes.add(type + " (" + record.getName() + "." + field.getPropertyName() + ")");
-                    continue;
-                }
-
-                if (!isPrintableAscii(field.getPropertyName())) {
-                    nameErrors.add("the name of the field " + record.getName() + "." + field.getPropertyName()
-                            + " is not printable ASCII");
-                }
-
-                recordFields.add("    {" + literal(field.getPropertyName()) + ", " + type.getId() + ", " + qdIndex
-                        + ", " + object + "},\n");
-                recordFieldNames.add(field.getPropertyName());
-            }
-
-            if (reason != null) {
-                unsupported.add(record.getName() + ": " + reason);
+            if (rows.unsupported != null) {
+                unsupported.add(record.getName() + ": " + rows.unsupported);
                 continue;
             }
 
@@ -126,19 +109,79 @@ public final class GenerateTapeScheme {
                 nameErrors.add("the name of the record " + literal(record.getName()) + " is not printable ASCII");
             }
 
-            final int eventFields = countEventFields(recordFieldNames);
-            fields.append("const Field FIELDS_").append(recordCount).append("[] = {\n");
-            recordFields.forEach(fields::append);
+            final int number = tables.size();
+            fields.append("const Field FIELDS_").append(number).append("[] = {\n");
+            rows.rows.forEach(fields::append);
             fields.append("};\n\n");
-            records.append("    {").append(literal(record.getName())).append(", ").append(record.getId()).append(", ")
-                    .append(record.hasTime()).append(", FIELDS_").append(recordCount).append(", ")
-                    .append(recordFields.size()).append(", ").append(eventFields).append("},\n");
-            recordCount++;
-            fieldCount += recordFields.size();
+            records.append(recordLine(record, "FIELDS_" + number, rows));
+            tables.add(rows);
+            fieldCount += rows.rows.size();
         }
 
+        final int recordCount = tables.size();
         final List<String> errors = new ArrayList<>(nameErrors);
         unknownTypes.forEach(type -> errors.add("the serial type " + type + " is unknown to the writer"));
+
+        // The variants of the scheme that the writer writes, by the dxscheme. properties of QD: the same records and
+        // fields in the same order (the scheme functions and the numbers of the fields do not depend on the variant),
+        // only the serial types (and so the QD indices) of some fields differ. A record whose fields are those of the
+        // default scheme shares its table.
+        final StringBuilder variants = new StringBuilder();
+        final StringBuilder variantReport = new StringBuilder();
+
+        for (final String[] variant : VARIANTS) {
+            final DataScheme variantScheme = schemeWith(variant[1], variant[2]);
+            final StringBuilder variantRecords = new StringBuilder();
+            final Set<String> changed = new TreeSet<>();
+            int index = 0;
+
+            final Set<String> variantUnknownTypes = new TreeSet<>();
+
+            for (int r = 0; r < variantScheme.getRecordCount(); r++) {
+                final DataRecord record = variantScheme.getRecord(r);
+                final RecordRows rows = rows(record, variantUnknownTypes, errors);
+
+                if (rows.unsupported != null) {
+                    continue;
+                }
+
+                if (index >= recordCount || !rows.sameRecordAs(tables.get(index))) {
+                    errors.add("the scheme with " + variant[1] + "=" + variant[2] + " differs from the default one"
+                            + " in more than the serial types of the fields: the record " + record.getName());
+                    break;
+                }
+
+                if (rows.rows.equals(tables.get(index).rows)) {
+                    variantRecords.append(recordLine(record, "FIELDS_" + index, rows));
+                } else {
+                    final String table = "FIELDS_" + index + "_" + variant[0];
+                    fields.append("const Field ").append(table).append("[] = {\n");
+                    rows.rows.forEach(fields::append);
+                    fields.append("};\n\n");
+                    variantRecords.append(recordLine(record, table, rows));
+                    rows.changedNames(tables.get(index)).forEach(name -> changed.add(name));
+                }
+
+                index++;
+            }
+
+            if (index != recordCount) {
+                errors.add("the scheme with " + variant[1] + "=" + variant[2] + " has " + index
+                        + " records that the writer supports, the default one " + recordCount);
+            }
+
+            variantUnknownTypes.forEach(type -> errors.add("the serial type " + type + " is unknown to the writer"));
+
+            if (changed.isEmpty()) {
+                errors.add("the scheme with " + variant[1] + "=" + variant[2] + " is the default one: QD ignores it");
+            }
+
+            variants.append("const Record RECORDS_").append(variant[0]).append("[] = {\n").append(variantRecords)
+                    .append("};\n\n");
+            variantReport.append("With ").append(variant[1]).append("=").append(variant[2])
+                    .append(" (RECORDS_").append(variant[0]).append(") the serial types differ in the fields ")
+                    .append(String.join(", ", changed)).append(".\n");
+        }
 
         // The writer composes the header of a tape in a fixed buffer (binary_encoder.cpp).
         if (!isPrintableAscii(version) || version.length() > MAX_VERSION_LENGTH) {
@@ -162,16 +205,124 @@ public final class GenerateTapeScheme {
                 + "} // namespace\n\n"
                 + "const char QD_VERSION[] = " + literal(version) + ";\n\n"
                 + "const Record RECORDS[] = {\n" + records + "};\n\n"
+                + variants
                 + "const std::int32_t RECORD_COUNT = " + recordCount + ";\n\n"
                 + "} // namespace dxfg::tape::scheme\n";
         final String report = "The tape writer supports " + recordCount + " of the " + scheme.getRecordCount()
                 + " records of the default dxFeed scheme of " + version + " (" + scheme.getClass().getName() + ", "
                 + fieldCount + " fields).\nUnsupported records: " + unsupported.size() + "\n"
-                + unsupported.stream().map(line -> "  " + line + "\n").reduce("", String::concat);
+                + unsupported.stream().map(line -> "  " + line + "\n").reduce("", String::concat)
+                + variantReport;
 
         write(Path.of(args[0]), source);
         write(Path.of(args[1]), report);
         System.out.print(report);
+    }
+
+    // The rows of the field table of a supported record, or why it is not supported.
+    private static final class RecordRows {
+        final String name;
+        final int id;
+        final boolean hasTime;
+        final List<String> rows = new ArrayList<>();
+        final List<String> names = new ArrayList<>();
+        final List<Boolean> objects = new ArrayList<>();
+        final List<Integer> types = new ArrayList<>();
+        String unsupported;
+
+        RecordRows(final DataRecord record) {
+            name = record.getName();
+            id = record.getId();
+            hasTime = record.hasTime();
+        }
+
+        // The same record with the same fields (names and kinds) in the same order; the serial types may differ.
+        boolean sameRecordAs(final RecordRows other) {
+            return name.equals(other.name) && id == other.id && hasTime == other.hasTime && names.equals(other.names)
+                    && objects.equals(other.objects);
+        }
+
+        // The names of the fields whose serial types differ from those of the same record in another variant.
+        List<String> changedNames(final RecordRows other) {
+            final List<String> changed = new ArrayList<>();
+
+            for (int i = 0; i < rows.size(); i++) {
+                if (!types.get(i).equals(other.types.get(i))) {
+                    changed.add(name + "." + names.get(i));
+                }
+            }
+
+            return changed;
+        }
+    }
+
+    private static RecordRows rows(final DataRecord record, final Set<String> unknownTypes,
+            final List<String> nameErrors) {
+        final RecordRows result = new RecordRows(record);
+
+        for (int i = 0; i < record.getIntFieldCount() + record.getObjFieldCount(); i++) {
+            final boolean object = i >= record.getIntFieldCount();
+            final int qdIndex = object ? i - record.getIntFieldCount() : i;
+            final DataField field = object ? record.getObjField(qdIndex) : record.getIntField(qdIndex);
+            final SerialFieldType type = field.getSerialType();
+
+            if (type.hasSameRepresentationAs(SerialFieldType.SERIAL_OBJECT)) {
+                result.unsupported = field.getPropertyName() + " is " + type;
+                continue;
+            }
+
+            if (type.getId() == SerialFieldType.VOID.getId()) {
+                continue; // the second half of a 64-bit field: no bytes of its own
+            }
+
+            if (SUPPORTED.stream().noneMatch(supported -> supported.getId() == type.getId())) {
+                unknownTypes.add(type + " (" + record.getName() + "." + field.getPropertyName() + ")");
+                continue;
+            }
+
+            if (!isPrintableAscii(field.getPropertyName())) {
+                nameErrors.add("the name of the field " + record.getName() + "." + field.getPropertyName()
+                        + " is not printable ASCII");
+            }
+
+            result.rows.add("    {" + literal(field.getPropertyName()) + ", " + type.getId() + ", " + qdIndex + ", "
+                    + object + "},\n");
+            result.names.add(field.getPropertyName());
+            result.objects.add(object);
+            result.types.add(type.getId());
+        }
+
+        return result;
+    }
+
+    private static String recordLine(final DataRecord record, final String table, final RecordRows rows) {
+        return "    {" + literal(record.getName()) + ", " + record.getId() + ", " + record.hasTime() + ", " + table + ", "
+                + rows.rows.size() + ", " + countEventFields(rows.names) + "},\n";
+    }
+
+    // The scheme of an endpoint with a dxscheme. property, built as DXEndpointImpl.Builder.build() builds it, without
+    // an endpoint (an endpoint starts the monitoring of QD, which a build does not need). DXFeedScheme.withProperties
+    // is package-private: a QD that renames it fails the build here.
+    private static DataScheme schemeWith(final String property, final String value) {
+        final Properties properties = new Properties();
+        properties.setProperty(property, value);
+        final DataScheme scheme = QDFactory.getDefaultScheme();
+
+        if (scheme == DXFeedScheme.getInstance()) {
+            try {
+                final Method method = DXFeedScheme.class.getDeclaredMethod("withProperties", SchemeProperties.class);
+                method.setAccessible(true);
+                return (DataScheme) method.invoke(null, new SchemeProperties(properties));
+            } catch (final ReflectiveOperationException e) {
+                throw new IllegalStateException("No DXFeedScheme.withProperties(SchemeProperties) in this QD", e);
+            }
+        }
+
+        if (scheme instanceof ConfigurableDataScheme) {
+            return ((ConfigurableDataScheme) scheme).withProperties(properties);
+        }
+
+        throw new IllegalStateException("The default scheme " + scheme.getClass().getName() + " takes no " + property);
     }
 
     // BinaryRecordDesc.countEventFields: the number of the leading fields named "Event..." (BuiltinFields), the fields

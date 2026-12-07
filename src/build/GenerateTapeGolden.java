@@ -17,11 +17,15 @@ import com.devexperts.qd.qtp.file.FileWriterImpl;
 import com.devexperts.qd.util.Decimal;
 import com.devexperts.qd.util.ShortString;
 import com.devexperts.util.WideDecimal;
+import com.dxfeed.api.impl.ConfigurableDataScheme;
+import com.dxfeed.api.impl.DXFeedScheme;
+import com.dxfeed.api.impl.SchemeProperties;
 
 import java.io.BufferedWriter;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -29,6 +33,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.SplittableRandom;
 import java.util.TimeZone;
 
@@ -71,7 +76,11 @@ public final class GenerateTapeGolden {
     static final int WIDE_DECIMAL = 120;
     static final int TIME_MILLIS = 152;
 
-    private final DataScheme scheme = QDFactory.getDefaultScheme();
+    // The option of the writer for the scheme property dxscheme.bat (Bid and Ask times in seconds or milliseconds).
+    static final String BAT_OPTION = "dxscheme.bat=";
+
+    // The scheme of the tape being written: the default one, or the one of its dxscheme.bat option.
+    private DataScheme scheme = QDFactory.getDefaultScheme();
     private final SymbolCodec codec = scheme.getCodec();
     private final RecordBuffer buffer = new RecordBuffer(RecordMode.FLAGGED_DATA.withEventTimeSequence());
     private FileWriterImpl writer;
@@ -127,13 +136,25 @@ public final class GenerateTapeGolden {
                 }
 
                 final String name = tokens[i].substring(0, colon);
-                final String options = tokens[i].substring(colon + 1);
+                final List<String> rest = new ArrayList<>();
+                DataScheme scheme = QDFactory.getDefaultScheme();
+
+                // dxscheme.bat is a property of the scheme in QD (of the endpoint), not of the tape address.
+                for (final String option : tokens[i].substring(colon + 1).split(",")) {
+                    if (option.startsWith(BAT_OPTION)) {
+                        scheme = schemeWith("dxscheme.bat", option.substring(BAT_OPTION.length()));
+                    } else if (!option.isEmpty()) {
+                        rest.add(option);
+                    }
+                }
+
+                final String options = String.join(",", rest);
                 final String file = output.resolve(name + ".qds").toString();
                 // The tape: connector (TapeConnector) saves the data as RAW_DATA by default, which the header names.
                 final String saveAs = options.contains("saveAs=") ? "" : "saveAs=raw_data";
                 final String all = options.isEmpty() || saveAs.isEmpty() ? options + saveAs : options + "," + saveAs;
 
-                generator.writeTape(file + "[" + all + "]", lines, start + 1, end, spec);
+                generator.writeTape(file + "[" + all + "]", scheme, lines, start + 1, end, spec);
                 tapes++;
             }
 
@@ -304,8 +325,33 @@ public final class GenerateTapeGolden {
         return bytes.toString(StandardCharsets.UTF_8);
     }
 
-    private void writeTape(final String address, final List<String> lines, final int from, final int to,
-            final Path spec) {
+    // The scheme of an endpoint with a dxscheme. property, built as DXEndpointImpl.Builder.build() builds it, without
+    // an endpoint (as GenerateTapeScheme builds the scheme variants of the writer).
+    static DataScheme schemeWith(final String property, final String value) {
+        final Properties properties = new Properties();
+        properties.setProperty(property, value);
+        final DataScheme scheme = QDFactory.getDefaultScheme();
+
+        if (scheme == DXFeedScheme.getInstance()) {
+            try {
+                final Method method = DXFeedScheme.class.getDeclaredMethod("withProperties", SchemeProperties.class);
+                method.setAccessible(true);
+                return (DataScheme) method.invoke(null, new SchemeProperties(properties));
+            } catch (final ReflectiveOperationException e) {
+                throw new IllegalStateException("No DXFeedScheme.withProperties(SchemeProperties) in this QD", e);
+            }
+        }
+
+        if (scheme instanceof ConfigurableDataScheme) {
+            return ((ConfigurableDataScheme) scheme).withProperties(properties);
+        }
+
+        throw new IllegalStateException("The default scheme " + scheme.getClass().getName() + " takes no " + property);
+    }
+
+    private void writeTape(final String address, final DataScheme tapeScheme, final List<String> lines,
+            final int from, final int to, final Path spec) {
+        scheme = tapeScheme;
         writer = FileWriterImpl.open(address, scheme);
 
         for (int i = from; i < to; i++) {
@@ -534,11 +580,11 @@ public final class GenerateTapeGolden {
 
             final RecordCursor cursor = add(quote, gen.symbols[gen.symbol], 0, gen.timeMillis);
 
-            set(cursor, byName.get("BidTime"), gen.bidTime, null);
+            set(cursor, byName.get("BidTime"), gen.time(byName.get("BidTime"), gen.bidTime), null);
             set(cursor, byName.get("BidExchangeCode"), gen.bidExchange, null);
             set(cursor, byName.get("BidPrice"), gen.bidPrice, null);
             set(cursor, byName.get("BidSize"), gen.bidSize, null);
-            set(cursor, byName.get("AskTime"), gen.askTime, null);
+            set(cursor, byName.get("AskTime"), gen.time(byName.get("AskTime"), gen.askTime), null);
             set(cursor, byName.get("AskExchangeCode"), gen.askExchange, null);
             set(cursor, byName.get("AskPrice"), gen.askPrice, null);
             set(cursor, byName.get("AskSize"), gen.askSize, null);
@@ -698,6 +744,13 @@ public final class GenerateTapeGolden {
 
         int time(final int seconds) {
             return rnd(100) == 0 ? 0 : seconds - rnd(5);
+        }
+
+        // A time of a Quote field: the seconds of the time for TIME_SECONDS; for TIME_MILLIS (dxscheme.bat=millis) the
+        // seconds with the milliseconds of the record, 0 for 0.
+        long time(final DataField field, final int seconds) {
+            return field.getSerialType().getId() == TIME_MILLIS && seconds != 0
+                    ? seconds * 1000L + timeMillis % 1000 : seconds;
         }
 
         void next(final int i) {

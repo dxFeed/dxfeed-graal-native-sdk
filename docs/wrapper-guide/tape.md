@@ -53,9 +53,15 @@ language as the default.
   dxfg_v4_tape_writer_set_double() rounds as QD rounds it. A slot of a batch record (#dxfg_v4_tape_value_t) takes the
   raw value only.
 - The writer does not convert between types: each setter takes the serial types its reference lists, and another type
-  fails the record. dxfg_v4_tape_get_field_serial_type() tells the type of each field, numbered as the scheme numbers
-  it, without `EventTime` and `EventSequence`: with `time=field` the field i of the scheme is the field i + 2 of the
-  writer.
+  fails the record. dxfg_v4_tape_writer_get_field_serial_type() tells the type of each field as the writer writes it,
+  numbered as the writer numbers it; dxfg_v4_tape_get_field_serial_type() tells the type of the default scheme, numbered
+  as the scheme numbers it, without `EventTime` and `EventSequence`: with `time=field` the field i of the scheme is the
+  field i + 2 of the writer.
+- The option `dxscheme.bat=millis` of the address writes the times `BidTime` and `AskTime` of `Quote`, of its regional
+  records (`Quote&A` to `Quote&Z`) and of `MarketMaker` in milliseconds (`TIME_MILLIS`, set as a long), as QD writes
+  them with the property `dxscheme.bat=millis`; `seconds` (`TIME_SECONDS`) is the default. A wrapper that offers the
+  option takes the types from dxfg_v4_tape_writer_get_field_serial_type(), not from the default scheme. The numbers of
+  the records and the fields are the same with either value.
 
 ## The batch call {#wrapper_tape_batch}
 
@@ -97,7 +103,8 @@ language as the default.
 - The records `Message` and `Configuration`, whose fields are serialized Java objects: the scheme functions do not
   list them.
 - A scheme other than the default dxFeed scheme of the QD version of the library (dxfg_v4_tape_get_qd_version()), and
-  the `dxscheme.` properties of QD.
+  the `dxscheme.` properties of QD other than `dxscheme.bat` (`dxscheme.price`, `dxscheme.size`, `dxscheme.wide`,
+  `dxscheme.fob` and the others): dxfg_v4_tape_writer_open() rejects them.
 - Compressed tapes (`.gz`, `.zip`), split tapes (the option `split` and the `~` marker), `saveAs` values other than
   `raw_data`: dxfg_v4_tape_writer_open() rejects them.
 - Reading tapes, and publishing the records to a feed: a tape is read and published with an endpoint, as any QD tape.

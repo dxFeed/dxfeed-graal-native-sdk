@@ -104,7 +104,7 @@ bool BinaryEncoder::writeRecord(const EncodedRecord &input) {
     std::size_t start = position_ > TYPE_START + 1 ? position_ : TYPE_START + 1;
 
     if (described_[input.record] == 0) {
-        const scheme::Record &record = scheme::RECORDS[input.record];
+        const scheme::Record &record = config_.records[input.record];
         std::size_t describeBound = 2 * enc::MAX_COMPACT_INT + utfStringBound(record.name) +
                                     utfStringBound(qd::EVENT_TIME) + utfStringBound(qd::EVENT_SEQUENCE) +
                                     2 * enc::MAX_COMPACT_INT;
@@ -163,7 +163,7 @@ bool BinaryEncoder::writeRecord(const EncodedRecord &input) {
     }
 
     // The bound has the room of a compact long here (the time fields and the fields follow).
-    p = enc::putCompactWide(p, scheme::RECORDS[input.record].qdId);
+    p = enc::putCompactWide(p, config_.records[input.record].qdId);
 
     // BinaryRecordDesc.writeFields: the virtual time fields first.
     if (config_.time == TapeTime::FIELD) {
@@ -218,7 +218,7 @@ void BinaryEncoder::placeRecord(std::int32_t record, std::int64_t eventTimeSeque
     if (described_[record] == 0) {
         endMessage();
         beginMessage(DESCRIBE_RECORDS);
-        putDescription(scheme::RECORDS[record]);
+        putDescription(config_.records[record]);
         endMessage();
         beginMessage(RAW_DATA);
         described_[record] = 1;
