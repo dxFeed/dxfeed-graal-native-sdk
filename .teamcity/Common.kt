@@ -1181,19 +1181,35 @@ fun BuildType.testForLinux(kind: TestKind) {
     }
 }
 
-/** Test [macOS, arm64] of [kind]: builds the library and runs the C tests on the macOS host, without Docker. */
-fun BuildType.testForMacOS(kind: TestKind) {
-    name = "Test [macOS, arm64]${kind.nameSuffix}"
-    description = kind.description("Builds the library and runs the C tests (src/main/c, CTest) on the macOS host, without Docker, for the pull requests to main and for main")
+/**
+ * Test [macOS, <arch>] of [kind]: builds the library and runs the C tests on the macOS host, without Docker. [platform]:
+ * macOS arm64, or macOS x64, built and tested under Rosetta on the same arm64 agents with the GraalVM CE and the Rosetta
+ * invocation of the macOS x64 release build (Build & Deploy [macOS, iOS], env.GRAALVM_VERSION_MACOS_X64).
+ */
+fun BuildType.testForMacOS(kind: TestKind, platform: VariantPlatform = VariantPlatform.MACOS_ARM64) {
+    require(platform == VariantPlatform.MACOS_ARM64 || platform == VariantPlatform.MACOS_X64) { "Not a macOS platform: $platform" }
+    require(kind.variant == null || platform in kind.variant.platforms) { "${kind.variant?.token} is not built for ${platform.archName}" }
+    val x64 = platform == VariantPlatform.MACOS_X64
+    // The architecture of `arch` and of `uname -m`, and the GraalVM of Util.prepareMacOS() for it.
+    val arch = if (x64) "x86_64" else "arm64"
+    val graalvmPath = if (x64) "graalvm_x64_path" else "graalvm_arm64_path"
+
+    name = "Test [${platform.title}]${kind.nameSuffix}"
+    description = kind.description(
+        if (x64) "Builds the macOS x64 library (GraalVM CE %env.GRAALVM_VERSION_MACOS_X64%) and runs the C tests " +
+            "(src/main/c, CTest) under Rosetta on the macOS host, without Docker, for the pull requests to main and for main"
+        else "Builds the library and runs the C tests (src/main/c, CTest) on the macOS host, without Docker, for the pull requests to main and for main"
+    )
 
     mainRepository()
 
     steps {
         script {
             name = "Build the library"
-            scriptContent = (if (kind.variant == null) Util.prepareMacOS() else Util.prepareMacOSArm64(kind.graalvmVersion)) + """
-                export JAVA_HOME=${'$'}{graalvm_arm64_path}/Contents/Home
-                arch -arm64 ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} clean package${kind.mavenArguments}
+            // macOS x64 needs both GraalVMs of Util.prepareMacOS(): the x64 one builds with the trust store of the arm64 one.
+            scriptContent = (if (kind.variant == null || x64) Util.prepareMacOS() else Util.prepareMacOSArm64(kind.graalvmVersion)) + """
+                export JAVA_HOME=${'$'}{$graalvmPath}/Contents/Home
+                arch -$arch ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} clean package${kind.mavenArguments}
             """.trimIndent()
             formatStderrAsError = true
         }
@@ -1202,15 +1218,17 @@ fun BuildType.testForMacOS(kind: TestKind) {
             // The build installs CMake into ~/.graal (the version is CMake in Common.kt); the compilers come from the Xcode
             // Command Line Tools.
             name = "Build and run the C tests"
-            // The whole step runs as arm64, as the library does: CMakeLists.txt picks the architecture by the host
-            // processor, so under Rosetta (x86_64) the tests would be built for x86_64.
+            // The whole step runs as the library does (arm64, or x86_64 under Rosetta): CMakeLists.txt picks the
+            // architecture of the tests and of the archive by the host processor (uname -m), and the compilers and the
+            // tests started from the step run as the step does.
+            val reexec = "TEST_${arch.uppercase()}_REEXEC"
             scriptContent = """
                 set -eu
-                if [ "$(uname -m)" != arm64 ] && [ -z "${'$'}{TEST_ARM64_REEXEC:-}" ]; then
-                    TEST_ARM64_REEXEC=1 exec arch -arm64 /bin/bash "$0"
+                if [ "$(uname -m)" != $arch ] && [ -z "${'$'}{$reexec:-}" ]; then
+                    $reexec=1 exec arch -$arch /bin/bash "$0"
                 fi
-                if [ "$(uname -m)" != arm64 ]; then
-                    echo "The C tests must run as arm64, but uname -m is $(uname -m)"
+                if [ "$(uname -m)" != $arch ]; then
+                    echo "The C tests must run as $arch, but uname -m is $(uname -m)"
                     exit 1
                 fi
                 cmake_install_path=~/.graal/cmake-${CMake.VERSION}
@@ -1242,8 +1260,9 @@ fun BuildType.testForMacOS(kind: TestKind) {
     }
 
     failureConditions {
-        // The mac agents are shared with the releases: a hung build must not hold one. -O3 builds take longer.
-        executionTimeoutMin = 60
+        // The mac agents are shared with the releases: a hung build must not hold one. -O3 builds take longer, and
+        // macOS x64 builds and runs everything under Rosetta.
+        executionTimeoutMin = if (x64) 90 else 60
     }
 
     requirements {

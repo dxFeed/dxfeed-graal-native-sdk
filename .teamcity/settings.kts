@@ -222,12 +222,14 @@ object Tests : Project({
 
     buildType(TestForLinux)
     buildType(TestForMacOS)
+    buildType(TestForMacOSX64)
     buildType(TestForWindows)
     buildType(TestO0ForLinux)
     buildType(TestO0ForMacOS)
     buildType(TestO0ForWindows)
     buildType(TestCompactForLinux)
     buildType(TestCompactForMacOS)
+    buildType(TestCompactForMacOSX64)
     buildType(TestCompactForWindows)
     buildType(TestOracleForLinux)
     buildType(TestOracleForMacOS)
@@ -1571,15 +1573,20 @@ object TestForLinux : BuildType({ testForLinux(TestKind()) })
 object TestForMacOS : BuildType({ testForMacOS(TestKind()) })
 object TestForWindows : BuildType({ testForWindows(TestKind()) })
 
+// The macOS x64 library has its own GraalVM (env.GRAALVM_VERSION_MACOS_X64, the svm-core profile of pom.xml): only its
+// own test checks what that GraalVM builds (MDAPI-710). Built and tested under Rosetta on the arm64 agents.
+object TestForMacOSX64 : BuildType({ testForMacOS(TestKind(), VariantPlatform.MACOS_X64) })
+
 // The -O0 reference of the regular tests (-O3).
 object TestO0ForLinux : BuildType({ testForLinux(TestKind(optimizeO0 = true)) })
 object TestO0ForMacOS : BuildType({ testForMacOS(TestKind(optimizeO0 = true)) })
 object TestO0ForWindows : BuildType({ testForWindows(TestKind(optimizeO0 = true)) })
 
 // The tests of the build variants (-Dsdk.variant). compact, the library of DxFeed.Graal.Native, runs the whole suite
-// (multi-isolate included) for main and every night; macOS x64 has no test, as in the regular build.
+// (multi-isolate included) for main and every night; Linux aarch64 has no test, as in the regular build.
 object TestCompactForLinux : BuildType({ testForLinux(TestKind(Variant.COMPACT)) })
 object TestCompactForMacOS : BuildType({ testForMacOS(TestKind(Variant.COMPACT)) })
+object TestCompactForMacOSX64 : BuildType({ testForMacOS(TestKind(Variant.COMPACT), VariantPlatform.MACOS_X64) })
 object TestCompactForWindows : BuildType({ testForWindows(TestKind(Variant.COMPACT)) })
 
 // oracle-g1 has no Windows build. The Windows agents are the scarcest, so the Oracle Windows test runs every night only,

@@ -25,8 +25,8 @@
   native-image resolved another one than the build asked for. `-Dsdk.optimize=O2` builds the library at the old level.
   * The new build variant `compact` keeps the old build: GraalVM Community at `-O2` with the Serial GC, for Linux x64
     and aarch64, Windows x64, macOS arm64 and macOS x64 (`graal-native-sdk-<version>-<platform>-compact.zip`), built for
-    every release and required for it. Its tests run on Linux x64, Windows x64 and macOS arm64 on every merge to `main`
-    and every night; Linux aarch64 and macOS x64 have no tests, like their regular builds. The NuGet package
+    every release and required for it. Its tests run on Linux x64, Windows x64, macOS arm64 and macOS x64 on every
+    merge to `main` and every night; Linux aarch64 has no tests, like its regular build. The NuGet package
     `DxFeed.Graal.Native`, the dependency of `DxFeed.Graal.Net`, now has the `compact` libraries, so its size stays as
     before; the new package `DxFeed.Graal.Native.O3` has the regular `-O3` libraries of all five platforms and replaces
     it like `DxFeed.Graal.Native.Oracle` (`ExcludeAssets="all"` on `DxFeed.Graal.Native`, the same version).

@@ -312,7 +312,9 @@ GC summary
   GC load: 18%
 ```
 
-At the end of the run the tool closes all endpoints and tears the isolate down, which prints the summary.
+At the end of the run the tool closes all endpoints and tears the isolate down, which prints the summary. The macOS x64
+library is built with GraalVM CE 25.0.1, whose tear-down of an isolate does not print it: there
+`-XX:+PrintGCSummary` prints nothing.
 
 The table is for the Serial GC. The G1 GC of the `oracle-g1` variant of the SDK has no `-XX:+PrintGCSummary`: the
 isolate rejects it (see [A rejected option](#a-rejected-option)). Its `-XX:+PrintGC` prints the lines of G1 to stdout,

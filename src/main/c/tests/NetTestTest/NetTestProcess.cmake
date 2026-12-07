@@ -4,12 +4,15 @@
 # The process smoke test of NetTest: runs the built tool and checks its exit code and its output.
 #   NETTEST            the NetTest executable (the SDK library lies next to it)
 #   STATISTICS_HEADER  Statistics.hpp, the one source of the line expressions (SUMMARY_LINE_REGEX, RUNTIME_LINE_REGEX)
+#   GC_SUMMARY_AT_TEAR_DOWN  OFF if the tear-down of the isolate prints no summary of -XX:+PrintGCSummary (the macOS x64
+#                      library of GraalVM CE 25.0.1, see CMakeLists.txt); ON by default
 #
 # 1. A run of 3 seconds against a client address without a listener (no port to pick: connections stay 0): the exit code
 #    is 0 and the output has summary lines with published records and runtime lines with the heap of the isolate.
 # 2. A run with an unknown flag: the exit code is not 0 and stderr names the flag.
 # 3. A run with the GC options of the isolate: the exit code is 0, and stderr has a GC line and, after the tear-down of
-#    the isolate, the GC summary.
+#    the isolate, the GC summary (unless GC_SUMMARY_AT_TEAR_DOWN is OFF; the exit code 0 still means that the tear-down
+#    succeeded).
 # 4. A run with an option that the isolate rejects: the exit code is 2 and stderr names the option. A run with a wrong
 #    heap size (-Xmx64q): the same, except with the G1 GC, where Oracle GraalVM ends the process with 1.
 # 5. --help: the exit code is 0 and stdout has the version of the specification.
@@ -31,6 +34,10 @@
 
 # string(JSON).
 cmake_minimum_required(VERSION 3.19)
+
+if (NOT DEFINED GC_SUMMARY_AT_TEAR_DOWN)
+    set(GC_SUMMARY_AT_TEAR_DOWN ON)
+endif ()
 
 # The scraper of the case 9, when the script runs itself with SCRAPE_PORT, next to the tool in one pipeline: scrapes
 # /metrics until the producer has published, then starts a second tool on the same port, which must fail.
@@ -263,7 +270,7 @@ else ()
         message(FATAL_ERROR "stderr has no GC line of -XX:+PrintGC")
     endif ()
 
-    if (NOT errors MATCHES "GC summary")
+    if (GC_SUMMARY_AT_TEAR_DOWN AND NOT errors MATCHES "GC summary")
         message(FATAL_ERROR "stderr has no GC summary of -XX:+PrintGCSummary: the isolate was not torn down")
     endif ()
 endif ()

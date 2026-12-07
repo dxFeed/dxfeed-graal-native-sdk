@@ -183,6 +183,13 @@ and the tests of the all-in-one jar. Its Surefire report is `tools/nettest/targe
 The `Test [macOS, arm64]` build builds the library and runs the same C tests directly on a macOS agent (Apple Silicon,
 no Docker), so the tests also check the arm64 macOS library. The Doxygen check runs only in the Linux build.
 
+The `Test [macOS, x64]` build does the same for the macOS x64 library on the same agents under Rosetta: it builds the
+library as `Build & Deploy [macOS, iOS]` does (GraalVM CE `env.GRAALVM_VERSION_MACOS_X64`, the `svm-core` profile,
+`arch -x86_64`), and the step that builds and runs the C tests runs as x86_64 too (`CMakeLists.txt` takes the
+architecture of the tests and of the archive from the host processor, which Rosetta reports as `x86_64`). That
+GraalVM is older than the one of the other platforms, so only this build checks what it builds (MDAPI-710 was such a
+defect). Its timeout is 90 minutes. The iOS Simulator x86_64 library has no test (no simulator in CI).
+
 The `Test [Windows, x64]` build builds the library and runs the same C tests directly on a Windows agent (no Docker),
 with the toolchain of the Windows releases (see Building on Windows). It builds and tests the release variant only, as
 the Linux and macOS builds do; the static CRT and Debug variants are built only by the releases. Its timeout is 90
@@ -211,8 +218,8 @@ One-time setup:
    Doxygen version gets to `main`: the image of a new version has a new tag, which the check finds only once it is built.
 3. To block merging a pull request until the builds succeed, enable the `Minimum successful builds` merge check in the
    settings of the repository in Bitbucket with 3 builds: `Test [Linux, x64]`, `Test [macOS, arm64]` and
-   `Test [Windows, x64]`. Add a new build to the check only after its first run on `main` is green. While the macOS or
-   Windows agents are unavailable, the pull requests wait for them.
+   `Test [Windows, x64]`; 4 with `Test [macOS, x64]` once it is green on `main`. Add a new build to the check only after
+   its first run on `main` is green. While the macOS or Windows agents are unavailable, the pull requests wait for them.
 
 The same locally (after `mvn clean package` in the Linux build image):
 
@@ -243,7 +250,7 @@ The project is built directly on the macOS host system.
 * The agent must be equipped with an Apple Silicon processor.
 * Rosetta 2 must be installed on the agent (`softwareupdate --install-rosetta`).
 * Xcode Command Line Tools must be installed on the agent (`xcode-select --install`).
-* **Test [macOS, arm64]** installs CMake itself into `~/.graal/cmake-<version>` (the official universal archive from
+* **Test [macOS, arm64]** and **Test [macOS, x64]** install CMake themselves into `~/.graal/cmake-<version>` (the official universal archive from
   GitHub, checked by its SHA-256; the version and the checksum are `CMake` in `Common.kt`), as the builds do with Maven
   and GraalVM: the agents need no CMake of their own.
 * **Build JRE Libraries [iOS]**, which builds the libraries of [jre-ios](../jre-ios/README.MD), also needs Xcode with
@@ -431,7 +438,8 @@ with `env.GRAALVM_VERSION` set to the Oracle version (`oracle-graal-<graal_versi
 
 Tests (`testForLinux`, `testForMacOS`, `testForWindows` of `Common.kt` with a `TestKind`):
 
-- `Test [<platform>][compact]` and `Test [<platform>][oracle]` for Linux x64, macOS arm64 and Windows x64, and
+- `Test [<platform>][compact]` for Linux x64, macOS arm64, Windows x64 and macOS x64 (under Rosetta, as
+  `Test [macOS, x64]`), `Test [<platform>][oracle]` for Linux x64, macOS arm64 and Windows x64, and
   `Test [<platform>][oracle-g1]` for Linux x64 and macOS arm64 (`ctest -LE multi-isolate`: G1 allows one isolate per
   process) run the steps of the regular tests for every change of `main` and every night, not for the pull requests.
   `Test [Windows, x64][oracle]` runs every night only, not for every change of `main`.
