@@ -1001,6 +1001,31 @@ object Util {
         """
     }
 
+    /**
+     * The compilers of Xcode 26 (env.XCODE_26_HOME of the agent) for the x86_64 builds under Rosetta. Other builds on
+     * the shared Mac agents switch the Xcode of the whole agent (`sudo xcodes select 27.0`), and with the compilers of
+     * Xcode 27 the macOS x64 build fails even under `arch -x86_64`: native-image finds an arm64 toolchain ("Darwin native
+     * toolchain (arm64) implies native-image target architecture ... AArch64 but configured ... AMD64"). The reference to
+     * the parameter also makes TeamCity require it of the agent. A script that uses it starts with [checkXcode26].
+     */
+    const val XCODE_26_DEVELOPER_DIR = "DEVELOPER_DIR=\"%env.XCODE_26_HOME%/Contents/Developer\""
+
+    /** Runs a command as x86_64 under Rosetta with the compilers of [XCODE_26_DEVELOPER_DIR]. */
+    const val ARCH_X86_64 = "$XCODE_26_DEVELOPER_DIR arch -x86_64"
+
+    /**
+     * Fails the step with a clear message when the agent has env.XCODE_26_HOME but no Xcode there (removed or renamed):
+     * without it, xcrun would fail somewhere deep in native-image or CMake.
+     */
+    fun checkXcode26(): String {
+        return "\n" + """
+            if [ ! -d "%env.XCODE_26_HOME%/Contents/Developer" ]; then
+                echo "No Xcode at %env.XCODE_26_HOME% (env.XCODE_26_HOME of the agent): the x86_64 builds take the compilers of Xcode 26, see Building on macOS in .teamcity/README.MD" >&2
+                exit 1
+            fi
+        """.trimIndent() + "\n"
+    }
+
     fun prepareMacOS(): String {
         return prepareMacOSMaven() + """
             # GraalVM for macOS x64 is no longer published after jdk-25.0.1,
@@ -1207,22 +1232,23 @@ fun BuildType.testForMacOS(kind: TestKind, platform: VariantPlatform = VariantPl
         script {
             name = "Build the library"
             // macOS x64 needs both GraalVMs of Util.prepareMacOS(): the x64 one builds with the trust store of the arm64 one.
-            scriptContent = (if (kind.variant == null || x64) Util.prepareMacOS() else Util.prepareMacOSArm64(kind.graalvmVersion)) + """
+            scriptContent = (if (kind.variant == null || x64) Util.prepareMacOS() else Util.prepareMacOSArm64(kind.graalvmVersion)) +
+                (if (x64) Util.checkXcode26() else "") + """
                 export JAVA_HOME=${'$'}{$graalvmPath}/Contents/Home
-                arch -$arch ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} clean package${kind.mavenArguments}
+                ${if (x64) Util.ARCH_X86_64 else "arch -arm64"} ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} clean package${kind.mavenArguments}
             """.trimIndent()
             formatStderrAsError = true
         }
 
         script {
             // The build installs CMake into ~/.graal (the version is CMake in Common.kt); the compilers come from the Xcode
-            // Command Line Tools.
+            // of the agent, on x86_64 from Xcode 26 (Util.XCODE_26_DEVELOPER_DIR), as the library build takes them.
             name = "Build and run the C tests"
             // The whole step runs as the library does (arm64, or x86_64 under Rosetta): CMakeLists.txt picks the
             // architecture of the tests and of the archive by the host processor (uname -m), and the compilers and the
             // tests started from the step run as the step does.
             val reexec = "TEST_${arch.uppercase()}_REEXEC"
-            scriptContent = """
+            scriptContent = (if (x64) Util.checkXcode26() + "export ${Util.XCODE_26_DEVELOPER_DIR}\n" else "") + """
                 set -eu
                 if [ "$(uname -m)" != $arch ] && [ -z "${'$'}{$reexec:-}" ]; then
                     $reexec=1 exec arch -$arch /bin/bash "$0"
@@ -1386,10 +1412,10 @@ fun BuildType.variantBuild(variant: Variant, platform: VariantPlatform) {
                 checkoutLatestTag()
                 script {
                     name = "Build"
-                    scriptContent = "set -e\n" + Util.prepareMacOS() + """
+                    scriptContent = "set -e\n" + Util.prepareMacOS() + Util.checkXcode26() + """
                         rm -rf staged
                         export JAVA_HOME=${'$'}{graalvm_x64_path}/Contents/Home
-                        arch -x86_64 ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} clean package -Dsdk.variant=${variant.token}
+                        ${Util.ARCH_X86_64} ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} clean package -Dsdk.variant=${variant.token}
                         mkdir staged
                         cp $archive staged/
                     """.trimIndent()

@@ -512,13 +512,13 @@ object BuildAndDeployForMacOsAndIOS : BuildType({
         script {
             name = "Deploy"
             // set -e: a failed build of one platform fails the step, not only the last one.
-            scriptContent = "set -e\n" + Util.prepareMacOS() + """
+            scriptContent = "set -e\n" + Util.prepareMacOS() + Util.checkXcode26() + """
                 export JAVA_HOME=${'$'}{graalvm_arm64_path}/Contents/Home
                 arch -arm64 ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} ${Mvn.REPO} ${Mvn.ARCHIVES_ONLY} clean deploy
                 arch -arm64 ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} ${Mvn.REPO} ${Mvn.ARCHIVES_ONLY} -DmacIos=true clean deploy
                 export JAVA_HOME=${'$'}{graalvm_x64_path}/Contents/Home
-                arch -x86_64 ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} ${Mvn.REPO} ${Mvn.ARCHIVES_ONLY} -DmacIosSimulator=true deploy
-                arch -x86_64 ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} ${Mvn.REPO} ${Mvn.ARCHIVES_ONLY} clean deploy
+                ${Util.ARCH_X86_64} ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} ${Mvn.REPO} ${Mvn.ARCHIVES_ONLY} -DmacIosSimulator=true deploy
+                ${Util.ARCH_X86_64} ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} ${Mvn.REPO} ${Mvn.ARCHIVES_ONLY} clean deploy
             """.trimIndent()
             formatStderrAsError = true
         }
@@ -1824,7 +1824,7 @@ object BuildForMacOSAndIOS : BuildType({
             name = "Build"
             // set -e: a failed build of one platform fails the step, not only the last one.
             // Each build cleans target, so its archive is copied to out/archives right after it.
-            scriptContent = "set -e\n" + Util.prepareMacOS() + """
+            scriptContent = "set -e\n" + Util.prepareMacOS() + Util.checkXcode26() + """
                 rm -rf out/archives
                 mkdir -p out/archives
                 export JAVA_HOME=${'$'}{graalvm_arm64_path}/Contents/Home
@@ -1833,9 +1833,9 @@ object BuildForMacOSAndIOS : BuildType({
                 arch -arm64 ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} -DmacIos=true clean package
                 cp target/*.zip out/archives/
                 export JAVA_HOME=${'$'}{graalvm_x64_path}/Contents/Home
-                arch -x86_64 ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} -DmacIosSimulator=true package
+                ${Util.ARCH_X86_64} ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} -DmacIosSimulator=true package
                 cp target/*.zip out/archives/
-                arch -x86_64 ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} clean package
+                ${Util.ARCH_X86_64} ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} clean package
                 cp target/*.zip out/archives/
             """.trimIndent()
             formatStderrAsError = true
@@ -1888,7 +1888,7 @@ object BuildJreLibrariesForIOS : BuildType({
 
         script {
             name = "Build the SDK for iOS and the simulator with the libraries"
-            scriptContent = "set -e\n" + Util.prepareMacOS() + """
+            scriptContent = "set -e\n" + Util.prepareMacOS() + Util.checkXcode26() + """
                 mkdir -p out/jre-ios/sdk
                 # The next step checks both archives, so one build reports all the missing symbols.
                 export JAVA_HOME=${'$'}{graalvm_arm64_path}/Contents/Home
@@ -1896,7 +1896,7 @@ object BuildJreLibrariesForIOS : BuildType({
                 # The build for the simulator deletes the archive for iOS.
                 cp target/*-aarch64-ios.zip out/jre-ios/sdk/
                 export JAVA_HOME=${'$'}{graalvm_x64_path}/Contents/Home
-                arch -x86_64 ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} -DmacIosSimulator=true -Dios.check.skip=true package
+                ${Util.ARCH_X86_64} ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} -DmacIosSimulator=true -Dios.check.skip=true package
                 cp target/*-ios-simulator.zip out/jre-ios/sdk/
             """.trimIndent()
             formatStderrAsError = true
