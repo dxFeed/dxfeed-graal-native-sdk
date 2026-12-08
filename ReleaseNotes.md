@@ -1,3 +1,11 @@
+* **\[MDAPI-760]\[GRAAL]** The history endpoint (`dxfg_v4_candlewebservice.h`) gets a connect and a read timeout:
+  `dxfg_v4_HistoryEndpoint_Builder_withConnectTimeout()` and `dxfg_v4_HistoryEndpoint_Builder_withReadTimeout()`, in
+  milliseconds, 0 for no timeout. Without them a request keeps the timeouts of QD, 30 s to connect and 60 s of silence
+  between reads (the system properties `com.devexperts.io.URLInputStream.connectTimeout` and `readTimeout`). The query
+  values are now URL-encoded as UTF-8: a symbol with `&`, `+`, `#`, `%` or a space was sent wrong before, so the
+  service got another symbol or none. Concurrent requests of one endpoint could send wrong `start` and `stop` dates,
+  since they shared a date formatter that is not thread-safe; now each one sends its own. An address that already has
+  a query (`...?key=value`) now gets the request parameters after `&`; before, a second `?` spoiled the request.
 * **\[MDAPI-756]\[GRAAL]** NetTest `c`: every interval of the `--summary` report now has the lags of its records.
   A listener call that the reporter read between the count of its records and the record of their lags put the records
   into one interval and the lags into the next, so an interval could have records and no `lag_p50_ns`, and the e2e lag

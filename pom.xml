@@ -1562,6 +1562,7 @@
           <includes>
             <include>com/devexperts/logging/**/*Test.java</include>
             <include>com/dxfeed/sdk/build/**/*Test.java</include>
+            <include>com/dxfeed/sdk/candlewebservice/**/*Test.java</include>
             <include>com/dxfeed/sdk/model/**/*Test.java</include>
             <include>com/dxfeed/sdk/connector/**/*Test.java</include>
             <include>com/dxfeed/sdk/feedfilter/**/*Test.java</include>

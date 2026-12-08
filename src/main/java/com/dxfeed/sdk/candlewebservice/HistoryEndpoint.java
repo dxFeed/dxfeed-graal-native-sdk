@@ -27,12 +27,17 @@ import com.dxfeed.event.TimeSeriesEvent;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URLConnection;
-import java.text.DateFormat;
-import java.text.SimpleDateFormat;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeFormatterBuilder;
+import java.time.format.SignStyle;
+import java.time.temporal.ChronoField;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -125,6 +130,8 @@ public class HistoryEndpoint {
         private String authToken;
         private Compression compression = Compression.NONE;
         private Format format = Format.TEXT;
+        private Integer connectTimeout;
+        private Integer readTimeout;
 
         /**
          * Specifies the address for the target endpoint.
@@ -193,6 +200,46 @@ public class HistoryEndpoint {
         }
 
         /**
+         * Sets the timeout for establishing the connection to the service.
+         * <p>
+         * When it is not set, the timeout of QD's {@code URLInputStream} applies: 30 seconds or the value of the
+         * {@code com.devexperts.io.URLInputStream.connectTimeout} system property.
+         *
+         * @param timeoutInMilliseconds the timeout in milliseconds; 0 means no timeout
+         * @return the Builder instance with the updated connect timeout
+         * @throws IllegalArgumentException if the timeout is negative
+         */
+        public Builder withConnectTimeout(int timeoutInMilliseconds) {
+            this.connectTimeout = checkTimeout(timeoutInMilliseconds, "connect");
+            return this;
+        }
+
+        /**
+         * Sets the timeout for each read of the response: the request fails when the service sends nothing for this
+         * long. It does not limit the duration of the whole request.
+         * <p>
+         * When it is not set, the timeout of QD's {@code URLInputStream} applies: 60 seconds or the value of the
+         * {@code com.devexperts.io.URLInputStream.readTimeout} system property.
+         *
+         * @param timeoutInMilliseconds the timeout in milliseconds; 0 means no timeout
+         * @return the Builder instance with the updated read timeout
+         * @throws IllegalArgumentException if the timeout is negative
+         */
+        public Builder withReadTimeout(int timeoutInMilliseconds) {
+            this.readTimeout = checkTimeout(timeoutInMilliseconds, "read");
+            return this;
+        }
+
+        private static Integer checkTimeout(int timeoutInMilliseconds, String kind) {
+            if (timeoutInMilliseconds < 0) {
+                throw new IllegalArgumentException(
+                        "The " + kind + " timeout is negative: " + timeoutInMilliseconds + " ms");
+            }
+
+            return timeoutInMilliseconds;
+        }
+
+        /**
          * Builds and returns a configured instance of {@code HistoryEndpoint}.
          * <p>
          * This method uses the values set in the {@code Builder} instance, such as address, username, password,
@@ -201,7 +248,8 @@ public class HistoryEndpoint {
          * @return a new instance of {@code HistoryEndpoint} configured with the provided settings
          */
         public HistoryEndpoint build() {
-            return new HistoryEndpoint(address, userName, password, compression, format, authToken);
+            return new HistoryEndpoint(address, userName, password, compression, format, authToken, connectTimeout,
+                    readTimeout);
         }
     }
 
@@ -227,16 +275,26 @@ public class HistoryEndpoint {
     private final String token;
     private final Compression compression;
     private final Format format;
-    private final DateFormat serviceDateFormat = new SimpleDateFormat("yyyyMMdd-HHmmss");
+    private final Integer connectTimeout;
+    private final Integer readTimeout;
+    // Immutable, so concurrent requests can share it; the zone is the one of the process. The year is printed without a
+    // sign past 9999 (as "yyyy" of SimpleDateFormat did), since the pattern "yyyy" would add "+" there.
+    private final DateTimeFormatter serviceDateFormat = new DateTimeFormatterBuilder()
+            .appendValue(ChronoField.YEAR_OF_ERA, 4, 19, SignStyle.NORMAL)
+            .appendPattern("MMdd-HHmmss")
+            .toFormatter()
+            .withZone(ZoneId.systemDefault());
 
     private HistoryEndpoint(String address, String userName, String password, Compression compression, Format format,
-            String token) {
+            String token, Integer connectTimeout, Integer readTimeout) {
         this.address = address;
         this.userName = userName;
         this.password = password;
         this.compression = compression;
         this.format = format;
         this.token = token;
+        this.connectTimeout = connectTimeout;
+        this.readTimeout = readTimeout;
     }
 
     /**
@@ -258,15 +316,22 @@ public class HistoryEndpoint {
         return getEventsFromBytes(bytes, createDelegate(eventType), createParser(format));
     }
 
-    private <E extends TimeSeriesEvent<?>> String getFullAddress(Class<? extends E> eventType,
-            Collection<Object> symbols, Long from, Long to) {
-        return address + "?" +
-                "records=" + eventType.getSimpleName() +
-                "&symbols=" + new HashSet<>(symbols).stream().map(Object::toString).collect(Collectors.joining(",")) +
-                "&start=" + serviceDateFormat.format(new Date(from)) +
-                "&stop=" + serviceDateFormat.format(new Date(to)) +
-                "&format=" + format +
-                "&compression=" + compression;
+    <E extends TimeSeriesEvent<?>> String getFullAddress(Class<? extends E> eventType, Collection<Object> symbols,
+            Long from, Long to) {
+        // Each symbol is encoded on its own: the comma that separates them stays a separator.
+        return address + (address != null && address.indexOf('?') >= 0 ? "&" : "?") +
+                "records=" + encode(eventType.getSimpleName()) +
+                "&symbols=" + new HashSet<>(symbols).stream()
+                        .map(symbol -> encode(symbol.toString()))
+                        .collect(Collectors.joining(",")) +
+                "&start=" + encode(serviceDateFormat.format(Instant.ofEpochMilli(from))) +
+                "&stop=" + encode(serviceDateFormat.format(Instant.ofEpochMilli(to))) +
+                "&format=" + encode(format.toString()) +
+                "&compression=" + encode(compression.toString());
+    }
+
+    private static String encode(String value) {
+        return URLEncoder.encode(value, StandardCharsets.UTF_8);
     }
 
     private AbstractQTPParser createParser(Format format) {
@@ -287,13 +352,30 @@ public class HistoryEndpoint {
     }
 
     private byte[] responseToBytes(String urlStr) throws IOException {
+        return zipToByteArray(openConnection(urlStr));
+    }
+
+    /**
+     * Creates the connection of a request (it is not connected yet) with the credentials and the timeouts of this
+     * endpoint.
+     */
+    URLConnection openConnection(String urlStr) throws IOException {
+        // QD sets its own timeouts (or the ones of its system properties); the timeouts set in the builder replace them.
         URLConnection connection = URLInputStream.openConnection(URLInputStream.resolveURL(urlStr), userName, password);
+
+        if (connectTimeout != null) {
+            connection.setConnectTimeout(connectTimeout);
+        }
+
+        if (readTimeout != null) {
+            connection.setReadTimeout(readTimeout);
+        }
 
         if (token != null && !token.isEmpty()) {
             connection.setRequestProperty("Authorization", "Bearer " + token);
         }
 
-        return zipToByteArray(connection);
+        return connection;
     }
 
     private byte[] zipToByteArray(URLConnection connection) throws IOException {

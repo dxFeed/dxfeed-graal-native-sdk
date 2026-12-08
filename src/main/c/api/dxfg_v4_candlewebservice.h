@@ -62,7 +62,9 @@ int32_t dxfg_v4_HistoryEndpoint_newBuilder(graal_isolatethread_t *thread,
  * The function blocks the calling thread while the request is executed and the response is read: it sends a request
  * to the address of the endpoint with the query parameters `records` (the simple name of the event class), `symbols`,
  * `start` and `stop` (the range), `format` and `compression` (the settings of the endpoint), then decompresses and
- * parses the response. It fails if the request, the reading or the parsing fails.
+ * parses the response. It fails if the request, the reading or the parsing fails, also when the connect or the read
+ * timeout of the endpoint expires (see dxfg_v4_HistoryEndpoint_Builder_withConnectTimeout() and
+ * dxfg_v4_HistoryEndpoint_Builder_withReadTimeout()). Each query value is URL-encoded as UTF-8 (since 3.21.0).
  *
  * `eventClazz` must be the class of a time series event (for example #DXFG_EVENT_CANDLE or
  * #DXFG_EVENT_TIME_AND_SALE); the sources do not say what happens for another class.
@@ -186,11 +188,53 @@ int32_t dxfg_v4_HistoryEndpoint_Builder_withFormat(graal_isolatethread_t *thread
                                                    dxfg_v4_history_endpoint_format_t format);
 
 /**
+ * @brief Sets the timeout for establishing the connection to the history service.
+ *
+ * A request fails when the connection is not established within the timeout. When the timeout is not set, the timeout
+ * of QD's `URLInputStream` applies: 30 seconds or the value of the `com.devexperts.io.URLInputStream.connectTimeout`
+ * system property.
+ *
+ * Java: `HistoryEndpoint.Builder.withConnectTimeout(int)`.
+ *
+ * @param[in] thread The current GraalVM Isolate's thread.
+ * @param[in] builder The history endpoint's builder.
+ * @param[in] timeoutInMilliseconds The timeout in milliseconds; 0 means no timeout. A negative value fails with
+ * `IllegalArgumentException` and leaves the builder unchanged.
+ * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on successful function execution or #DXFG_EXECUTE_FAIL (-1) on error. Use
+ * dxfg_v4_get_and_clear_thread_exception() to determine if an exception was thrown.
+ * @since 3.21.0
+ */
+int32_t dxfg_v4_HistoryEndpoint_Builder_withConnectTimeout(graal_isolatethread_t *thread,
+                                                           dxfg_v4_history_endpoint_builder_t *builder,
+                                                           int32_t timeoutInMilliseconds);
+
+/**
+ * @brief Sets the timeout for each read of the response of the history service.
+ *
+ * A request fails when the service sends nothing for this long; the timeout does not limit the duration of the whole
+ * request. When the timeout is not set, the timeout of QD's `URLInputStream` applies: 60 seconds or the value of the
+ * `com.devexperts.io.URLInputStream.readTimeout` system property.
+ *
+ * Java: `HistoryEndpoint.Builder.withReadTimeout(int)`.
+ *
+ * @param[in] thread The current GraalVM Isolate's thread.
+ * @param[in] builder The history endpoint's builder.
+ * @param[in] timeoutInMilliseconds The timeout in milliseconds; 0 means no timeout. A negative value fails with
+ * `IllegalArgumentException` and leaves the builder unchanged.
+ * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on successful function execution or #DXFG_EXECUTE_FAIL (-1) on error. Use
+ * dxfg_v4_get_and_clear_thread_exception() to determine if an exception was thrown.
+ * @since 3.21.0
+ */
+int32_t dxfg_v4_HistoryEndpoint_Builder_withReadTimeout(graal_isolatethread_t *thread,
+                                                        dxfg_v4_history_endpoint_builder_t *builder,
+                                                        int32_t timeoutInMilliseconds);
+
+/**
  * @brief Creates a history endpoint with the settings of the builder.
  *
- * The endpoint takes the address, the user name, the password, the authentication token, the compression and the
- * format that are set in the builder at the moment of the call; later changes of the builder do not affect it. The
- * function does not check that the address is set.
+ * The endpoint takes the address, the user name, the password, the authentication token, the compression, the format
+ * and the timeouts that are set in the builder at the moment of the call; later changes of the builder do not affect
+ * it. The function does not check that the address is set.
  *
  * Java: `HistoryEndpoint.Builder.build()`.
  *

@@ -3,6 +3,7 @@
 
 package com.dxfeed.sdk.candlewebservice;
 
+import com.dxfeed.sdk.NativeUtils;
 import com.dxfeed.sdk.common.DxfgOut;
 import com.dxfeed.sdk.exception.ExceptionHandlerReturnMinusOne;
 import com.dxfeed.sdk.exception.OlderEntryPoint;
@@ -141,6 +142,46 @@ public final class HistoryEndpointBuilderV4Native {
         return OlderEntryPoint.failed(stored, result == ExceptionHandlerReturnMinusOne.EXECUTE_FAIL)
                 ? ExceptionHandlerReturnMinusOne.EXECUTE_FAIL
                 : result;
+    }
+
+    // v4-only: no older twin.
+    @CEntryPoint(
+            name = "dxfg_v4_HistoryEndpoint_Builder_withConnectTimeout",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_HistoryEndpoint_Builder_withConnectTimeout(
+            final IsolateThread ignoredThread,
+            final DxfgHistoryEndpointBuilderHandle builder,
+            final int timeoutInMilliseconds
+    ) {
+        toJava(builder).withConnectTimeout(timeoutInMilliseconds);
+
+        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
+    }
+
+    // v4-only: no older twin.
+    @CEntryPoint(
+            name = "dxfg_v4_HistoryEndpoint_Builder_withReadTimeout",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_HistoryEndpoint_Builder_withReadTimeout(
+            final IsolateThread ignoredThread,
+            final DxfgHistoryEndpointBuilderHandle builder,
+            final int timeoutInMilliseconds
+    ) {
+        toJava(builder).withReadTimeout(timeoutInMilliseconds);
+
+        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
+    }
+
+    private static HistoryEndpoint.Builder toJava(final DxfgHistoryEndpointBuilderHandle builder) {
+        final HistoryEndpoint.Builder javaBuilder = NativeUtils.MAPPER_HISTORY_ENDPOINT_BUILDER.toJava(builder);
+
+        if (javaBuilder == null) {
+            throw new IllegalArgumentException("The `builder` handle is null");
+        }
+
+        return javaBuilder;
     }
 
     @CEntryPoint(
