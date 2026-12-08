@@ -260,7 +260,7 @@ TEST_CASE("A malformed address or an unsupported option is an error with a messa
     CHECK(openError("file.qds[time=sometimes]").find("time=sometimes") != std::string::npos);
     CHECK(openError("file.qds[saveAs=events]").find("saveAs=events") != std::string::npos);
     CHECK(openError("file.qds[opt=h1]").find("opt=h1") != std::string::npos);
-    CHECK(openError("file.qds[compression=gzip]").find("compression") != std::string::npos);
+    CHECK(openError("file.qds[compression=bzip2]").find("compression=bzip2") != std::string::npos);
     CHECK(openError("file.qds[dxscheme.bat=nanos]").find("dxscheme.bat=nanos") != std::string::npos);
     CHECK(openError("file.qds[dxscheme.bat=]").find("dxscheme.bat=") != std::string::npos);
     CHECK(openError("file.qds[dxscheme.bat=millis,dxscheme.bat=millis]").find("twice") != std::string::npos);

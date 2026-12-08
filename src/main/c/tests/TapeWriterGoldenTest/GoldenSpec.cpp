@@ -867,6 +867,18 @@ bool parseSpec(const std::string &text, Spec &spec, std::string &error) {
         blockStart = i + 1;
 
         for (size_t k = 1; k < t.size(); k++) {
+            if (t[k].rfind("file=", 0) == 0) {
+                const std::string file = t[k].substr(5);
+
+                if (block.empty() || file.empty() || file.find_first_of("/\\:") != std::string::npos) {
+                    error = "line " + std::to_string(i + 1) + ": not a file name after a tape: " + t[k];
+                    return false;
+                }
+
+                block.back().file = file;
+                continue;
+            }
+
             const size_t colon = t[k].find(':');
 
             if (colon == 0 || colon == std::string::npos) {
@@ -874,7 +886,9 @@ bool parseSpec(const std::string &text, Spec &spec, std::string &error) {
                 return false;
             }
 
-            block.push_back({t[k].substr(0, colon), t[k].substr(colon + 1), i + 1, 0});
+            const std::string name = t[k].substr(0, colon);
+
+            block.push_back({name, t[k].substr(colon + 1), name + ".qds", i + 1, 0});
         }
     }
 

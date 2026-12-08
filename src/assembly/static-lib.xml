@@ -79,5 +79,12 @@
       </includes>
       <outputDirectory/>
     </fileSet>
+    <fileSet>
+      <directory>${project.basedir}/src/main/cpp/tape/zlib</directory>
+      <includes>
+        <include>LICENSE</include>
+      </includes>
+      <outputDirectory>licenses/zlib</outputDirectory>
+    </fileSet>
   </fileSets>
 </assembly>

@@ -7,6 +7,7 @@
 // batches of 1, 7 and 8000 records, binary and text, in each time mode. It needs no isolate.
 
 #include "GoldenSpec.hpp"
+#include "TapeFiles.hpp"
 
 #include <TapeBench/OpraGenerator.hpp>
 #include <doctest.h>
@@ -294,8 +295,11 @@ TEST_CASE("The tapes of the spec written by batch calls are the golden tapes of 
     for (const auto &tape : spec.tapes) {
         CAPTURE(tape.name);
 
-        const std::string file = "TapeWriterBatchTest-" + tape.name + ".qds";
-        const auto result = writeSpecTape(spec, tape, file, true);
+        const std::string directory = "TapeWriterBatchTest-" + tape.name;
+
+        REQUIRE(recreateDirectory(directory));
+
+        const auto result = writeSpecTape(spec, tape, directory + "/" + tape.file, true);
 
         CHECK_MESSAGE(result.ok, result.error);
 
@@ -303,20 +307,12 @@ TEST_CASE("The tapes of the spec written by batch calls are the golden tapes of 
             continue;
         }
 
-        std::string actual;
-        std::string golden;
+        const std::string difference = compareTapeFiles(directory, goldenDir + "/" + tape.name, tapeCompression(tape));
 
-        REQUIRE(readFile(file, actual));
-        REQUIRE_MESSAGE(readFile(goldenDir + "/" + tape.name + ".qds", golden), "No golden tape ", tape.name,
-                        ": run the Maven build first");
+        CHECK_MESSAGE(difference.empty(), difference);
 
-        const bool equal = actual == golden;
-
-        CHECK_MESSAGE(equal, "The tape differs from the golden one at the byte ", firstDifference(actual, golden),
-                      " (", actual.size(), " bytes, the golden one ", golden.size(), ")");
-
-        if (equal) {
-            std::remove(file.c_str());
+        if (difference.empty()) {
+            removeDirectory(directory);
             same++;
         }
     }

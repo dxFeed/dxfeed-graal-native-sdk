@@ -272,11 +272,19 @@ int32_t dxfg_v4_tape_find_record(const char *name, DXFG_OUT int32_t *record);
  *    `TIME_SECONDS`, set with dxfg_v4_tape_writer_set_int()) or `millis` (`TIME_MILLIS`, set with
  *    dxfg_v4_tape_writer_set_long()), in any case. The tape describes these fields with the type, as QD with this
  *    property writes it; dxfg_v4_tape_writer_get_field_serial_type() tells the type of each field. QD itself takes the
- *    property from the endpoint, not from the address of the tape. Since 3.21.0.
+ *    property from the endpoint, not from the address of the tape. Since 3.21.0;
+ *  - `compression`: `none`, `gzip` or `zip` in any case, the last two optionally with the level of deflate, `[level=N]`
+ *    of 0 to 9 (e.g. `quotes.qds[compression=zip[level=1]]`), as the option of QD. Without it a file name that ends in
+ *    `.gz` or `.zip` in any case compresses the tape. A gzip file is written as QD writes it, and a zip file has one
+ *    entry, named after the file without `.zip` (in lower case only) and dated by the local time of the open. The
+ *    compressed bytes reach the file within about a second, as QD flushes them (a sync flush of deflate); the close
+ *    ends the file. The deflate stream itself depends on when it is flushed, so it may differ from that of QD; the
+ *    data and the other fields of the file do not. A zip file after 2099 lacks the extended time of the entry that the
+ *    JDK adds. Since 3.21.0.
  *
- * Another option or another value is an error, and so is a file name that QD treats in its own way: a compressed one
- * (`.gz`, `.zip`) and one with the `~` marker of split tapes. The file is created now, so a wrong path fails here; no
- * byte is written before the first record.
+ * Another option or another value is an error, and so is a file name with the `~` marker of split tapes, which QD
+ * treats in its own way. The file is created now, so a wrong path fails here; no byte is written before the first
+ * record.
  *
  * @param[in] address The address of the tape, a NUL-terminated UTF-8 string; must not be NULL.
  * @param[out] error The buffer for the message of an error of this call, or NULL. On error it gets the message,

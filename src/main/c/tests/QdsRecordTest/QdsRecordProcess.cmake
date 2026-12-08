@@ -22,7 +22,8 @@
 #    batchDelayMicros): all its records.
 # 5. `connect -c stream -t` of the same input with the same agent buffer: fewer records than the input (the loss that
 #    `record` avoids).
-# 6. A `.gz` tape: exit 1, the message names the option, no tape file.
+# 6. A binary `.gz` tape and a text tape with `compression=zip[level=1]`: exit 0, a gzip and a zip file, and `dump`
+#    reads them back with the records of case 3.
 # 7. The explicit record Message: exit 1, the message names it, no tape file.
 # 8. A tape in a missing directory: exit 1 with the message of the writer.
 # 9. A wrong address: exit 1, an existing file of the tape keeps its content.
@@ -236,13 +237,37 @@ if (NOT connect_written LESS large_total)
     message(FATAL_ERROR "connect with a small agent buffer wrote all ${large_total} records: the red case is not red")
 endif ()
 
-# 6. A compressed tape is refused before anything is written.
-run_qds(record "${input}" Quote all -t "record.txt.gz")
-expect_code(1 "record into .gz")
-expect_output("\\.gz" "record into .gz")
+# 6. Compressed tapes, a binary .gz one and a text one compressed by the option: dump reads the records of dump back.
+run_qds(record "${input}" "*" all -t "record.qds.gz")
+expect_code(0 "record into a .gz tape")
+file(READ "${WORK}/record.qds.gz" gzip_magic LIMIT 2 HEX)
 
-if (EXISTS "${WORK}/record.txt.gz")
-    message(FATAL_ERROR "record into .gz left the file record.txt.gz")
+if (NOT gzip_magic STREQUAL "1f8b")
+    message(FATAL_ERROR "record into .gz wrote no gzip file: ${gzip_magic}")
+endif ()
+
+run_qds(dump "file:${WORK}/record.qds.gz[speed=max]" -t "readback-gz.txt[${text_options},saveAs=raw_data]")
+expect_code(0 "dump of the .gz tape of record")
+record_lines("${WORK}/readback-gz.txt" readback_gz_text)
+
+if (NOT readback_gz_text STREQUAL dump_text)
+    message(FATAL_ERROR "the .gz tape of record has other records than dump")
+endif ()
+
+run_qds(record "${input}" "*" all -t "record-zip.txt[${text_options},compression=zip[level=1]]")
+expect_code(0 "record into a zip tape")
+file(READ "${WORK}/record-zip.txt" zip_magic LIMIT 4 HEX)
+
+if (NOT zip_magic STREQUAL "504b0304")
+    message(FATAL_ERROR "record with compression=zip wrote no zip file: ${zip_magic}")
+endif ()
+
+run_qds(dump "file:${WORK}/record-zip.txt[speed=max]" -t "readback-zip.txt[${text_options},saveAs=raw_data]")
+expect_code(0 "dump of the zip tape of record")
+record_lines("${WORK}/readback-zip.txt" readback_zip_text)
+
+if (NOT readback_zip_text STREQUAL dump_text)
+    message(FATAL_ERROR "the zip tape of record has other records than dump")
 endif ()
 
 # 7. An explicit record that the tape writer does not have.

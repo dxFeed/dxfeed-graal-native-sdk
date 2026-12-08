@@ -1,14 +1,17 @@
 # The spec of the golden tapes of the tape writer (src/main/cpp/tape). src/build/GenerateTapeGolden.java writes each
-# tape with QD's own tape writer (FileWriterImpl) into target/tape-writer/golden/<name>.qds during the Maven build;
-# TapeWriterGoldenTest writes the same tape through the dxfg_v4_tape_ functions of the SDK, compares the bytes and reads
-# its tape back through the feed of the SDK. A change here regenerates the golden tapes with the next Maven build.
+# tape with QD's own tape writer (FileWriterImpl) into the directory target/tape-writer/golden/<name> during the Maven
+# build; TapeWriterGoldenTest writes the same tape through the dxfg_v4_tape_ functions of the SDK, compares the files
+# (their names and bytes; a compressed file by its container and its decompressed bytes, since the deflate stream
+# depends on when QD flushes it) and reads its tape back through the feed of the SDK. A change here regenerates the
+# golden tapes with the next Maven build.
 # A text tape (format=text) has its times in the local time zone: the generator runs in GMT-03:30 and the test with
 # TZ=XXX3:30, the same fixed zone.
 #
 # Lines (tokens separated by spaces; '#' starts a comment line):
-#   tape <name>:<options> [<name>:<options>...]
-#       starts a block: the lines up to the next tape line are written into each of the tapes <name>.qds, with the
-#       options of the tape: address (e.g. "time=none,opt=", or nothing after the colon for the defaults).
+#   tape <name>:<options> [file=<file>] [<name>:<options> [file=<file>]...]
+#       starts a block: the lines up to the next tape line are written into each of the tapes, with the options of the
+#       tape: address (e.g. "time=none,opt=", or nothing after the colon for the defaults), into the file <name>.qds or
+#       the <file> after the tape (e.g. file=<name>.qds.gz: QD compresses a .gz or .zip file).
 #   R <record> <symbol> <flags> <timeMillis> [<field>=<value>...]
 #       a record. <symbol> is "-" for the empty symbol. <flags> are the event flags. <timeMillis> is the time of the
 #       event (0 for none). A <value> is an int or a long (decimal or 0x hex), N (null) or S<text> (a string; on a
@@ -35,8 +38,9 @@
 # (dxfg_v4_tape_writer_get_field_serial_type()): the times of quotes are in milliseconds with it.
 
 # The symbol forms, the fields of each kind, the event flags and a message split at 8000 bytes, in each time mode
-# and without the event flags (opt empty).
-tape basic-message: basic-field:time=field basic-none:time=none basic-noopt:opt= basic-text:format=text basic-text-message:format=text,time=message basic-text-none:format=text,time=none basic-text-noopt:format=text,opt=
+# and without the event flags (opt empty); compressed by the extension of the file in any case (the zip entry loses
+# ".zip" only in lower case) or by the option compression (which wins over the extension), at a level or not.
+tape basic-message: basic-field:time=field basic-none:time=none basic-noopt:opt= basic-text:format=text basic-text-message:format=text,time=message basic-text-none:format=text,time=none basic-text-noopt:format=text,opt= basic-gz: file=basic-gz.qds.gz basic-zip: file=basic-zip.qds.zip basic-upper-gz: file=basic-upper-gz.QDS.GZ basic-upper-zip: file=basic-upper-zip.QDS.ZIP basic-gzip-option:compression=gzip basic-zip-level:compression=zip[level=1] basic-gz-none:compression=none file=basic-gz-none.qds.gz basic-text-gz:format=text file=basic-text-gz.txt.gz basic-text-zip:format=text,compression=Zip[LEVEL=0] file=basic-text-zip.txt
 R Quote AAPL 0 1796040000123 BidTime=1796040000 BidExchangeCode=81 BidPrice=78187493530 BidSize=-1 AskTime=-2147483648 AskExchangeCode=233 AskPrice=-9223372036854775808 AskSize=128512
 R Quote AAPL 0 1796040000123 BidPrice=5
 R Quote IBM 1 1796040000124 AskPrice=7
@@ -80,7 +84,7 @@ records 6 0x08 1796040002501
 # The OPRA records in depth: every kind with its fields, each symbol form, the event flags of the indexed and time
 # series records (REMOVE_EVENT, the snapshot flags, TX_PENDING, the flags the tape drops), records without a time
 # after a record with one, a time going back, and batches of one record.
-tape opra-message: opra-field:time=field opra-none:time=none opra-noopt:opt= opra-text:format=text opra-text-message:format=text,time=message opra-text-none:format=text,time=none opra-text-noopt:format=text,opt=
+tape opra-message: opra-field:time=field opra-none:time=none opra-noopt:opt= opra-text:format=text opra-text-message:format=text,time=message opra-text-none:format=text,time=none opra-text-noopt:format=text,opt= opra-gz: file=opra-gz.qds.gz opra-text-zip:format=text file=opra-text-zip.txt.zip
 R Quote F 0 1796040000000 BidTime=1796040000 BidExchangeCode=SQ BidPrice=0x5DC82 BidSize=0x6480 AskTime=1796040000 AskExchangeCode=SZ AskPrice=0x5DD82 AskSize=0x3280
 R Quote GE 0 1796040000000 BidPrice=0x5DC82
 R Quote IBM 0 1796040000000 BidPrice=0x5DC82
@@ -241,7 +245,7 @@ records 8 0x45 1796040001001
 # (ticker_data, stream_data, history_data) is the type of the data messages too, another type leaves them RAW_DATA
 # (FileWriterImpl.visitData). The name in any case. With opt=hs each data type keeps the event flags of RAW_DATA; a
 # message split at 8000 bytes and a description in the middle start a message of the data type again.
-tape saveas-ticker:saveAs=ticker_data saveas-ticker-none:saveAs=TICKER_DATA,time=none saveas-ticker-text:format=text,saveAs=ticker_data saveas-stream:saveAs=Stream_Data saveas-stream-text:format=text,saveAs=stream_data,time=message saveas-history:saveAs=history_data saveas-history-field:saveAs=history_data,time=field saveas-history-noopt:saveAs=history_data,opt= saveas-history-text:format=text,saveAs=history_data saveas-history-text-noopt:format=text,saveAs=history_data,opt= saveas-history-add:saveAs=history_add_subscription saveas-history-add-text:format=text,saveAs=history_add_subscription saveas-heartbeat:saveAs=heartbeat saveas-heartbeat-text:format=text,saveAs=HEARTBEAT saveas-raw:saveAs=RAW_DATA
+tape saveas-ticker:saveAs=ticker_data saveas-ticker-none:saveAs=TICKER_DATA,time=none saveas-ticker-text:format=text,saveAs=ticker_data saveas-stream:saveAs=Stream_Data saveas-stream-text:format=text,saveAs=stream_data,time=message saveas-history:saveAs=history_data saveas-history-field:saveAs=history_data,time=field saveas-history-noopt:saveAs=history_data,opt= saveas-history-text:format=text,saveAs=history_data saveas-history-text-noopt:format=text,saveAs=history_data,opt= saveas-history-add:saveAs=history_add_subscription saveas-history-add-text:format=text,saveAs=history_add_subscription saveas-heartbeat:saveAs=heartbeat saveas-heartbeat-text:format=text,saveAs=HEARTBEAT saveas-raw:saveAs=RAW_DATA saveas-ticker-gz:saveAs=ticker_data file=saveas-ticker-gz.qds.gz saveas-history-text-zip:format=text,saveAs=history_data,compression=zip
 R Quote AAPL 0 1796040000123 BidPrice=5 AskPrice=7
 R Candle IBM 0x0D 1796040000123 Time=1796040000 Sequence=5 Count=7
 R Candle IBM 0x02 1796040000123 Time=1796040000 Sequence=6
@@ -258,7 +262,7 @@ B
 # gives RAW_DATA to every contract and TICKER_DATA, STREAM_DATA or HISTORY_DATA only to its own one
 # (AbstractQTPParser.processRecordsMessage), so the readback, a stream feed, reads the ticker and history tapes with
 # readAs=stream_data.
-tape saveas-read-ticker:saveAs=ticker_data saveas-read-stream:saveAs=stream_data saveas-read-stream-text:format=text,saveAs=stream_data saveas-read-history:saveAs=history_data saveas-read-history-none:saveAs=history_data,time=none saveas-read-history-add:saveAs=history_add_subscription
+tape saveas-read-ticker:saveAs=ticker_data saveas-read-stream:saveAs=stream_data saveas-read-stream-text:format=text,saveAs=stream_data saveas-read-history:saveAs=history_data saveas-read-history-none:saveAs=history_data,time=none saveas-read-history-add:saveAs=history_add_subscription saveas-read-ticker-gz:saveAs=ticker_data file=saveas-read-ticker-gz.qds.gz
 R Quote AAPL 0 1796040000123 BidPrice=5 AskPrice=7
 R Trade AAPL 0 1796040000124 Time=1796040000 Sequence=6 Price=15025 Size=300
 B

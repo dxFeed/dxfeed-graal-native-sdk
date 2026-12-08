@@ -9,6 +9,13 @@
   write the records as data messages of that type, and another type (such as `history_add_subscription`) only goes
   into the header of the tape while the records stay `RAW_DATA`. The tapes have the bytes that QD writes with the same
   option. An unknown name is an error that lists the names. `Qds record -t` takes these values too.
+  * The tape writer writes compressed tapes as QD does: a file name that ends in `.gz` or `.zip`, in any case, writes a
+    gzip or a zip file, and the option `compression` (`none`, `gzip` or `zip`, optionally with `[level=N]`, e.g.
+    `quotes.qds[compression=zip[level=1]]`) wins over the name. The data and the fields of the file are those of QD;
+    the deflate bytes may differ. The file thread flushes the data to the file within about a second, and
+    dxfg_v4_tape_writer_close() ends the file. Files of 4 GiB and more get the zip64 records of the JDK. The library
+    has zlib 1.3.1 inside (its licence is in `licenses/zlib`, and the SBOM of the archive lists it). `Qds record -t`
+    writes compressed tapes too.
 * **\[MDAPI-754]\[GRAAL]** The description of `dxfg_v4_DXEndpoint_removeMessageConnectorListener` now says that the
   function does not wait: a state change whose delivery is in progress may still reach the removed listener after it
   returns; release the listener to wait. The behaviour is unchanged. The flaky JVM test of this case is fixed.

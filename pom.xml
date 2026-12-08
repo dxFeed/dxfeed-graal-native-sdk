@@ -159,10 +159,12 @@
       cyclonedx-maven-plugin needs the network for the POMs of the dependencies, so an offline build (-o) makes
       archives without an SBOM. sbom.graalvm.source says where the GraalVM of the library is read from (see
       src/build/FinishSbom.java): the release file of the GraalVM of the build, or jre-ios/build-info.txt in the iOS
-      profiles.
+      profiles. sbom.zlib is the zlib.h of the zlib that the tape writer compiles into the library, none in the iOS
+      profiles (no writer).
     -->
     <sbom.skip>${settings.offline}</sbom.skip>
     <sbom.graalvm.source>release</sbom.graalvm.source>
+    <sbom.zlib>${project.basedir}/src/main/cpp/tape/zlib/zlib.h</sbom.zlib>
     <!-- The CMake file of the archive (the iOS archives have no dylib to import, see the iOS profiles). -->
     <assembly.cmake.component>src/assembly/cmake.xml</assembly.cmake.component>
     <!-- qd version and auther-api version must be compatible -->
@@ -1233,6 +1235,7 @@
         <tape.writer.skip>true</tape.writer.skip>
         <!-- Both slices of the simulator libraries, each from its GraalVM. -->
         <sbom.graalvm.source>jre-ios:${project.basedir}/jre-ios/build-info.txt:simulator-</sbom.graalvm.source>
+        <sbom.zlib>none</sbom.zlib>
         <!-- The native image of this build is the x86_64 one (jdk-25.0.1), see the mac-x86_64 profile. -->
         <graal.isolate.headers.check.skip>true</graal.isolate.headers.check.skip>
         <notIosSimulator>false</notIosSimulator>
@@ -1330,6 +1333,7 @@
         <arch.name>aarch64-ios</arch.name>
         <tape.writer.skip>true</tape.writer.skip>
         <sbom.graalvm.source>jre-ios:${project.basedir}/jre-ios/build-info.txt:ios-</sbom.graalvm.source>
+        <sbom.zlib>none</sbom.zlib>
         <notMacIos>false</notMacIos>
         <qdMonitoring>false</qdMonitoring>
         <build.info.values.check>false</build.info.values.check>
@@ -2231,6 +2235,7 @@
                   <arg file="${project.build.directory}/${project.name}-maven-sbom.json" />
                   <arg file="${project.build.directory}/docs/${project.name}-build-info.properties" />
                   <arg value="${sbom.graalvm.source}" />
+                  <arg value="${sbom.zlib}" />
                   <arg file="${project.build.directory}/docs/${project.name}-sbom.cdx.json" />
                 </exec>
               </target>

@@ -24,6 +24,10 @@ constexpr std::size_t FLUSH_SIZE = std::size_t{64} << 10;
 // ...or once this many milliseconds have passed since the last hand-over.
 constexpr std::int64_t FLUSH_INTERVAL_MILLIS = 100;
 
+// The compressed bytes reach the file at most this many milliseconds after they came (by a sync flush), as QD's
+// FlushThread flushes a compressed tape every second (FileConstants.MAX_BUFFER_TIME).
+constexpr std::int64_t SYNC_FLUSH_MILLIS = 1000;
+
 // The first room of the carry buffer.
 constexpr std::size_t MIN_CARRY_CAPACITY = 256;
 
@@ -39,13 +43,15 @@ FileSink::~FileSink() {
     close(ignored);
 }
 
-bool FileSink::open(const char *path, std::size_t bufferSize, const WriteHook &hook, TextEncoder *encoder,
-                    Reallocate allocator, Error &error) {
-    bufferSize_ = bufferSize != 0 ? bufferSize : DEFAULT_BUFFER_SIZE;
+bool FileSink::open(const char *path, const SinkConfig &config, Error &error) {
+    bufferSize_ = config.bufferSize != 0 ? config.bufferSize : DEFAULT_BUFFER_SIZE;
     flushSize_ = bufferSize_ < FLUSH_SIZE ? bufferSize_ : FLUSH_SIZE;
-    hook_ = hook;
-    encoder_ = encoder;
-    reallocate_ = allocator;
+    hook_ = config.hook;
+    fileHook_ = config.fileHook;
+    encoder_ = config.encoder;
+    reallocate_ = config.allocator;
+    syncFlushMillis_ = config.syncFlushMillis > 0 ? config.syncFlushMillis : SYNC_FLUSH_MILLIS;
+    flushDeadline_ = -1;
 
     if (!file_.create(path, error)) {
         return false;
@@ -64,6 +70,9 @@ bool FileSink::open(const char *path, std::size_t bufferSize, const WriteHook &h
     if (!allocated) {
         error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the buffers of the file (%d x %zu bytes)",
                   encoder_ != nullptr ? 3 : 2, bufferSize_);
+    } else if (config.compression.kind != Compression::NONE &&
+               !compressor_.open(config.compression, reallocate_, &FileSink::writeFileOf, this, error)) {
+        // The error of the compressor; it writes nothing before data comes.
     } else if (thread_.start(&FileSink::run, this, error)) {
         active_ = buffers_[0];
         used_ = 0;
@@ -72,6 +81,7 @@ bool FileSink::open(const char *path, std::size_t bufferSize, const WriteHook &h
         return true;
     }
 
+    compressor_.release();
     freeBuffers();
     Error ignored;
     file_.close(ignored);
@@ -178,12 +188,41 @@ void FileSink::runFileThread() {
     mutex_.lock();
 
     for (;;) {
+        // Idle: waits for a buffer, or for the time of the sync flush of the compressed bytes.
         while (pending_ == nullptr && !stop_) {
-            condition_.wait(mutex_);
+            if (flushDeadline_ < 0) {
+                condition_.wait(mutex_);
+                continue;
+            }
+
+            const std::int64_t left = flushDeadline_ - monotonicMillis();
+
+            if (left <= 0) {
+                break;
+            }
+
+            condition_.waitFor(mutex_, left);
+        }
+
+        if (pending_ == nullptr && !stop_) {
+            // The time of the sync flush has come with no buffer to write.
+            const bool skip = loadRelaxed(&failed_) != 0;
+            mutex_.unlock();
+
+            Error error;
+            const bool flushed = skip || flushCompressed(error);
+            flushDeadline_ = -1;
+            mutex_.lock();
+
+            if (!flushed) {
+                failThread(error);
+            }
+
+            continue;
         }
 
         if (pending_ == nullptr) {
-            break; // stopped, and everything is written
+            break; // stopped, and everything is written; close() ends a compressed file
         }
 
         const unsigned char *data = pending_;
@@ -196,13 +235,17 @@ void FileSink::runFileThread() {
 
         if (!skip) {
             written = encoder_ != nullptr ? format(data, size, error) : writeOut(data, size, error);
+
+            // A stream of buffers flushes its compressed bytes by the time too.
+            if (written && flushDeadline_ >= 0 && monotonicMillis() >= flushDeadline_) {
+                written = flushCompressed(error);
+            }
         }
 
         mutex_.lock();
 
         if (!written) {
-            threadError_ = error;
-            storeRelease(&failed_, 1);
+            failThread(error);
         }
 
         pending_ = nullptr;
@@ -212,8 +255,42 @@ void FileSink::runFileThread() {
     mutex_.unlock();
 }
 
+void FileSink::failThread(const Error &error) {
+    threadError_ = error;
+    storeRelease(&failed_, 1);
+}
+
+bool FileSink::flushCompressed(Error &error) {
+    flushDeadline_ = -1;
+    return compressor_.flush(error);
+}
+
 bool FileSink::writeOut(const unsigned char *data, std::size_t size, Error &error) {
     if (hook_.beforeWrite != nullptr && !hook_.beforeWrite(hook_.context, data, size, error)) {
+        return false;
+    }
+
+    if (!compressor_.isActive()) {
+        return writeFile(data, size, error);
+    }
+
+    if (!compressor_.write(data, size, error)) {
+        return false;
+    }
+
+    if (flushDeadline_ < 0) {
+        flushDeadline_ = monotonicMillis() + syncFlushMillis_;
+    }
+
+    return true;
+}
+
+bool FileSink::writeFileOf(void *self, const unsigned char *data, std::size_t size, Error &error) {
+    return static_cast<FileSink *>(self)->writeFile(data, size, error);
+}
+
+bool FileSink::writeFile(const unsigned char *data, std::size_t size, Error &error) {
+    if (fileHook_.beforeWrite != nullptr && !fileHook_.beforeWrite(fileHook_.context, data, size, error)) {
         return false;
     }
 
@@ -448,8 +525,12 @@ bool FileSink::close(Error &error) {
     if (loadRelaxed(&failed_) != 0) {
         error = threadError_;
         closed = false;
+    } else if (compressor_.isActive() && !compressor_.finish(error)) {
+        // The end of the compressed file, on this thread after the join: the trailer or the central directory.
+        closed = false;
     }
 
+    compressor_.release();
     Error closeError;
 
     if (!file_.close(closeError) && closed) {

@@ -55,8 +55,8 @@ import java.util.Set;
         info = "Records the data of the specified address(es) into a tape without losses. Unlike connect -t, no "
                 + "buffer of the endpoint sits between the connection and the tape: the records are written as they "
                 + "are read, and when the tape cannot keep up, the reading waits (the source sees a slow consumer). "
-                + "The tape writer of the library writes the tape: binary or text, without .gz, .zip and split "
-                + "files. Use -c stream to record every event of a stream (the default ticker collector "
+                + "The tape writer of the library writes the tape: binary or text, compressed (.gz, .zip or the "
+                + "option compression), without split files. Use -c stream to record every event of a stream (the default ticker collector "
                 + "subscribes with the ticker contract, which the source conflates). With a subscription address "
                 + "instead of records and symbols, it records the union of the subscription of the peers that "
                 + "connect there and follows its changes; the peers get no data. Ctrl+C or SIGTERM stops it: the "
@@ -83,7 +83,8 @@ public class Record extends AbstractTool {
     private final OptionStripe stripe = new OptionStripe();
     private final OptionString tape = new OptionString('t', "tape", "<file>[<opts>]",
             "Tape file to write (required): its options are format (binary or text), time (message, none or "
-                    + "field), saveAs (a QD message type, raw_data by default) and opt (hs or empty). See "
+                    + "field), saveAs (a QD message type, raw_data by default), opt (hs or empty) and compression "
+                    + "(none, gzip or zip, optionally [level=N]; by default the extension .gz or .zip tells it). See "
                     + "@link{tape} for their meaning.");
     private final OptionString stopAfter = new OptionString('\0', "stop-after", "<time-period>",
             "Stop after the specified time period (e.g. 30s, 10m), drain and close the tape.");

@@ -150,11 +150,20 @@ void Mutex::unlock() {
     ReleaseSRWLockExclusive(reinterpret_cast<PSRWLOCK>(&lock_));
 }
 
+Condition::Condition() = default;
+
 Condition::~Condition() = default; // a CONDITION_VARIABLE needs no cleanup
 
 void Condition::wait(Mutex &mutex) {
     SleepConditionVariableSRW(reinterpret_cast<PCONDITION_VARIABLE>(&condition_),
                               reinterpret_cast<PSRWLOCK>(&mutex.lock_), INFINITE, 0);
+}
+
+void Condition::waitFor(Mutex &mutex, std::int64_t millis) {
+    // The timeout is relative, by the interrupt time of the system, which its clock does not move; below INFINITE.
+    const std::int64_t bounded = millis < 0 ? 0 : millis > 0x7FFFFFFF ? 0x7FFFFFFF : millis;
+    SleepConditionVariableSRW(reinterpret_cast<PCONDITION_VARIABLE>(&condition_),
+                              reinterpret_cast<PSRWLOCK>(&mutex.lock_), static_cast<DWORD>(bounded), 0);
 }
 
 void Condition::notifyAll() {
@@ -311,12 +320,46 @@ void Mutex::unlock() {
     pthread_mutex_unlock(&mutex_);
 }
 
+#ifdef __APPLE__
+Condition::Condition() = default;
+#else
+Condition::Condition() {
+    // CLOCK_MONOTONIC for pthread_cond_timedwait: the clock of the system does not move the deadline.
+    pthread_condattr_t attributes;
+    pthread_condattr_init(&attributes);
+    pthread_condattr_setclock(&attributes, CLOCK_MONOTONIC);
+    pthread_cond_init(&condition_, &attributes);
+    pthread_condattr_destroy(&attributes);
+}
+#endif
+
 Condition::~Condition() {
     pthread_cond_destroy(&condition_);
 }
 
 void Condition::wait(Mutex &mutex) {
     pthread_cond_wait(&condition_, &mutex.mutex_);
+}
+
+void Condition::waitFor(Mutex &mutex, std::int64_t millis) {
+    const std::int64_t bounded = millis < 0 ? 0 : millis > 0x7FFFFFFF ? 0x7FFFFFFF : millis;
+    timespec time{};
+#ifdef __APPLE__
+    time.tv_sec = static_cast<time_t>(bounded / 1000);
+    time.tv_nsec = static_cast<long>(bounded % 1000 * 1000000);
+    pthread_cond_timedwait_relative_np(&condition_, &mutex.mutex_, &time);
+#else
+    clock_gettime(CLOCK_MONOTONIC, &time);
+    time.tv_sec += static_cast<time_t>(bounded / 1000);
+    time.tv_nsec += static_cast<long>(bounded % 1000 * 1000000);
+
+    if (time.tv_nsec >= 1000000000) {
+        time.tv_sec++;
+        time.tv_nsec -= 1000000000;
+    }
+
+    pthread_cond_timedwait(&condition_, &mutex.mutex_, &time);
+#endif
 }
 
 void Condition::notifyAll() {

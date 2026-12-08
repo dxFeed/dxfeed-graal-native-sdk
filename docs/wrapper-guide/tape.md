@@ -70,6 +70,19 @@ language as the default.
   `DXEndpoint` with the role `STREAM_FEED` and a wildcard subscription) reads nothing from a `ticker_data` tape unless
   the address reads it as another type, `file:tape.qds[readAs=stream_data]`.
 
+## Compressed tapes {#wrapper_tape_compressed}
+
+- A file name that ends in `.gz` or `.zip`, in any case, compresses the tape, as QD compresses it; the option
+  `compression` (`none`, `gzip` or `zip`, optionally with `[level=N]` of 0 to 9) wins over the name, e.g.
+  `quotes.qds[compression=zip[level=1]]`. A zip file has one entry, named after the file without `.zip` (in lower
+  case only, as QD names it).
+- The file thread compresses the bytes and flushes them to the file within about a second, as QD does, so a reader
+  that follows the file sees the data with that delay. dxfg_v4_tape_writer_close() ends the file (the gzip trailer, or
+  the central directory of the zip file); a file that is not closed is cut short, and readers that check the end of
+  the file reject it. Writing the end may fail (a full disk), so the close returns that error too.
+- The data of a compressed tape is the data that QD writes, and so are the fields of its gzip or zip file; the deflate
+  stream depends on when its flushes come, so its bytes may differ from those of QD.
+
 ## The batch call {#wrapper_tape_batch}
 
 - Zero each #dxfg_v4_tape_record_t and set `struct_size` to its size (56 bytes on the 64-bit platforms): the reserved
@@ -112,7 +125,6 @@ language as the default.
 - A scheme other than the default dxFeed scheme of the QD version of the library (dxfg_v4_tape_get_qd_version()), and
   the `dxscheme.` properties of QD other than `dxscheme.bat` (`dxscheme.price`, `dxscheme.size`, `dxscheme.wide`,
   `dxscheme.fob` and the others): dxfg_v4_tape_writer_open() rejects them.
-- Compressed tapes (`.gz`, `.zip`) and split tapes (the option `split` and the `~` marker):
-  dxfg_v4_tape_writer_open() rejects them.
+- Split tapes (the option `split` and the `~` marker): dxfg_v4_tape_writer_open() rejects them.
 - Reading tapes, and publishing the records to a feed: a tape is read and published with an endpoint, as any QD tape.
 - A writer that does not wait when its buffers are full.

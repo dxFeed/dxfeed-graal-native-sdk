@@ -121,8 +121,9 @@ The iOS archives have no resolved values: their build stops before native-image 
 
 Every archive with a library, except the XCFramework, has `docs/graal-native-sdk-sbom.cdx.json`, its software bill of
 materials ([CycloneDX](https://cyclonedx.org/) 1.6 JSON): the Java libraries compiled into the library (QDS, Netty and
-the others, with their versions and licenses), the GraalVM that built it and the JDK of that GraalVM, so a vulnerability
-scanner can tell whether an advisory concerns a version. The iOS Simulator archive names two GraalVM versions, one per
+the others, with their versions and licenses), the GraalVM that built it and the JDK of that GraalVM, and the zlib that
+the tape writer compiles in (not in the iOS archives, which have no writer), so a vulnerability scanner can tell
+whether an advisory concerns a version. The iOS Simulator archive names two GraalVM versions, one per
 slice (see [Security updates of GraalVM and the JDK](#security-updates-of-graalvm-and-the-jdk)). The XCFramework is
 made of the libraries of the macOS, iOS and iOS Simulator archives, and their SBOMs describe it. A build with Maven
 offline (`-o`) makes no SBOM: cyclonedx-maven-plugin needs the repositories. The GitHub release also has the SBOM of
@@ -503,7 +504,7 @@ and the tool `record` of the SDK for a subscription:
 `DxfgClient qds record demo.dxfeed.com:7300 TimeAndSale AAPL -c stream -t tape.qds --stop-after 1m`. Both write on the
 reading thread of the connection, so a tape that falls behind makes the source wait. `connect -t` writes from the
 buffer of its endpoint and drops the oldest records when the buffer is full. `record` writes with the tape writer of
-the SDK (no `.gz`, `.zip` or split files, not on iOS). The source must not drop records either: a `STREAM_PUBLISHER`
+the SDK (`.gz` and `.zip` files too, no split files, not on iOS). The source must not drop records either: a `STREAM_PUBLISHER`
 endpoint, a tape, or a feed server with room for a slow client. Ctrl+C or SIGTERM stops `record` cleanly: the tape is
 drained and closed, and the exit code is 0; a second one ends the process at once. The clone form
 `DxfgClient qds record <address> :7701 -t tape.qds` records the subscription of the peers that connect to `:7701` and

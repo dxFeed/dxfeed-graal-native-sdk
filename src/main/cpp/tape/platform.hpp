@@ -92,21 +92,29 @@ class Lock {
 /// A condition variable for a Mutex.
 class Condition {
   public:
-    Condition() = default;
+    Condition();
     Condition(const Condition &) = delete;
     Condition &operator=(const Condition &) = delete;
     ~Condition();
 
     /// Waits until notified (or a spurious wake-up): the caller holds the mutex and checks its condition in a loop.
     void wait(Mutex &mutex);
+
+    /// The same, for at most about that many milliseconds by a clock that only goes forward (monotonicMillis()).
+    void waitFor(Mutex &mutex, std::int64_t millis);
+
     void notifyAll();
 
   private:
 #ifdef _WIN32
     // A CONDITION_VARIABLE: one pointer, zero initially (CONDITION_VARIABLE_INIT).
     void *condition_ = nullptr;
-#else
+#elif defined(__APPLE__)
+    // Waits by a relative time (pthread_cond_timedwait_relative_np), which the clock of the system does not move.
     pthread_cond_t condition_ = PTHREAD_COND_INITIALIZER;
+#else
+    // Initialized by the constructor to wait by CLOCK_MONOTONIC.
+    pthread_cond_t condition_{};
 #endif
 };
 

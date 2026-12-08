@@ -75,6 +75,7 @@ target_include_directories(${target}
         ${PROJECT_BINARY_DIR}/source/include
         # The OPRA-like generator of TapeBench, which the spec uses too.
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/apps/TapeBench/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common
         "${tape_source_path}"
         )
 
@@ -88,6 +89,8 @@ target_link_libraries(${target}
         ${DEFAULT_LIBRARIES}
         doctest::doctest_with_main
         DxFeedGraalNativeSdk
+        # Inflates the compressed tapes (TapeContainers.hpp).
+        TapeZlib
         )
 
 

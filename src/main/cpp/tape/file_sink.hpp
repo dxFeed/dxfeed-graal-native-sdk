@@ -4,6 +4,7 @@
 #ifndef DXFG_TAPE_FILE_SINK_HPP
 #define DXFG_TAPE_FILE_SINK_HPP
 
+#include "compressor.hpp"
 #include "error.hpp"
 #include "platform.hpp"
 #include "text_encoder.hpp"
@@ -13,11 +14,31 @@
 
 namespace dxfg::tape {
 
-/// The seam of the tests on the file layer: called on the file thread before each write of a buffer. Returning false
-/// fails that write with the error it sets (e.g. a full disk); it may also wait (a slow disk).
+/// A seam of the tests: called before a write. Returning false fails that write with the error it sets (e.g. a full
+/// disk); it may also wait (a slow disk).
 struct WriteHook {
     void *context = nullptr;
     bool (*beforeWrite)(void *context, const void *data, std::size_t size, Error &error) = nullptr;
+};
+
+/// How a FileSink writes its file.
+struct SinkConfig {
+    /// The size of each of the two buffers, 0 for the default.
+    std::size_t bufferSize = 0;
+    /// Called on the file thread before each write of the bytes of the tape (formatted in the text mode), before they
+    /// are compressed.
+    WriteHook hook;
+    /// Called before each write to the file (compressed or not): on the file thread, and on the caller thread for the
+    /// end of a compressed file at the close.
+    WriteHook fileHook;
+    /// The text mode: an encoder initialized with formattedOutput() as its output; nullptr for the binary mode.
+    TextEncoder *encoder = nullptr;
+    /// The allocations of the text mode and of the compression, nullptr for realloc (freed with free).
+    Reallocate allocator = nullptr;
+    CompressionSettings compression;
+    /// The longest time that compressed bytes wait for their sync flush to the file, in milliseconds; 0 for a second,
+    /// as QD flushes its compressed tapes.
+    std::int64_t syncFlushMillis = 0;
 };
 
 /// The bytes of a tape on their way to its file: the caller fills one buffer while the file thread writes the other.
@@ -27,6 +48,9 @@ struct WriteHook {
 /// In the text mode the bytes are the frames of text_frames.hpp: the file thread formats them with the TextEncoder,
 /// which it owns from the open on, into an output buffer of the size of the buffers, and writes that buffer when it is
 /// full and after each buffer of frames. Running out of memory there is an error of the file thread too.
+///
+/// A compressed tape goes through the Compressor on the file thread, which flushes the compressed bytes to the file at
+/// most a second (syncFlushMillis) after they came, also when no more bytes come; close() ends the compressed file.
 class FileSink {
   public:
     /// The size of each of the two buffers by default.
@@ -37,10 +61,9 @@ class FileSink {
     FileSink &operator=(const FileSink &) = delete;
     ~FileSink();
 
-    /// Creates the file, allocates the buffers (bufferSize 0 means the default) and starts the file thread. With an
-    /// encoder (initialized with formattedOutput() as its output) the sink is in the text mode.
-    bool open(const char *path, std::size_t bufferSize, const WriteHook &hook, TextEncoder *encoder,
-              Reallocate allocator, Error &error);
+    /// Creates the file, allocates the buffers and the state of the compression and starts the file thread. A failure
+    /// leaves the file empty and the sink closed.
+    bool open(const char *path, const SinkConfig &config, Error &error);
 
     /// The output of the encoder of the text mode: the output buffer of the file thread.
     Output formattedOutput() {
@@ -94,11 +117,15 @@ class FileSink {
   private:
     static void run(void *self);
     static void putFormatted(void *self, const unsigned char *data, std::size_t size);
+    static bool writeFileOf(void *self, const unsigned char *data, std::size_t size, Error &error);
 
     void runFileThread();
+    void failThread(const Error &error);
     void handOver(bool wait);
     void freeBuffers();
     bool writeOut(const unsigned char *data, std::size_t size, Error &error);
+    bool writeFile(const unsigned char *data, std::size_t size, Error &error);
+    bool flushCompressed(Error &error);
     bool format(const unsigned char *data, std::size_t size, Error &error);
     bool formatFrame(const unsigned char *frame);
     bool reserveCarry(std::size_t size);
@@ -110,6 +137,7 @@ class FileSink {
 
     File file_;
     WriteHook hook_;
+    WriteHook fileHook_;
     Mutex mutex_;
     Condition condition_;
     Thread thread_;
@@ -147,6 +175,11 @@ class FileSink {
     std::size_t carrySize_ = 0;
     Error formatError_;
     bool formatFailed_ = false;
+    // The compression, file thread only after the open (and the caller thread after the join): the compressor, and
+    // the time (monotonicMillis()) by which its bytes are flushed to the file, -1 when it has none to flush.
+    Compressor compressor_;
+    std::int64_t syncFlushMillis_ = 0;
+    std::int64_t flushDeadline_ = -1;
 #ifdef DXFG_TAPE_PROBE
     // The probe build: the time of the file thread by stage in nanoseconds, printed by close(). The write and the
     // emit (without the writes in it) are timed at each call, the decoding and the formatting of a record on every

@@ -26,7 +26,8 @@ import java.util.regex.Pattern;
  * (Jackson):
  *
  * <pre>
- * java FinishSbom.java &lt;maven SBOM&gt; &lt;build-info.properties&gt; &lt;GraalVM source&gt; &lt;output&gt;
+ * java FinishSbom.java &lt;maven SBOM&gt; &lt;build-info.properties&gt; &lt;GraalVM source&gt; &lt;zlib.h|none&gt;
+ *     &lt;output&gt;
  * </pre>
  *
  * <ul>
@@ -36,6 +37,8 @@ import java.util.regex.Pattern;
  *     the graalvm.* values of build-info) or {@code jre-ios:<file>:<slice prefix>} (the iOS archives: the slices of
  *     jre-ios/build-info.txt whose names start with the prefix, since the slices of the simulator come from two
  *     GraalVM versions).</li>
+ *     <li>The tape writer compiles zlib into the library (src/main/cpp/tape/zlib): a component for it, its version read
+ *     from {@code ZLIB_VERSION} of that zlib.h. {@code none} for the archives without the writer (iOS).</li>
  *     <li>The external references come from the POMs of the dependencies and name the hosts where they were built;
  *     they are removed. The root component gets the public references of the SDK. The program fails if the result
  *     still names a host of the company network.</li>
@@ -73,9 +76,9 @@ public final class FinishSbom {
     }
 
     public static void main(String[] args) throws IOException {
-        if (args.length != 4) {
-            throw new IllegalArgumentException(
-                "Usage: FinishSbom <maven SBOM> <build-info.properties> <release|jre-ios:<file>:<prefix>> <output>");
+        if (args.length != 5) {
+            throw new IllegalArgumentException("Usage: FinishSbom <maven SBOM> <build-info.properties> "
+                + "<release|jre-ios:<file>:<prefix>> <zlib.h|none> <output>");
         }
         ObjectMapper mapper = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
         ObjectNode bom = (ObjectNode) mapper.readTree(Path.of(args[0]).toFile());
@@ -149,6 +152,20 @@ public final class FinishSbom {
             added.add(graalRef);
             added.add(jdkRef);
         }
+        if (!args[3].equals("none")) {
+            String version = zlibVersion(Path.of(args[3]));
+            ObjectNode zlib = components.addObject();
+            zlib.put("type", "library").put("bom-ref", "zlib").put("publisher", "Jean-loup Gailly and Mark Adler")
+                .put("name", "zlib").put("version", version)
+                .put("description", "Compiled into the tape writer of the library, its global names with dxfg_z_")
+                .put("cpe", "cpe:2.3:a:zlib:zlib:" + version + ":*:*:*:*:*:*:*")
+                .put("purl", "pkg:github/madler/zlib@v" + version);
+            zlib.putArray("licenses").addObject().putObject("license").put("id", "Zlib");
+            zlib.putArray("externalReferences").addObject().put("type", "website").put("url", "https://zlib.net");
+            zlib.putObject("pedigree").put("notes",
+                "zconf.h and zlib.h of the release are modified: the Z_PREFIX names get dxfg_z_ instead of z_");
+            added.add("zlib");
+        }
 
         ArrayNode dependencies = (ArrayNode) bom.withArray("dependencies");
         for (Iterator<JsonNode> iterator = dependencies.elements(); iterator.hasNext(); ) {
@@ -182,7 +199,17 @@ public final class FinishSbom {
             throw new IllegalStateException("The SBOM names a host of the company network: "
                 + json.substring(start, end < 0 ? json.length() : end).trim());
         }
-        Files.writeString(Path.of(args[3]), json + "\n", StandardCharsets.UTF_8);
+        Files.writeString(Path.of(args[4]), json + "\n", StandardCharsets.UTF_8);
+    }
+
+    // #define ZLIB_VERSION "1.3.1"
+    private static String zlibVersion(Path zlibHeader) throws IOException {
+        Matcher matcher = Pattern.compile("(?m)^#define ZLIB_VERSION \"([^\"]+)\"")
+            .matcher(Files.readString(zlibHeader, StandardCharsets.UTF_8));
+        if (!matcher.find()) {
+            throw new IllegalArgumentException("No ZLIB_VERSION in " + zlibHeader);
+        }
+        return matcher.group(1);
     }
 
     private static List<GraalVm> graalVms(String source, Properties buildInfo) throws IOException {

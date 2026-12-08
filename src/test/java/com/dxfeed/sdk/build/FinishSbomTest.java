@@ -26,11 +26,13 @@ import org.junit.rules.TemporaryFolder;
 
 /**
  * src/build/FinishSbom.java, run as the pom runs it (a single-file program with Jackson on the classpath): the GraalVM
- * and JDK components, the removal of the GraalVM jars and of the external references, and the failures.
+ * and JDK components, the zlib of the tape writer, the removal of the GraalVM jars and of the external references, and
+ * the failures.
  */
 public class FinishSbomTest {
     private static final Path PROGRAM = Path.of("src", "build", "FinishSbom.java");
     private static final Path JRE_IOS_BUILD_INFO = Path.of("jre-ios", "build-info.txt");
+    private static final Path ZLIB_HEADER = Path.of("src", "main", "cpp", "tape", "zlib", "zlib.h");
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private static final String MAVEN_SBOM = """
@@ -105,6 +107,33 @@ public class FinishSbomTest {
         assertEquals(List.of("pkg:maven/com.example/lib@2.0?type=jar", "graalvm", "jdk"), rootDependsOn);
     }
 
+    // The zlib.h of the tape writer: zlib, its version read from ZLIB_VERSION, is a dependency of the root.
+    @Test
+    public void zlibOfTheTapeWriter() throws Exception {
+        JsonNode bom = runOk("release", BUILD_INFO, ZLIB_HEADER.toAbsolutePath().toString());
+
+        assertEquals(List.of("pkg:maven/com.example/lib@2.0?type=jar", "graalvm", "jdk", "zlib"),
+            refs(bom.path("components")));
+        JsonNode zlib = bom.path("components").get(3);
+        String version = zlibVersion();
+        assertEquals("library", zlib.path("type").asText());
+        assertEquals(version, zlib.path("version").asText());
+        assertEquals("pkg:github/madler/zlib@v" + version, zlib.path("purl").asText());
+        assertEquals("cpe:2.3:a:zlib:zlib:" + version + ":*:*:*:*:*:*:*", zlib.path("cpe").asText());
+        assertEquals("Zlib", zlib.path("licenses").get(0).path("license").path("id").asText());
+        assertTrue(zlib.path("pedigree").path("notes").asText().contains("dxfg_z_"));
+        List<String> rootDependsOn = new ArrayList<>();
+        bom.path("dependencies").get(0).path("dependsOn").forEach(ref -> rootDependsOn.add(ref.asText()));
+        assertEquals(List.of("pkg:maven/com.example/lib@2.0?type=jar", "graalvm", "jdk", "zlib"), rootDependsOn);
+    }
+
+    @Test
+    public void zlibHeaderWithoutVersionFails() throws Exception {
+        Path header = folder.newFile("zlib.h").toPath();
+        Files.writeString(header, "#define ZLIB_VERNUM 0x1310\n", StandardCharsets.UTF_8);
+        assertFails("release", BUILD_INFO, header.toString(), "No ZLIB_VERSION");
+    }
+
     @Test
     public void releaseOfOracleGraalVm() throws Exception {
         JsonNode bom = runOk("release", BUILD_INFO
@@ -161,20 +190,38 @@ public class FinishSbomTest {
         return "jre-ios:" + JRE_IOS_BUILD_INFO.toAbsolutePath() + ":" + prefix;
     }
 
+    // The version of the vendored zlib, as its zlib.h defines it.
+    private static String zlibVersion() throws Exception {
+        for (String line : Files.readAllLines(ZLIB_HEADER, StandardCharsets.UTF_8)) {
+            if (line.startsWith("#define ZLIB_VERSION \"")) {
+                return line.substring("#define ZLIB_VERSION \"".length(), line.lastIndexOf('"'));
+            }
+        }
+        throw new AssertionError("No ZLIB_VERSION in " + ZLIB_HEADER);
+    }
+
     private JsonNode runOk(String source, String buildInfo) throws Exception {
-        Run run = run(source, buildInfo);
+        return runOk(source, buildInfo, "none");
+    }
+
+    private JsonNode runOk(String source, String buildInfo, String zlib) throws Exception {
+        Run run = run(source, buildInfo, zlib);
         assertEquals(run.log, 0, run.exitCode);
         return MAPPER.readTree(run.output.toFile());
     }
 
     private void assertFails(String source, String buildInfo, String message) throws Exception {
-        Run run = run(source, buildInfo);
+        assertFails(source, buildInfo, "none", message);
+    }
+
+    private void assertFails(String source, String buildInfo, String zlib, String message) throws Exception {
+        Run run = run(source, buildInfo, zlib);
         assertNotEquals(run.log, 0, run.exitCode);
         assertTrue(run.log, run.log.contains(message));
         assertFalse(Files.exists(run.output));
     }
 
-    private Run run(String source, String buildInfo) throws Exception {
+    private Run run(String source, String buildInfo, String zlib) throws Exception {
         Path mavenSbom = folder.newFile("maven-sbom.json").toPath();
         Files.writeString(mavenSbom, MAVEN_SBOM, StandardCharsets.UTF_8);
         Path buildInfoFile = folder.newFile("build-info.properties").toPath();
@@ -186,7 +233,7 @@ public class FinishSbomTest {
             Path.of(System.getProperty("java.home"), "bin", "java").toString(),
             "-cp", jacksonClasspath(),
             PROGRAM.toString(),
-            mavenSbom.toString(), buildInfoFile.toString(), source, output.toString())
+            mavenSbom.toString(), buildInfoFile.toString(), source, zlib, output.toString())
             .redirectErrorStream(true)
             .redirectOutput(log.toFile())
             .start();

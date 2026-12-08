@@ -36,6 +36,7 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.SplittableRandom;
 import java.util.TimeZone;
+import java.util.stream.Stream;
 
 /**
  * Writes the golden tapes of the tape writer with QD's own tape writer ({@code FileWriterImpl}, the writer of the
@@ -47,8 +48,9 @@ import java.util.TimeZone;
  * (GoldenSpec.cpp and the OPRA generator of TapeBench): a change here needs the same change there.
  *
  * <p>Usage: {@code java -cp <QD jars> GenerateTapeGolden.java <spec.txt> <output directory>}. The output directory
- * gets {@code <name>.qds} for each tape of the spec and a copy of the spec ({@code spec.txt}), by which the test sees
- * that the golden tapes are older than the spec.
+ * gets a directory {@code <name>} for each tape of the spec with the files that QD writes for it ({@code <name>.qds}
+ * or the file of the tape) and a copy of the spec ({@code spec.txt}), by which the test sees that the golden tapes are
+ * older than the spec.
  *
  * <p>A text tape ({@code format=text}) has its times in the default time zone of the JVM ({@code TimeFormat.DEFAULT}
  * of QD): the build runs the generator with {@code -Duser.timezone=GMT-03:30}, a fixed zone with minutes, and the test
@@ -78,6 +80,8 @@ public final class GenerateTapeGolden {
 
     // The option of the writer for the scheme property dxscheme.bat (Bid and Ask times in seconds or milliseconds).
     static final String BAT_OPTION = "dxscheme.bat=";
+    // The token after a tape of the spec that names its file.
+    static final String FILE_TOKEN = "file=";
 
     // The scheme of the tape being written: the default one, or the one of its dxscheme.bat option.
     private DataScheme scheme = QDFactory.getDefaultScheme();
@@ -86,6 +90,21 @@ public final class GenerateTapeGolden {
     private FileWriterImpl writer;
 
     private GenerateTapeGolden() {
+    }
+
+    // Deletes the directory and its files, if it exists (a directory of a tape has no subdirectories).
+    private static void deleteDirectory(final Path directory) throws IOException {
+        if (!Files.isDirectory(directory)) {
+            return;
+        }
+
+        try (Stream<Path> files = Files.list(directory)) {
+            for (final Path file : (Iterable<Path>) files::iterator) {
+                Files.delete(file);
+            }
+        }
+
+        Files.delete(directory);
     }
 
     public static void main(final String[] args) throws IOException {
@@ -136,11 +155,25 @@ public final class GenerateTapeGolden {
                 }
 
                 final String name = tokens[i].substring(0, colon);
+                final String tapeOptions = tokens[i].substring(colon + 1);
+                // The file of the tape: <name>.qds, or the file= token after it.
+                String fileName = name + ".qds";
+
+                if (i + 1 < tokens.length && tokens[i + 1].startsWith(FILE_TOKEN)) {
+                    fileName = tokens[++i].substring(FILE_TOKEN.length());
+
+                    if (fileName.isEmpty() || fileName.contains("/") || fileName.contains("\\")
+                            || fileName.contains(":")) {
+                        throw new IllegalArgumentException(spec + ":" + (start + 1) + ": not a file name: "
+                                + tokens[i]);
+                    }
+                }
+
                 final List<String> rest = new ArrayList<>();
                 DataScheme scheme = QDFactory.getDefaultScheme();
 
                 // dxscheme.bat is a property of the scheme in QD (of the endpoint), not of the tape address.
-                for (final String option : tokens[i].substring(colon + 1).split(",")) {
+                for (final String option : tapeOptions.split(",")) {
                     if (option.startsWith(BAT_OPTION)) {
                         scheme = schemeWith("dxscheme.bat", option.substring(BAT_OPTION.length()));
                     } else if (!option.isEmpty()) {
@@ -149,7 +182,13 @@ public final class GenerateTapeGolden {
                 }
 
                 final String options = String.join(",", rest);
-                final String file = output.resolve(name + ".qds").toString();
+                // The directory of the tape holds exactly the files that QD writes for it.
+                final Path directory = output.resolve(name);
+
+                deleteDirectory(directory);
+                Files.createDirectories(directory);
+
+                final String file = directory.resolve(fileName).toString();
                 // The tape: connector (TapeConnector) saves the data as RAW_DATA by default, which the header names.
                 final String saveAs = options.contains("saveAs=") ? "" : "saveAs=raw_data";
                 final String all = options.isEmpty() || saveAs.isEmpty() ? options + saveAs : options + "," + saveAs;

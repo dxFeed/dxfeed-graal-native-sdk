@@ -80,6 +80,7 @@ target_include_directories(${target}
         ${DEFAULT_INCLUDE_DIRECTORIES}
         "${tape_source_path}"
         "${CMAKE_CURRENT_SOURCE_DIR}/../../api"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../common"
         )
 
 
@@ -94,6 +95,8 @@ target_link_libraries(${target}
         ${DEFAULT_LIBRARIES}
         doctest::doctest_with_main
         Threads::Threads
+        # The zlib of the writer, and the inflate side for the checks of the compressed tapes.
+        TapeZlib
         )
 
 
@@ -132,3 +135,13 @@ target_link_options(${target}
 #
 
 add_test(NAME ${target} COMMAND $<TARGET_FILE:${target}>)
+
+# The JDK reads a zip64 entry of the writer as QD does (ZipCheck.java), when the build has Java.
+find_package(Java COMPONENTS Runtime QUIET)
+
+if (Java_JAVA_EXECUTABLE)
+    set_tests_properties(${target} PROPERTIES ENVIRONMENT
+            "TAPE_TEST_JAVA=${Java_JAVA_EXECUTABLE};TAPE_TEST_ZIP_CHECK=${CMAKE_CURRENT_SOURCE_DIR}/ZipCheck.java")
+else ()
+    message(STATUS "Test ${target}: no Java, the JDK does not check the zip64 entry")
+endif ()

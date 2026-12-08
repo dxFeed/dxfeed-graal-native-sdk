@@ -69,6 +69,9 @@ public final class BuildTapeWriter {
     private static final Pattern DECLARATION = Pattern.compile("\\b(dxfg_v4_tape_\\w+)\\s*\\(");
     private static final Pattern FUNCTION = Pattern.compile("\\b(dxfg_\\w+)\\s*\\(");
     private static final Pattern COMMENTS = Pattern.compile("/\\*.*?\\*/|//[^\\n]*", Pattern.DOTALL);
+    // The deflate side of zlib (src/main/cpp/tape/zlib), which compresses the .gz and .zip tapes.
+    private static final List<String> ZLIB_SOURCES = List.of("adler32.c", "crc32.c", "deflate.c", "trees.c",
+            "zutil.c");
 
     // C++ runtime symbols an object must not need. ELF and Mach-O (with or without the leading underscore): mangled
     // names (operator new, std::), the C++ ABI (__cxa_*, __gxx_personality_*) and the unwinder of exceptions.
@@ -150,6 +153,7 @@ public final class BuildTapeWriter {
         }
 
         sources.add(scheme);
+        final List<Path> zlibSources = ZLIB_SOURCES.stream().map(sourceDirectory.resolve("zlib")::resolve).toList();
         Files.createDirectories(output);
 
         final Set<String> exports = exports(apiDirectory.resolve("dxfg_v4_tape.h"));
@@ -160,10 +164,13 @@ public final class BuildTapeWriter {
 
         if (platform.equals("windows")) {
             final Map<String, String> environment = msvcEnvironment();
-            buildWindows(environment, "md", "/MD", sources, sourceDirectory, apiDirectory, output, exports, extra);
-            buildWindows(environment, "mt", "/MT", sources, sourceDirectory, apiDirectory, output, exports, extra);
+            buildWindows(environment, "md", "/MD", sources, zlibSources, sourceDirectory, apiDirectory, output, exports,
+                    extra);
+            buildWindows(environment, "mt", "/MT", sources, zlibSources, sourceDirectory, apiDirectory, output, exports,
+                    extra);
         } else {
-            final Path archive = buildUnix(platform, sources, sourceDirectory, apiDirectory, output, exports, extra);
+            final Path archive = buildUnix(platform, sources, zlibSources, sourceDirectory, apiDirectory, output,
+                    exports, extra);
             writeCompilerWrapper(platform, output, archive, exports);
         }
 
@@ -427,6 +434,7 @@ public final class BuildTapeWriter {
             final String flavor,
             final String runtime,
             final List<Path> sources,
+            final List<Path> zlibSources,
             final Path sourceDirectory,
             final Path apiDirectory,
             final Path output,
@@ -441,15 +449,33 @@ public final class BuildTapeWriter {
         sources.forEach(source -> compile.add(source.toString()));
         run(environment, compile);
 
-        final List<Path> objectFiles = list(objects, ".obj");
+        // zlib is C, built as its own build files build it, with its global names prefixed (dxfg_z_), into objects of
+        // its own directory: their names must not collide with those of the writer.
+        final Path zlibObjects = clean(output.resolve(flavor + "-zlib"));
+        final List<String> compileZlib = new ArrayList<>(List.of("cl.exe", "/nologo", "/c", "/O2", "/W3", runtime,
+                "/Z7", "/DZ_PREFIX", "/D_CRT_SECURE_NO_DEPRECATE", "/D_CRT_NONSTDC_NO_DEPRECATE",
+                "/Fo" + zlibObjects + "\\"));
+        zlibSources.forEach(source -> compileZlib.add(source.toString()));
+        run(environment, compileZlib);
+
+        final List<Path> zlibObjectFiles = list(zlibObjects, ".obj");
+        final List<Path> objectFiles = new ArrayList<>(list(objects, ".obj"));
+        objectFiles.addAll(zlibObjectFiles);
         final Set<String> defined = new TreeSet<>();
         final Map<String, Path> undefined = new HashMap<>();
 
         for (final Path object : objectFiles) {
             final Set<String> objectUndefined = new TreeSet<>();
-            windowsSymbols(run(environment, List.of("dumpbin.exe", "/nologo", "/symbols", object.toString())), defined,
-                    objectUndefined);
+            final Set<String> objectDefined = new TreeSet<>();
+            windowsSymbols(run(environment, List.of("dumpbin.exe", "/nologo", "/symbols", object.toString())),
+                    objectDefined, objectUndefined);
+            defined.addAll(objectDefined);
             objectUndefined.forEach(name -> undefined.putIfAbsent(name, object));
+
+            if (zlibObjectFiles.contains(object)) {
+                checkZlibNames(objectDefined, object, false);
+            }
+
             final String library = cxxLibrary(run(environment,
                     List.of("dumpbin.exe", "/nologo", "/directives", object.toString())));
 
@@ -470,6 +496,7 @@ public final class BuildTapeWriter {
     private static Path buildUnix(
             final String platform,
             final List<Path> sources,
+            final List<Path> zlibSources,
             final Path sourceDirectory,
             final Path apiDirectory,
             final Path output,
@@ -494,6 +521,21 @@ public final class BuildTapeWriter {
             objectFiles.add(object);
         }
 
+        // zlib is C (the C++ compiler driver compiles it as C), with its global names prefixed (dxfg_z_) and hidden,
+        // without the warnings of the writer: it is not our code.
+        final List<Path> zlibObjectFiles = new ArrayList<>();
+
+        for (final Path source : zlibSources) {
+            final Path object = objects.resolve("zlib-" + source.getFileName().toString().replaceAll("\\.c$", ".o"));
+            final List<String> compile = new ArrayList<>(List.of(compiler, "-c", "-x", "c", "-std=c99", "-O2", "-g",
+                    "-fPIC", "-fvisibility=hidden", "-DZ_PREFIX", "-o", object.toString()));
+            compile.addAll(extra);
+            compile.add(source.toString());
+            run(environment, compile);
+            zlibObjectFiles.add(object);
+        }
+
+        objectFiles.addAll(zlibObjectFiles);
         final Set<String> defined = new TreeSet<>();
         final Map<String, Path> undefined = new HashMap<>();
         final boolean mac = platform.equals("macos");
@@ -501,7 +543,13 @@ public final class BuildTapeWriter {
         for (final Path object : objectFiles) {
             nmUndefined(run(environment, List.of("nm", "-u", object.toString())))
                     .forEach(name -> undefined.putIfAbsent(name, object));
-            defined.addAll(nmDefined(run(environment, List.of("nm", "-g", "--defined-only", object.toString()))));
+            final Set<String> objectDefined = nmDefined(run(environment, List.of("nm", "-g", "--defined-only",
+                    object.toString())));
+            defined.addAll(objectDefined);
+
+            if (zlibObjectFiles.contains(object)) {
+                checkZlibNames(objectDefined, object, mac);
+            }
         }
 
         checkRuntime(undefined, defined, UNIX_CXX_RUNTIME, platform);
@@ -514,6 +562,25 @@ public final class BuildTapeWriter {
         objectFiles.forEach(object -> ar.add(object.toString()));
         run(environment, ar);
         return archive;
+    }
+
+    // Every global name that an object of zlib defines has the prefix dxfg_z_: an unprefixed one could bind to
+    // another zlib of the process (of the JDK, of the system or of the application) or take its place.
+    private static void checkZlibNames(final Set<String> defined, final Path object, final boolean underscore) {
+        for (final String name : unprefixedZlibNames(defined, underscore)) {
+            fail(object.getFileName() + " (zlib) defines the global name " + name + " without the dxfg_z_ prefix: "
+                    + "zlib must be compiled with Z_PREFIX and the zconf.h of the SDK (see its README.md)");
+        }
+    }
+
+    // The defined names without the dxfg_z_ prefix (_dxfg_z_ on macOS), except the constants of the MSVC optimizer and
+    // its string literals (??_C@...), which MSVC names after their bytes and merges across objects. The z_ of Z_PREFIX
+    // alone is not enough: the JDK builds its zlib with it too.
+    private static List<String> unprefixedZlibNames(final Set<String> defined, final boolean underscore) {
+        final String prefix = underscore ? "_dxfg_z_" : "dxfg_z_";
+
+        return defined.stream().filter(name -> !name.startsWith(prefix)).filter(name -> !name.startsWith("__real@")
+                && !name.startsWith("__xmm@") && !name.startsWith("__ymm@") && !name.startsWith("??_C@")).toList();
     }
 
     // A symbol that no object of the writer defines comes from a library; it must not be one of the C++ runtime.
@@ -529,7 +596,8 @@ public final class BuildTapeWriter {
         }
     }
 
-    // Every declared function is defined by the writer, and the writer defines no other dxfg_ function.
+    // Every declared function is defined by the writer, and the writer defines no other dxfg_ function. The names of
+    // zlib (dxfg_z_) are not functions of the API: checkZlibNames checks them.
     private static void checkDefined(final Set<String> exports, final Set<String> defined, final String what) {
         for (final String name : exports) {
             if (!defined.contains(name)) {
@@ -538,7 +606,7 @@ public final class BuildTapeWriter {
         }
 
         for (final String name : defined) {
-            if (name.startsWith("dxfg_") && !exports.contains(name)) {
+            if (name.startsWith("dxfg_") && !name.startsWith("dxfg_z_") && !exports.contains(name)) {
                 fail("the writer (" + what + ") defines " + name + ", which dxfg_v4_tape.h does not declare");
             }
         }
@@ -953,6 +1021,38 @@ public final class BuildTapeWriter {
         expect(cases, failures, "build, Linux: a weak C++ runtime symbol", true, problems ->
                 problems.addAll(runtimeSymbols(nmUndefined(unixUndefined + "                 w _ZdlPvm\n"),
                         nmDefined(unixDefined), UNIX_CXX_RUNTIME)));
+
+        // build, zlib: the global names of its objects have the prefix dxfg_z_.
+        final String zlibDefined = lines(
+                "0000000000000000 T dxfg_z_deflate",
+                "0000000000000400 T dxfg_z__tr_init",
+                "0000000000000800 R dxfg_z_deflate_copyright");
+        final String zlibWindows = lines(
+                "01A 00000000 SECT3  notype ()    External     | dxfg_z_deflate",
+                "02B 00000000 SECT9  notype       External     | __xmm@00000000000000000000000000000000",
+                "02C 00000000 SECT10 notype       External     | ??_C@_00CNPNBAHC@@",
+                "03C 00000000 SECT4  notype ()    Static       | deflate_stored");
+        expect(cases, failures, "build, zlib: prefixed names", false, problems -> {
+            problems.addAll(unprefixedZlibNames(nmDefined(zlibDefined), false));
+            problems.addAll(unprefixedZlibNames(nmDefined(zlibDefined.replace(" dxfg_z_", " _dxfg_z_")), true));
+            final Set<String> defined = new TreeSet<>();
+            windowsSymbols(zlibWindows, defined, new TreeSet<>());
+            problems.addAll(unprefixedZlibNames(defined, false));
+        });
+        expect(cases, failures, "build, zlib: an unprefixed name", true, problems ->
+                problems.addAll(unprefixedZlibNames(nmDefined(zlibDefined + "0000000000000900 T deflateInit2_\n"),
+                        false)));
+        expect(cases, failures, "build, zlib: a name of Z_PREFIX alone", true, problems ->
+                problems.addAll(unprefixedZlibNames(nmDefined(zlibDefined + "0000000000000900 R z_errmsg\n"), false)));
+        expect(cases, failures, "build, zlib: an unprefixed name on macOS", true, problems ->
+                problems.addAll(unprefixedZlibNames(nmDefined(zlibDefined.replace(" dxfg_z_", " _dxfg_z_")
+                        + "0000000000000900 T _crc32\n"), true)));
+        expect(cases, failures, "build, zlib: an unprefixed name on Windows", true, problems -> {
+            final Set<String> defined = new TreeSet<>();
+            windowsSymbols(zlibWindows + "04D 00000000 SECT5  notype ()    External     | adler32\n", defined,
+                    new TreeSet<>());
+            problems.addAll(unprefixedZlibNames(defined, false));
+        });
 
         if (!failures.isEmpty()) {
             failures.forEach(failure -> System.err.println("ERROR: self-test: " + failure));

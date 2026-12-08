@@ -199,7 +199,8 @@ TEST_CASE("The tapes of the spec read back through the feed") {
             continue;
         }
 
-        const std::string file = "TapeWriterGoldenTest-readback-" + tape.name + ".qds";
+        // QD's reader takes the compression of a tape from its first bytes: the file keeps the name of the tape.
+        const std::string file = "TapeWriterGoldenTest-readback-" + tape.name + "-" + tape.file;
         const auto result = writeSpecTape(spec, tape, file);
 
         REQUIRE_MESSAGE(result.ok, result.error);

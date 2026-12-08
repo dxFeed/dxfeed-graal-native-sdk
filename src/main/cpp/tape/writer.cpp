@@ -104,6 +104,63 @@ struct Span {
     }
 };
 
+// The value of "compression" as StreamCompression.valueOf of QD takes it: none, gzip or zip in any case, the last two
+// optionally followed by "[level=N]" (level= in any case, N an int of 0 to 9, e.g. +5 or 05). Integer.parseInt also
+// takes digits of other scripts and equalsIgnoreCase a few letters out of ASCII; the writer takes only ASCII.
+bool parseCompression(Span value, Options &options) {
+    static constexpr char LEVEL[] = "level=";
+    constexpr std::size_t LEVEL_SIZE = sizeof(LEVEL) - 1;
+    Span name = value;
+    int level = -1;
+    const void *bracket = std::memchr(value.begin, '[', value.size);
+
+    if (bracket != nullptr && value.begin[value.size - 1] == ']') {
+        const auto open = static_cast<std::size_t>(static_cast<const char *>(bracket) - value.begin);
+        const std::size_t number = open + 1 + LEVEL_SIZE;
+
+        if (number <= value.size && Span{value.begin + open + 1, LEVEL_SIZE}.isIgnoringCase(LEVEL)) {
+            const Span digits{value.begin + number, value.size - 1 - number};
+            std::size_t i = digits.size != 0 && (digits.begin[0] == '+' || digits.begin[0] == '-') ? 1 : 0;
+            const bool negative = i == 1 && digits.begin[0] == '-';
+            unsigned parsed = 0;
+
+            if (i == digits.size) {
+                return false; // no digits
+            }
+
+            for (; i < digits.size; i++) {
+                if (digits.begin[i] < '0' || digits.begin[i] > '9') {
+                    return false;
+                }
+
+                // Any value above 9 is invalid, so stop growing it there (no overflow).
+                parsed = parsed > 9 ? parsed : parsed * 10 + static_cast<unsigned>(digits.begin[i] - '0');
+            }
+
+            if (parsed > 9 || (negative && parsed != 0)) {
+                return false;
+            }
+
+            level = static_cast<int>(parsed);
+            name = Span{value.begin, open};
+        }
+    }
+
+    if (name.isIgnoringCase("none") && level == -1) {
+        options.compression = Compression::NONE;
+    } else if (name.isIgnoringCase("gzip")) {
+        options.compression = Compression::GZIP;
+    } else if (name.isIgnoringCase("zip")) {
+        options.compression = Compression::ZIP;
+    } else {
+        return false;
+    }
+
+    options.compressionGiven = true;
+    options.compressionLevel = level;
+    return true;
+}
+
 // Applies one key=value option; strict: an unknown key or value is an error.
 bool applyOption(Span item, Options &options, unsigned &seen, Error &error) {
     const void *equals = std::memchr(item.begin, '=', item.size);
@@ -194,9 +251,19 @@ bool applyOption(Span item, Options &options, unsigned &seen, Error &error) {
                       static_cast<int>(value.size), value.begin);
             return false;
         }
+    } else if (key.is("compression")) {
+        bit = 32;
+
+        if (value.size == 0 || !parseCompression(value, options)) {
+            error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+                      "Unsupported compression=%.*s: none, gzip or zip, the last two with an optional [level=N] of 0 "
+                      "to 9",
+                      static_cast<int>(utf8Prefix(value.begin, value.size, MAX_SHOWN_VALUE)), value.begin);
+            return false;
+        }
     } else {
         error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
-                  "Unsupported option \"%.*s\" of the address: format, time, saveAs, opt or dxscheme.bat",
+                  "Unsupported option \"%.*s\" of the address: format, time, saveAs, opt, dxscheme.bat or compression",
                   static_cast<int>(key.size), key.begin);
         return false;
     }
@@ -230,14 +297,8 @@ bool endsWithIgnoringCase(Span text, const char *suffix) {
     return true;
 }
 
-// The names that QD's FileWriterImpl treats in its own way: it compresses a .gz or .zip file
-// (StreamCompression.detectCompressionByExtension) and needs the option "split" for a name with the timestamp marker.
+// QD's FileWriterImpl needs the option "split" for a file name with the timestamp marker.
 bool checkFileName(Span path, const char *address, Error &error) {
-    if (endsWithIgnoringCase(path, ".gz") || endsWithIgnoringCase(path, ".zip")) {
-        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "Compressed tapes (.gz, .zip) are not supported: %s", address);
-        return false;
-    }
-
     std::size_t name = path.size;
 
     while (name > 0 && path.begin[name - 1] != '/' && path.begin[name - 1] != '\\') {
@@ -265,33 +326,48 @@ bool parseAddress(const char *address, char *&path, Options &options, Error &err
     std::size_t end = std::strlen(begin);
     unsigned seen = 0;
 
-    // The options are the bracket groups at the end, e.g. file.qds[format=text,time=none][opt=hs].
+    // The options are the bracket groups at the end, e.g. file.qds[format=text,time=none][opt=hs]. A value may have
+    // brackets of its own, e.g. [compression=zip[level=1],format=text], as QDConfig parses the address.
     while (end > 0 && begin[end - 1] == ']') {
+        // The '[' that opens the group: begin[open].
         std::size_t open = end - 1;
+        std::size_t depth = 1;
 
-        while (open > 0 && begin[open - 1] != '[') {
+        while (open > 0 && depth > 0) {
             open--;
+
+            if (begin[open] == ']') {
+                depth++;
+            } else if (begin[open] == '[') {
+                depth--;
+            }
         }
 
-        if (open == 0) {
+        if (depth != 0) {
             error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The address has ']' without '[': %s", address);
             return false;
         }
 
-        // The group is begin[open .. end - 2], without the brackets; its items are separated by commas.
-        std::size_t item = open;
+        // The group is begin[open + 1 .. end - 2], without the brackets; its items are separated by the commas outside
+        // the brackets of the values.
+        std::size_t item = open + 1;
+        std::size_t nested = 0;
 
-        for (std::size_t i = open; i <= end - 1; i++) {
-            if (i == end - 1 || begin[i] == ',') {
+        for (std::size_t i = open + 1; i <= end - 1; i++) {
+            if (i == end - 1 || (begin[i] == ',' && nested == 0)) {
                 if (!applyOption(Span{begin + item, i - item}, options, seen, error)) {
                     return false;
                 }
 
                 item = i + 1;
+            } else if (begin[i] == '[') {
+                nested++;
+            } else if (begin[i] == ']') {
+                nested--;
             }
         }
 
-        end = open - 1;
+        end = open;
     }
 
     if (end == 0) {
@@ -359,6 +435,56 @@ const char *serialTypeName(int32_t serialType) {
 
 void writeToSink(void *sink, const unsigned char *data, std::size_t size) {
     static_cast<FileSink *>(sink)->write(data, size);
+}
+
+// Whether a character ends a directory in a path, as Path.getFileName() of the JDK splits it.
+bool isPathSeparator(char c) {
+#ifdef _WIN32
+    return c == '/' || c == '\\' || c == ':';
+#else
+    return c == '/';
+#endif
+}
+
+// The compression of the tape as FileWriterImpl takes it: the option, else the extension of the file in any case
+// (StreamCompression.detectCompressionByExtension). A zip entry is named after the file (Path.getFileName()) without
+// a lower-case ".zip" only (stripExtension), and dated by the clock of the writer at the open, as
+// ZipOutputStream dates it by the clock of the system at putNextEntry.
+CompressionSettings compressionOf(const char *path, const Options &options, std::int64_t (*clock)()) {
+    CompressionSettings settings;
+    const Span file{path, std::strlen(path)};
+
+    if (options.compressionGiven) {
+        settings.kind = options.compression;
+        settings.level = options.compressionLevel;
+    } else if (endsWithIgnoringCase(file, ".gz")) {
+        settings.kind = Compression::GZIP;
+    } else if (endsWithIgnoringCase(file, ".zip")) {
+        settings.kind = Compression::ZIP;
+    }
+
+    if (settings.kind == Compression::ZIP) {
+        static constexpr char ZIP_EXTENSION[] = ".zip";
+        constexpr std::size_t EXTENSION_SIZE = sizeof(ZIP_EXTENSION) - 1;
+        std::size_t name = file.size;
+
+        while (name > 0 && !isPathSeparator(path[name - 1])) {
+            name--;
+        }
+
+        std::size_t size = file.size - name;
+
+        if (size >= EXTENSION_SIZE && std::memcmp(path + file.size - EXTENSION_SIZE, ZIP_EXTENSION, EXTENSION_SIZE) == 0) {
+            size -= EXTENSION_SIZE;
+        }
+
+        settings.entryName = path + name;
+        settings.entryNameSize = size;
+        loadTimeZone();
+        settings.dosDateTime = dosDateTime(clock());
+    }
+
+    return settings;
 }
 
 } // namespace
@@ -494,6 +620,14 @@ bool Writer::init(const char *path, const Options &options, const WriterConfig &
     clock_ = config.clock != nullptr ? config.clock : &wallClockMillis;
     reallocate_ = config.reallocate;
 
+    SinkConfig sinkConfig;
+    sinkConfig.bufferSize = config.bufferSize;
+    sinkConfig.hook = config.hook;
+    sinkConfig.fileHook = config.fileHook;
+    sinkConfig.allocator = config.reallocate;
+    sinkConfig.compression = compressionOf(path, options_, clock_);
+    sinkConfig.syncFlushMillis = config.syncFlushMillis;
+
     if (binary_) {
         BinaryEncoder::Config encoderConfig;
         encoderConfig.time = time_;
@@ -507,7 +641,7 @@ bool Writer::init(const char *path, const Options &options, const WriterConfig &
             return false;
         }
 
-        return sink_.open(path, config.bufferSize, config.hook, nullptr, nullptr, error);
+        return sink_.open(path, sinkConfig, error);
     }
 
     // The text format: the records go to the file thread as frames, and it formats them with the encoder, which it
@@ -542,7 +676,8 @@ bool Writer::init(const char *path, const Options &options, const WriterConfig &
         return false;
     }
 
-    return sink_.open(path, config.bufferSize, config.hook, &textEncoder_, config.reallocate, error);
+    sinkConfig.encoder = &textEncoder_;
+    return sink_.open(path, sinkConfig, error);
 }
 
 Writer::~Writer() {

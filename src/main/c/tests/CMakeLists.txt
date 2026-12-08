@@ -26,6 +26,23 @@ add_subdirectory(IpfCloseTest)
 add_subdirectory(SignalHandlersTest)
 add_subdirectory(KitTest)
 add_subdirectory(NetTestTest)
+# The zlib of the tape writer (src/main/cpp/tape/zlib) for the tests that compress tapes and inflate them: the deflate
+# side of the library and the inflate side, with the global names prefixed (Z_PREFIX) as in the library.
+set(tape_zlib_path "${CMAKE_CURRENT_SOURCE_DIR}/../../cpp/tape/zlib")
+add_library(TapeZlib STATIC
+        "${tape_zlib_path}/adler32.c"
+        "${tape_zlib_path}/crc32.c"
+        "${tape_zlib_path}/deflate.c"
+        "${tape_zlib_path}/trees.c"
+        "${tape_zlib_path}/zutil.c"
+        "${tape_zlib_path}/inflate.c"
+        "${tape_zlib_path}/inftrees.c"
+        "${tape_zlib_path}/inffast.c"
+        )
+target_include_directories(TapeZlib PUBLIC "${tape_zlib_path}")
+target_compile_definitions(TapeZlib PUBLIC Z_PREFIX PRIVATE _CRT_SECURE_NO_DEPRECATE _CRT_NONSTDC_NO_DEPRECATE)
+set_target_properties(TapeZlib PROPERTIES FOLDER "${IDE_FOLDER}" POSITION_INDEPENDENT_CODE ON)
+
 add_subdirectory(TapeWriterTest)
 add_subdirectory(TapeWriterUnitTest)
 add_subdirectory(TapeWriterGoldenTest)

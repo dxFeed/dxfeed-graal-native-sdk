@@ -18,6 +18,8 @@ namespace test {
 struct SpecTape {
     std::string name;
     std::string options;
+    // The name of its file: <name>.qds, or the file= token after it.
+    std::string file;
     // The lines of its block: [from, to) of Spec::lines.
     size_t from = 0;
     size_t to = 0;

@@ -2,14 +2,15 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // The tapes of the spec written through the dxfg_v4_tape_ functions are byte for byte the golden tapes that QD's own
-// writer wrote from the same spec in the Maven build (src/build/GenerateTapeGolden.java). It needs no isolate.
+// writer wrote from the same spec in the Maven build (src/build/GenerateTapeGolden.java), and a compressed tape has
+// their container and decompressed bytes (TapeFiles.hpp). It needs no isolate.
 
 #include "GoldenSpec.hpp"
+#include "TapeFiles.hpp"
 
 #include <doctest.h>
 #include <dxfg_v4_tape.h>
 
-#include <cstdio>
 #include <cstdlib>
 #include <set>
 #include <string>
@@ -32,17 +33,6 @@ std::string normalized(std::string text) {
     }
 
     return result;
-}
-
-// The offset of the first byte that differs, or the size of the shorter one.
-size_t firstDifference(const std::string &a, const std::string &b) {
-    size_t i = 0;
-
-    while (i < a.size() && i < b.size() && a[i] == b[i]) {
-        i++;
-    }
-
-    return i;
 }
 
 } // namespace
@@ -81,8 +71,12 @@ TEST_CASE("The tapes of the spec are the golden tapes of QD") {
     for (const auto &tape : spec.tapes) {
         CAPTURE(tape.name);
 
-        const std::string file = "TapeWriterGoldenTest-" + tape.name + ".qds";
-        const auto result = writeSpecTape(spec, tape, file);
+        // The directory of the tape: the files that the writer writes for it, as the golden directory of QD.
+        const std::string directory = "TapeWriterGoldenTest-" + tape.name;
+
+        REQUIRE(recreateDirectory(directory));
+
+        const auto result = writeSpecTape(spec, tape, directory + "/" + tape.file);
 
         CHECK_MESSAGE(result.ok, result.error);
 
@@ -94,20 +88,12 @@ TEST_CASE("The tapes of the spec are the golden tapes of QD") {
             written.insert(name);
         }
 
-        std::string actual;
-        std::string golden;
+        const std::string difference = compareTapeFiles(directory, goldenDir + "/" + tape.name, tapeCompression(tape));
 
-        REQUIRE(readFile(file, actual));
-        REQUIRE_MESSAGE(readFile(goldenDir + "/" + tape.name + ".qds", golden), "No golden tape ", tape.name);
+        CHECK_MESSAGE(difference.empty(), difference);
 
-        const size_t offset = firstDifference(actual, golden);
-        const bool equal = actual == golden;
-
-        CHECK_MESSAGE(equal, "The tape differs from the golden one at the byte ", offset, " (", actual.size(),
-                      " bytes, the golden one ", golden.size(), ")");
-
-        if (equal) {
-            std::remove(file.c_str());
+        if (difference.empty()) {
+            removeDirectory(directory);
             same++;
             sameText += tape.options.find("format=text") != std::string::npos ? 1 : 0;
         }

@@ -1070,9 +1070,13 @@ TEST_CASE("Opening a writer: the errors and an existing file") {
     CHECK(openError(directory.file("tape.qtp[opt=h1]"), message) == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
     CHECK(contains(message, "opt=h1"));
     CHECK(openError(directory.file("tape.qtp[time=heartbeat]"), message) == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
-    CHECK(openError(directory.file("tape.qtp.GZ"), message) == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
-    CHECK(contains(message, ".gz"));
-    CHECK(openError(directory.file("tape.zip"), message) == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(openError(directory.file("tape.qtp[compression=lzma]"), message) == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(contains(message, "compression=lzma"));
+    CHECK(openError(directory.file("tape.qtp[compression=gzip[level=10]]"), message) ==
+          DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(openError(directory.file("tape.qtp[compression=none,compression=zip]"), message) ==
+          DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(contains(message, "twice"));
     CHECK(openError(directory.file("tape~.qtp"), message) == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
     CHECK_FALSE(std::filesystem::exists(directory.path / "tape.qtp"));
 

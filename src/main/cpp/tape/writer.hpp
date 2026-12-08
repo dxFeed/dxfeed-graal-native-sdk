@@ -42,6 +42,10 @@ struct Options {
     scheme::BidAskTime bidAskTime = scheme::BidAskTime::SECONDS;
     /// "saveAs": the message type that the header names, and the type of the data messages if it is a data type.
     const qd::MessageType *saveAs = &qd::RAW_DATA;
+    /// "compression": whether it is given, and its kind and level; else the extension of the file tells the kind.
+    bool compressionGiven = false;
+    Compression compression = Compression::NONE;
+    int compressionLevel = -1;
 };
 
 /// Parses a tape address: an optional "tape:" prefix, the file name and the options in square brackets at its end.
@@ -52,13 +56,17 @@ bool parseAddress(const char *address, char *&path, Options &options, Error &err
 struct WriterConfig {
     /// The size of each of the two buffers of the file, 0 for the default.
     std::size_t bufferSize = 0;
-    /// The seam on the file layer.
+    /// The seam on the file layer: before the bytes of the tape are written (or compressed).
     WriteHook hook;
+    /// The seam on the file: before each write to it, compressed or not.
+    WriteHook fileHook;
     /// The wall clock in milliseconds, nullptr for the clock of the system.
     std::int64_t (*clock)() = nullptr;
     /// The allocations after the open (the stage of a long record, the encoder of the text format and its file
-    /// thread), nullptr for realloc.
+    /// thread, the compression), nullptr for realloc.
     Reallocate reallocate = nullptr;
+    /// The longest wait of compressed bytes for their flush to the file in milliseconds, 0 for a second (as QD).
+    std::int64_t syncFlushMillis = 0;
 };
 
 /// A writer of a tape. It is allocated with malloc and constructed in place, so the writer needs no C++ runtime
