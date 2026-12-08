@@ -21,6 +21,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <ostream>
 #include <string>
@@ -83,6 +84,10 @@ struct RunHooks {
     // false reads the connector statistics as an SDK without DXFG_V4_FEATURE_MESSAGE_CONNECTOR_IO_STATISTICS does: v1
     // only.
     bool connectorStatisticsV2 = true;
+    // Called by a consumer listener after it counts the records of a call and before it records their lags, under the
+    // lock that the reporter takes to read both; empty by default. A test stalls a call there across the end of an
+    // interval.
+    std::function<void()> consumerCounted{};
 };
 
 // Starts the instances of the mode of the options and runs them with the reporter until the stop is requested, the

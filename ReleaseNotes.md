@@ -1,3 +1,9 @@
+* **\[MDAPI-756]\[GRAAL]** NetTest `c`: every interval of the `--summary` report now has the lags of its records.
+  A listener call that the reporter read between the count of its records and the record of their lags put the records
+  into one interval and the lags into the next, so an interval could have records and no `lag_p50_ns`, and the e2e lag
+  count of the measured intervals differed from their records. The flaky C test `NetTestTest.Consumer` of this case is
+  fixed. The C tests that start a server on `:port` now pick a port that is free on every local address, not on the
+  loopback only, so a producer whose server socket cannot bind on macOS becomes much rarer.
 * **\[MDAPI-737]\[GRAAL]** The tape writer (`dxfg_v4_tape.h`) takes every message type of QD as the option `saveAs` of
   the address of dxfg_v4_tape_writer_open(), in any case, as QD does: `ticker_data`, `stream_data` and `history_data`
   write the records as data messages of that type, and another type (such as `history_add_subscription`) only goes

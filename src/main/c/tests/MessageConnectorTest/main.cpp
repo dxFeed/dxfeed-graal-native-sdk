@@ -57,7 +57,10 @@ constexpr NativeSocket INVALID_NATIVE_SOCKET = -1;
 using SocketAddressLength = socklen_t;
 #endif
 
-// Returns a free loopback port: binds port 0, reads the port the OS picked and closes the socket.
+// Returns a free port: binds port 0 of the wildcard address, reads the port the OS picked and closes the socket. The
+// servers of the tests listen on the wildcard address (":port"), so the port must be free on every local address: a
+// port free on the loopback only can be held on another address by a socket of another user, and on macOS the bind of
+// the wildcard address then fails with EADDRINUSE.
 std::uint16_t findFreeLoopbackPort() {
 #ifdef _WIN32
     WSADATA wsaData{};
@@ -70,7 +73,7 @@ std::uint16_t findFreeLoopbackPort() {
     const NativeSocket s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     sockaddr_in address{};
     address.sin_family = AF_INET;
-    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    address.sin_addr.s_addr = htonl(INADDR_ANY);
     address.sin_port = 0; // the OS picks a free port
 
     SocketAddressLength length = sizeof(address);

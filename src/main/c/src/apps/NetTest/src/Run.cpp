@@ -325,6 +325,8 @@ struct IntervalLags {
 };
 
 // The e2e lags of the current interval: the listeners record them, the reporter takes them at the end of the interval.
+// A listener counts its records and records their lags under one lock, and the reporter reads the record counters and
+// takes the lags under the same lock, so an interval has the lags of exactly its records.
 class LagRecorder {
     std::mutex mutex_{};
     std::unique_ptr<Histogram> current_ = std::make_unique<Histogram>();
@@ -333,8 +335,11 @@ class LagRecorder {
     std::unique_ptr<Histogram> taken_ = std::make_unique<Histogram>();
 
   public:
-    void record(const std::vector<std::int64_t> &lags) {
+    // Calls `count`, which adds the records of a listener call to the counters of its instance, then records their lags.
+    template <typename Count> void record(const std::vector<std::int64_t> &lags, Count &&count) {
         std::lock_guard<std::mutex> lock(mutex_);
+
+        count();
 
         for (const auto lag : lags) {
             // The histogram takes a negative lag as 0.
@@ -346,11 +351,15 @@ class LagRecorder {
         }
     }
 
-    // Takes the lags of the interval and starts the next one; the histogram stays valid until the next call.
-    std::pair<IntervalLags, const Histogram *> take() {
+    // Calls `read`, which reads the record counters of the instances, takes the lags of the interval and starts the next
+    // one; the histogram stays valid until the next call.
+    template <typename Read> std::pair<IntervalLags, const Histogram *> take(Read &&read) {
         taken_->reset();
 
         std::lock_guard<std::mutex> lock(mutex_);
+
+        read();
+
         const auto lags = lags_;
 
         std::swap(current_, taken_);
@@ -370,6 +379,8 @@ class ConsumerState {
     std::atomic<std::int64_t> firstRecordEpochNanos{0};
     // The distinct symbols received by all instances.
     std::atomic<std::int64_t> symbolsSeen{0};
+    // RunHooks::consumerCounted, set before the instances start.
+    std::function<void()> counted{};
 
   private:
     StopControl &stop_;
@@ -654,10 +665,15 @@ class Consumer final : public Endpoint {
         std::int64_t unset = 0;
 
         state_.firstRecordEpochNanos.compare_exchange_strong(unset, now, std::memory_order_relaxed);
-        counters.records.fetch_add(records, std::memory_order_relaxed);
-        counters.weightedNanos.fetch_add(lagSum, std::memory_order_relaxed);
+        state_.lags.record(lags, [&] {
+            counters.records.fetch_add(records, std::memory_order_relaxed);
+            counters.weightedNanos.fetch_add(lagSum, std::memory_order_relaxed);
+
+            if (state_.counted) {
+                state_.counted();
+            }
+        });
         state_.live.addLags(buckets, records, positiveSum, negative);
-        state_.lags.record(lags);
         state_.recordsArrived();
 
         if (nanoPending) {
@@ -924,6 +940,9 @@ RunResult runNetTest(graal_isolatethread_t *thread, const Options &options, cons
 
     LiveCounters &counters = *live;
     ConsumerState consumerState(counters, stop, isNanoTimeOn(options));
+
+    consumerState.counted = hooks.consumerCounted;
+
     std::vector<std::unique_ptr<Instance>> instances;
     std::vector<std::unique_ptr<Consumer>> consumers;
     std::vector<Endpoint *> endpoints;
@@ -1009,6 +1028,9 @@ RunResult runNetTest(graal_isolatethread_t *thread, const Options &options, cons
     std::int64_t firstRuntimeNanos = 0;
     std::int64_t lastRuntimeNanos = 0;
     std::int64_t lastPublishNanos = 0;
+    // Whether the reporter took its first sample and, on `c`, the lags taken with the records of the last sample.
+    bool sampled = false;
+    std::pair<IntervalLags, const Histogram *> intervalLags{};
 
     // The warm-up starts at the first batch (`p`) or the first record (`c`).
     const auto isWarmup = [&](std::int64_t startNanos) {
@@ -1045,12 +1067,27 @@ RunResult runNetTest(graal_isolatethread_t *thread, const Options &options, cons
                     totals.rttMicros = 0;
                 }
 
+                const auto readRecords = [&] {
+                    for (const auto *endpoint : endpoints) {
+                        sample.instances.push_back({endpoint->counters.records.load(std::memory_order_relaxed),
+                                                    endpoint->counters.weightedNanos.load(std::memory_order_relaxed)});
+                    }
+                };
+
+                // On `c` the records and the lags of an interval are read together. The first sample only opens the
+                // first interval, which starts at 0 records, so the lags before it stay for that interval.
+                if (producer || !sampled) {
+                    readRecords();
+                } else {
+                    intervalLags = consumerState.lags.take(readRecords);
+                }
+
+                sampled = true;
+
                 for (std::size_t index = 0; index < endpoints.size(); ++index) {
                     const auto *endpoint = endpoints[index];
                     const auto connections = endpoint->connections(reporterThread);
 
-                    sample.instances.push_back({endpoint->counters.records.load(std::memory_order_relaxed),
-                                                endpoint->counters.weightedNanos.load(std::memory_order_relaxed)});
                     sample.connections += connections;
                     counters.connections[index].store(connections, std::memory_order_relaxed);
 
@@ -1119,7 +1156,7 @@ RunResult runNetTest(graal_isolatethread_t *thread, const Options &options, cons
                         interval.slipEndNs = counters.publish.slipLastNanos.load(std::memory_order_relaxed);
                     }
                 } else {
-                    const auto [lags, histogram] = consumerState.lags.take();
+                    const auto [lags, histogram] = intervalLags;
 
                     if (lags.count > 0) {
                         // C++ divides toward zero, as the specification wants for a negative sum.

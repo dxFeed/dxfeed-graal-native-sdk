@@ -1000,7 +1000,10 @@ constexpr NativeSocket INVALID_NATIVE_SOCKET = -1;
 using SocketAddressLength = socklen_t;
 #endif
 
-// Returns a free loopback port: binds port 0, reads the port the OS picked and closes the socket.
+// Returns a free port: binds port 0 of the wildcard address, reads the port the OS picked and closes the socket. The
+// servers of the tests listen on the wildcard address (":port"), so the port must be free on every local address: a
+// port free on the loopback only can be held on another address by a socket of another user, and on macOS the bind of
+// the wildcard address then fails with EADDRINUSE.
 std::uint16_t findFreeLoopbackPort() {
 #ifdef _WIN32
     WSADATA wsaData{};
@@ -1013,7 +1016,7 @@ std::uint16_t findFreeLoopbackPort() {
     const NativeSocket probe = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     sockaddr_in address{};
     address.sin_family = AF_INET;
-    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    address.sin_addr.s_addr = htonl(INADDR_ANY);
     address.sin_port = 0; // the OS picks a free port
 
     SocketAddressLength length = sizeof(address);
@@ -2734,8 +2737,50 @@ TEST_CASE("Consumer: --warmup starts at the first record and keeps the warm-up r
     REQUIRE(report.e2eLag.has_value());
     CHECK(report.e2eLag->count > 0);
     CHECK(report.e2eLag->count < report.records);
-    CHECK(report.e2eLag->count <= measuredRecords + 1000);
+    // The lags of an interval are those of its records.
+    CHECK(report.e2eLag->count == measuredRecords);
     CHECK(report.e2eLag->p50Ns.has_value());
+}
+
+TEST_CASE("Consumer: the records of a listener call and their lags fall into the same interval of the summary") {
+    const auto port = freePort();
+    TestPublisher publisher(isolateThread(), port, TestPublisher::UNTIL_FINISH, false);
+
+    REQUIRE(publisher.ready);
+
+    // The first listener call with records stalls after the count of its records and before the record of their lags
+    // for more than two periods, so the end of an interval falls between the two.
+    RunHooks hooks;
+    std::atomic<bool> stalled{false};
+
+    hooks.consumerCounted = [&stalled] {
+        if (!stalled.exchange(true)) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1200));
+        }
+    };
+
+    StopControl stop;
+    const auto consumer = runMode(isolateThread(), "c",
+                                  {"127.0.0.1:" + port, "-S", "100", "-s", "500ms", "--duration", "5s",
+                                   "-Ddxscheme.nanoTime=false"},
+                                  stop, hooks);
+
+    CHECK(publisher.finish() == 0);
+    INFO("the consumer: " << consumer.result.error << "\n" << consumer.output);
+    REQUIRE(consumer.result.exitCode == 0);
+    REQUIRE(stalled);
+
+    const auto &report = consumer.result.report;
+    std::int64_t intervalRecords = 0;
+
+    for (const auto &interval : report.intervals) {
+        intervalRecords += interval.records;
+        CHECK(interval.lagP50Ns.has_value() == (interval.records > 0));
+    }
+
+    CHECK(intervalRecords > 0);
+    REQUIRE(report.e2eLag.has_value());
+    CHECK(report.e2eLag->count == intervalRecords);
 }
 
 namespace {
