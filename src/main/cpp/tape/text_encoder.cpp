@@ -122,6 +122,7 @@ bool TextEncoder::init(const Config &config, Error &error) {
     embeddedTime_ = config.time == TapeTime::MESSAGE || config.time == TapeTime::FIELD;
     slipMessageOnTime_ = config.time == TapeTime::MESSAGE || usesTimeFile(config.time);
     timeFile_ = usesTimeFile(config.time);
+    nextSplitTime_ = config.split != 0 ? 0 : INT64_MAX;
     // FileWriterImpl.visitData: saveAs if it is a data type, else the type of the data (RAW_DATA here).
     dataTypeName_ = config.saveAs->data ? config.saveAs->name : qd::RAW_DATA.name;
     loadTimeZone();
@@ -352,7 +353,8 @@ void TextEncoder::placeRecord(std::int32_t record, std::int64_t eventTimeSequenc
     if (eventTimeSequence != 0 && lastIncomingTime_ != lastEventTimeMillis_) {
         lastIncomingTime_ = lastEventTimeMillis_;
 
-        if (slipMessageOnTime_ && curTime_ != lastIncomingTime_) {
+        // A new file of a split tape, or a new time in its own message.
+        if (lastIncomingTime_ >= nextSplitTime_ || (slipMessageOnTime_ && curTime_ != lastIncomingTime_)) {
             endMessage();
             writeData();
             updateCurTime();
@@ -464,8 +466,16 @@ void TextEncoder::writeData() {
 
     composed_ = false;
 
+    // reopenFilesIfNeeded, as in BinaryEncoder::writeData().
     if (!opened_) {
         opened_ = true;
+        lastTime_ = 0;
+
+        if (config_.split != 0) {
+            nextSplitTime_ = nextSplitTimeOf(curTime_, config_.split);
+        }
+    } else if (config_.split != 0 && curTime_ >= nextSplitTime_) {
+        nextSplitTime_ = nextSplitTimeOf(curTime_, config_.split);
         lastTime_ = 0;
     }
 
@@ -479,7 +489,13 @@ void TextEncoder::writeData() {
 
 void TextEncoder::writeHeader() {
     // FileWriterImpl.writeHeader with TextQTPComposer.writeDescribeProtocolMessage: "==DXP3", the properties type,
-    // version, opt and time (none for time=none), and saveAs to send (FileWriterImpl adds it as the only one).
+    // version, opt and time (none for time=none), and saveAs to send (FileWriterImpl adds it as the only one). A split
+    // tape opens its next file first, whose positions start at 0.
+    if (config_.split != 0) {
+        config_.files.open(config_.files.context, splitNameTimeOf(curTime_, config_.split, !opened_), clock_);
+        written_ = 0;
+    }
+
     char line[512];
     char *p = putText(line, "==DXP3\ttype=tape\t");
     p = text::putToken(p, "version=", scheme::QD_VERSION, std::strlen(scheme::QD_VERSION));
@@ -508,6 +524,10 @@ void TextEncoder::updateCurTime() {
         curTime_ = clock_;
     }
 
+    if (config_.split != 0 && curTime_ >= nextSplitTime_) {
+        resetSession();
+    }
+
     if (embeddedTime_ && curTime_ != lastTime_) {
         lastPayloadTimeSequence_ = encoding::timeSequenceOfMillis(curTime_);
 
@@ -534,16 +554,43 @@ void TextEncoder::endBatch() {
     inBatch_ = false;
 }
 
-void TextEncoder::finish() {
-    endBatch();
+void TextEncoder::resetSession() {
+    // TextQTPComposer.resetSession at a new period of a split tape: the records are described again and the line of
+    // the data message type is written again, in the next file; the current file ends here (BinaryEncoder).
+    std::memset(described_, 0, static_cast<std::size_t>(scheme::RECORD_COUNT));
+    dataTypeWritten_ = false;
+    newLine_ = true;
+    writeFooter(true);
+}
 
-    if (headerWritten_) {
-        // composeEmptyHeartbeat: TextQTPComposer.writeEmptyHeartbeatMessage.
-        char footer[8];
-        char *p = putText(footer, "==");
-        p = putText(p, EOL);
-        put(footer, static_cast<std::size_t>(p - footer));
+void TextEncoder::writeFooter(bool closeFile) {
+    if (!headerWritten_) {
+        return;
     }
+
+    // composeEmptyHeartbeat: TextQTPComposer.writeEmptyHeartbeatMessage.
+    char footer[8];
+    char *p = putText(footer, "==");
+    p = putText(p, EOL);
+    put(footer, static_cast<std::size_t>(p - footer));
+
+    if (closeFile) {
+        headerWritten_ = false;
+        config_.files.close(config_.files.context);
+    }
+}
+
+void TextEncoder::finish() {
+    // The sink closes the last file.
+    endBatch();
+    writeFooter(false);
+}
+
+void TextEncoder::idleClose() {
+    // The session ends with the file (BinaryEncoder).
+    resetSession();
+    opened_ = false;
+    lastTime_ = 0;
 }
 
 } // namespace dxfg::tape

@@ -95,6 +95,28 @@ language as the default.
 - The time file is created by dxfg_v4_tape_writer_open() with the tape, written by the file thread after the data of the
   tape, and closed by dxfg_v4_tape_writer_close(); an error of either file fails the writer.
 
+## Split tapes {#wrapper_tape_split}
+
+- The option `split` (a time period of QD: `1h`, `15m`, `30s`, `1.5s`, `1d`, `P1DT12H`, or `inf`) writes a file for each
+  period of the times of the records, as QD does. The file name has one timestamp marker `~`, which each file has
+  replaced by its time in the local time zone: `quotes-~.qds[split=1h]` → `quotes-20261130-083000-0330.qds`. A `~`
+  without `split` is an error, as in QD.
+- The first file is created with the first record and named by its time; the next one starts with the first record at
+  or after the next multiple of the period from the epoch and is named by that multiple. Each file is a whole tape: the
+  header, the descriptions of its records and the time again (`time=message`), the footer. With `time=long` or
+  `time=text` each file has its own time file. So dxfg_v4_tape_writer_open() creates no file for a split tape, and a
+  file that cannot be created or moved later fails the writer with a sticky #DXFG_V4_TAPE_ERROR_IO; the close still
+  ends the files it has.
+- The writer closes a file that has been open for twice the period while no batch is in progress (after
+  dxfg_v4_tape_writer_end_batch() and before the next record), as QD closes an idle file, so a reader sees a whole file
+  without waiting for the next record; the next record starts a new file named by its time. A writer whose batches
+  are never ended keeps its file open until a period ends.
+- `tmpDir` keeps the open files in a directory of their own (created if missing); each file moves to its place when it
+  closes, so a reader of the directory of the tape sees whole files only. It works for a tape that is not split too.
+- `storageTime` and `storageSize` (with `split` only) delete the oldest files of the tape whenever a file closes and at
+  the close of the writer, as QD does: the newest files within the time before now or within the size are kept, and
+  the newest one always. A file that cannot be deleted stays.
+
 ## The batch call {#wrapper_tape_batch}
 
 - Zero each #dxfg_v4_tape_record_t and set `struct_size` to its size (56 bytes on the 64-bit platforms): the reserved
@@ -137,6 +159,5 @@ language as the default.
 - A scheme other than the default dxFeed scheme of the QD version of the library (dxfg_v4_tape_get_qd_version()), and
   the `dxscheme.` properties of QD other than `dxscheme.bat` (`dxscheme.price`, `dxscheme.size`, `dxscheme.wide`,
   `dxscheme.fob` and the others): dxfg_v4_tape_writer_open() rejects them.
-- Split tapes (the option `split` and the `~` marker): dxfg_v4_tape_writer_open() rejects them.
 - Reading tapes, and publishing the records to a feed: a tape is read and published with an endpoint, as any QD tape.
 - A writer that does not wait when its buffers are full.

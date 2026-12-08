@@ -29,6 +29,13 @@
     `<time>:<position>` for each new time, in milliseconds or in the text format of QD in the local time zone. The
     tape and the time file have the bytes that QD writes. A tape named `.time` is an error with these options.
     `Qds record -t` takes them too.
+  * The tape writer writes split tapes as QD does: with the option `split` (a time period such as `1h`) a file name
+    with the timestamp marker `~` gets a file for each period, named by its time (`quotes-~.qds` →
+    `quotes-20261130-083000-0330.qds`), each a whole tape with the bytes that QD writes. A file open for twice the
+    period with no batch in progress is closed, as QD closes it, and the next record starts a new one with its records
+    described again. The option `tmpDir` keeps the open files in another directory until they close, and
+    `storageTime` and `storageSize` delete the oldest files of a split tape, as in QD. `Qds record -t` takes these
+    options too.
 * **\[MDAPI-754]\[GRAAL]** The description of `dxfg_v4_DXEndpoint_removeMessageConnectorListener` now says that the
   function does not wait: a state change whose delivery is in progress may still reach the removed listener after it
   returns; release the listener to wait. The behaviour is unchanged. The flaky JVM test of this case is fixed.

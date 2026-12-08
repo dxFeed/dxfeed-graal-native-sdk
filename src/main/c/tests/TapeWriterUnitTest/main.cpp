@@ -1078,6 +1078,7 @@ TEST_CASE("Opening a writer: the errors and an existing file") {
           DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
     CHECK(contains(message, "twice"));
     CHECK(openError(directory.file("tape~.qtp"), message) == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(contains(message, "\"split\" option must be used"));
     CHECK_FALSE(std::filesystem::exists(directory.path / "tape.qtp"));
 
     // An existing file is truncated; a tape without records is empty.

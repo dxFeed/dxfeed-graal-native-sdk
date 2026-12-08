@@ -285,11 +285,32 @@ int32_t dxfg_v4_tape_find_record(const char *name, DXFG_OUT int32_t *record);
  *    compressed bytes reach the file within about a second, as QD flushes them (a sync flush of deflate); the close
  *    ends the file. The deflate stream itself depends on when it is flushed, so it may differ from that of QD; the
  *    data and the other fields of the file do not. A zip file after 2099 lacks the extended time of the entry that the
- *    JDK adds. Since 3.21.0.
+ *    JDK adds. Since 3.21.0;
+ *  - `split`: a split tape, a file for each period of the times of the records, as the option of QD: a time period of
+ *    QD (`1h`, `15m`, `30s`, `1.5s`, `1d`, `P1DT12H`, a number of seconds, or `inf` for one file), not 0. The file
+ *    name must have one timestamp marker `~`, which each file has replaced
+ *    by its time in the local time zone, `yyyyMMdd-HHmmss+hhmm` (e.g. `quotes-~.qds` → `quotes-20261130-083000-0330.qds`);
+ *    a `~` in a file name without `split` is an error, and so are two of them. The first file is created with the
+ *    first record and named by its time, as QD names it; a record at or after the next multiple of the period (from
+ *    the epoch) ends the file and starts the next one, named by that multiple, with the header, the descriptions of
+ *    the records and (`time=message`) the time again; names are at least a second apart. A record back in time stays
+ *    in the current file. A file open for twice the period with no batch in progress is closed by the file thread
+ *    (QD closes it too); the next record starts a new file named by its time, with the records described again
+ *    (QD does not describe them again unless a period ends). Each file has its own time file with `long` and `text`.
+ *    Since 3.21.0;
+ *  - `tmpDir`: a directory for the files while they are written (created if missing), each moved to its place when
+ *    it closes, as QD does; the whole value is trimmed, and an empty one is none. Since 3.21.0;
+ *  - `storageTime` and `storageSize` (with `split` only): the files of the tape to keep, as QD keeps them: whenever a
+ *    file closes and at the close of the writer, the files of the tape in its directory (those named by its name and
+ *    a time) are sorted by their times, and the older ones are deleted (each with its time file) that the newest ones
+ *    leave out of `storageTime` (a time period) before the current time or of `storageSize` bytes (a number with an
+ *    optional `k`, `M`, `G`, `T`, or `Ki`, `Mi`, `Gi`, `Ti` for powers of 1024, in any case, or `max`); the newest
+ *    file is always kept. A file that cannot be deleted stays. Since 3.21.0.
  *
- * Another option or another value is an error, and so is a file name with the `~` marker of split tapes, which QD
- * treats in its own way. The file is created now, so a wrong path fails here; no byte is written before the first
- * record.
+ * Another option or another value is an error. The file of a tape that is not split is created now (with its time
+ * file first), so a wrong path fails here; no byte is written before the first record. A split tape creates its files
+ * on the file thread: a file that cannot be created or moved fails the writer, as an error of the file does. The
+ * directory of the tape must exist (QD creates it).
  *
  * @param[in] address The address of the tape, a NUL-terminated UTF-8 string; must not be NULL.
  * @param[out] error The buffer for the message of an error of this call, or NULL. On error it gets the message,

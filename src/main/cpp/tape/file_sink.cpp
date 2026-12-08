@@ -8,12 +8,9 @@
 #include "text_frames.hpp"
 
 #include <cstdarg>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
-
-#ifdef DXFG_TAPE_PROBE
-#    include <cstdio>
-#endif
 
 namespace dxfg::tape {
 
@@ -49,6 +46,44 @@ constexpr char TIME_LINE_END[] = "\n";
 // The longest line of the time file: the time (a long or its text), ':', the position (a long) and the end.
 constexpr std::size_t MAX_TIME_LINE = text::MAX_FIELD_TEXT + 1 + 20 + sizeof(TIME_LINE_END);
 
+// The idle close of a split tape: QD's FlushThread looks every second (FileConstants.MAX_BUFFER_TIME) and closes a file
+// that has been open for MAX_OPEN_FACTOR periods.
+constexpr std::int64_t IDLE_CHECK_MILLIS = 1000;
+constexpr std::int64_t MAX_OPEN_FACTOR = 2;
+
+// The names that a temporary file in tmpDir tries before it gives up.
+constexpr int TEMP_ATTEMPTS = 100;
+
+// The separator that joins tmpDir and the name of a temporary file (Path.resolve).
+#ifdef _WIN32
+constexpr char SEPARATOR[] = "\\";
+#else
+constexpr char SEPARATOR[] = "/";
+#endif
+
+// A copy of a text with malloc, nullptr when out of memory.
+char *copyText(const char *text) {
+    const std::size_t size = std::strlen(text) + 1;
+    auto *copy = static_cast<char *>(std::malloc(size));
+
+    if (copy != nullptr) {
+        std::memcpy(copy, text, size);
+    }
+
+    return copy;
+}
+
+// The file name of a path (Path.getFileName()).
+const char *fileNameOf(const char *path) {
+    const char *name = path + std::strlen(path);
+
+    while (name > path && !isPathSeparator(name[-1])) {
+        name--;
+    }
+
+    return name;
+}
+
 #ifdef DXFG_TAPE_PROBE
 // The probe times the decoding and the formatting of every this many-th record.
 constexpr std::uint64_t PROBE_SAMPLE = 64;
@@ -72,15 +107,35 @@ bool FileSink::open(const char *path, const SinkConfig &config, Error &error) {
     flushDeadline_ = -1;
     timeFileHook_ = config.timeFileHook;
     timeText_ = config.timeText;
+    hasTimeFile_ = config.timePath != nullptr;
+    compression_ = config.compression;
+    timeCompression_ = config.timeCompression;
+    moveByCopy_ = config.moveByCopy;
+    split_ = config.split;
+    storageTime_ = config.storageTime;
+    storageSize_ = config.storageSize;
+    storageLimited_ = storageTime_ != UNLIMITED || storageSize_ != UNLIMITED;
+    wallClock_ = config.wallClock != nullptr ? config.wallClock : &wallClockMillis;
+    idleClock_ = config.idleClock != nullptr ? config.idleClock : &monotonicMillis;
+    idleCheckMillis_ = config.idleCheckMillis > 0 ? config.idleCheckMillis : IDLE_CHECK_MILLIS;
+    idleCloseContext_ = config.idleCloseContext;
+    idleClose_ = config.idleClose;
 
-    // The time file first: when it cannot be created, an existing tape at the path is not truncated yet.
-    if (config.timePath != nullptr && !timeFile_.create(config.timePath, error)) {
-        return false;
+    if (config.tmpDir != nullptr) {
+        tmpDir_ = copyText(config.tmpDir);
+
+        if (tmpDir_ == nullptr) {
+            error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the name of tmpDir");
+            return false;
+        }
     }
 
-    if (!file_.create(path, error)) {
-        Error ignored;
-        timeFile_.close(ignored);
+    // A tape of one file creates its files now (the time file first: when it cannot be created, an existing tape at
+    // the path is not truncated yet); a split tape creates each file at the call of the encoder.
+    if (split_ != 0 ? !splitFiles_.init(path, config.compression.kind, hasTimeFile_, error)
+                    : !createFiles(path, config.timePath, error)) {
+        std::free(tmpDir_);
+        tmpDir_ = nullptr;
         return false;
     }
 
@@ -94,7 +149,7 @@ bool FileSink::open(const char *path, const SinkConfig &config, Error &error) {
         allocated = formatted_ != nullptr;
     }
 
-    if (allocated && config.timePath != nullptr) {
+    if (allocated && hasTimeFile_) {
         // The time file: the lines, and the lists of the marks of the binary mode.
         timeLinesCapacity_ = TIME_LINES_SIZE;
         timeLines_ = static_cast<char *>(reallocate(reallocate_, nullptr, timeLinesCapacity_));
@@ -117,12 +172,8 @@ bool FileSink::open(const char *path, const SinkConfig &config, Error &error) {
     if (!allocated) {
         error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the buffers of the file (%d x %zu bytes)",
                   encoder_ != nullptr ? 3 : 2, bufferSize_);
-    } else if (config.compression.kind != Compression::NONE &&
-               !compressor_.open(config.compression, reallocate_, &FileSink::writeFileOf, this, error)) {
-        // The error of the compressor; it writes nothing before data comes.
-    } else if (config.timePath != nullptr && config.timeCompression.kind != Compression::NONE &&
-               !timeCompressor_.open(config.timeCompression, reallocate_, &FileSink::writeTimeFileOf, this, error)) {
-        // The error of the compressor of the time file.
+    } else if (split_ == 0 && !openCompressors(config.compression, config.timeCompression, error)) {
+        // The error of a compressor; it writes nothing before data comes.
     } else if (thread_.start(&FileSink::run, this, error)) {
         active_ = buffers_[0];
         used_ = 0;
@@ -136,10 +187,204 @@ bool FileSink::open(const char *path, const SinkConfig &config, Error &error) {
     compressor_.release();
     timeCompressor_.release();
     freeBuffers();
+    abandonFiles();
+    std::free(tmpDir_);
+    tmpDir_ = nullptr;
+    return false;
+}
+
+bool FileSink::createFiles(const char *path, const char *timePath, Error &error) {
+    // FileWriterImpl.reopenFiles: the places of the files, and with tmpDir (created if missing, as
+    // checkOrCreateDirectory) a new temporary file there for each, moved to its place at the close.
+    freePaths();
+    finalPath_ = copyText(path);
+    finalTimePath_ = timePath != nullptr ? copyText(timePath) : nullptr;
+
+    if (finalPath_ == nullptr || (timePath != nullptr && finalTimePath_ == nullptr)) {
+        error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the name of the file %s", path);
+        freePaths();
+        return false;
+    }
+
+    if (tmpDir_ != nullptr && !createDirectories(tmpDir_, error)) {
+        freePaths();
+        return false;
+    }
+
+    if (timePath != nullptr && !createFile(timeFile_, finalTimePath_, openTimePath_, error)) {
+        freePaths();
+        return false;
+    }
+
+    if (!createFile(file_, finalPath_, openPath_, error)) {
+        abandonFiles();
+        return false;
+    }
+
+    return true;
+}
+
+bool FileSink::createFile(File &file, const char *path, char *&openPath, Error &error) {
+    if (tmpDir_ == nullptr) {
+        return file.create(path, error);
+    }
+
+    // Files.createTempFile(tmpDir, the file name, null): a new file named by the file name, a random number and ".tmp".
+    const char *name = fileNameOf(path);
+    const std::size_t dirSize = std::strlen(tmpDir_);
+    const bool separated = dirSize != 0 && isDirectorySeparator(tmpDir_[dirSize - 1]);
+    const std::size_t size = dirSize + sizeof(SEPARATOR) + std::strlen(name) + 20 + sizeof(".tmp");
+    openPath = static_cast<char *>(std::malloc(size));
+
+    if (openPath == nullptr) {
+        error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the name of a temporary file of %s", path);
+        return false;
+    }
+
+    bool exists = true;
+
+    for (int attempt = 0; exists && attempt < TEMP_ATTEMPTS; attempt++) {
+        std::snprintf(openPath, size, "%s%s%s%llu.tmp", tmpDir_, separated ? "" : SEPARATOR, name,
+                      static_cast<unsigned long long>(randomBits()));
+
+        if (file.createNew(openPath, exists, error)) {
+            return true;
+        }
+    }
+
+    if (exists) {
+        error.set(DXFG_V4_TAPE_ERROR_IO, "No new name for a temporary file of %s in %s", name, tmpDir_);
+    }
+
+    std::free(openPath);
+    openPath = nullptr;
+    return false;
+}
+
+bool FileSink::openCompressors(const CompressionSettings &compression, const CompressionSettings &timeCompression,
+                               Error &error) {
+    if (compression.kind != Compression::NONE &&
+        !compressor_.open(compression, reallocate_, &FileSink::writeFileOf, this, error)) {
+        return false;
+    }
+
+    if (finalTimePath_ != nullptr && timeCompression.kind != Compression::NONE &&
+        !timeCompressor_.open(timeCompression, reallocate_, &FileSink::writeTimeFileOf, this, error)) {
+        compressor_.release();
+        return false;
+    }
+
+    return true;
+}
+
+bool FileSink::openSplitFiles(std::int64_t nameTime, std::int64_t clockMillis, Error &error) {
+    // FileWriterImpl.reopenFiles of a split tape: the files named by the time; a zip entry is named after its file
+    // and dated by the clock (ZipOutputStream.putNextEntry).
+    const char *path = splitFiles_.pathForTime(nameTime);
+
+    if (!createFiles(path, hasTimeFile_ ? splitFiles_.timePath() : nullptr, error)) {
+        return false;
+    }
+
+    CompressionSettings compression = compression_;
+    CompressionSettings timeCompression = timeCompression_;
+
+    if (compression.kind == Compression::ZIP) {
+        zipEntryNameOf(finalPath_, compression.entryName, compression.entryNameSize);
+        compression.dosDateTime = dosDateTime(clockMillis);
+    }
+
+    if (finalTimePath_ != nullptr && timeCompression.kind == Compression::ZIP) {
+        zipEntryNameOf(finalTimePath_, timeCompression.entryName, timeCompression.entryNameSize);
+        timeCompression.dosDateTime = dosDateTime(clockMillis);
+    }
+
+    if (!openCompressors(compression, timeCompression, error)) {
+        abandonFiles();
+        return false;
+    }
+
+    lastOpen_ = idleClock_();
+    nextIdleCheck_ = monotonicMillis() + idleCheckMillis_;
+    return true;
+}
+
+bool FileSink::closeFiles(bool finish, Error &error) {
+    // FileWriterImpl.closeCurrentFiles: the end of the compressed files, then the data file and its close handler (the
+    // move from tmpDir, the retention), then the time file and its move. The first error is returned; a step after
+    // it still runs (with finish false, after a failure, the compressed files are left unfinished).
+    bool closed = true;
+    Error stepError;
+    const auto fail = [&closed, &error, &stepError]() {
+        if (closed) {
+            error = stepError;
+            closed = false;
+        }
+    };
+
+    flushDeadline_ = -1;
+
+    if (finish && compressor_.isActive() && !compressor_.finish(stepError)) {
+        fail();
+    }
+
+    if (finish && timeCompressor_.isActive() && !timeCompressor_.finish(stepError)) {
+        fail();
+    }
+
+    compressor_.release();
+    timeCompressor_.release();
+
+    if (!file_.close(stepError)) {
+        fail();
+    }
+
+    if (openPath_ != nullptr && !moveFile(openPath_, finalPath_, moveByCopy_, stepError)) {
+        fail();
+    }
+
+    if (split_ != 0 && storageLimited_) {
+        splitFiles_.deleteOldFiles(wallClock_(), storageTime_, storageSize_);
+    }
+
+    if (!timeFile_.close(stepError)) {
+        fail();
+    }
+
+    if (openTimePath_ != nullptr && !moveFile(openTimePath_, finalTimePath_, moveByCopy_, stepError)) {
+        fail();
+    }
+
+    freePaths();
+    return closed;
+}
+
+void FileSink::abandonFiles() {
+    // A failed open: the files close, and the temporary ones are deleted (the others stay, empty).
     Error ignored;
     file_.close(ignored);
     timeFile_.close(ignored);
-    return false;
+
+    if (openPath_ != nullptr) {
+        deleteFile(openPath_);
+    }
+
+    if (openTimePath_ != nullptr) {
+        deleteFile(openTimePath_);
+    }
+
+    freePaths();
+}
+
+void FileSink::freePaths() {
+    std::free(openPath_);
+    std::free(openTimePath_);
+    std::free(finalPath_);
+    std::free(finalTimePath_);
+    openPath_ = nullptr;
+    openTimePath_ = nullptr;
+    finalPath_ = nullptr;
+    finalTimePath_ = nullptr;
 }
 
 void FileSink::freeBuffers() {
@@ -214,8 +459,50 @@ void FileSink::putTimeMark(void *self, std::int64_t timeMillis, std::uint64_t po
     sink->activeMarks_[sink->markCount_++] = TimeMark{timeMillis, position};
 }
 
+void FileSink::markOpen(void *self, std::int64_t nameTime, std::int64_t clockMillis) {
+    auto *sink = static_cast<FileSink *>(self);
+
+    // The open goes in front of the bytes of the buffer: a buffer with bytes (of no file) goes first.
+    if (sink->used_ != 0 || sink->markCount_ != 0 || sink->activeOps_.open || sink->activeOps_.close) {
+        sink->handOver(true);
+    }
+
+    sink->activeOps_.open = true;
+    sink->activeOps_.nameTime = nameTime;
+    sink->activeOps_.clockMillis = clockMillis;
+}
+
+void FileSink::markClose(void *self) {
+    // After the footer: the buffer goes with the close, so that the next file starts in the next one.
+    auto *sink = static_cast<FileSink *>(self);
+    sink->activeOps_.close = true;
+    sink->handOver(true);
+}
+
+void FileSink::openFormatted(void *self, std::int64_t nameTime, std::int64_t clockMillis) {
+    auto *sink = static_cast<FileSink *>(self);
+
+    if (!sink->formatFailed_ && !sink->openSplitFiles(nameTime, clockMillis, sink->formatError_)) {
+        sink->formatFailed_ = true;
+    }
+}
+
+void FileSink::closeFormatted(void *self) {
+    // The text and the time lines of the file before its close.
+    auto *sink = static_cast<FileSink *>(self);
+    sink->flushFormatted();
+
+    if (!sink->formatFailed_ && !sink->flushTimeLines(sink->formatError_)) {
+        sink->formatFailed_ = true;
+    }
+
+    if (!sink->formatFailed_ && !sink->closeFiles(true, sink->formatError_)) {
+        sink->formatFailed_ = true;
+    }
+}
+
 void FileSink::endBatch() {
-    if ((used_ == 0 && markCount_ == 0) || failed()) {
+    if ((used_ == 0 && markCount_ == 0 && !activeOps_.open && !activeOps_.close) || failed()) {
         return;
     }
 
@@ -232,11 +519,19 @@ void FileSink::copyError(Error &error) {
 }
 
 void FileSink::handOver(bool wait) {
-    if (used_ == 0 && markCount_ == 0) {
+    if (used_ == 0 && markCount_ == 0 && !activeOps_.open && !activeOps_.close) {
         return;
     }
 
-    {
+    if (ownedByFileThread_) {
+        // The file thread owns the side of the caller (an idle close): it writes the buffer itself.
+        Error error;
+
+        if (!failed() && !processBuffer(active_, used_, activeMarks_, markCount_, activeOps_, error)) {
+            const Lock lock(mutex_);
+            failThread(error);
+        }
+    } else {
         const Lock lock(mutex_);
 
         // The file thread still writes the other buffer: both are full.
@@ -252,15 +547,18 @@ void FileSink::handOver(bool wait) {
         pendingSize_ = used_;
         pendingMarks_ = activeMarks_;
         pendingMarkCount_ = markCount_;
+        pendingOps_ = activeOps_;
         condition_.notifyAll();
+
+        // The file thread is done with the other buffer: it cleared pending_ after writing it.
+        const bool first = active_ == buffers_[0];
+        active_ = first ? buffers_[1] : buffers_[0];
+        activeMarks_ = first ? marks_[1] : marks_[0];
     }
 
-    // The file thread is done with the other buffer: it cleared pending_ after writing it.
-    const bool first = active_ == buffers_[0];
-    active_ = first ? buffers_[1] : buffers_[0];
-    activeMarks_ = first ? marks_[1] : marks_[0];
     used_ = 0;
     markCount_ = 0;
+    activeOps_ = FileOps();
     lastHandOver_ = monotonicMillis();
 }
 
@@ -272,23 +570,36 @@ void FileSink::runFileThread() {
     mutex_.lock();
 
     for (;;) {
-        // Idle: waits for a buffer, or for the time of the sync flush of the compressed bytes.
+        // Idle: waits for a buffer, for the time of the sync flush of the compressed bytes, or for the next check of
+        // the idle file of a split tape.
         while (pending_ == nullptr && !stop_) {
-            if (flushDeadline_ < 0) {
-                condition_.wait(mutex_);
-                continue;
+            const std::int64_t now = monotonicMillis();
+            std::int64_t wait = flushDeadline_ >= 0 ? flushDeadline_ - now : INT64_MAX;
+
+            if (split_ != 0 && file_.isOpen() && nextIdleCheck_ - now < wait) {
+                wait = nextIdleCheck_ - now;
             }
 
-            const std::int64_t left = flushDeadline_ - monotonicMillis();
-
-            if (left <= 0) {
+            if (wait <= 0) {
                 break;
             }
 
-            condition_.waitFor(mutex_, left);
+            if (wait == INT64_MAX) {
+                condition_.wait(mutex_);
+            } else {
+                condition_.waitFor(mutex_, wait);
+            }
         }
 
         if (pending_ == nullptr && !stop_) {
+            const std::int64_t now = monotonicMillis();
+
+            if (split_ != 0 && file_.isOpen() && now >= nextIdleCheck_) {
+                nextIdleCheck_ = now + idleCheckMillis_;
+                checkIdle();
+                continue;
+            }
+
             // The time of the sync flush has come with no buffer to write.
             const bool skip = loadRelaxed(&failed_) != 0;
             mutex_.unlock();
@@ -306,41 +617,19 @@ void FileSink::runFileThread() {
         }
 
         if (pending_ == nullptr) {
-            break; // stopped, and everything is written; close() ends a compressed file
+            break; // stopped, and everything is written; close() ends the last file
         }
 
         const unsigned char *data = pending_;
         const std::size_t size = pendingSize_;
         const TimeMark *marks = pendingMarks_;
         const std::size_t markCount = pendingMarkCount_;
+        const FileOps ops = pendingOps_;
         const bool skip = loadRelaxed(&failed_) != 0; // after an error the rest is dropped
         mutex_.unlock();
 
         Error error;
-        bool written = true;
-
-        if (!skip) {
-            if (encoder_ != nullptr) {
-                written = format(data, size, error);
-            } else if (size != 0) {
-                written = writeOut(data, size, error);
-            }
-
-            // The lines of the time marks, after the bytes of the tape that they come with.
-            for (std::size_t i = 0; written && i < markCount; i++) {
-                written = putTimeLine(marks[i].timeMillis, marks[i].position, error);
-            }
-
-            if (written && timeLines_ != nullptr) {
-                written = flushTimeLines(error);
-            }
-
-            // A stream of buffers flushes its compressed bytes by the time too.
-            if (written && flushDeadline_ >= 0 && monotonicMillis() >= flushDeadline_) {
-                written = flushCompressed(error);
-            }
-        }
-
+        const bool written = skip || processBuffer(data, size, marks, markCount, ops, error);
         mutex_.lock();
 
         if (!written) {
@@ -352,6 +641,80 @@ void FileSink::runFileThread() {
     }
 
     mutex_.unlock();
+}
+
+bool FileSink::processBuffer(const unsigned char *data, std::size_t size, const TimeMark *marks,
+                             std::size_t markCount, const FileOps &ops, Error &error) {
+    // A split tape: the next file opens before the bytes of the buffer (its header).
+    if (ops.open && !openSplitFiles(ops.nameTime, ops.clockMillis, error)) {
+        return false;
+    }
+
+    bool written = true;
+
+    if (encoder_ != nullptr) {
+        written = format(data, size, error);
+    } else if (size != 0) {
+        written = writeOut(data, size, error);
+    }
+
+    // The lines of the time marks, after the bytes of the tape that they come with.
+    for (std::size_t i = 0; written && i < markCount; i++) {
+        written = putTimeLine(marks[i].timeMillis, marks[i].position, error);
+    }
+
+    if (written && timeLines_ != nullptr) {
+        written = flushTimeLines(error);
+    }
+
+    // A stream of buffers flushes its compressed bytes by the time too.
+    if (written && flushDeadline_ >= 0 && monotonicMillis() >= flushDeadline_) {
+        written = flushCompressed(error);
+    }
+
+    // A split tape: the file closes after the bytes of the buffer (its footer).
+    if (written && ops.close) {
+        written = closeFiles(true, error);
+    }
+
+    return written;
+}
+
+bool FileSink::idleElapsed() {
+    const std::int64_t limit = split_ > INT64_MAX / MAX_OPEN_FACTOR ? INT64_MAX : split_ * MAX_OPEN_FACTOR;
+    return idleClock_() - lastOpen_ >= limit;
+}
+
+void FileSink::checkIdle() {
+    // FileWriterImpl.FlushThread: a file open for MAX_OPEN_FACTOR periods closes. The writer closes it between the
+    // batches of the caller only (holding mutex_ here, as at the return), by the time since its open.
+    if (callerBusy_ || loadRelaxed(&failed_) != 0 || !idleElapsed()) {
+        return;
+    }
+
+    ownedByFileThread_ = true;
+    mutex_.unlock();
+
+    // The buffer of the caller first (QD writes the data of a batch within a second), then the end of the file by the
+    // encoder: its footer, and its close.
+    handOver(true);
+
+    if (!failed() && file_.isOpen() && idleElapsed()) {
+        if (encoder_ != nullptr) {
+            encoder_->idleClose();
+
+            if (formatFailed_) {
+                const Lock lock(mutex_);
+                failThread(formatError_);
+            }
+        } else if (idleClose_ != nullptr) {
+            idleClose_(idleCloseContext_);
+        }
+    }
+
+    mutex_.lock();
+    ownedByFileThread_ = false;
+    condition_.notifyAll();
 }
 
 void FileSink::failThread(const Error &error) {
@@ -682,29 +1045,30 @@ bool FileSink::close(Error &error) {
     if (loadRelaxed(&failed_) != 0) {
         error = threadError_;
         closed = false;
-    } else if (compressor_.isActive() && !compressor_.finish(error)) {
-        // The end of the compressed file, on this thread after the join: the trailer or the central directory.
-        closed = false;
-    } else if (timeCompressor_.isActive() && !timeCompressor_.finish(error)) {
-        // The end of the compressed time file.
-        closed = false;
+    }
+
+    // The open file, on this thread after the join: the end of a compressed file (the trailer or the central
+    // directory), the close and the move from tmpDir. After an error of the file thread the files close as they are.
+    if (file_.isOpen() || timeFile_.isOpen()) {
+        Error closeError;
+
+        if (!closeFiles(closed, closeError) && closed) {
+            error = closeError;
+            closed = false;
+        }
+    }
+
+    // FileWriterImpl.close runs the retention once more.
+    if (split_ != 0 && storageLimited_) {
+        splitFiles_.deleteOldFiles(wallClock_(), storageTime_, storageSize_);
     }
 
     compressor_.release();
     timeCompressor_.release();
-    Error closeError;
-
-    if (!file_.close(closeError) && closed) {
-        error = closeError;
-        closed = false;
-    }
-
-    if (!timeFile_.close(closeError) && closed) {
-        error = closeError;
-        closed = false;
-    }
-
     freeBuffers();
+    freePaths();
+    std::free(tmpDir_);
+    tmpDir_ = nullptr;
     active_ = nullptr;
     used_ = 0;
     return closed;

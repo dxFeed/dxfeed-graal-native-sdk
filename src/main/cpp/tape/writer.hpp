@@ -46,6 +46,14 @@ struct Options {
     bool compressionGiven = false;
     Compression compression = Compression::NONE;
     int compressionLevel = -1;
+    /// "split": the period of the files of a split tape in milliseconds, 0 for none; UNLIMITED for "inf".
+    std::int64_t split = 0;
+    /// "tmpDir": the directory of the files while they are written (trimmed), empty for none.
+    const char *tmpDir = nullptr;
+    std::size_t tmpDirSize = 0;
+    /// "storageTime" and "storageSize": the retention of the files of a split tape, UNLIMITED for none.
+    std::int64_t storageTime = INT64_MAX;
+    std::int64_t storageSize = INT64_MAX;
 };
 
 /// Parses a tape address: an optional "tape:" prefix, the file name and the options in square brackets at its end.
@@ -69,6 +77,12 @@ struct WriterConfig {
     Reallocate reallocate = nullptr;
     /// The longest wait of compressed bytes for their flush to the file in milliseconds, 0 for a second (as QD).
     std::int64_t syncFlushMillis = 0;
+    /// The seams of a split tape: the clock of the idle close (one that only goes forward, in milliseconds), how often
+    /// the file thread checks it (0 for a second), and the move from tmpDir by a copy and a delete. The retention
+    /// reads the wall clock (clock).
+    std::int64_t (*idleClock)() = nullptr;
+    std::int64_t idleCheckMillis = 0;
+    bool moveByCopy = false;
 };
 
 /// A writer of a tape. It is allocated with malloc and constructed in place, so the writer needs no C++ runtime
@@ -200,7 +214,9 @@ class Writer {
     }
 
   private:
-    enum class State : std::uint8_t { IDLE, IN_RECORD, FAILED, CLOSED };
+    // OUTSIDE_BATCH: a split tape between batches, where the file thread may close an idle file (FileSink::enterBatch()
+    // and leaveBatch()); the first record of a batch enters it through the slow path, otherwise it is IDLE.
+    enum class State : std::uint8_t { IDLE, IN_RECORD, FAILED, CLOSED, OUTSIDE_BATCH };
 
     // The kind of a call that sets a field.
     enum class Setter : std::uint8_t { INT, LONG, WIDE_DECIMAL, STRING, DOUBLE };
@@ -368,6 +384,7 @@ class Writer {
     void writeTextSlow(const unsigned char *header, std::size_t fieldCount, std::size_t virtualCount);
     void sampleClock();
     void leaveRecord(State state);
+    static void idleCloseEncoder(void *self);
     int32_t writeBatchRecord(const dxfg_v4_tape_record_t &record, int32_t stride);
     int32_t setValueSlow(int32_t field, const dxfg_v4_tape_value_t &value);
 

@@ -7,6 +7,7 @@
 #include "encoding.hpp"
 #include "qd_constants.hpp"
 #include "scheme.hpp"
+#include "tape_files.hpp"
 #include "text_frames.hpp"
 
 #include <cstdarg>
@@ -265,9 +266,54 @@ bool applyOption(Span item, Options &options, unsigned &seen, Error &error) {
                       static_cast<int>(utf8Prefix(value.begin, value.size, MAX_SHOWN_VALUE)), value.begin);
             return false;
         }
+    } else if (key.is("split") || key.is("storageTime")) {
+        // TimePeriod.valueOf of QD; a split of 0 would divide by zero in QD at the first record.
+        const bool split = key.is("split");
+        bit = split ? 64 : 256;
+        std::int64_t millis = 0;
+
+        if (!parseTimePeriod(value.begin, value.size, millis) || (split && millis == 0)) {
+            error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+                      "Unsupported %.*s=%.*s: a time period of QD (e.g. 1h, 15m, 30s, 1.5s, 1d, P1DT12H) or inf%s",
+                      static_cast<int>(key.size), key.begin,
+                      static_cast<int>(utf8Prefix(value.begin, value.size, MAX_SHOWN_VALUE)), value.begin,
+                      split ? ", not 0" : "");
+            return false;
+        }
+
+        (split ? options.split : options.storageTime) = millis;
+    } else if (key.is("storageSize")) {
+        bit = 512;
+
+        // A long of ConfigUtil of QD: bytes, with an optional multiplier.
+        if (!parseConfigLong(value.begin, value.size, options.storageSize)) {
+            error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+                      "Unsupported storageSize=%.*s: a whole number of bytes with an optional k, M, G, T or Ki, Mi, "
+                      "Gi, Ti, or max",
+                      static_cast<int>(utf8Prefix(value.begin, value.size, MAX_SHOWN_VALUE)), value.begin);
+            return false;
+        }
+    } else if (key.is("tmpDir")) {
+        bit = 128;
+
+        // Trimmed as String.trim() (the chars up to ' '); an empty one is none.
+        std::size_t first = 0;
+        std::size_t last = value.size;
+
+        while (first < last && static_cast<unsigned char>(value.begin[first]) <= ' ') {
+            first++;
+        }
+
+        while (last > first && static_cast<unsigned char>(value.begin[last - 1]) <= ' ') {
+            last--;
+        }
+
+        options.tmpDir = value.begin + first;
+        options.tmpDirSize = last - first;
     } else {
         error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
-                  "Unsupported option \"%.*s\" of the address: format, time, saveAs, opt, dxscheme.bat or compression",
+                  "Unsupported option \"%.*s\" of the address: format, time, saveAs, opt, dxscheme.bat, compression, "
+                  "split, tmpDir, storageTime or storageSize",
                   static_cast<int>(key.size), key.begin);
         return false;
     }
@@ -315,86 +361,56 @@ Compression compressionKindOf(Span file, const Options &options) {
     return endsWithIgnoringCase(file, ".zip") ? Compression::ZIP : Compression::NONE;
 }
 
-// Whether a character ends a directory in a path, as File.separator of the JDK on the platform; on Windows '/' too,
-// which Windows takes as a separator (QD there would take "dir.d/tape" for a file with the extension ".d/tape").
-bool isDirectorySeparator(char c) {
-#ifdef _WIN32
-    return c == '/' || c == '\\';
-#else
-    return c == '/';
-#endif
-}
+// The checks of the names of FileWriterImpl, in the order of its constructor: the retention needs a split tape, a time
+// file must not take the place of the tape, and a split tape needs one timestamp marker '~' in its file name, which
+// only a split tape may have.
+bool checkNames(Span path, const Options &options, const char *address, Error &error) {
+    const bool split = options.split != 0;
 
-// The ends of the name of a tape that its time file replaces (FileWriterImpl and FileUtils.getTimeFilePath): the
-// extension of the compression if the name ends with it in this case (the container extension), and before it the
-// extension of the data file from the last '.' (FileUtils.retrieveExtension: none when it has a directory separator or
-// the timestamp marker '~').
-struct TimeFileEnds {
-    std::size_t container = 0;
-    std::size_t extension = 0;
-};
-
-TimeFileEnds timeFileEndsOf(Span path, Compression kind) {
-    const char *container = kind == Compression::GZIP ? ".gz" : kind == Compression::ZIP ? ".zip" : "";
-    const std::size_t containerSize = std::strlen(container);
-    TimeFileEnds ends;
-
-    if (path.size >= containerSize && std::memcmp(path.begin + path.size - containerSize, container, containerSize) == 0) {
-        ends.container = containerSize;
-    }
-
-    const std::size_t stripped = path.size - ends.container;
-    std::size_t dot = stripped;
-
-    while (dot > 0 && path.begin[dot - 1] != '.') {
-        dot--;
-    }
-
-    if (dot == 0) {
-        return ends; // no '.'
-    }
-
-    for (std::size_t i = dot; i < stripped; i++) {
-        if (isDirectorySeparator(path.begin[i]) || path.begin[i] == '~') {
-            return ends;
-        }
-    }
-
-    ends.extension = stripped - (dot - 1);
-    return ends;
-}
-
-// FileWriterImpl: a time file must not take the place of the tape.
-bool checkTimeFileName(Span path, const Options &options, const char *address, Error &error) {
-    if (options.time != TimeMode::LONG && options.time != TimeMode::TEXT) {
-        return true;
+    if (!split && (options.storageTime != UNLIMITED || options.storageSize != UNLIMITED)) {
+        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "Storage time or size can be limited only in split mode: %s",
+                  address);
+        return false;
     }
 
     static constexpr char TIME_EXTENSION[] = ".time";
     constexpr std::size_t TIME_EXTENSION_SIZE = sizeof(TIME_EXTENSION) - 1;
-    const TimeFileEnds ends = timeFileEndsOf(path, compressionKindOf(path, options));
+    const TimeFileEnds ends = timeFileEndsOf(path.begin, path.size, compressionKindOf(path, options));
 
-    if (ends.extension == TIME_EXTENSION_SIZE &&
+    if ((options.time == TimeMode::LONG || options.time == TimeMode::TEXT) && ends.extension == TIME_EXTENSION_SIZE &&
         std::memcmp(path.begin + path.size - ends.container - ends.extension, TIME_EXTENSION, TIME_EXTENSION_SIZE) == 0) {
         error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
                   "File extension must differ from \".time\" when timestamps are written: %s", address);
         return false;
     }
 
-    return true;
-}
-
-// QD's FileWriterImpl needs the option "split" for a file name with the timestamp marker.
-bool checkFileName(Span path, const char *address, Error &error) {
+    // The file name (File.getName()); a split tape looks for '~' in it without the container extension.
     std::size_t name = path.size;
 
-    while (name > 0 && path.begin[name - 1] != '/' && path.begin[name - 1] != '\\') {
+    while (name > 0 && !isDirectorySeparator(path.begin[name - 1])) {
         name--;
     }
 
-    if (std::memchr(path.begin + name, '~', path.size - name) != nullptr) {
+    const std::size_t end = split ? path.size - ends.container : path.size;
+    const void *marker = std::memchr(path.begin + name, '~', end - name);
+
+    if (split && marker == nullptr) {
         error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
-                  "The file name has the timestamp marker '~' of split tapes, which are not supported: %s", address);
+                  "There must be timestamp marker '~' in file name when using \"split\" option: %s", address);
+        return false;
+    }
+
+    if (split) {
+        const char *next = static_cast<const char *>(marker) + 1;
+
+        if (std::memchr(next, '~', static_cast<std::size_t>(path.begin + end - next)) != nullptr) {
+            error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "There can be only one timestamp label in file name: %s",
+                      address);
+            return false;
+        }
+    } else if (marker != nullptr) {
+        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+                  "\"split\" option must be used when file named contains timestamp marker '~': %s", address);
         return false;
     }
 
@@ -467,7 +483,7 @@ bool parseAddress(const char *address, char *&path, Options &options, Error &err
         return false;
     }
 
-    if (!checkFileName(Span{begin, end}, address, error) || !checkTimeFileName(Span{begin, end}, options, address, error)) {
+    if (!checkNames(Span{begin, end}, options, address, error)) {
         return false;
     }
 
@@ -524,34 +540,9 @@ void writeToSink(void *sink, const unsigned char *data, std::size_t size) {
     static_cast<FileSink *>(sink)->write(data, size);
 }
 
-// Whether a character ends a directory in a path, as Path.getFileName() of the JDK splits it.
-bool isPathSeparator(char c) {
-#ifdef _WIN32
-    return c == '/' || c == '\\' || c == ':';
-#else
-    return c == '/';
-#endif
-}
-
-// A zip entry is named after the file (Path.getFileName()) without a lower-case ".zip" only (stripExtension).
+// A zip entry is named after the file (zipEntryNameOf()).
 void nameZipEntry(CompressionSettings &settings, const char *path) {
-    static constexpr char ZIP_EXTENSION[] = ".zip";
-    constexpr std::size_t EXTENSION_SIZE = sizeof(ZIP_EXTENSION) - 1;
-    const std::size_t pathSize = std::strlen(path);
-    std::size_t name = pathSize;
-
-    while (name > 0 && !isPathSeparator(path[name - 1])) {
-        name--;
-    }
-
-    std::size_t size = pathSize - name;
-
-    if (size >= EXTENSION_SIZE && std::memcmp(path + pathSize - EXTENSION_SIZE, ZIP_EXTENSION, EXTENSION_SIZE) == 0) {
-        size -= EXTENSION_SIZE;
-    }
-
-    settings.entryName = path + name;
-    settings.entryNameSize = size;
+    zipEntryNameOf(path, settings.entryName, settings.entryNameSize);
 }
 
 // The compression of the tape as FileWriterImpl takes it (compressionKindOf()), at the level of the option. A zip entry
@@ -571,24 +562,6 @@ CompressionSettings compressionOf(const char *path, const Options &options, std:
     return settings;
 }
 
-// The time file of a tape (FileUtils.getTimeFilePath): the name of the tape with ".time" in place of the extension of
-// the data file, before the container extension; allocated with malloc, nullptr when out of memory.
-char *timeFilePathOf(const char *path, Compression kind) {
-    static constexpr char TIME_EXTENSION[] = ".time";
-    constexpr std::size_t TIME_EXTENSION_SIZE = sizeof(TIME_EXTENSION) - 1;
-    const Span file{path, std::strlen(path)};
-    const TimeFileEnds ends = timeFileEndsOf(file, kind);
-    const std::size_t base = file.size - ends.container - ends.extension;
-    auto *timePath = static_cast<char *>(std::malloc(base + TIME_EXTENSION_SIZE + ends.container + 1));
-
-    if (timePath != nullptr) {
-        std::memcpy(timePath, path, base);
-        std::memcpy(timePath + base, TIME_EXTENSION, TIME_EXTENSION_SIZE);
-        std::memcpy(timePath + base + TIME_EXTENSION_SIZE, path + file.size - ends.container, ends.container + 1);
-    }
-
-    return timePath;
-}
 
 } // namespace
 
@@ -736,16 +709,49 @@ bool Writer::init(const char *path, const Options &options, const WriterConfig &
     sinkConfig.allocator = config.reallocate;
     sinkConfig.compression = compressionOf(path, options_, clock_);
     sinkConfig.syncFlushMillis = config.syncFlushMillis;
+    sinkConfig.split = options_.split;
+    sinkConfig.storageTime = options_.storageTime;
+    sinkConfig.storageSize = options_.storageSize;
+    sinkConfig.wallClock = clock_;
+    sinkConfig.idleClock = config.idleClock;
+    sinkConfig.idleCheckMillis = config.idleCheckMillis;
+    sinkConfig.moveByCopy = config.moveByCopy;
 
-    // The time file of time=long and time=text: compressed as the tape, a zip entry named after it and dated as the one
-    // of the tape. Its path lives until the sink is open (the compressor copies the entry name).
+    // tmpDir points into the address: a copy that lives until the sink is open (the sink copies it). An empty one is
+    // none (FileWriterImpl trims it).
     struct FreeOnExit {
         char *memory;
 
         ~FreeOnExit() {
             std::free(memory);
         }
-    } timePath{nullptr};
+    } tmpDir{nullptr};
+
+    if (options_.tmpDirSize != 0) {
+        tmpDir.memory = static_cast<char *>(std::malloc(options_.tmpDirSize + 1));
+
+        if (tmpDir.memory == nullptr) {
+            error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the name of tmpDir");
+            return false;
+        }
+
+        std::memcpy(tmpDir.memory, options_.tmpDir, options_.tmpDirSize);
+        tmpDir.memory[options_.tmpDirSize] = '\0';
+        sinkConfig.tmpDir = tmpDir.memory;
+    }
+
+    options_.tmpDir = nullptr;
+    options_.tmpDirSize = 0;
+
+    // A split tape starts between batches: its first record enters the batch.
+    if (options_.split != 0) {
+        state_ = State::OUTSIDE_BATCH;
+    }
+
+    // The time file of time=long and time=text: compressed as the tape, a zip entry named after it and dated as the one
+    // of the tape. Its path lives until the sink is open (the compressor copies the entry name). A split tape names its
+    // time files by those of the tape: the path only says that they exist.
+    FreeOnExit timePath{nullptr};
 
     if (usesTimeFile(time_)) {
         timePath.memory = timeFilePathOf(path, sinkConfig.compression.kind);
@@ -774,6 +780,13 @@ bool Writer::init(const char *path, const Options &options, const WriterConfig &
         encoderConfig.output = Output{&sink_, &writeToSink};
         encoderConfig.clock = clock_;
         encoderConfig.timeMarks = sink_.timeMarks();
+
+        if (options_.split != 0) {
+            encoderConfig.split = options_.split;
+            encoderConfig.files = sink_.splitCalls();
+            sinkConfig.idleCloseContext = this;
+            sinkConfig.idleClose = &Writer::idleCloseEncoder;
+        }
 
         if (!encoder_.init(encoderConfig, error)) {
             return false;
@@ -810,6 +823,11 @@ bool Writer::init(const char *path, const Options &options, const WriterConfig &
     encoderConfig.output = sink_.formattedOutput();
     encoderConfig.reallocate = config.reallocate;
     encoderConfig.timeMarks = sink_.formattedTimeMarks();
+
+    if (options_.split != 0) {
+        encoderConfig.split = options_.split;
+        encoderConfig.files = sink_.textSplitCalls();
+    }
 
     if (!textEncoder_.init(encoderConfig, error)) {
         return false;
@@ -859,6 +877,11 @@ void Writer::leaveRecord(State state) {
     state_ = state;
     next_ = NO_FIELD;
     direct_ = false;
+}
+
+void Writer::idleCloseEncoder(void *self) {
+    // On the file thread, while the caller waits in FileSink::enterBatch() (or has not left the batch).
+    static_cast<Writer *>(self)->encoder_.idleClose();
 }
 
 bool Writer::checkIo() {
@@ -919,6 +942,11 @@ int32_t Writer::close() {
     }
 
     const bool discarded = state_ == State::IN_RECORD;
+
+    // A split tape: the close takes the side of the caller from the idle close of the file thread.
+    if (options_.split != 0 && sink_.isOpen()) {
+        sink_.enterBatch();
+    }
 
     // A writer whose open failed (release() closes it) has no sink to finish: its buffers do not exist.
     if (sink_.isOpen() && checkIo()) {
@@ -1079,6 +1107,12 @@ int32_t Writer::beginRecordSlow(int32_t record, const char *symbol, int32_t symb
                                 int64_t timeMillis) {
     if (const int32_t result = checkCall("begin a record", false); result != DXFG_EXECUTE_SUCCESSFULLY) {
         return result;
+    }
+
+    if (state_ == State::OUTSIDE_BATCH) {
+        // A split tape: the batch takes the side of the caller from the idle close of the file thread.
+        sink_.enterBatch();
+        state_ = State::IDLE;
     }
 
     if (record < 0 || record >= scheme::RECORD_COUNT) {
@@ -1536,6 +1570,11 @@ int32_t Writer::endBatch() {
         return result;
     }
 
+    if (state_ == State::OUTSIDE_BATCH) {
+        // A split tape between batches: nothing to end.
+        return DXFG_EXECUTE_SUCCESSFULLY;
+    }
+
     if (binary_) {
         encoder_.endBatch();
     } else if (batchHasRecords_) {
@@ -1547,7 +1586,17 @@ int32_t Writer::endBatch() {
 
     sink_.endBatch();
 
-    return checkIo() ? DXFG_EXECUTE_SUCCESSFULLY : DXFG_EXECUTE_FAIL;
+    if (!checkIo()) {
+        return DXFG_EXECUTE_FAIL;
+    }
+
+    if (options_.split != 0) {
+        // The file thread may close an idle file until the next batch.
+        sink_.leaveBatch();
+        state_ = State::OUTSIDE_BATCH;
+    }
+
+    return DXFG_EXECUTE_SUCCESSFULLY;
 }
 
 int32_t Writer::setValueSlow(int32_t field, const dxfg_v4_tape_value_t &value) {

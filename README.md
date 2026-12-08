@@ -504,7 +504,7 @@ and the tool `record` of the SDK for a subscription:
 `DxfgClient qds record demo.dxfeed.com:7300 TimeAndSale AAPL -c stream -t tape.qds --stop-after 1m`. Both write on the
 reading thread of the connection, so a tape that falls behind makes the source wait. `connect -t` writes from the
 buffer of its endpoint and drops the oldest records when the buffer is full. `record` writes with the tape writer of
-the SDK (`.gz` and `.zip` files too, no split files, not on iOS). The source must not drop records either: a `STREAM_PUBLISHER`
+the SDK (`.gz`, `.zip` and split files too, not on iOS). The source must not drop records either: a `STREAM_PUBLISHER`
 endpoint, a tape, or a feed server with room for a slow client. Ctrl+C or SIGTERM stops `record` cleanly: the tape is
 drained and closed, and the exit code is 0; a second one ends the process at once. The clone form
 `DxfgClient qds record <address> :7701 -t tape.qds` records the subscription of the peers that connect to `:7701` and

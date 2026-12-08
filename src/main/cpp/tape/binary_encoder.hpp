@@ -116,6 +116,30 @@ constexpr std::int32_t virtualFieldCountOf(TapeTime time) {
     return time == TapeTime::FIELD ? 2 : 0;
 }
 
+/// The files of a split tape as the encoders turn them (FileWriterImpl.reopenFiles and closeCurrentFiles): a file
+/// opens before its header and closes after its footer.
+struct SplitFileCalls {
+    void *context = nullptr;
+    /// A new file, named by a time (TimestampedFilenameFilter.getPathForTime); the clock dates the entry of a zip file.
+    void (*open)(void *context, std::int64_t nameTime, std::int64_t clockMillis) = nullptr;
+    /// The end of the file, after its footer.
+    void (*close)(void *context) = nullptr;
+};
+
+/// FileWriterImpl.reopenFilesIfNeeded: the end of the period of a split tape that holds a time, with the long
+/// arithmetic of Java (it wraps around).
+inline std::int64_t nextSplitTimeOf(std::int64_t time, std::int64_t split) {
+    return static_cast<std::int64_t>((static_cast<std::uint64_t>(time / split) + 1) * static_cast<std::uint64_t>(split));
+}
+
+/// The time that names the file of a split tape opened at a time: the time itself for the first file (and the first
+/// one after an idle close), else the start of its period (FileWriterImpl.reopenFilesIfNeeded).
+inline std::int64_t splitNameTimeOf(std::int64_t time, std::int64_t split, bool first) {
+    return first ? time
+                 : static_cast<std::int64_t>(static_cast<std::uint64_t>(nextSplitTimeOf(time, split)) -
+                                             static_cast<std::uint64_t>(split));
+}
+
 /// The binary QTP format of a QD tape, byte for byte as QD's FileWriterImpl with BinaryQTPComposer writes it: the
 /// header (DESCRIBE_PROTOCOL) in front of the first message, DESCRIBE_RECORDS before the first record of each record,
 /// data messages (RAW_DATA, or the data type of saveAs) ended at the end of a batch or before a record once 8000 bytes
@@ -136,6 +160,9 @@ class BinaryEncoder {
         std::int64_t (*clock)() = nullptr;
         /// The time marks of time=long and time=text.
         TimeMarks timeMarks;
+        /// The period of the files of a split tape in milliseconds, 0 for a tape of one file, and its files.
+        std::int64_t split = 0;
+        SplitFileCalls files;
     };
 
     BinaryEncoder() = default;
@@ -161,6 +188,11 @@ class BinaryEncoder {
     /// The end of the tape: the batch ends and the footer follows the header.
     void finish();
 
+    /// The idle close of a split tape between batches (FileWriterImpl.FlushThread): the footer and the end of the file.
+    /// Unlike QD, the next file starts a new session (its records described again and the time repeated), as each
+    /// file after a crossing does.
+    void idleClose();
+
     /// The number of the fields of a record in the tape: the virtual time fields of time=field and its own fields.
     std::int32_t virtualFieldCount() const {
         return virtualFieldCountOf(config_.time);
@@ -178,6 +210,8 @@ class BinaryEncoder {
     void writeData();
     void writeHeader();
     void updateCurTime();
+    void resetSession();
+    void writeFooter(bool closeFile);
     void putDescription(const scheme::Record &record);
     void put(const unsigned char *data, std::size_t size);
 
@@ -218,6 +252,8 @@ class BinaryEncoder {
     std::int64_t curTime_ = 0;
     std::int64_t lastTime_ = 0;
     std::int64_t lastPayloadTimeSequence_ = 0;
+    // FileWriterImpl.nextSplitTime: 0 for a split tape before its first file, Long.MAX_VALUE for a tape of one file.
+    std::int64_t nextSplitTime_ = INT64_MAX;
     // The bytes put to the output, and their number at the start of the data of the next writeData() (the position
     // of FileWriterImpl, whose time mark it writes).
     std::uint64_t written_ = 0;

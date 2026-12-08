@@ -71,6 +71,7 @@ bool BinaryEncoder::init(const Config &config, Error &error) {
     embeddedTime_ = config.time == TapeTime::MESSAGE || config.time == TapeTime::FIELD;
     slipMessageOnTime_ = config.time == TapeTime::MESSAGE || usesTimeFile(config.time);
     timeFile_ = usesTimeFile(config.time);
+    nextSplitTime_ = config.split != 0 ? 0 : INT64_MAX;
     described_ = static_cast<unsigned char *>(std::calloc(static_cast<std::size_t>(scheme::RECORD_COUNT), 1));
 
     if (described_ == nullptr || !reserve(INITIAL_CAPACITY)) {
@@ -204,7 +205,8 @@ void BinaryEncoder::placeRecord(std::int32_t record, std::int64_t eventTimeSeque
     if (eventTimeSequence != 0 && lastIncomingTime_ != lastEventTimeMillis_) {
         lastIncomingTime_ = lastEventTimeMillis_;
 
-        if (slipMessageOnTime_ && curTime_ != lastIncomingTime_) {
+        // A new file of a split tape, or a new time in its own message.
+        if (lastIncomingTime_ >= nextSplitTime_ || (slipMessageOnTime_ && curTime_ != lastIncomingTime_)) {
             endMessage();
             writeData();
             updateCurTime();
@@ -302,8 +304,18 @@ void BinaryEncoder::writeData() {
 
     composed_ = false;
 
+    // reopenFilesIfNeeded: the first file (or the first one after an idle close), or a new file of a split tape
+    // when the time has reached its next period; updateCurTime() has closed the old one then and the header opened
+    // the new one.
     if (!opened_) {
         opened_ = true;
+        lastTime_ = 0;
+
+        if (config_.split != 0) {
+            nextSplitTime_ = nextSplitTimeOf(curTime_, config_.split);
+        }
+    } else if (config_.split != 0 && curTime_ >= nextSplitTime_) {
+        nextSplitTime_ = nextSplitTimeOf(curTime_, config_.split);
         lastTime_ = 0;
     }
 
@@ -317,7 +329,13 @@ void BinaryEncoder::writeData() {
 
 void BinaryEncoder::writeHeader() {
     // FileWriterImpl.writeHeader: DESCRIBE_PROTOCOL with the properties type, version, opt and time (none for
-    // time=none), saveAs to send (FileWriterImpl adds it as the only one) and nothing to receive.
+    // time=none), saveAs to send (FileWriterImpl adds it as the only one) and nothing to receive. A split tape opens
+    // its next file first (reopenFiles), whose positions start at 0.
+    if (config_.split != 0) {
+        config_.files.open(config_.files.context, splitNameTimeOf(curTime_, config_.split, !opened_), config_.clock());
+        written_ = 0;
+    }
+
     unsigned char payload[512];
     unsigned char *p = payload;
     *p++ = DESCRIBE_PROTOCOL;
@@ -361,6 +379,10 @@ void BinaryEncoder::updateCurTime() {
         curTime_ = config_.clock();
     }
 
+    if (config_.split != 0 && curTime_ >= nextSplitTime_) {
+        resetSession();
+    }
+
     if (embeddedTime_ && curTime_ != lastTime_) {
         lastPayloadTimeSequence_ = enc::timeSequenceOfMillis(curTime_);
 
@@ -387,13 +409,39 @@ void BinaryEncoder::endBatch() {
     inBatch_ = false;
 }
 
-void BinaryEncoder::finish() {
-    endBatch();
+void BinaryEncoder::resetSession() {
+    // AbstractQTPComposer.resetSession at a new period of a split tape: the records are described again, in the next
+    // file. The current file ends here: QD writes its footer at the next writeData (reopenFiles), but takes the bytes
+    // composed after this point for the new file first, so the old file gets nothing more.
+    std::memset(described_, 0, static_cast<std::size_t>(scheme::RECORD_COUNT));
+    writeFooter(true);
+}
 
-    if (headerWritten_) {
-        const unsigned char footer = 0; // composeEmptyHeartbeat
-        put(&footer, 1);
+void BinaryEncoder::writeFooter(bool closeFile) {
+    if (!headerWritten_) {
+        return;
     }
+
+    const unsigned char footer = 0; // composeEmptyHeartbeat
+    put(&footer, 1);
+
+    if (closeFile) {
+        headerWritten_ = false;
+        config_.files.close(config_.files.context);
+    }
+}
+
+void BinaryEncoder::finish() {
+    // The sink closes the last file.
+    endBatch();
+    writeFooter(false);
+}
+
+void BinaryEncoder::idleClose() {
+    // The session ends with the file; the next record opens a new one, named by its own time.
+    resetSession();
+    opened_ = false;
+    lastTime_ = 0;
 }
 
 } // namespace dxfg::tape

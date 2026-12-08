@@ -31,6 +31,10 @@ class File {
     /// Creates the file or truncates an existing one; the path is UTF-8 (a wide path on Windows).
     bool create(const char *path, Error &error);
 
+    /// Creates a file that does not exist yet; false with exists set when it does (and no error), else false with the
+    /// error.
+    bool createNew(const char *path, bool &exists, Error &error);
+
     /// Writes all the bytes, retrying short writes and interrupted calls.
     bool write(const void *data, std::size_t size, Error &error);
 
@@ -164,6 +168,36 @@ std::int64_t monotonicMillis();
 /// The probe build only (file_sink.cpp): a clock that only goes forward, in nanoseconds.
 std::int64_t monotonicNanos();
 #endif
+
+/// Moves a file to a path, replacing a file there: a rename, or a copy and a delete when the paths are on different
+/// volumes (FileUtils.tryAtomicFileMove of QD falls back to a move by copy); byCopy takes the copy at once (the seam of
+/// the tests).
+bool moveFile(const char *from, const char *to, bool byCopy, Error &error);
+
+/// Deletes a file; false when it cannot.
+bool deleteFile(const char *path);
+
+/// The size of a file in bytes, 0 when it does not exist or cannot be read (File.length()).
+std::int64_t fileSize(const char *path);
+
+/// Whether a file (or a directory) exists at a path.
+bool fileExists(const char *path);
+
+/// Whether a path is a directory.
+bool isDirectory(const char *path);
+
+/// Creates a directory with its parents; an existing directory is fine (Files.createDirectories).
+bool createDirectories(const char *path, Error &error);
+
+/// Calls visit with the name (UTF-8) of each entry of a directory but "." and ".."; false with the error when the
+/// directory cannot be read.
+bool listDirectory(const char *path, void (*visit)(void *context, const char *name), void *context, Error &error);
+
+/// 64 bits that differ from call to call and from process to process: the names of the temporary files.
+std::uint64_t randomBits();
+
+/// The number of days from 1970-01-01 to a date of the proleptic Gregorian calendar.
+std::int64_t daysFromCivil(std::int64_t year, std::int64_t month, std::int64_t day);
 
 /// Reads the local time zone of the C runtime anew (tzset: the variable TZ, else the zone of the system).
 void loadTimeZone();

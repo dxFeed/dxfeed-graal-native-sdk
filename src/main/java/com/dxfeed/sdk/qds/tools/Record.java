@@ -56,7 +56,8 @@ import java.util.Set;
                 + "buffer of the endpoint sits between the connection and the tape: the records are written as they "
                 + "are read, and when the tape cannot keep up, the reading waits (the source sees a slow consumer). "
                 + "The tape writer of the library writes the tape: binary or text, compressed (.gz, .zip or the "
-                + "option compression), without split files. Use -c stream to record every event of a stream (the default ticker collector "
+                + "option compression), in one file or split into files by time (the option split and the "
+                + "timestamp marker ~ in the file name). Use -c stream to record every event of a stream (the default ticker collector "
                 + "subscribes with the ticker contract, which the source conflates). With a subscription address "
                 + "instead of records and symbols, it records the union of the subscription of the peers that "
                 + "connect there and follows its changes; the peers get no data. Ctrl+C or SIGTERM stops it: the "
@@ -84,8 +85,10 @@ public class Record extends AbstractTool {
     private final OptionString tape = new OptionString('t', "tape", "<file>[<opts>]",
             "Tape file to write (required): its options are format (binary or text), time (message, none, "
                     + "field, long or text: the last two write a .time file), saveAs (a QD message type, raw_data by "
-                    + "default), opt (hs or empty) and compression (none, gzip or zip, optionally [level=N]; by "
-                    + "default the extension .gz or .zip tells it). See "
+                    + "default), opt (hs or empty), compression (none, gzip or zip, optionally [level=N]; by "
+                    + "default the extension .gz or .zip tells it), split (a time period: a file for each, named by "
+                    + "its time in place of ~ in the file name), tmpDir (the directory of the open files), "
+                    + "storageTime and storageSize (how much of a split tape to keep). See "
                     + "@link{tape} for their meaning.");
     private final OptionString stopAfter = new OptionString('\0', "stop-after", "<time-period>",
             "Stop after the specified time period (e.g. 30s, 10m), drain and close the tape.");

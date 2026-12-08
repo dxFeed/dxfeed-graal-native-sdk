@@ -65,6 +65,10 @@ class TextEncoder {
         Reallocate reallocate = nullptr;
         /// The time marks of time=long and time=text, at positions in bytes of the text.
         TimeMarks timeMarks;
+        /// The period of the files of a split tape in milliseconds, 0 for a tape of one file, and its files (called on
+        /// the thread of the encoder).
+        std::int64_t split = 0;
+        SplitFileCalls files;
     };
 
     TextEncoder() = default;
@@ -94,6 +98,9 @@ class TextEncoder {
     /// The end of the tape: the batch ends and the footer follows the header.
     void finish();
 
+    /// The idle close of a split tape between batches, as BinaryEncoder::idleClose().
+    void idleClose();
+
   private:
     bool reserve(std::size_t capacity) {
         return capacity <= capacity_ || grow(capacity);
@@ -107,6 +114,8 @@ class TextEncoder {
     void writeData();
     void writeHeader();
     void updateCurTime();
+    void resetSession();
+    void writeFooter(bool closeFile);
     void writeln();
     void put(const char *data, std::size_t size);
     char *putField(char *p, std::int64_t value, const unsigned char *&strings, unsigned op);
@@ -160,6 +169,8 @@ class TextEncoder {
     std::int64_t lastTime_ = 0;
     std::int64_t lastPayloadTimeSequence_ = 0;
     std::int64_t clock_ = 0;
+    // FileWriterImpl.nextSplitTime, as in BinaryEncoder.
+    std::int64_t nextSplitTime_ = INT64_MAX;
     // The bytes put to the output, and their number at the start of the data of the next writeData() (the position
     // of FileWriterImpl, whose time mark it writes).
     std::uint64_t written_ = 0;

@@ -294,3 +294,37 @@ repeat 900 R Quote IBM 0x40 1796040001123 BidSize={i}
 B
 records 1 0x45 1796040002000
 B
+
+# split=<period> (FileWriterImpl with a TimestampedFilenameFilter): the timestamp marker '~' of the file name becomes
+# the time of the file as TimeFormat.DEFAULT.withTimeZone() (yyyyMMdd-HHmmss+hhmm, here in GMT-03:30). The first file
+# opens with the first data and is named by its time; a record time at or after the next multiple of the period (from
+# the epoch) ends the message, and the next data opens a new file named by that multiple: the footer ends the old file,
+# the new one gets the header, the records described again and the time again. Names are at least a second apart.
+# storageSize=1 keeps the newest file only (with its time file), deleting the older ones as each file closes.
+tape split-size:split=1h,time=long,storageSize=1 file=split-size-~.qds split-message:split=1h file=split-message-~.qds split-field:split=1h,time=field file=split-field-~.qds split-none:split=1h,time=none file=split-none-~.qds split-text:format=text,split=1h,time=text file=split-text-~.qds split-long-gz:split=1h,time=long file=split-long-gz-~.qds.gz split-text-field:format=text,split=1h file=split-text-field-~.txt split-message-zip:split=1h file=split-message-zip-~.qds.zip
+R Quote AAPL 0 1796041800000 BidPrice=5
+R Trade AAPL 0 1796041800000 Time=1796041800 Price=15025 Size=300
+R Quote IBM 0 1796041801000 BidPrice=6
+B
+R Quote AAPL 0 1796043599999 BidPrice=7
+R Quote AAPL 0 1796043600000 BidPrice=8
+R Quote MSFT 0 1796043600500 BidPrice=9
+R Trade AAPL 0 1796043600500 Time=1796043600 Price=15026 Size=100
+B
+R Quote IBM 0 1796043601000 BidPrice=10
+B
+R Quote AAPL 0 1796050805000 BidPrice=11
+R Quote IBM 0 1796047200000 BidPrice=12
+B
+R Quote MSFT 0 1796054400000 BidPrice=13
+R Quote MSFT 0 1796054400001 BidPrice=14
+B
+
+# A period shorter than a second: the files are named at least a second apart, ahead of their times.
+tape split-500ms:split=0.5s file=split-500ms-~.qds split-500ms-text:format=text,split=0.5,time=text file=split-500ms-text-~.txt
+R Quote AAPL 0 1796040000100 BidPrice=1
+R Quote AAPL 0 1796040000600 BidPrice=2
+R Quote AAPL 0 1796040001100 BidPrice=3
+B
+R Quote AAPL 0 1796040001700 BidPrice=4
+B

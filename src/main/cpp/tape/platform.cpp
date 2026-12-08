@@ -5,7 +5,9 @@
 
 #include "dxfg_v4_tape.h"
 
+#include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <ctime>
 
 #ifdef _WIN32
@@ -18,8 +20,9 @@
 #    include <windows.h>
 #else
 #    include <cerrno>
-#    include <cstring>
+#    include <dirent.h>
 #    include <fcntl.h>
+#    include <sys/stat.h>
 #    include <unistd.h>
 #endif
 
@@ -64,6 +67,58 @@ void setSystemError(Error &error, const char *what, const char *path, DWORD code
     }
 }
 
+// A path as UTF-16 for the W functions, allocated with malloc; text is nullptr (with the error) when the path is not
+// valid UTF-8 or there is no memory.
+struct WidePath {
+    wchar_t *text = nullptr;
+
+    WidePath(const char *path, Error &error) {
+        const int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, nullptr, 0);
+
+        if (length <= 0) {
+            error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The file name is not valid UTF-8: %s", path);
+            return;
+        }
+
+        text = static_cast<wchar_t *>(std::malloc(sizeof(wchar_t) * static_cast<std::size_t>(length)));
+
+        if (text == nullptr) {
+            error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the file name %s", path);
+            return;
+        }
+
+        MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, text, length);
+    }
+
+    WidePath(const WidePath &) = delete;
+    WidePath &operator=(const WidePath &) = delete;
+
+    ~WidePath() {
+        std::free(text);
+    }
+};
+
+// Opens a file for writing as CreateFileW does by its disposition; INVALID_HANDLE_VALUE with the code of the error.
+HANDLE openForWriting(const char *path, DWORD disposition, DWORD &code, Error &error) {
+    const WidePath widePath(path, error);
+
+    if (widePath.text == nullptr) {
+        code = ERROR_SUCCESS; // the error is set
+        return INVALID_HANDLE_VALUE;
+    }
+
+    const HANDLE handle =
+        CreateFileW(widePath.text, GENERIC_WRITE, FILE_SHARE_READ, nullptr, disposition, FILE_ATTRIBUTE_NORMAL, nullptr);
+    code = GetLastError();
+    return handle;
+}
+
+DWORD attributesOf(const char *path) {
+    Error ignored;
+    const WidePath widePath(path, ignored);
+    return widePath.text != nullptr ? GetFileAttributesW(widePath.text) : INVALID_FILE_ATTRIBUTES;
+}
+
 } // namespace
 
 File::~File() {
@@ -73,28 +128,31 @@ File::~File() {
 }
 
 bool File::create(const char *path, Error &error) {
-    const int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, nullptr, 0);
-
-    if (length <= 0) {
-        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The file name is not valid UTF-8: %s", path);
-        return false;
-    }
-
-    auto *widePath = static_cast<wchar_t *>(std::malloc(sizeof(wchar_t) * static_cast<std::size_t>(length)));
-
-    if (widePath == nullptr) {
-        error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the file name %s", path);
-        return false;
-    }
-
-    MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, widePath, length);
-    const HANDLE handle = CreateFileW(widePath, GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS,
-                                      FILE_ATTRIBUTE_NORMAL, nullptr);
-    const DWORD code = GetLastError();
-    std::free(widePath);
+    DWORD code = ERROR_SUCCESS;
+    const HANDLE handle = openForWriting(path, CREATE_ALWAYS, code, error);
 
     if (handle == INVALID_HANDLE_VALUE) {
-        setSystemError(error, "Cannot create the file", path, code);
+        if (code != ERROR_SUCCESS) {
+            setSystemError(error, "Cannot create the file", path, code);
+        }
+
+        return false;
+    }
+
+    handle_ = reinterpret_cast<std::intptr_t>(handle);
+    return true;
+}
+
+bool File::createNew(const char *path, bool &exists, Error &error) {
+    DWORD code = ERROR_SUCCESS;
+    const HANDLE handle = openForWriting(path, CREATE_NEW, code, error);
+    exists = handle == INVALID_HANDLE_VALUE && (code == ERROR_FILE_EXISTS || code == ERROR_ALREADY_EXISTS);
+
+    if (handle == INVALID_HANDLE_VALUE) {
+        if (code != ERROR_SUCCESS && !exists) {
+            setSystemError(error, "Cannot create the file", path, code);
+        }
+
         return false;
     }
 
@@ -225,6 +283,172 @@ std::int64_t monotonicNanos() {
     return counter.QuadPart / f * 1000000000 + counter.QuadPart % f * 1000000000 / f;
 }
 #endif
+
+bool moveFile(const char *from, const char *to, bool byCopy, Error &error) {
+    const WidePath wideFrom(from, error);
+    const WidePath wideTo(to, error);
+
+    if (wideFrom.text == nullptr || wideTo.text == nullptr) {
+        return false;
+    }
+
+    char paths[Error::MESSAGE_SIZE];
+    std::snprintf(paths, sizeof(paths), "%s to %s", from, to);
+
+    if (!byCopy) {
+        if (MoveFileExW(wideFrom.text, wideTo.text, MOVEFILE_REPLACE_EXISTING)) {
+            return true;
+        }
+
+        const DWORD code = GetLastError();
+
+        if (code != ERROR_NOT_SAME_DEVICE) {
+            setSystemError(error, "Cannot move the file", paths, code);
+            return false;
+        }
+    }
+
+    // Another volume: a copy, then the source is deleted.
+    if (!CopyFileW(wideFrom.text, wideTo.text, FALSE)) {
+        setSystemError(error, "Cannot copy the file", paths, GetLastError());
+        return false;
+    }
+
+    if (!DeleteFileW(wideFrom.text)) {
+        setSystemError(error, "Cannot delete the moved file", from, GetLastError());
+        return false;
+    }
+
+    return true;
+}
+
+bool deleteFile(const char *path) {
+    Error ignored;
+    const WidePath widePath(path, ignored);
+    return widePath.text != nullptr && DeleteFileW(widePath.text) != 0;
+}
+
+std::int64_t fileSize(const char *path) {
+    Error ignored;
+    const WidePath widePath(path, ignored);
+    WIN32_FILE_ATTRIBUTE_DATA data;
+
+    if (widePath.text == nullptr || !GetFileAttributesExW(widePath.text, GetFileExInfoStandard, &data)) {
+        return 0;
+    }
+
+    return static_cast<std::int64_t>(static_cast<std::uint64_t>(data.nFileSizeHigh) << 32 | data.nFileSizeLow);
+}
+
+bool fileExists(const char *path) {
+    return attributesOf(path) != INVALID_FILE_ATTRIBUTES;
+}
+
+bool isDirectory(const char *path) {
+    const DWORD attributes = attributesOf(path);
+    return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+}
+
+namespace {
+
+// Creates one directory.
+bool makeDirectory(const char *path, Error &error) {
+    const WidePath widePath(path, error);
+
+    if (widePath.text == nullptr) {
+        return false;
+    }
+
+    if (CreateDirectoryW(widePath.text, nullptr)) {
+        return true;
+    }
+
+    setSystemError(error, "Cannot create the directory", path, GetLastError());
+    return false;
+}
+
+bool isSeparator(char c) {
+    return c == '/' || c == '\\';
+}
+
+} // namespace
+
+bool listDirectory(const char *path, void (*visit)(void *context, const char *name), void *context, Error &error) {
+    // The pattern: the directory and "\*".
+    const std::size_t size = std::strlen(path);
+    auto *pattern = static_cast<char *>(std::malloc(size + 3));
+
+    if (pattern == nullptr) {
+        error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory to list the directory %s", path);
+        return false;
+    }
+
+    std::memcpy(pattern, path, size);
+    std::size_t end = size;
+
+    if (end == 0 || (pattern[end - 1] != '\\' && pattern[end - 1] != '/' && pattern[end - 1] != ':')) {
+        pattern[end++] = '\\';
+    }
+
+    pattern[end++] = '*';
+    pattern[end] = '\0';
+    const WidePath widePattern(pattern, error);
+    std::free(pattern);
+
+    if (widePattern.text == nullptr) {
+        return false;
+    }
+
+    WIN32_FIND_DATAW found;
+    const HANDLE find = FindFirstFileExW(widePattern.text, FindExInfoBasic, &found, FindExSearchNameMatch, nullptr, 0);
+
+    if (find == INVALID_HANDLE_VALUE) {
+        const DWORD code = GetLastError();
+
+        if (code == ERROR_FILE_NOT_FOUND) {
+            return true; // no entries
+        }
+
+        setSystemError(error, "Cannot list the directory", path, code);
+        return false;
+    }
+
+    // A name has at most MAX_PATH UTF-16 units, each at most 3 bytes of UTF-8 (a surrogate pair takes 4 for 2).
+    char name[MAX_PATH * 3 + 1];
+
+    do {
+        const int length =
+            WideCharToMultiByte(CP_UTF8, 0, found.cFileName, -1, name, static_cast<int>(sizeof(name)), nullptr, nullptr);
+
+        if (length > 0 && std::strcmp(name, ".") != 0 && std::strcmp(name, "..") != 0) {
+            visit(context, name);
+        }
+    } while (FindNextFileW(find, &found));
+
+    const DWORD code = GetLastError();
+    FindClose(find);
+
+    if (code != ERROR_NO_MORE_FILES) {
+        setSystemError(error, "Cannot list the directory", path, code);
+        return false;
+    }
+
+    return true;
+}
+
+std::uint64_t randomBits() {
+    static volatile long long counter = 0;
+    LARGE_INTEGER ticks;
+    QueryPerformanceCounter(&ticks);
+    std::uint64_t bits = static_cast<std::uint64_t>(ticks.QuadPart) ^
+                         static_cast<std::uint64_t>(GetCurrentProcessId()) << 40 ^
+                         static_cast<std::uint64_t>(_InterlockedIncrement64(&counter)) * 0x9E3779B97F4A7C15ULL ^
+                         static_cast<std::uint64_t>(wallClockMillis()) << 20;
+    // SplitMix64: the bits of the inputs spread over the result.
+    bits = (bits ^ (bits >> 30)) * 0xBF58476D1CE4E5B9ULL;
+    bits = (bits ^ (bits >> 27)) * 0x94D049BB133111EBULL;
+    return bits ^ (bits >> 31);
+}
 
 #else
 
@@ -415,11 +639,234 @@ std::int64_t monotonicNanos() {
 }
 #endif
 
-#endif
+bool File::createNew(const char *path, bool &exists, Error &error) {
+    int fd;
+
+    do {
+        fd = ::open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0666);
+    } while (fd < 0 && errno == EINTR);
+
+    exists = fd < 0 && errno == EEXIST;
+
+    if (fd < 0) {
+        if (!exists) {
+            setSystemError(error, "Cannot create the file", path, errno);
+        }
+
+        return false;
+    }
+
+    handle_ = fd;
+    return true;
+}
 
 namespace {
 
-// The number of days from 1970-01-01 to a date of the proleptic Gregorian calendar.
+// Copies a file to a path (replacing a file there), then deletes it.
+bool moveByCopy(const char *from, const char *to, const char *paths, Error &error) {
+    constexpr std::size_t CHUNK = std::size_t{64} << 10;
+    auto *buffer = static_cast<unsigned char *>(std::malloc(CHUNK));
+
+    if (buffer == nullptr) {
+        error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory to copy the file %s", paths);
+        return false;
+    }
+
+    int source;
+
+    do {
+        source = ::open(from, O_RDONLY | O_CLOEXEC);
+    } while (source < 0 && errno == EINTR);
+
+    if (source < 0) {
+        setSystemError(error, "Cannot copy the file", paths, errno);
+        std::free(buffer);
+        return false;
+    }
+
+    File target;
+    bool copied = target.create(to, error);
+
+    while (copied) {
+        const ssize_t count = ::read(source, buffer, CHUNK);
+
+        if (count < 0 && errno == EINTR) {
+            continue;
+        }
+
+        if (count < 0) {
+            setSystemError(error, "Cannot copy the file", paths, errno);
+            copied = false;
+        } else if (count == 0) {
+            break;
+        } else {
+            copied = target.write(buffer, static_cast<std::size_t>(count), error);
+        }
+    }
+
+    ::close(source);
+    std::free(buffer);
+    Error closeError;
+
+    if (!target.close(closeError) && copied) {
+        error = closeError;
+        copied = false;
+    }
+
+    if (!copied) {
+        return false;
+    }
+
+    if (::unlink(from) != 0) {
+        setSystemError(error, "Cannot delete the moved file", from, errno);
+        return false;
+    }
+
+    return true;
+}
+
+// Creates one directory.
+bool makeDirectory(const char *path, Error &error) {
+    if (::mkdir(path, 0777) == 0) {
+        return true;
+    }
+
+    setSystemError(error, "Cannot create the directory", path, errno);
+    return false;
+}
+
+bool isSeparator(char c) {
+    return c == '/';
+}
+
+} // namespace
+
+bool moveFile(const char *from, const char *to, bool byCopy, Error &error) {
+    char paths[Error::MESSAGE_SIZE];
+    std::snprintf(paths, sizeof(paths), "%s to %s", from, to);
+
+    if (!byCopy) {
+        if (::rename(from, to) == 0) {
+            return true;
+        }
+
+        if (errno != EXDEV) {
+            setSystemError(error, "Cannot move the file", paths, errno);
+            return false;
+        }
+    }
+
+    // Another file system: a copy, then the source is deleted.
+    return moveByCopy(from, to, paths, error);
+}
+
+bool deleteFile(const char *path) {
+    return ::unlink(path) == 0;
+}
+
+std::int64_t fileSize(const char *path) {
+    struct stat status {};
+    return ::stat(path, &status) == 0 ? static_cast<std::int64_t>(status.st_size) : 0;
+}
+
+bool fileExists(const char *path) {
+    struct stat status {};
+    return ::stat(path, &status) == 0;
+}
+
+bool isDirectory(const char *path) {
+    struct stat status {};
+    return ::stat(path, &status) == 0 && S_ISDIR(status.st_mode);
+}
+
+bool listDirectory(const char *path, void (*visit)(void *context, const char *name), void *context, Error &error) {
+    DIR *directory = ::opendir(path);
+
+    if (directory == nullptr) {
+        setSystemError(error, "Cannot list the directory", path, errno);
+        return false;
+    }
+
+    for (;;) {
+        errno = 0;
+        const dirent *entry = ::readdir(directory);
+
+        if (entry == nullptr) {
+            break;
+        }
+
+        if (std::strcmp(entry->d_name, ".") != 0 && std::strcmp(entry->d_name, "..") != 0) {
+            visit(context, entry->d_name);
+        }
+    }
+
+    const int code = errno;
+    ::closedir(directory);
+
+    if (code != 0) {
+        setSystemError(error, "Cannot list the directory", path, code);
+        return false;
+    }
+
+    return true;
+}
+
+std::uint64_t randomBits() {
+    static std::uint64_t counter = 0;
+    timespec time{};
+    clock_gettime(CLOCK_MONOTONIC, &time);
+    std::uint64_t bits = static_cast<std::uint64_t>(time.tv_sec) * 1000000000 + static_cast<std::uint64_t>(time.tv_nsec);
+    bits ^= static_cast<std::uint64_t>(::getpid()) << 40;
+    bits ^= __atomic_add_fetch(&counter, 1, __ATOMIC_RELAXED) * 0x9E3779B97F4A7C15ULL;
+    bits ^= static_cast<std::uint64_t>(wallClockMillis()) << 20;
+    // SplitMix64: the bits of the inputs spread over the result.
+    bits = (bits ^ (bits >> 30)) * 0xBF58476D1CE4E5B9ULL;
+    bits = (bits ^ (bits >> 27)) * 0x94D049BB133111EBULL;
+    return bits ^ (bits >> 31);
+}
+
+#endif
+
+bool createDirectories(const char *path, Error &error) {
+    if (isDirectory(path)) {
+        return true;
+    }
+
+    // Each parent from the root down, then the directory; a parent that cannot be created (a root, a share, or one
+    // that another thread creates meanwhile) fails it only when the directory is not there in the end.
+    const std::size_t size = std::strlen(path);
+    auto *prefix = static_cast<char *>(std::malloc(size + 1));
+
+    if (prefix == nullptr) {
+        error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the directory %s", path);
+        return false;
+    }
+
+    std::memcpy(prefix, path, size + 1);
+    Error last;
+
+    for (std::size_t i = 1; i < size; i++) {
+        if (isSeparator(path[i]) && !isSeparator(path[i - 1])) {
+            prefix[i] = '\0';
+
+            if (!isDirectory(prefix)) {
+                makeDirectory(prefix, last);
+            }
+
+            prefix[i] = path[i];
+        }
+    }
+
+    std::free(prefix);
+
+    if (makeDirectory(path, last) || isDirectory(path)) {
+        return true;
+    }
+
+    error = last;
+    return false;
+}
+
 std::int64_t daysFromCivil(std::int64_t year, std::int64_t month, std::int64_t day) {
     year -= month <= 2 ? 1 : 0;
     const std::int64_t era = (year >= 0 ? year : year - 399) / 400;
@@ -428,8 +875,6 @@ std::int64_t daysFromCivil(std::int64_t year, std::int64_t month, std::int64_t d
     const std::int64_t dayOfEra = yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear;
     return era * 146097 + dayOfEra - 719468;
 }
-
-} // namespace
 
 void loadTimeZone() {
 #ifdef _WIN32

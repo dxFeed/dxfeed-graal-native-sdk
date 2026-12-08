@@ -200,6 +200,13 @@ TEST_CASE("The tapes of the spec read back through the feed") {
             continue;
         }
 
+        // The retention of a split tape deletes the files of its older periods with their events: the bytes of the
+        // files it keeps are compared with the golden ones.
+        if (tape.options.find("storageSize") != std::string::npos ||
+            tape.options.find("storageTime") != std::string::npos) {
+            continue;
+        }
+
         // QD's reader takes the compression of a tape from its first bytes: the file keeps the name of the tape. The
         // directory of the tape holds the files that the writer writes for it (the time file of time=long too).
         const std::string directory = "TapeWriterGoldenTest-readback-" + tape.name;

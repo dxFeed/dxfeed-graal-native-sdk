@@ -7,6 +7,7 @@
 #include "compressor.hpp"
 #include "error.hpp"
 #include "platform.hpp"
+#include "tape_files.hpp"
 #include "text_encoder.hpp"
 #include "text_format.hpp"
 
@@ -41,13 +42,38 @@ struct SinkConfig {
     /// as QD flushes its compressed tapes.
     std::int64_t syncFlushMillis = 0;
     /// The time file of time=long and time=text (QD's ".time" file), nullptr for none: a line "<time>:<position>" for
-    /// each time mark, compressed as timeCompression says (the kind of the tape).
+    /// each time mark, compressed as timeCompression says (the kind of the tape). For a split tape only whether each
+    /// file has one, next to it.
     const char *timePath = nullptr;
     /// The time of the lines as text in the local time zone (time=text), else in milliseconds (time=long).
     bool timeText = false;
     CompressionSettings timeCompression;
     /// Called before each write to the time file (compressed or not), as fileHook.
     WriteHook timeFileHook;
+    /// A split tape: the period of its files in milliseconds, 0 for a tape of one file. The path of a split tape has
+    /// the timestamp marker '~'; no file opens at open(), each opens and closes at the calls of the encoder
+    /// (splitCalls() or textSplitCalls()), named by SplitFiles, compressed as compression and timeCompression say
+    /// (their kinds and levels; a zip entry is named after its file and dated at the open).
+    std::int64_t split = 0;
+    /// "tmpDir": the directory of the files while they are written, each moved to its place when it is closed;
+    /// nullptr for none.
+    const char *tmpDir = nullptr;
+    /// The retention of a split tape: storageTime in milliseconds and storageSize in bytes, UNLIMITED for none.
+    std::int64_t storageTime = UNLIMITED;
+    std::int64_t storageSize = UNLIMITED;
+    /// The clock of the retention (milliseconds since the epoch) and the clock of the idle close (one that only goes
+    /// forward), nullptr for those of the system.
+    std::int64_t (*wallClock)() = nullptr;
+    std::int64_t (*idleClock)() = nullptr;
+    /// How often the file thread of a split tape checks whether its file is idle, in milliseconds; 0 for a second
+    /// (FileConstants.MAX_BUFFER_TIME of QD).
+    std::int64_t idleCheckMillis = 0;
+    /// Moves the files from tmpDir by a copy and a delete, as between volumes (the seam of the tests).
+    bool moveByCopy = false;
+    /// The binary mode of a split tape: the idle close of the encoder (BinaryEncoder::idleClose(), whose footer goes to
+    /// write() and whose close to splitCalls()), called on the file thread while the caller is between batches.
+    void *idleCloseContext = nullptr;
+    void (*idleClose)(void *context) = nullptr;
 };
 
 /// The bytes of a tape on their way to its file: the caller fills one buffer while the file thread writes the other.
@@ -65,6 +91,13 @@ struct SinkConfig {
 /// bytes of the tape that they come with, through a Compressor of its own: the marks of the binary mode come from the
 /// caller with the buffers (timeMarks()), those of the text mode from the encoder on the file thread
 /// (formattedTimeMarks()).
+///
+/// A split tape has a file for each period of the times (SinkConfig::split): the encoder opens a file before its header
+/// and closes it after its footer (FileWriterImpl.reopenFiles). In the binary mode the calls go with the buffers to the
+/// file thread, in the text mode the encoder makes them on the file thread. The file thread closes a file that has
+/// been open for twice the period while the caller is between batches (enterBatch() and leaveBatch()), as QD's
+/// FlushThread: it takes the buffer of the caller and writes it, then ends the file through the encoder. A closed file
+/// moves from tmpDir to its place, and then the retention deletes the oldest files (FileWriterImpl.deleteOldFiles).
 class FileSink {
   public:
     /// The size of each of the two buffers by default.
@@ -93,6 +126,34 @@ class FileSink {
     /// The time marks of the encoder of the text mode, on the file thread.
     TimeMarks formattedTimeMarks() {
         return TimeMarks{this, &FileSink::putFormattedTimeMark};
+    }
+
+    /// The files of a split tape for the binary encoder, on the caller thread: an open goes with the next bytes (the
+    /// header), a close after the bytes before it (the footer), which it hands over.
+    SplitFileCalls splitCalls() {
+        return SplitFileCalls{this, &FileSink::markOpen, &FileSink::markClose};
+    }
+
+    /// The files of a split tape for the encoder of the text mode, on the file thread.
+    SplitFileCalls textSplitCalls() {
+        return SplitFileCalls{this, &FileSink::openFormatted, &FileSink::closeFormatted};
+    }
+
+    /// A split tape: the caller starts a batch (or the close), waiting while the file thread closes an idle file.
+    void enterBatch() {
+        const Lock lock(mutex_);
+
+        while (ownedByFileThread_) {
+            condition_.wait(mutex_);
+        }
+
+        callerBusy_ = true;
+    }
+
+    /// A split tape: the caller ends a batch; the file thread may close an idle file until the next enterBatch().
+    void leaveBatch() {
+        const Lock lock(mutex_);
+        callerBusy_ = false;
     }
 
     /// Copies the bytes into the buffers, handing each full buffer to the file thread; waits while the file thread
@@ -135,8 +196,9 @@ class FileSink {
     /// Copies the error of the file thread (after failed() returned true).
     void copyError(Error &error);
 
-    /// Hands the rest to the file thread, stops and joins it and closes the file. Returns false with the first error
-    /// of the file thread or of the close. Does nothing for a sink that is not open or already closed.
+    /// Hands the rest to the file thread, stops and joins it and closes the file (moved from tmpDir; then the
+    /// retention of a split tape runs once more, as FileWriterImpl.close). Returns false with the first error of the
+    /// file thread or of the close. Does nothing for a sink that is not open or already closed.
     bool close(Error &error);
 
   private:
@@ -146,6 +208,10 @@ class FileSink {
     static bool writeTimeFileOf(void *self, const unsigned char *data, std::size_t size, Error &error);
     static void putTimeMark(void *self, std::int64_t timeMillis, std::uint64_t position);
     static void putFormattedTimeMark(void *self, std::int64_t timeMillis, std::uint64_t position);
+    static void markOpen(void *self, std::int64_t nameTime, std::int64_t clockMillis);
+    static void markClose(void *self);
+    static void openFormatted(void *self, std::int64_t nameTime, std::int64_t clockMillis);
+    static void closeFormatted(void *self);
 
     // A time mark of the binary mode on its way to the file thread.
     struct TimeMark {
@@ -153,7 +219,28 @@ class FileSink {
         std::uint64_t position;
     };
 
+    // The opening and the closing of the files that go with a buffer of the binary mode of a split tape: the open
+    // before its bytes, the close after them.
+    struct FileOps {
+        bool open = false;
+        bool close = false;
+        std::int64_t nameTime = 0;
+        std::int64_t clockMillis = 0;
+    };
+
     void runFileThread();
+    bool processBuffer(const unsigned char *data, std::size_t size, const TimeMark *marks, std::size_t markCount,
+                       const FileOps &ops, Error &error);
+    void checkIdle();
+    bool idleElapsed();
+    bool createFiles(const char *path, const char *timePath, Error &error);
+    bool openCompressors(const CompressionSettings &compression, const CompressionSettings &timeCompression,
+                         Error &error);
+    void abandonFiles();
+    bool openSplitFiles(std::int64_t nameTime, std::int64_t clockMillis, Error &error);
+    bool createFile(File &file, const char *path, char *&openPath, Error &error);
+    bool closeFiles(bool finish, Error &error);
+    void freePaths();
     void failThread(const Error &error);
     void handOver(bool wait);
     void freeBuffers();
@@ -197,6 +284,15 @@ class FileSink {
     std::size_t markCount_ = 0;
     const TimeMark *pendingMarks_ = nullptr;
     std::size_t pendingMarkCount_ = 0;
+    // The file operations of the buffer of the caller, and of the pending one (guarded by mutex_).
+    FileOps activeOps_;
+    FileOps pendingOps_;
+    // A split tape: the caller is in a batch, and the file thread owns the side of the caller for an idle close (the
+    // caller waits in enterBatch()); guarded by mutex_. While it owns it, the file thread writes each buffer that it
+    // hands over itself (handOver() reads ownedByFileThread_: the caller reads it only after it waits for the end of
+    // the ownership).
+    bool callerBusy_ = false;
+    bool ownedByFileThread_ = false;
     bool stop_ = false;
     // The error of the file thread: written under mutex_ before failed_ is set, read after it is.
     Error threadError_;
@@ -236,6 +332,32 @@ class FileSink {
     char *timeLines_ = nullptr;
     std::size_t timeLinesCapacity_ = 0;
     std::size_t timeLinesSize_ = 0;
+    // The files, file thread only after the open (and the caller thread before the start and after the join): the
+    // compression of each file, the path of the open file and of its time file (where they are written: in tmpDir,
+    // or their place), their places, and the files of a split tape.
+    CompressionSettings compression_;
+    CompressionSettings timeCompression_;
+    bool hasTimeFile_ = false;
+    char *openPath_ = nullptr;
+    char *openTimePath_ = nullptr;
+    char *finalPath_ = nullptr;
+    char *finalTimePath_ = nullptr;
+    char *tmpDir_ = nullptr;
+    bool moveByCopy_ = false;
+    std::int64_t split_ = 0;
+    SplitFiles splitFiles_;
+    std::int64_t storageTime_ = UNLIMITED;
+    std::int64_t storageSize_ = UNLIMITED;
+    bool storageLimited_ = false;
+    std::int64_t (*wallClock_)() = nullptr;
+    std::int64_t (*idleClock_)() = nullptr;
+    std::int64_t idleCheckMillis_ = 0;
+    // The idle close: the time of the last open by idleClock_, the time of the next check by monotonicMillis(), and the
+    // call of the binary encoder.
+    std::int64_t lastOpen_ = 0;
+    std::int64_t nextIdleCheck_ = 0;
+    void *idleCloseContext_ = nullptr;
+    void (*idleClose_)(void *context) = nullptr;
 #ifdef DXFG_TAPE_PROBE
     // The probe build: the time of the file thread by stage in nanoseconds, printed by close(). The write and the
     // emit (without the writes in it) are timed at each call, the decoding and the formatting of a record on every
