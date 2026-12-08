@@ -27,7 +27,7 @@ namespace dxfg::tape {
 
 enum class Format : std::uint8_t { BINARY, TEXT };
 
-enum class TimeMode : std::uint8_t { DEFAULT, MESSAGE, NONE, FIELD };
+enum class TimeMode : std::uint8_t { DEFAULT, MESSAGE, NONE, FIELD, LONG, TEXT };
 
 /// The options of a tape address.
 struct Options {
@@ -60,6 +60,8 @@ struct WriterConfig {
     WriteHook hook;
     /// The seam on the file: before each write to it, compressed or not.
     WriteHook fileHook;
+    /// The seam on the time file of time=long and time=text: before each write to it, compressed or not.
+    WriteHook timeFileHook;
     /// The wall clock in milliseconds, nullptr for the clock of the system.
     std::int64_t (*clock)() = nullptr;
     /// The allocations after the open (the stage of a long record, the encoder of the text format and its file

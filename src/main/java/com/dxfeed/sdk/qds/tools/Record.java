@@ -82,9 +82,10 @@ public class Record extends AbstractTool {
     private final OptionCollector collector = new OptionCollector("ticker");
     private final OptionStripe stripe = new OptionStripe();
     private final OptionString tape = new OptionString('t', "tape", "<file>[<opts>]",
-            "Tape file to write (required): its options are format (binary or text), time (message, none or "
-                    + "field), saveAs (a QD message type, raw_data by default), opt (hs or empty) and compression "
-                    + "(none, gzip or zip, optionally [level=N]; by default the extension .gz or .zip tells it). See "
+            "Tape file to write (required): its options are format (binary or text), time (message, none, "
+                    + "field, long or text: the last two write a .time file), saveAs (a QD message type, raw_data by "
+                    + "default), opt (hs or empty) and compression (none, gzip or zip, optionally [level=N]; by "
+                    + "default the extension .gz or .zip tells it). See "
                     + "@link{tape} for their meaning.");
     private final OptionString stopAfter = new OptionString('\0', "stop-after", "<time-period>",
             "Stop after the specified time period (e.g. 30s, 10m), drain and close the tape.");

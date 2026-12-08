@@ -258,8 +258,13 @@ int32_t dxfg_v4_tape_find_record(const char *name, DXFG_OUT int32_t *record);
  *    ends in a backslash (`\`) is written as QD writes it, but the text reader of QD then fails on its line, so such
  *    values need the binary format to be read back;
  *  - `time`: how the times of the records go into the tape: `message` (heartbeat messages, the default of the binary
- *    format), `none`, or `field` (the fields `EventTime` and `EventSequence` in front of the fields of each record,
- *    the default of the text format);
+ *    format), `none`, `field` (the fields `EventTime` and `EventSequence` in front of the fields of each record, the
+ *    default of the text format), `long` or `text` (a time file next to the tape, as QD writes it: a line
+ *    `<time>:<position>` for each new time, the time in milliseconds for `long` or in the text format of QD in the local
+ *    time zone for `text`, the position of the first byte of that time in the tape (uncompressed, counted from its
+ *    first byte), the lines ended as on the platform). The time file is the name of the tape with `.time` instead of
+ *    its extension, before the extension of its compression if any (`quotes.qds.gz` → `quotes.time.gz`), compressed as
+ *    the tape; a tape whose extension is `.time` is an error with `long` and `text`. `long` and `text` since 3.21.0;
  *  - `saveAs`: the message type of QD that the header of the tape names, in any case, as the option `saveAs` of QD
  *    takes it: `raw_data` (the default), `ticker_data`, `stream_data` or `history_data` write the records as data
  *    messages of that type; another type (such as `history_add_subscription` or `heartbeat`) only goes into the

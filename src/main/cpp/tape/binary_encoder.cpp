@@ -65,10 +65,12 @@ bool BinaryEncoder::init(const Config &config, Error &error) {
     dataFlags_ = historySnapshot_ ? HISTORY_SNAPSHOT_FLAGS : 0;
     // FileWriterImpl.visitData: saveAs if it is a data type, else the type of the data (RAW_DATA here).
     dataType_ = config.saveAs->data ? config.saveAs->id : qd::RAW_DATA.id;
-    // TimestampsType: usingEmbeddedTime and slipMessageOnTime; the composer writes heartbeats for MESSAGE only.
+    // TimestampsType: usingTimeFile, usingEmbeddedTime and slipMessageOnTime; the composer writes heartbeats for
+    // MESSAGE only.
     heartbeats_ = config.time == TapeTime::MESSAGE;
-    embeddedTime_ = config.time != TapeTime::NONE;
-    slipMessageOnTime_ = config.time == TapeTime::MESSAGE;
+    embeddedTime_ = config.time == TapeTime::MESSAGE || config.time == TapeTime::FIELD;
+    slipMessageOnTime_ = config.time == TapeTime::MESSAGE || usesTimeFile(config.time);
+    timeFile_ = usesTimeFile(config.time);
     described_ = static_cast<unsigned char *>(std::calloc(static_cast<std::size_t>(scheme::RECORD_COUNT), 1));
 
     if (described_ == nullptr || !reserve(INITIAL_CAPACITY)) {
@@ -281,13 +283,19 @@ void BinaryEncoder::endMessage() {
     const auto lengthSize = static_cast<std::size_t>(enc::putCompactLong(length, body) - length);
     unsigned char *start = message_ + TYPE_START - lengthSize;
     std::memcpy(start, length, lengthSize);
-    config_.output.write(config_.output.context, start, lengthSize + static_cast<std::size_t>(body));
+    put(start, lengthSize + static_cast<std::size_t>(body));
     composed_ = true;
+}
+
+void BinaryEncoder::put(const unsigned char *data, std::size_t size) {
+    config_.output.write(config_.output.context, data, size);
+    written_ += size;
 }
 
 void BinaryEncoder::writeData() {
     // FileWriterImpl.writeData: the first bytes open the file, and opening it resets lastTime, so the next
-    // updateCurTime repeats the heartbeat.
+    // updateCurTime repeats the heartbeat. With a time file a new time is marked at the position of these bytes (the
+    // messages since the last writeData), after the header.
     if (!composed_) {
         return;
     }
@@ -298,6 +306,13 @@ void BinaryEncoder::writeData() {
         opened_ = true;
         lastTime_ = 0;
     }
+
+    if (timeFile_ && curTime_ != lastTime_) {
+        config_.timeMarks.mark(config_.timeMarks.context, curTime_, dataStart_);
+        lastTime_ = curTime_;
+    }
+
+    dataStart_ = written_;
 }
 
 void BinaryEncoder::writeHeader() {
@@ -318,7 +333,7 @@ void BinaryEncoder::writeHeader() {
 
     if (config_.time != TapeTime::NONE) {
         p = putUtfString(p, "time");
-        p = putUtfString(p, config_.time == TapeTime::MESSAGE ? "message" : "field");
+        p = putUtfString(p, timeNameOf(config_.time));
     }
 
     p = enc::putCompactInt(p, 1);
@@ -331,8 +346,10 @@ void BinaryEncoder::writeHeader() {
     const auto body = static_cast<std::size_t>(p - payload);
     const auto lengthSize =
         static_cast<std::size_t>(enc::putCompactLong(length, static_cast<std::int64_t>(body)) - length);
-    config_.output.write(config_.output.context, length, lengthSize);
-    config_.output.write(config_.output.context, payload, body);
+    put(length, lengthSize);
+    put(payload, body);
+    // The data of the tape starts after the header.
+    dataStart_ = written_;
 }
 
 void BinaryEncoder::updateCurTime() {
@@ -375,7 +392,7 @@ void BinaryEncoder::finish() {
 
     if (headerWritten_) {
         const unsigned char footer = 0; // composeEmptyHeartbeat
-        config_.output.write(config_.output.context, &footer, 1);
+        put(&footer, 1);
     }
 }
 

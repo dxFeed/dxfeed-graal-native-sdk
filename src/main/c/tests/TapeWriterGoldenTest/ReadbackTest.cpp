@@ -6,6 +6,7 @@
 // the tape of the TapeBench run of CTest (TAPE_BENCH_TAPE and TAPE_BENCH_COUNTS).
 
 #include "GoldenSpec.hpp"
+#include "TapeFiles.hpp"
 
 #include <doctest.h>
 #include <dxfg_api.h>
@@ -199,8 +200,13 @@ TEST_CASE("The tapes of the spec read back through the feed") {
             continue;
         }
 
-        // QD's reader takes the compression of a tape from its first bytes: the file keeps the name of the tape.
-        const std::string file = "TapeWriterGoldenTest-readback-" + tape.name + "-" + tape.file;
+        // QD's reader takes the compression of a tape from its first bytes: the file keeps the name of the tape. The
+        // directory of the tape holds the files that the writer writes for it (the time file of time=long too).
+        const std::string directory = "TapeWriterGoldenTest-readback-" + tape.name;
+        const std::string file = directory + "/" + tape.file;
+
+        REQUIRE(recreateDirectory(directory));
+
         const auto result = writeSpecTape(spec, tape, file);
 
         REQUIRE_MESSAGE(result.ok, result.error);
@@ -212,7 +218,7 @@ TEST_CASE("The tapes of the spec read back through the feed") {
         }
 
         if (!all) {
-            std::remove(file.c_str());
+            removeDirectory(directory);
             continue;
         }
 
@@ -221,7 +227,7 @@ TEST_CASE("The tapes of the spec read back through the feed") {
         CHECK_MESSAGE(events == result.counts, "Written: ", describe(result.counts), "; read: ", describe(events));
 
         if (events == result.counts) {
-            std::remove(file.c_str());
+            removeDirectory(directory);
         }
 
         read++;

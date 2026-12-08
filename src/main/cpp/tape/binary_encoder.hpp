@@ -20,6 +20,13 @@ struct Output {
     void (*write)(void *context, const unsigned char *data, std::size_t size) = nullptr;
 };
 
+/// Where the encoder puts the time marks of the time file (time=long and time=text): the time of the data from a
+/// position of the tape on, in bytes of the tape from its start (QD's TimestampedPosition).
+struct TimeMarks {
+    void *context = nullptr;
+    void (*mark)(void *context, std::int64_t timeMillis, std::uint64_t position) = nullptr;
+};
+
 /// An allocation function shaped as realloc, whose memory free() releases: the seam of the tests on running out of
 /// memory, nullptr for realloc.
 using Reallocate = void *(*)(void *memory, std::size_t size);
@@ -85,9 +92,24 @@ std::int64_t recordTime(const scheme::Record &record, ValueOf valueOf) {
     return static_cast<std::int64_t>(static_cast<std::uint64_t>(high) << 32 | low);
 }
 
-/// How the times of the records go into the tape (QD TimestampsType): heartbeat messages, nothing, or the virtual
-/// fields EventTime and EventSequence in front of the fields of each record.
-enum class TapeTime : std::uint8_t { MESSAGE, NONE, FIELD };
+/// How the times of the records go into the tape (QD TimestampsType): heartbeat messages, nothing, the virtual
+/// fields EventTime and EventSequence in front of the fields of each record, or the lines of a time file next to the
+/// tape with the time in milliseconds (LONG) or as text (TEXT).
+enum class TapeTime : std::uint8_t { MESSAGE, NONE, FIELD, LONG, TEXT };
+
+/// Whether the times go into a time file (TimestampsType.isUsingTimeFile).
+constexpr bool usesTimeFile(TapeTime time) {
+    return time == TapeTime::LONG || time == TapeTime::TEXT;
+}
+
+/// The value of the property "time" of the header (TimestampsType.toString() in lower case); NONE has none.
+constexpr const char *timeNameOf(TapeTime time) {
+    return time == TapeTime::MESSAGE ? "message"
+           : time == TapeTime::FIELD ? "field"
+           : time == TapeTime::LONG  ? "long"
+           : time == TapeTime::TEXT  ? "text"
+                                     : "none";
+}
 
 /// The number of the virtual time fields (EventTime and EventSequence) in front of the fields of a record.
 constexpr std::int32_t virtualFieldCountOf(TapeTime time) {
@@ -112,6 +134,8 @@ class BinaryEncoder {
         Output output;
         /// The wall clock in milliseconds, read when a batch has no time (FileWriterImpl.updateCurTime).
         std::int64_t (*clock)() = nullptr;
+        /// The time marks of time=long and time=text.
+        TimeMarks timeMarks;
     };
 
     BinaryEncoder() = default;
@@ -155,12 +179,14 @@ class BinaryEncoder {
     void writeHeader();
     void updateCurTime();
     void putDescription(const scheme::Record &record);
+    void put(const unsigned char *data, std::size_t size);
 
     Config config_;
     bool historySnapshot_ = true;
     bool heartbeats_ = true;
     bool embeddedTime_ = true;
     bool slipMessageOnTime_ = true;
+    bool timeFile_ = false;
     std::int32_t dataFlags_ = 0;
     // The type id of the data messages: RAW_DATA, or saveAs if it is a data type.
     int dataType_ = qd::RAW_DATA.id;
@@ -192,6 +218,10 @@ class BinaryEncoder {
     std::int64_t curTime_ = 0;
     std::int64_t lastTime_ = 0;
     std::int64_t lastPayloadTimeSequence_ = 0;
+    // The bytes put to the output, and their number at the start of the data of the next writeData() (the position
+    // of FileWriterImpl, whose time mark it writes).
+    std::uint64_t written_ = 0;
+    std::uint64_t dataStart_ = 0;
 };
 
 } // namespace dxfg::tape

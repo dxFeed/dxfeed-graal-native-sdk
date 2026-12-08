@@ -31,6 +31,24 @@ constexpr std::int64_t SYNC_FLUSH_MILLIS = 1000;
 // The first room of the carry buffer.
 constexpr std::size_t MIN_CARRY_CAPACITY = 256;
 
+// The time marks of the binary mode that go with one buffer at most: one for each 16 bytes of the buffer, within these
+// bounds (a mark comes with a message of the tape, a few bytes at least; a full list hands the buffer over).
+constexpr std::size_t MIN_MARKS = 4;
+constexpr std::size_t MAX_MARKS = 4096;
+
+// The size of the buffer of the lines of the time file, which the file thread writes after each buffer of the tape.
+constexpr std::size_t TIME_LINES_SIZE = std::size_t{64} << 10;
+
+// The end of a line of the time file: PrintWriter.println of QD writes the line separator of the platform.
+#ifdef _WIN32
+constexpr char TIME_LINE_END[] = "\r\n";
+#else
+constexpr char TIME_LINE_END[] = "\n";
+#endif
+
+// The longest line of the time file: the time (a long or its text), ':', the position (a long) and the end.
+constexpr std::size_t MAX_TIME_LINE = text::MAX_FIELD_TEXT + 1 + 20 + sizeof(TIME_LINE_END);
+
 #ifdef DXFG_TAPE_PROBE
 // The probe times the decoding and the formatting of every this many-th record.
 constexpr std::uint64_t PROBE_SAMPLE = 64;
@@ -52,8 +70,17 @@ bool FileSink::open(const char *path, const SinkConfig &config, Error &error) {
     reallocate_ = config.allocator;
     syncFlushMillis_ = config.syncFlushMillis > 0 ? config.syncFlushMillis : SYNC_FLUSH_MILLIS;
     flushDeadline_ = -1;
+    timeFileHook_ = config.timeFileHook;
+    timeText_ = config.timeText;
+
+    // The time file first: when it cannot be created, an existing tape at the path is not truncated yet.
+    if (config.timePath != nullptr && !timeFile_.create(config.timePath, error)) {
+        return false;
+    }
 
     if (!file_.create(path, error)) {
+        Error ignored;
+        timeFile_.close(ignored);
         return false;
     }
 
@@ -67,24 +94,51 @@ bool FileSink::open(const char *path, const SinkConfig &config, Error &error) {
         allocated = formatted_ != nullptr;
     }
 
+    if (allocated && config.timePath != nullptr) {
+        // The time file: the lines, and the lists of the marks of the binary mode.
+        timeLinesCapacity_ = TIME_LINES_SIZE;
+        timeLines_ = static_cast<char *>(reallocate(reallocate_, nullptr, timeLinesCapacity_));
+        allocated = timeLines_ != nullptr;
+
+        if (allocated && encoder_ == nullptr) {
+            const std::size_t marks = bufferSize_ / 16;
+            markCapacity_ = marks < MIN_MARKS ? MIN_MARKS : marks > MAX_MARKS ? MAX_MARKS : marks;
+            marks_[0] = static_cast<TimeMark *>(std::malloc(markCapacity_ * sizeof(TimeMark)));
+            marks_[1] = static_cast<TimeMark *>(std::malloc(markCapacity_ * sizeof(TimeMark)));
+            allocated = marks_[0] != nullptr && marks_[1] != nullptr;
+        }
+
+        if (timeText_) {
+            loadTimeZone();
+            timeFormat_ = text::TimeFormat();
+        }
+    }
+
     if (!allocated) {
         error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the buffers of the file (%d x %zu bytes)",
                   encoder_ != nullptr ? 3 : 2, bufferSize_);
     } else if (config.compression.kind != Compression::NONE &&
                !compressor_.open(config.compression, reallocate_, &FileSink::writeFileOf, this, error)) {
         // The error of the compressor; it writes nothing before data comes.
+    } else if (config.timePath != nullptr && config.timeCompression.kind != Compression::NONE &&
+               !timeCompressor_.open(config.timeCompression, reallocate_, &FileSink::writeTimeFileOf, this, error)) {
+        // The error of the compressor of the time file.
     } else if (thread_.start(&FileSink::run, this, error)) {
         active_ = buffers_[0];
         used_ = 0;
+        activeMarks_ = marks_[0];
+        markCount_ = 0;
         lastHandOver_ = monotonicMillis();
         open_ = true;
         return true;
     }
 
     compressor_.release();
+    timeCompressor_.release();
     freeBuffers();
     Error ignored;
     file_.close(ignored);
+    timeFile_.close(ignored);
     return false;
 }
 
@@ -99,6 +153,17 @@ void FileSink::freeBuffers() {
     carry_ = nullptr;
     carryCapacity_ = 0;
     carrySize_ = 0;
+    std::free(marks_[0]);
+    std::free(marks_[1]);
+    std::free(timeLines_);
+    marks_[0] = nullptr;
+    marks_[1] = nullptr;
+    activeMarks_ = nullptr;
+    markCapacity_ = 0;
+    markCount_ = 0;
+    timeLines_ = nullptr;
+    timeLinesCapacity_ = 0;
+    timeLinesSize_ = 0;
 }
 
 void FileSink::write(const void *data, std::size_t size) {
@@ -135,8 +200,22 @@ void FileSink::putByte(unsigned char byte) {
     active_[used_++] = byte;
 }
 
+void FileSink::putTimeMark(void *self, std::int64_t timeMillis, std::uint64_t position) {
+    auto *sink = static_cast<FileSink *>(self);
+
+    if (sink->failed()) {
+        return;
+    }
+
+    if (sink->markCount_ == sink->markCapacity_) {
+        sink->handOver(true);
+    }
+
+    sink->activeMarks_[sink->markCount_++] = TimeMark{timeMillis, position};
+}
+
 void FileSink::endBatch() {
-    if (used_ == 0 || failed()) {
+    if ((used_ == 0 && markCount_ == 0) || failed()) {
         return;
     }
 
@@ -153,7 +232,7 @@ void FileSink::copyError(Error &error) {
 }
 
 void FileSink::handOver(bool wait) {
-    if (used_ == 0) {
+    if (used_ == 0 && markCount_ == 0) {
         return;
     }
 
@@ -171,12 +250,17 @@ void FileSink::handOver(bool wait) {
 
         pending_ = active_;
         pendingSize_ = used_;
+        pendingMarks_ = activeMarks_;
+        pendingMarkCount_ = markCount_;
         condition_.notifyAll();
     }
 
     // The file thread is done with the other buffer: it cleared pending_ after writing it.
-    active_ = active_ == buffers_[0] ? buffers_[1] : buffers_[0];
+    const bool first = active_ == buffers_[0];
+    active_ = first ? buffers_[1] : buffers_[0];
+    activeMarks_ = first ? marks_[1] : marks_[0];
     used_ = 0;
+    markCount_ = 0;
     lastHandOver_ = monotonicMillis();
 }
 
@@ -227,6 +311,8 @@ void FileSink::runFileThread() {
 
         const unsigned char *data = pending_;
         const std::size_t size = pendingSize_;
+        const TimeMark *marks = pendingMarks_;
+        const std::size_t markCount = pendingMarkCount_;
         const bool skip = loadRelaxed(&failed_) != 0; // after an error the rest is dropped
         mutex_.unlock();
 
@@ -234,7 +320,20 @@ void FileSink::runFileThread() {
         bool written = true;
 
         if (!skip) {
-            written = encoder_ != nullptr ? format(data, size, error) : writeOut(data, size, error);
+            if (encoder_ != nullptr) {
+                written = format(data, size, error);
+            } else if (size != 0) {
+                written = writeOut(data, size, error);
+            }
+
+            // The lines of the time marks, after the bytes of the tape that they come with.
+            for (std::size_t i = 0; written && i < markCount; i++) {
+                written = putTimeLine(marks[i].timeMillis, marks[i].position, error);
+            }
+
+            if (written && timeLines_ != nullptr) {
+                written = flushTimeLines(error);
+            }
 
             // A stream of buffers flushes its compressed bytes by the time too.
             if (written && flushDeadline_ >= 0 && monotonicMillis() >= flushDeadline_) {
@@ -262,7 +361,65 @@ void FileSink::failThread(const Error &error) {
 
 bool FileSink::flushCompressed(Error &error) {
     flushDeadline_ = -1;
-    return compressor_.flush(error);
+    return compressor_.flush(error) && (!timeCompressor_.isActive() || timeCompressor_.flush(error));
+}
+
+void FileSink::putFormattedTimeMark(void *self, std::int64_t timeMillis, std::uint64_t position) {
+    auto *sink = static_cast<FileSink *>(self);
+
+    if (!sink->formatFailed_ && !sink->putTimeLine(timeMillis, position, sink->formatError_)) {
+        sink->formatFailed_ = true;
+    }
+}
+
+bool FileSink::putTimeLine(std::int64_t timeMillis, std::uint64_t position, Error &error) {
+    // TimestampedPosition.writeTo: the time (Long.toString, or TimeFormat.DEFAULT.withTimeZone().withMillis()), ':'
+    // and the position, then the line separator.
+    if (timeLinesCapacity_ - timeLinesSize_ < MAX_TIME_LINE && !flushTimeLines(error)) {
+        return false;
+    }
+
+    char *const start = timeLines_ + timeLinesSize_;
+    char *p = timeText_ ? timeFormat_.format(start, timeMillis, true) : text::putLong(start, timeMillis);
+    *p++ = ':';
+    p = text::putLong(p, static_cast<std::int64_t>(position));
+    std::memcpy(p, TIME_LINE_END, sizeof(TIME_LINE_END) - 1);
+    p += sizeof(TIME_LINE_END) - 1;
+    timeLinesSize_ += static_cast<std::size_t>(p - start);
+    return true;
+}
+
+bool FileSink::flushTimeLines(Error &error) {
+    const std::size_t size = timeLinesSize_;
+    timeLinesSize_ = 0;
+    return size == 0 || writeTime(reinterpret_cast<const unsigned char *>(timeLines_), size, error);
+}
+
+bool FileSink::writeTime(const unsigned char *data, std::size_t size, Error &error) {
+    if (!timeCompressor_.isActive()) {
+        return writeTimeFileOf(this, data, size, error);
+    }
+
+    if (!timeCompressor_.write(data, size, error)) {
+        return false;
+    }
+
+    if (flushDeadline_ < 0) {
+        flushDeadline_ = monotonicMillis() + syncFlushMillis_;
+    }
+
+    return true;
+}
+
+bool FileSink::writeTimeFileOf(void *self, const unsigned char *data, std::size_t size, Error &error) {
+    auto *sink = static_cast<FileSink *>(self);
+
+    if (sink->timeFileHook_.beforeWrite != nullptr &&
+        !sink->timeFileHook_.beforeWrite(sink->timeFileHook_.context, data, size, error)) {
+        return false;
+    }
+
+    return sink->timeFile_.write(data, size, error);
 }
 
 bool FileSink::writeOut(const unsigned char *data, std::size_t size, Error &error) {
@@ -528,12 +685,21 @@ bool FileSink::close(Error &error) {
     } else if (compressor_.isActive() && !compressor_.finish(error)) {
         // The end of the compressed file, on this thread after the join: the trailer or the central directory.
         closed = false;
+    } else if (timeCompressor_.isActive() && !timeCompressor_.finish(error)) {
+        // The end of the compressed time file.
+        closed = false;
     }
 
     compressor_.release();
+    timeCompressor_.release();
     Error closeError;
 
     if (!file_.close(closeError) && closed) {
+        error = closeError;
+        closed = false;
+    }
+
+    if (!timeFile_.close(closeError) && closed) {
         error = closeError;
         closed = false;
     }

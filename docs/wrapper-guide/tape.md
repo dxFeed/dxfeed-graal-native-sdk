@@ -83,6 +83,18 @@ language as the default.
 - The data of a compressed tape is the data that QD writes, and so are the fields of its gzip or zip file; the deflate
   stream depends on when its flushes come, so its bytes may differ from those of QD.
 
+## The time file {#wrapper_tape_time_file}
+
+- With `time=long` or `time=text` the tape has no times inside; the writer writes them to a time file next to it, as
+  QD does: a line `<time>:<position>` for each new time, the time in milliseconds (`long`) or in the text format of
+  QD in the local time zone (`text`), and the position of the first byte of the data of that time in the uncompressed
+  tape. The lines end as on the platform (CR LF on Windows), as QD writes them.
+- The time file is named after the tape, `.time` in place of its extension and before the extension of its compression:
+  `quotes.qds` → `quotes.time`, `quotes.qds.gz` → `quotes.time.gz`. It is compressed as the tape, and a zip time file
+  has one entry named after it without `.zip`. A tape whose own extension is `.time` is an error with these options.
+- The time file is created by dxfg_v4_tape_writer_open() with the tape, written by the file thread after the data of the
+  tape, and closed by dxfg_v4_tape_writer_close(); an error of either file fails the writer.
+
 ## The batch call {#wrapper_tape_batch}
 
 - Zero each #dxfg_v4_tape_record_t and set `struct_size` to its size (56 bytes on the 64-bit platforms): the reserved

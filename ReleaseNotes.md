@@ -16,6 +16,11 @@
     dxfg_v4_tape_writer_close() ends the file. Files of 4 GiB and more get the zip64 records of the JDK. The library
     has zlib 1.3.1 inside (its licence is in `licenses/zlib`, and the SBOM of the archive lists it). `Qds record -t`
     writes compressed tapes too.
+  * The tape writer takes `time=long` and `time=text`, as QD does: the tape has no times inside, and a time file next
+    to it (`quotes.qds` → `quotes.time`, `quotes.qds.gz` → `quotes.time.gz`, compressed as the tape) gets a line
+    `<time>:<position>` for each new time, in milliseconds or in the text format of QD in the local time zone. The
+    tape and the time file have the bytes that QD writes. A tape named `.time` is an error with these options.
+    `Qds record -t` takes them too.
 * **\[MDAPI-754]\[GRAAL]** The description of `dxfg_v4_DXEndpoint_removeMessageConnectorListener` now says that the
   function does not wait: a state change whose delivery is in progress may still reach the removed listener after it
   returns; release the listener to wait. The behaviour is unchanged. The flaky JVM test of this case is fixed.

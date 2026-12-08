@@ -36,8 +36,9 @@ constexpr int32_t TICK_MILLIS = 1;
 constexpr int32_t PER_TICK = 7;
 
 // The options of a tape: binary and text, in each time mode (text has time=field by default).
-const char *const OPTIONS[] = {"time=message", "time=none", "time=field", "format=text,time=message",
-                               "format=text,time=none", "format=text"};
+const char *const OPTIONS[] = {"time=message", "time=none",  "time=field",           "time=long",
+                               "time=text",    "format=text,time=message", "format=text,time=none",
+                               "format=text",  "format=text,time=long",    "format=text,time=text"};
 
 const int32_t BATCHES[] = {1, 7, 8000};
 
@@ -253,6 +254,16 @@ TEST_CASE("OPRA-like records give the same file written by records, by batches a
             REQUIRE(readFile(byRecords, expected));
             CHECK(expected.size() > static_cast<size_t>(RECORDS));
 
+            const bool timeFile = std::string(options).find("time=long") != std::string::npos ||
+                                  std::string(options).find("time=text") != std::string::npos;
+            const std::string recordsTime = base + "-record.time";
+            std::string expectedTime;
+
+            if (timeFile) {
+                REQUIRE(readFile(recordsTime, expectedTime));
+                CHECK(!expectedTime.empty());
+            }
+
             for (const Mode mode : {Mode::BATCH, Mode::MIXED}) {
                 const std::string file = base + (mode == Mode::BATCH ? "-batch.qds" : "-mixed.qds");
                 std::string actual;
@@ -263,9 +274,20 @@ TEST_CASE("OPRA-like records give the same file written by records, by batches a
                 CHECK_MESSAGE(actual == expected, "The tape differs at the byte ", firstDifference(actual, expected),
                               " (", actual.size(), " bytes, written by records ", expected.size(), ")");
                 std::remove(file.c_str());
+
+                // time=long and time=text: the time files are the same too.
+                if (timeFile) {
+                    const std::string timePath = file.substr(0, file.size() - 4) + ".time";
+                    std::string actualTime;
+
+                    REQUIRE(readFile(timePath, actualTime));
+                    CHECK(actualTime == expectedTime);
+                    std::remove(timePath.c_str());
+                }
             }
 
             std::remove(byRecords.c_str());
+            std::remove(recordsTime.c_str());
         }
     }
 }

@@ -8,6 +8,7 @@
 #include "error.hpp"
 #include "platform.hpp"
 #include "text_encoder.hpp"
+#include "text_format.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -39,6 +40,14 @@ struct SinkConfig {
     /// The longest time that compressed bytes wait for their sync flush to the file, in milliseconds; 0 for a second,
     /// as QD flushes its compressed tapes.
     std::int64_t syncFlushMillis = 0;
+    /// The time file of time=long and time=text (QD's ".time" file), nullptr for none: a line "<time>:<position>" for
+    /// each time mark, compressed as timeCompression says (the kind of the tape).
+    const char *timePath = nullptr;
+    /// The time of the lines as text in the local time zone (time=text), else in milliseconds (time=long).
+    bool timeText = false;
+    CompressionSettings timeCompression;
+    /// Called before each write to the time file (compressed or not), as fileHook.
+    WriteHook timeFileHook;
 };
 
 /// The bytes of a tape on their way to its file: the caller fills one buffer while the file thread writes the other.
@@ -51,6 +60,11 @@ struct SinkConfig {
 ///
 /// A compressed tape goes through the Compressor on the file thread, which flushes the compressed bytes to the file at
 /// most a second (syncFlushMillis) after they came, also when no more bytes come; close() ends the compressed file.
+///
+/// With a time file the file thread writes the lines of the time marks there (TimestampedPosition.writeTo), after the
+/// bytes of the tape that they come with, through a Compressor of its own: the marks of the binary mode come from the
+/// caller with the buffers (timeMarks()), those of the text mode from the encoder on the file thread
+/// (formattedTimeMarks()).
 class FileSink {
   public:
     /// The size of each of the two buffers by default.
@@ -68,6 +82,17 @@ class FileSink {
     /// The output of the encoder of the text mode: the output buffer of the file thread.
     Output formattedOutput() {
         return Output{this, &FileSink::putFormatted};
+    }
+
+    /// The time marks of the binary mode, put on the caller thread: each goes to the file thread with the buffer that
+    /// is filled at the time (a full list of them hands it over, as write() does).
+    TimeMarks timeMarks() {
+        return TimeMarks{this, &FileSink::putTimeMark};
+    }
+
+    /// The time marks of the encoder of the text mode, on the file thread.
+    TimeMarks formattedTimeMarks() {
+        return TimeMarks{this, &FileSink::putFormattedTimeMark};
     }
 
     /// Copies the bytes into the buffers, handing each full buffer to the file thread; waits while the file thread
@@ -118,6 +143,15 @@ class FileSink {
     static void run(void *self);
     static void putFormatted(void *self, const unsigned char *data, std::size_t size);
     static bool writeFileOf(void *self, const unsigned char *data, std::size_t size, Error &error);
+    static bool writeTimeFileOf(void *self, const unsigned char *data, std::size_t size, Error &error);
+    static void putTimeMark(void *self, std::int64_t timeMillis, std::uint64_t position);
+    static void putFormattedTimeMark(void *self, std::int64_t timeMillis, std::uint64_t position);
+
+    // A time mark of the binary mode on its way to the file thread.
+    struct TimeMark {
+        std::int64_t timeMillis;
+        std::uint64_t position;
+    };
 
     void runFileThread();
     void failThread(const Error &error);
@@ -126,6 +160,9 @@ class FileSink {
     bool writeOut(const unsigned char *data, std::size_t size, Error &error);
     bool writeFile(const unsigned char *data, std::size_t size, Error &error);
     bool flushCompressed(Error &error);
+    bool writeTime(const unsigned char *data, std::size_t size, Error &error);
+    bool putTimeLine(std::int64_t timeMillis, std::uint64_t position, Error &error);
+    bool flushTimeLines(Error &error);
     bool format(const unsigned char *data, std::size_t size, Error &error);
     bool formatFrame(const unsigned char *frame);
     bool reserveCarry(std::size_t size);
@@ -151,6 +188,15 @@ class FileSink {
     // The buffer that the file thread writes (nullptr when it is idle) and its size; guarded by mutex_.
     unsigned char *pending_ = nullptr;
     std::size_t pendingSize_ = 0;
+    // The time marks of the binary mode: two lists of markCapacity_, one for each buffer. The caller fills the list of
+    // its buffer (markCount_ of them); the file thread writes the pending one with the pending buffer (guarded by
+    // mutex_ as it).
+    TimeMark *marks_[2] = {nullptr, nullptr};
+    std::size_t markCapacity_ = 0;
+    TimeMark *activeMarks_ = nullptr;
+    std::size_t markCount_ = 0;
+    const TimeMark *pendingMarks_ = nullptr;
+    std::size_t pendingMarkCount_ = 0;
     bool stop_ = false;
     // The error of the file thread: written under mutex_ before failed_ is set, read after it is.
     Error threadError_;
@@ -180,6 +226,16 @@ class FileSink {
     Compressor compressor_;
     std::int64_t syncFlushMillis_ = 0;
     std::int64_t flushDeadline_ = -1;
+    // The time file, file thread only after the open (and the caller thread after the join): the file, its
+    // compressor, the hook, and the lines formatted for it (timeLinesSize_ of timeLinesCapacity_ bytes).
+    File timeFile_;
+    Compressor timeCompressor_;
+    WriteHook timeFileHook_;
+    bool timeText_ = false;
+    text::TimeFormat timeFormat_;
+    char *timeLines_ = nullptr;
+    std::size_t timeLinesCapacity_ = 0;
+    std::size_t timeLinesSize_ = 0;
 #ifdef DXFG_TAPE_PROBE
     // The probe build: the time of the file thread by stage in nanoseconds, printed by close(). The write and the
     // emit (without the writes in it) are timed at each call, the decoding and the formatting of a record on every

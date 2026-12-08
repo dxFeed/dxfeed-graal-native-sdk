@@ -196,8 +196,12 @@ bool applyOption(Span item, Options &options, unsigned &seen, Error &error) {
             options.time = TimeMode::NONE;
         } else if (value.is("field")) {
             options.time = TimeMode::FIELD;
+        } else if (value.is("long")) {
+            options.time = TimeMode::LONG;
+        } else if (value.is("text")) {
+            options.time = TimeMode::TEXT;
         } else {
-            error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "Unsupported time=%.*s: message, none or field",
+            error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "Unsupported time=%.*s: message, none, field, long or text",
                       static_cast<int>(value.size), value.begin);
             return false;
         }
@@ -297,6 +301,89 @@ bool endsWithIgnoringCase(Span text, const char *suffix) {
     return true;
 }
 
+// The kind of compression of the tape as FileWriterImpl takes it: the option, else the extension of the file in any
+// case (StreamCompression.detectCompressionByExtension).
+Compression compressionKindOf(Span file, const Options &options) {
+    if (options.compressionGiven) {
+        return options.compression;
+    }
+
+    if (endsWithIgnoringCase(file, ".gz")) {
+        return Compression::GZIP;
+    }
+
+    return endsWithIgnoringCase(file, ".zip") ? Compression::ZIP : Compression::NONE;
+}
+
+// Whether a character ends a directory in a path, as File.separator of the JDK on the platform; on Windows '/' too,
+// which Windows takes as a separator (QD there would take "dir.d/tape" for a file with the extension ".d/tape").
+bool isDirectorySeparator(char c) {
+#ifdef _WIN32
+    return c == '/' || c == '\\';
+#else
+    return c == '/';
+#endif
+}
+
+// The ends of the name of a tape that its time file replaces (FileWriterImpl and FileUtils.getTimeFilePath): the
+// extension of the compression if the name ends with it in this case (the container extension), and before it the
+// extension of the data file from the last '.' (FileUtils.retrieveExtension: none when it has a directory separator or
+// the timestamp marker '~').
+struct TimeFileEnds {
+    std::size_t container = 0;
+    std::size_t extension = 0;
+};
+
+TimeFileEnds timeFileEndsOf(Span path, Compression kind) {
+    const char *container = kind == Compression::GZIP ? ".gz" : kind == Compression::ZIP ? ".zip" : "";
+    const std::size_t containerSize = std::strlen(container);
+    TimeFileEnds ends;
+
+    if (path.size >= containerSize && std::memcmp(path.begin + path.size - containerSize, container, containerSize) == 0) {
+        ends.container = containerSize;
+    }
+
+    const std::size_t stripped = path.size - ends.container;
+    std::size_t dot = stripped;
+
+    while (dot > 0 && path.begin[dot - 1] != '.') {
+        dot--;
+    }
+
+    if (dot == 0) {
+        return ends; // no '.'
+    }
+
+    for (std::size_t i = dot; i < stripped; i++) {
+        if (isDirectorySeparator(path.begin[i]) || path.begin[i] == '~') {
+            return ends;
+        }
+    }
+
+    ends.extension = stripped - (dot - 1);
+    return ends;
+}
+
+// FileWriterImpl: a time file must not take the place of the tape.
+bool checkTimeFileName(Span path, const Options &options, const char *address, Error &error) {
+    if (options.time != TimeMode::LONG && options.time != TimeMode::TEXT) {
+        return true;
+    }
+
+    static constexpr char TIME_EXTENSION[] = ".time";
+    constexpr std::size_t TIME_EXTENSION_SIZE = sizeof(TIME_EXTENSION) - 1;
+    const TimeFileEnds ends = timeFileEndsOf(path, compressionKindOf(path, options));
+
+    if (ends.extension == TIME_EXTENSION_SIZE &&
+        std::memcmp(path.begin + path.size - ends.container - ends.extension, TIME_EXTENSION, TIME_EXTENSION_SIZE) == 0) {
+        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+                  "File extension must differ from \".time\" when timestamps are written: %s", address);
+        return false;
+    }
+
+    return true;
+}
+
 // QD's FileWriterImpl needs the option "split" for a file name with the timestamp marker.
 bool checkFileName(Span path, const char *address, Error &error) {
     std::size_t name = path.size;
@@ -380,7 +467,7 @@ bool parseAddress(const char *address, char *&path, Options &options, Error &err
         return false;
     }
 
-    if (!checkFileName(Span{begin, end}, address, error)) {
+    if (!checkFileName(Span{begin, end}, address, error) || !checkTimeFileName(Span{begin, end}, options, address, error)) {
         return false;
     }
 
@@ -446,45 +533,61 @@ bool isPathSeparator(char c) {
 #endif
 }
 
-// The compression of the tape as FileWriterImpl takes it: the option, else the extension of the file in any case
-// (StreamCompression.detectCompressionByExtension). A zip entry is named after the file (Path.getFileName()) without
-// a lower-case ".zip" only (stripExtension), and dated by the clock of the writer at the open, as
-// ZipOutputStream dates it by the clock of the system at putNextEntry.
-CompressionSettings compressionOf(const char *path, const Options &options, std::int64_t (*clock)()) {
-    CompressionSettings settings;
-    const Span file{path, std::strlen(path)};
+// A zip entry is named after the file (Path.getFileName()) without a lower-case ".zip" only (stripExtension).
+void nameZipEntry(CompressionSettings &settings, const char *path) {
+    static constexpr char ZIP_EXTENSION[] = ".zip";
+    constexpr std::size_t EXTENSION_SIZE = sizeof(ZIP_EXTENSION) - 1;
+    const std::size_t pathSize = std::strlen(path);
+    std::size_t name = pathSize;
 
-    if (options.compressionGiven) {
-        settings.kind = options.compression;
-        settings.level = options.compressionLevel;
-    } else if (endsWithIgnoringCase(file, ".gz")) {
-        settings.kind = Compression::GZIP;
-    } else if (endsWithIgnoringCase(file, ".zip")) {
-        settings.kind = Compression::ZIP;
+    while (name > 0 && !isPathSeparator(path[name - 1])) {
+        name--;
     }
 
+    std::size_t size = pathSize - name;
+
+    if (size >= EXTENSION_SIZE && std::memcmp(path + pathSize - EXTENSION_SIZE, ZIP_EXTENSION, EXTENSION_SIZE) == 0) {
+        size -= EXTENSION_SIZE;
+    }
+
+    settings.entryName = path + name;
+    settings.entryNameSize = size;
+}
+
+// The compression of the tape as FileWriterImpl takes it (compressionKindOf()), at the level of the option. A zip entry
+// is dated by the clock of the writer at the open, as ZipOutputStream dates it by the clock of the system at
+// putNextEntry.
+CompressionSettings compressionOf(const char *path, const Options &options, std::int64_t (*clock)()) {
+    CompressionSettings settings;
+    settings.kind = compressionKindOf(Span{path, std::strlen(path)}, options);
+    settings.level = options.compressionGiven ? options.compressionLevel : -1;
+
     if (settings.kind == Compression::ZIP) {
-        static constexpr char ZIP_EXTENSION[] = ".zip";
-        constexpr std::size_t EXTENSION_SIZE = sizeof(ZIP_EXTENSION) - 1;
-        std::size_t name = file.size;
-
-        while (name > 0 && !isPathSeparator(path[name - 1])) {
-            name--;
-        }
-
-        std::size_t size = file.size - name;
-
-        if (size >= EXTENSION_SIZE && std::memcmp(path + file.size - EXTENSION_SIZE, ZIP_EXTENSION, EXTENSION_SIZE) == 0) {
-            size -= EXTENSION_SIZE;
-        }
-
-        settings.entryName = path + name;
-        settings.entryNameSize = size;
+        nameZipEntry(settings, path);
         loadTimeZone();
         settings.dosDateTime = dosDateTime(clock());
     }
 
     return settings;
+}
+
+// The time file of a tape (FileUtils.getTimeFilePath): the name of the tape with ".time" in place of the extension of
+// the data file, before the container extension; allocated with malloc, nullptr when out of memory.
+char *timeFilePathOf(const char *path, Compression kind) {
+    static constexpr char TIME_EXTENSION[] = ".time";
+    constexpr std::size_t TIME_EXTENSION_SIZE = sizeof(TIME_EXTENSION) - 1;
+    const Span file{path, std::strlen(path)};
+    const TimeFileEnds ends = timeFileEndsOf(file, kind);
+    const std::size_t base = file.size - ends.container - ends.extension;
+    auto *timePath = static_cast<char *>(std::malloc(base + TIME_EXTENSION_SIZE + ends.container + 1));
+
+    if (timePath != nullptr) {
+        std::memcpy(timePath, path, base);
+        std::memcpy(timePath + base, TIME_EXTENSION, TIME_EXTENSION_SIZE);
+        std::memcpy(timePath + base + TIME_EXTENSION_SIZE, path + file.size - ends.container, ends.container + 1);
+    }
+
+    return timePath;
 }
 
 } // namespace
@@ -532,6 +635,12 @@ bool Writer::init(const char *path, const Options &options, const WriterConfig &
         break;
     case TimeMode::FIELD:
         time_ = TapeTime::FIELD;
+        break;
+    case TimeMode::LONG:
+        time_ = TapeTime::LONG;
+        break;
+    case TimeMode::TEXT:
+        time_ = TapeTime::TEXT;
         break;
     case TimeMode::DEFAULT:
         // FileFormat.getTimestampsType: heartbeats in a binary tape, the time fields in a text one.
@@ -628,6 +737,34 @@ bool Writer::init(const char *path, const Options &options, const WriterConfig &
     sinkConfig.compression = compressionOf(path, options_, clock_);
     sinkConfig.syncFlushMillis = config.syncFlushMillis;
 
+    // The time file of time=long and time=text: compressed as the tape, a zip entry named after it and dated as the one
+    // of the tape. Its path lives until the sink is open (the compressor copies the entry name).
+    struct FreeOnExit {
+        char *memory;
+
+        ~FreeOnExit() {
+            std::free(memory);
+        }
+    } timePath{nullptr};
+
+    if (usesTimeFile(time_)) {
+        timePath.memory = timeFilePathOf(path, sinkConfig.compression.kind);
+
+        if (timePath.memory == nullptr) {
+            error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the name of the time file");
+            return false;
+        }
+
+        sinkConfig.timePath = timePath.memory;
+        sinkConfig.timeText = time_ == TapeTime::TEXT;
+        sinkConfig.timeCompression = sinkConfig.compression;
+        sinkConfig.timeFileHook = config.timeFileHook;
+
+        if (sinkConfig.timeCompression.kind == Compression::ZIP) {
+            nameZipEntry(sinkConfig.timeCompression, timePath.memory);
+        }
+    }
+
     if (binary_) {
         BinaryEncoder::Config encoderConfig;
         encoderConfig.time = time_;
@@ -636,6 +773,7 @@ bool Writer::init(const char *path, const Options &options, const WriterConfig &
         encoderConfig.records = scheme_;
         encoderConfig.output = Output{&sink_, &writeToSink};
         encoderConfig.clock = clock_;
+        encoderConfig.timeMarks = sink_.timeMarks();
 
         if (!encoder_.init(encoderConfig, error)) {
             return false;
@@ -671,6 +809,7 @@ bool Writer::init(const char *path, const Options &options, const WriterConfig &
     encoderConfig.records = scheme_;
     encoderConfig.output = sink_.formattedOutput();
     encoderConfig.reallocate = config.reallocate;
+    encoderConfig.timeMarks = sink_.formattedTimeMarks();
 
     if (!textEncoder_.init(encoderConfig, error)) {
         return false;

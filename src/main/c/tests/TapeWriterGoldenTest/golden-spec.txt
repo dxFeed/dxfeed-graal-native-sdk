@@ -268,3 +268,29 @@ R Trade AAPL 0 1796040000124 Time=1796040000 Sequence=6 Price=15025 Size=300
 B
 quotes 3000 300 23 77 30
 B
+
+# time=long and time=text (TimestampsType LONG and TEXT): no heartbeats and no time fields; the header names the time,
+# and a new time of the records ends the message (TimestampedSink). The time file next to the tape gets a line
+# "<time>:<position>" for the data of each new time (FileWriterImpl.writeData): the time in milliseconds or as text in
+# the local time zone, the position in bytes of the tape from its start (the first one after the header), and the line
+# separator of the platform. It takes the place of the extension of the tape before the container extension, which
+# counts in its case only (FileUtils.getTimeFilePath): name.time for name.qds and for name, name.time.gz for
+# name.qds.gz, name.QDS.time for name.QDS.GZ; it is compressed as the tape. The times repeat across batches (no new
+# line), go back, stay through a record without a time and through a message split at 8000 bytes.
+tape time-long:time=long time-text:time=text time-text-long:format=text,time=long time-text-text:format=text,time=text time-long-gz:time=long file=time-long-gz.qds.gz time-text-zip:format=text,time=text file=time-text-zip.txt.zip time-long-noext:time=long file=time-long-noext time-long-upper-gz:time=long file=time-long-upper-gz.QDS.GZ time-long-gzip-option:time=long,compression=gzip time-text-noopt:time=text,opt= time-long-ticker:time=long,saveAs=ticker_data
+R Quote AAPL 0 1796040000123 BidPrice=5 AskPrice=7
+R Quote IBM 0 1796040000123 BidPrice=6
+R Trade AAPL 0 1796040000124 Time=1796040000 Sequence=6 Price=15025 Size=300
+R Quote AAPL 0 1796040000124 BidPrice=8
+B
+R Quote MSFT 0 1796040000124 BidPrice=9
+R Quote MSFT 0 1796040000125 BidPrice=10
+B
+R Quote MSFT 0 1796040000125 BidPrice=11
+B
+R Quote IBM 0 1796040000100 BidPrice=12
+R Quote IBM 0 0 BidPrice=13
+repeat 900 R Quote IBM 0x40 1796040001123 BidSize={i}
+B
+records 1 0x45 1796040002000
+B

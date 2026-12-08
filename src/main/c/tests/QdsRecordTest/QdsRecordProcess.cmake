@@ -23,7 +23,8 @@
 # 5. `connect -c stream -t` of the same input with the same agent buffer: fewer records than the input (the loss that
 #    `record` avoids).
 # 6. A binary `.gz` tape and a text tape with `compression=zip[level=1]`: exit 0, a gzip and a zip file, and `dump`
-#    reads them back with the records of case 3.
+#    reads them back with the records of case 3; a binary tape with `time=long`: a time file of `<millis>:<position>`
+#    lines, and `dump` reads the tape back with these records too.
 # 7. The explicit record Message: exit 1, the message names it, no tape file.
 # 8. A tape in a missing directory: exit 1 with the message of the writer.
 # 9. A wrong address: exit 1, an existing file of the tape keeps its content.
@@ -268,6 +269,30 @@ record_lines("${WORK}/readback-zip.txt" readback_zip_text)
 
 if (NOT readback_zip_text STREQUAL dump_text)
     message(FATAL_ERROR "the zip tape of record has other records than dump")
+endif ()
+
+# A binary tape with time=long and its time file: the lines <millis>:<position>, and dump reads the records back.
+run_qds(record "${input}" "*" all -t "record-time.qds[time=long]")
+expect_code(0 "record into a tape with time=long")
+
+if (NOT EXISTS "${WORK}/record-time.time")
+    message(FATAL_ERROR "record with time=long wrote no time file record-time.time")
+endif ()
+
+file(STRINGS "${WORK}/record-time.time" time_lines)
+list(LENGTH time_lines time_line_count)
+list(FILTER time_lines EXCLUDE REGEX "^[0-9]+:[0-9]+\r?$")
+
+if (time_line_count EQUAL 0 OR time_lines)
+    message(FATAL_ERROR "the time file of record has no lines or malformed ones: ${time_lines}")
+endif ()
+
+run_qds(dump "file:${WORK}/record-time.qds[speed=max]" -t "readback-time.txt[${text_options},saveAs=raw_data]")
+expect_code(0 "dump of the tape with time=long of record")
+record_lines("${WORK}/readback-time.txt" readback_time_text)
+
+if (NOT readback_time_text STREQUAL dump_text)
+    message(FATAL_ERROR "the tape with time=long of record has other records than dump")
 endif ()
 
 # 7. An explicit record that the tape writer does not have.

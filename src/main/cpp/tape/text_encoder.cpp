@@ -116,10 +116,12 @@ TextEncoder::~TextEncoder() {
 
 bool TextEncoder::init(const Config &config, Error &error) {
     config_ = config;
-    // TimestampsType: usingEmbeddedTime and slipMessageOnTime; the composer writes heartbeats for MESSAGE only.
+    // TimestampsType: usingTimeFile, usingEmbeddedTime and slipMessageOnTime; the composer writes heartbeats for
+    // MESSAGE only.
     heartbeats_ = config.time == TapeTime::MESSAGE;
-    embeddedTime_ = config.time != TapeTime::NONE;
-    slipMessageOnTime_ = config.time == TapeTime::MESSAGE;
+    embeddedTime_ = config.time == TapeTime::MESSAGE || config.time == TapeTime::FIELD;
+    slipMessageOnTime_ = config.time == TapeTime::MESSAGE || usesTimeFile(config.time);
+    timeFile_ = usesTimeFile(config.time);
     // FileWriterImpl.visitData: saveAs if it is a data type, else the type of the data (RAW_DATA here).
     dataTypeName_ = config.saveAs->data ? config.saveAs->name : qd::RAW_DATA.name;
     loadTimeZone();
@@ -443,13 +445,19 @@ void TextEncoder::emit() {
         writeHeader();
     }
 
-    config_.output.write(config_.output.context, reinterpret_cast<const unsigned char *>(message_), position_);
+    put(message_, position_);
     composed_ = true;
+}
+
+void TextEncoder::put(const char *data, std::size_t size) {
+    config_.output.write(config_.output.context, reinterpret_cast<const unsigned char *>(data), size);
+    written_ += size;
 }
 
 void TextEncoder::writeData() {
     // FileWriterImpl.writeData: the first bytes open the file, and opening it resets lastTime, so the next
-    // updateCurTime repeats the heartbeat.
+    // updateCurTime repeats the heartbeat. With a time file a new time is marked at the position of these bytes (the
+    // messages since the last writeData), after the header.
     if (!composed_) {
         return;
     }
@@ -460,6 +468,13 @@ void TextEncoder::writeData() {
         opened_ = true;
         lastTime_ = 0;
     }
+
+    if (timeFile_ && curTime_ != lastTime_) {
+        config_.timeMarks.mark(config_.timeMarks.context, curTime_, dataStart_);
+        lastTime_ = curTime_;
+    }
+
+    dataStart_ = written_;
 }
 
 void TextEncoder::writeHeader() {
@@ -472,14 +487,15 @@ void TextEncoder::writeHeader() {
     p = text::putToken(p, "opt=", config_.opt, std::strlen(config_.opt));
 
     if (config_.time != TapeTime::NONE) {
-        p = putText(p, config_.time == TapeTime::MESSAGE ? "\ttime=message" : "\ttime=field");
+        p = putText(putText(p, "\ttime="), timeNameOf(config_.time));
     }
 
     p = putText(putText(p, "\t+"), config_.saveAs->name);
     p = putText(p, EOL);
     headerWritten_ = true;
-    config_.output.write(config_.output.context, reinterpret_cast<const unsigned char *>(line),
-                         static_cast<std::size_t>(p - line));
+    put(line, static_cast<std::size_t>(p - line));
+    // The data of the tape starts after the header.
+    dataStart_ = written_;
 }
 
 void TextEncoder::updateCurTime() {
@@ -526,8 +542,7 @@ void TextEncoder::finish() {
         char footer[8];
         char *p = putText(footer, "==");
         p = putText(p, EOL);
-        config_.output.write(config_.output.context, reinterpret_cast<const unsigned char *>(footer),
-                             static_cast<std::size_t>(p - footer));
+        put(footer, static_cast<std::size_t>(p - footer));
     }
 }
 

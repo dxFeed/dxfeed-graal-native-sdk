@@ -63,6 +63,8 @@ class TextEncoder {
         text::ZoneOffset zoneOffset = &text::localZoneOffset;
         /// The allocation function of the buffers.
         Reallocate reallocate = nullptr;
+        /// The time marks of time=long and time=text, at positions in bytes of the text.
+        TimeMarks timeMarks;
     };
 
     TextEncoder() = default;
@@ -106,6 +108,7 @@ class TextEncoder {
     void writeHeader();
     void updateCurTime();
     void writeln();
+    void put(const char *data, std::size_t size);
     char *putField(char *p, std::int64_t value, const unsigned char *&strings, unsigned op);
     void putDescription(const scheme::Record &record);
 
@@ -113,6 +116,7 @@ class TextEncoder {
     bool heartbeats_ = true;
     bool embeddedTime_ = true;
     bool slipMessageOnTime_ = true;
+    bool timeFile_ = false;
     // The message being composed (or a heartbeat line).
     char *message_ = nullptr;
     std::size_t capacity_ = 0;
@@ -156,6 +160,10 @@ class TextEncoder {
     std::int64_t lastTime_ = 0;
     std::int64_t lastPayloadTimeSequence_ = 0;
     std::int64_t clock_ = 0;
+    // The bytes put to the output, and their number at the start of the data of the next writeData() (the position
+    // of FileWriterImpl, whose time mark it writes).
+    std::uint64_t written_ = 0;
+    std::uint64_t dataStart_ = 0;
     text::TimeFormat timeFormat_;
     // The text of the last DATE field (a tape has few days), dateSize_ chars; 0 before the first one.
     std::int32_t dayId_ = 0;
