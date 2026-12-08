@@ -1026,6 +1026,19 @@ object Util {
         """.trimIndent() + "\n"
     }
 
+    /**
+     * Prints how the agent runs the C compiler as x86_64 under [ARCH_X86_64]: Rosetta, the Xcode that the agent
+     * selects, the clang that xcrun finds, and its version and target. On 2026-12-07 one agent ran the compiler as
+     * arm64 there for hours, the pin of [XCODE_26_DEVELOPER_DIR] notwithstanding, and native-image failed its toolchain
+     * check; the build now pins the target with -arch (scripts/tape-writer/BuildTapeWriter.java, CMAKE_OSX_ARCHITECTURES
+     * of the C tests), and this line shows such an agent in the log. It never fails the step.
+     */
+    fun reportRosettaCompiler(): String {
+        return """
+            $ARCH_X86_64 /bin/sh -c 'echo "x86_64 C compiler: translated=$(sysctl -n sysctl.proc_translated 2>/dev/null), selected Xcode $(xcode-select -p), $(xcrun --find clang), $(cc -v 2>&1 | grep -E "^(Apple clang|Target:)" | tr "\n" " ")"' || true
+        """.trimIndent() + "\n"
+    }
+
     fun prepareMacOS(): String {
         return prepareMacOSMaven() + """
             # GraalVM for macOS x64 is no longer published after jdk-25.0.1,
@@ -1232,8 +1245,9 @@ fun BuildType.testForMacOS(kind: TestKind, platform: VariantPlatform = VariantPl
         script {
             name = "Build the library"
             // macOS x64 needs both GraalVMs of Util.prepareMacOS(): the x64 one builds with the trust store of the arm64 one.
+            // On x86_64 the step first prints how the agent runs the compiler under Rosetta (Util.reportRosettaCompiler).
             scriptContent = (if (kind.variant == null || x64) Util.prepareMacOS() else Util.prepareMacOSArm64(kind.graalvmVersion)) +
-                (if (x64) Util.checkXcode26() else "") + """
+                (if (x64) Util.checkXcode26() + Util.reportRosettaCompiler() else "") + """
                 export JAVA_HOME=${'$'}{$graalvmPath}/Contents/Home
                 ${if (x64) Util.ARCH_X86_64 else "arch -arm64"} ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} clean package${kind.mavenArguments}
             """.trimIndent()
@@ -1245,8 +1259,9 @@ fun BuildType.testForMacOS(kind: TestKind, platform: VariantPlatform = VariantPl
             // of the agent, on x86_64 from Xcode 26 (Util.XCODE_26_DEVELOPER_DIR), as the library build takes them.
             name = "Build and run the C tests"
             // The whole step runs as the library does (arm64, or x86_64 under Rosetta): CMakeLists.txt picks the
-            // architecture of the tests and of the archive by the host processor (uname -m), and the compilers and the
-            // tests started from the step run as the step does.
+            // architecture of the tests and of the archive by the host processor (uname -m), and the tests started
+            // from the step run as the step does. CMAKE_OSX_ARCHITECTURES pins the target of the compilers too, as
+            // -arch does for the library: the slice that the universal cc runs as does not decide it.
             val reexec = "TEST_${arch.uppercase()}_REEXEC"
             scriptContent = (if (x64) Util.checkXcode26() + "export ${Util.XCODE_26_DEVELOPER_DIR}\n" else "") + """
                 set -eu
@@ -1266,7 +1281,7 @@ fun BuildType.testForMacOS(kind: TestKind, platform: VariantPlatform = VariantPl
                 cmake --version
                 cd src/main/c
                 rm -rf build bin
-                cmake --preset=conf-release -DCMAKE_BUILD_TYPE=Release .
+                cmake --preset=conf-release -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=$arch .
                 cmake --build --preset=build-release --config=Release -j$(sysctl -n hw.ncpu)
                 ctest --test-dir build/conf-release -C Release --timeout 300 --output-on-failure --output-junit ctest-junit.xml${kind.ctestArguments}
             """.trimIndent()

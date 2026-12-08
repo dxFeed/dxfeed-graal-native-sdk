@@ -187,7 +187,7 @@ The `Test [macOS, x64]` build does the same for the macOS x64 library on the sam
 library as `Build & Deploy [macOS, iOS]` does (GraalVM CE `env.GRAALVM_VERSION_MACOS_X64`, the `svm-core` profile,
 `arch -x86_64` with the compilers of Xcode 26, see Building on macOS), and the step that builds and runs the C tests
 runs as x86_64 with the same compilers (`CMakeLists.txt` takes the architecture of the tests and of the archive from the
-host processor, which Rosetta reports as `x86_64`). That
+host processor, which Rosetta reports as `x86_64`; `CMAKE_OSX_ARCHITECTURES` pins the target of the compilers). That
 GraalVM is older than the one of the other platforms, so only this build checks what it builds (MDAPI-710 was such a
 defect). Its timeout is 90 minutes. The iOS Simulator x86_64 library has no test (no simulator in CI).
 
@@ -262,6 +262,13 @@ The project is built directly on the macOS host system.
   `arch -x86_64` and refuses to build for x64. The arm64 builds and the JRE libraries for iOS (`jre-ios/build.py`)
   use the selected Xcode. An agent without `env.XCODE_26_HOME` does not get these builds; on an agent whose
   `env.XCODE_26_HOME` points at no Xcode, they fail at the start with "No Xcode at ..." (`Util.checkXcode26()`).
+  `DEVELOPER_DIR` alone did not always help: an agent once ran the compiler as arm64 under `arch -x86_64` for hours.
+  So the compiler of native-image (the `cc` that `scripts/tape-writer/BuildTapeWriter.java` writes) passes
+  `-arch` of the image to every call, whatever slice of the universal compiler runs; the iOS Simulator library has
+  no tape writer and so no such pin. `Test [macOS, x64]` prints
+  the state of the agent first: a line `x86_64 C compiler: translated=1, selected Xcode ..., <clang>, Apple clang
+  version ... Target: ...` (`Util.reportRosettaCompiler()`); a target other than `x86_64-apple-darwin...` there marks
+  a broken agent.
 * **Test [macOS, arm64]** and **Test [macOS, x64]** install CMake themselves into `~/.graal/cmake-<version>` (the official universal archive from
   GitHub, checked by its SHA-256; the version and the checksum are `CMake` in `Common.kt`), as the builds do with Maven
   and GraalVM: the agents need no CMake of their own.
