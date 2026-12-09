@@ -3813,6 +3813,21 @@
       ]
     },
     {
+      "type": "sun.net.www.http.HttpClient",
+      "methods": [
+        {
+          "name": "closeServer",
+          "parameterTypes": []
+        },
+        {
+          "name": "setDoNotRetry",
+          "parameterTypes": [
+            "boolean"
+          ]
+        }
+      ]
+    },
+    {
       "type": "sun.net.www.protocol.dxlink.Handler"
     },
     {
@@ -3821,6 +3836,14 @@
         {
           "name": "<init>",
           "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.net.www.protocol.http.HttpURLConnection",
+      "fields": [
+        {
+          "name": "http"
         }
       ]
     },

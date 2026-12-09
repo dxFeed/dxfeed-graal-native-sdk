@@ -7,6 +7,7 @@ import com.dxfeed.sdk.NativeUtils;
 import com.dxfeed.sdk.common.DxfgOut;
 import com.dxfeed.sdk.exception.ExceptionHandlerReturnMinusOne;
 import com.dxfeed.sdk.exception.OlderEntryPoint;
+import com.dxfeed.sdk.javac.DxfgExecutorHandle;
 import org.graalvm.nativeimage.IsolateThread;
 import org.graalvm.nativeimage.c.CContext;
 import org.graalvm.nativeimage.c.function.CEntryPoint;
@@ -170,6 +171,22 @@ public final class HistoryEndpointBuilderV4Native {
             final int timeoutInMilliseconds
     ) {
         toJava(builder).withReadTimeout(timeoutInMilliseconds);
+
+        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
+    }
+
+    // v4-only: no older twin.
+    @CEntryPoint(
+            name = "dxfg_v4_HistoryEndpoint_Builder_withExecutor",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_HistoryEndpoint_Builder_withExecutor(
+            final IsolateThread ignoredThread,
+            final DxfgHistoryEndpointBuilderHandle builder,
+            final DxfgExecutorHandle executor
+    ) {
+        // The mapper refuses the executor of a subscription attached to an event queue; NULL is the default pool.
+        toJava(builder).withExecutor(NativeUtils.MAPPER_EXECUTOR.toJava(executor));
 
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }

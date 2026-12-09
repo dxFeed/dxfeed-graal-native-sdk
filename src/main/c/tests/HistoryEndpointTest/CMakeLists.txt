@@ -125,9 +125,13 @@ target_link_options(${target}
 # Testing
 #
 
-add_test(NAME ${target} COMMAND $<TARGET_FILE:${target}>)
-# A read timeout that is not applied must fail the test, not hang it.
-set_tests_properties(${target} PROPERTIES TIMEOUT 120)
+# The case that shuts the isolate down and tears it down runs in a process of its own, selected by its test suite; a
+# test suite that matches no case fails instead of passing.
+add_test(NAME ${target} COMMAND $<TARGET_FILE:${target}> --test-suite-exclude=TearDown)
+add_test(NAME ${target}TearDown COMMAND $<TARGET_FILE:${target}> --test-suite=TearDown)
+set_tests_properties(${target}TearDown PROPERTIES FAIL_REGULAR_EXPRESSION "test cases: *0 [|]")
+# A read timeout that is not applied or a cancel that does not close the connection must fail the test, not hang it.
+set_tests_properties(${target} ${target}TearDown PROPERTIES TIMEOUT 120)
 
 
 #

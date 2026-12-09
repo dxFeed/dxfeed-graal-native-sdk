@@ -78,7 +78,9 @@ int32_t dxfg_v4_system_release_property(graal_isolatethread_t *thread, const cha
  *
  * It includes the default endpoints of dxfg_v4_DXEndpoint_getInstance(), dxfg_v4_DXFeed_getInstance(),
  * dxfg_v4_DXPublisher_getInstance() and dxfg_v4_OnDemandService_getInstance(). The handles of the objects stay valid
- * and must be released as usual.
+ * and must be released as usual. Since 3.21.0 the function first cancels the history requests in flight
+ * (dxfg_v4_HistoryEndpoint_getTimeSeriesPromise()), which closes their connections, and stops the threads of the
+ * default pool of these requests; a later request starts the pool again.
  *
  * Call it before graal_tear_down_isolate() (or before the process exits): the threads of an open endpoint
  * ("DXEndpoint-DXExecutorThread-N", etc.) do not stop on `Thread.interrupt()`, so graal_tear_down_isolate()

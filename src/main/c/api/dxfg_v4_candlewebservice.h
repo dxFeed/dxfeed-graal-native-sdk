@@ -13,6 +13,7 @@
 #include "dxfg_v4_common.h"
 #include "dxfg_v4_javac.h"
 #include "dxfg_v4_events.h"
+#include "dxfg_v4_feed.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -87,6 +88,51 @@ int32_t dxfg_v4_HistoryEndpoint_getTimeSeries(graal_isolatethread_t *thread, dxf
                                               dxfg_v4_event_clazz_t eventClazz, dxfg_v4_symbol_t *symbol,
                                               int64_t fromTime, int64_t toTime,
                                               DXFG_OUT dxfg_v4_event_type_list **events);
+
+/**
+ * @brief Requests the time series events of a symbol within a time range from the history service and returns the
+ * promise of the result, without blocking the calling thread.
+ *
+ * The request is the one of dxfg_v4_HistoryEndpoint_getTimeSeries(); it runs on a thread of the executor of the
+ * endpoint (see dxfg_v4_HistoryEndpoint_Builder_withExecutor()), which it holds until it ends. The promise completes
+ * with the list of the events (read it with dxfg_v4_Promise_List_EventType_getResult()), or exceptionally when the
+ * request, the reading or the parsing fails, also when the connect or the read timeout of the endpoint expires or the
+ * executor rejects the request.
+ *
+ * Cancelling the promise (dxfg_v4_Promise_cancel(), also the timeout of dxfg_v4_Promise_awaitWithTimeout() or
+ * dxfg_v4_Promise_awaitWithoutException()) aborts the request: the connection is closed, the thread of the executor is
+ * freed and a result that arrives later is dropped. The cancel does not block the calling thread. It ends a request
+ * that waits for the server or reads the response at once; a request that resolves the host name or connects ends when
+ * that step ends, by the connect timeout at the latest (with no connect timeout, by the one of the system). Through a
+ * proxy, the set-up of the tunnel of an HTTPS request ends by the timeouts. dxfg_v4_system_shutdown() cancels the
+ * requests in flight.
+ *
+ * A handler added by dxfg_v4_Promise_whenDone() is called by the thread of the executor when the request ends, or by
+ * the cancelling thread when the promise is cancelled. With the executor of dxfg_v4_ExecutorBaseOnConcurrentLinkedQueue_new()
+ * the request only waits in its queue: it runs, and the promise completes, on the thread that processes the pending
+ * tasks of that executor; a request cancelled before that makes no connection.
+ *
+ * Java: `HistoryEndpoint.getTimeSeriesPromise(Class, Object, long, long)`.
+ *
+ * @param[in] thread The current GraalVM Isolate's thread.
+ * @param[in] endpoint The history endpoint; must not be NULL.
+ * @param[in] eventClazz The class of the events to retrieve, a time series one.
+ * @param[in] symbol The symbol whose time series is requested; its string form is sent to the service. The caller
+ * keeps its ownership. Must not be NULL.
+ * @param[in] fromTime The start of the time range, in milliseconds since the Unix epoch.
+ * @param[in] toTime The end of the time range, in milliseconds since the Unix epoch.
+ * @param[out] promise The pointer to the variable that receives the promise (release its handle with
+ * dxfg_v4_JavaObjectHandler_release(); the request goes on without it). Pass it to the dxfg_v4_Promise_* functions as
+ * `&result->base`; must not be NULL.
+ * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on successful function execution or #DXFG_EXECUTE_FAIL (-1) on error. Use
+ * dxfg_v4_get_and_clear_thread_exception() to determine if an exception was thrown.
+ * @since 3.21.0
+ */
+int32_t dxfg_v4_HistoryEndpoint_getTimeSeriesPromise(graal_isolatethread_t *thread,
+                                                     dxfg_v4_history_endpoint_t *endpoint,
+                                                     dxfg_v4_event_clazz_t eventClazz, dxfg_v4_symbol_t *symbol,
+                                                     int64_t fromTime, int64_t toTime,
+                                                     DXFG_OUT dxfg_v4_promise_events_t **promise);
 
 /**
  * @brief Sets the address of the history service.
@@ -230,11 +276,37 @@ int32_t dxfg_v4_HistoryEndpoint_Builder_withReadTimeout(graal_isolatethread_t *t
                                                         int32_t timeoutInMilliseconds);
 
 /**
+ * @brief Sets the executor that runs the requests of dxfg_v4_HistoryEndpoint_getTimeSeriesPromise().
+ *
+ * A request holds a thread of the executor until it ends, so the size of the executor limits the number of requests
+ * that run at once. The endpoint does not own the executor and never shuts it down. A request that the executor
+ * rejects completes its promise exceptionally. With the executor of dxfg_v4_ExecutorBaseOnConcurrentLinkedQueue_new() the
+ * requests run only when the pending tasks of that executor are processed. The executor of a subscription attached to
+ * an event queue is refused with `IllegalStateException`.
+ *
+ * By default (or after NULL), the requests run on the default pool of the SDK: daemon threads "HistoryEndpoint-N", at
+ * most 16 of them, with a queue for further requests; dxfg_v4_system_shutdown() stops it.
+ *
+ * Java: `HistoryEndpoint.Builder.withExecutor(Executor)`.
+ *
+ * @param[in] thread The current GraalVM Isolate's thread.
+ * @param[in] builder The history endpoint's builder.
+ * @param[in] executor The executor (e.g. from dxfg_v4_Executors_newFixedThreadPool()) or NULL to use the default pool.
+ * The builder does not take the handle: free it with dxfg_v4_JavaObjectHandler_release() when it is no longer needed.
+ * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on successful function execution or #DXFG_EXECUTE_FAIL (-1) on error. Use
+ * dxfg_v4_get_and_clear_thread_exception() to determine if an exception was thrown.
+ * @since 3.21.0
+ */
+int32_t dxfg_v4_HistoryEndpoint_Builder_withExecutor(graal_isolatethread_t *thread,
+                                                     dxfg_v4_history_endpoint_builder_t *builder,
+                                                     dxfg_v4_executor_t *executor);
+
+/**
  * @brief Creates a history endpoint with the settings of the builder.
  *
- * The endpoint takes the address, the user name, the password, the authentication token, the compression, the format
- * and the timeouts that are set in the builder at the moment of the call; later changes of the builder do not affect
- * it. The function does not check that the address is set.
+ * The endpoint takes the address, the user name, the password, the authentication token, the compression, the format,
+ * the timeouts and the executor that are set in the builder at the moment of the call; later changes of the builder do
+ * not affect it. The function does not check that the address is set.
  *
  * Java: `HistoryEndpoint.Builder.build()`.
  *

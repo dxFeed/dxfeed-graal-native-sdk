@@ -5,6 +5,8 @@ package com.dxfeed.sdk.system;
 
 import com.dxfeed.api.DXEndpoint;
 import com.dxfeed.api.impl.DXEndpointImpl;
+import com.dxfeed.promise.Promise;
+import com.dxfeed.sdk.candlewebservice.HistoryRequestPool;
 import com.dxfeed.sdk.connector.ConnectionErrors;
 import com.dxfeed.ipf.live.InstrumentProfileConnection;
 import com.dxfeed.sdk.javac.InPlaceExecutor;
@@ -19,7 +21,8 @@ import java.util.concurrent.Executor;
 
 /**
  * The endpoints and instrument profile connections created through the SDK in this isolate
- * (including the default endpoints of {@code DXEndpoint.getInstance()}, {@code DXFeed.getInstance()}, etc.).
+ * (including the default endpoints of {@code DXEndpoint.getInstance()}, {@code DXFeed.getInstance()}, etc.), and the
+ * history requests in flight.
  *
  * <p>Their threads (e.g. "DXEndpoint-DXExecutorThread-N") do not stop on {@link Thread#interrupt()},
  * so {@code graal_tear_down_isolate} waits for them forever while any of them is open.
@@ -30,6 +33,9 @@ public final class IsolateResources {
     // Weak: an object that became unreachable has no threads anymore.
     private static final Set<DXEndpoint> ENDPOINTS = Collections.newSetFromMap(new WeakHashMap<>());
     private static final Set<InstrumentProfileConnection> CONNECTIONS = Collections.newSetFromMap(new WeakHashMap<>());
+    // A request in flight keeps its promise reachable (from its executor's queue or thread); a promise that only a
+    // native handle keeps is done or never runs.
+    private static final Set<Promise<?>> REQUESTS = Collections.newSetFromMap(new WeakHashMap<>());
 
     private IsolateResources() {
     }
@@ -62,18 +68,44 @@ public final class IsolateResources {
     }
 
     /**
-     * Closes all the instrument profile connections and the endpoints and waits for the termination of the endpoints.
-     * The objects remain usable only for reading their state.
+     * Registers the promise of a request in flight (a history request): {@link #closeAllAndAwaitTermination()} cancels
+     * it. The promise leaves the registry when it is done.
+     */
+    public static void registerRequest(final Promise<?> promise) {
+        synchronized (IsolateResources.class) {
+            REQUESTS.add(promise);
+        }
+
+        // Outside the lock: a done promise calls the handler at once.
+        promise.whenDone(done -> {
+            synchronized (IsolateResources.class) {
+                REQUESTS.remove(done);
+            }
+        });
+    }
+
+    /**
+     * Cancels the requests in flight and stops the default pool of the history requests, then closes all the
+     * instrument profile connections and the endpoints and waits for the termination of the endpoints. The objects
+     * remain usable only for reading their state.
      */
     public static void closeAllAndAwaitTermination() throws InterruptedException {
+        final List<Promise<?>> requests;
         final List<InstrumentProfileConnection> connections;
         final List<DXEndpoint> endpoints;
         synchronized (IsolateResources.class) {
+            requests = new ArrayList<>(REQUESTS);
             connections = new ArrayList<>(CONNECTIONS);
             endpoints = new ArrayList<>(ENDPOINTS);
+            REQUESTS.clear();
             CONNECTIONS.clear();
             ENDPOINTS.clear();
         }
+        // Cancelling a promise aborts its request without blocking.
+        for (final Promise<?> request : requests) {
+            request.cancel();
+        }
+        HistoryRequestPool.shutdown();
         for (final InstrumentProfileConnection connection : connections) {
             connection.close();
         }

@@ -6,6 +6,13 @@
   service got another symbol or none. Concurrent requests of one endpoint could send wrong `start` and `stop` dates,
   since they shared a date formatter that is not thread-safe; now each one sends its own. An address that already has
   a query (`...?key=value`) now gets the request parameters after `&`; before, a second `?` spoiled the request.
+  * The history endpoint gets a request that can be cancelled: `dxfg_v4_HistoryEndpoint_getTimeSeriesPromise()`
+    returns a promise of the list of events at once. dxfg_v4_Promise_cancel() and a timed-out
+    dxfg_v4_Promise_awaitWithTimeout() abort the request and close its connection, also while it waits for the server
+    or reads a stalled body, and free the thread that ran it. The requests run on a shared pool of at most 16 daemon
+    threads, or on the executor of `dxfg_v4_HistoryEndpoint_Builder_withExecutor()` (not the one of an event queue);
+    the handlers of dxfg_v4_Promise_whenDone() are called on that thread, or on the thread that cancels the promise.
+    dxfg_v4_system_shutdown() cancels the requests in flight and stops the pool.
 * **\[MDAPI-756]\[GRAAL]** NetTest `c`: every interval of the `--summary` report now has the lags of its records.
   A listener call that the reporter read between the count of its records and the record of their lags put the records
   into one interval and the lags into the next, so an interval could have records and no `lag_p50_ns`, and the e2e lag
@@ -129,6 +136,9 @@
 * To record a feed into a tape without losses, use `qds record ... -c stream -t <file>` instead of `qds connect ... -t`,
   or `qds dump <address> -t <file>` for what a source sends; with `connect -t`, check the log for "Stream buffer
   overflow".
+* A wrapper with a cancellable history request (a cancellation token, a context) maps its cancel to
+  dxfg_v4_Promise_cancel() of the promise of `dxfg_v4_HistoryEndpoint_getTimeSeriesPromise()`. The synchronous
+  `dxfg_v4_HistoryEndpoint_getTimeSeries()` cannot be aborted: only its connect and read timeouts bound it.
 
 ## v3.20.0
 

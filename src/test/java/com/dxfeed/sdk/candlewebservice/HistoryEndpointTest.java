@@ -42,6 +42,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.After;
 import org.junit.Test;
 
@@ -291,32 +292,71 @@ public class HistoryEndpointTest {
     }
 
     /**
-     * An HTTP server on a loopback port: it answers every request with the same body (after a delay), or never
-     * answers. It keeps the decoded query parameters of each request. All its threads are daemons.
+     * An HTTP server on a loopback port: it answers every request with the same status and body (after a delay), or
+     * sends only a part of the body and stalls, or never answers. It keeps the decoded query parameters of each
+     * request, counts the connections and reports when the client closes a connection it stalls on. All its threads are
+     * daemons.
      */
     static final class TestServer implements AutoCloseable {
 
         private final ServerSocket serverSocket;
-        private final String body; // null: never answers
+        private final int status;
+        private final byte[] body; // null: never answers
+        private final int sentBytes; // the bytes of the body sent before it stalls; body.length: all of them
         private final long delayMillis;
+        private final boolean mute; // reads nothing and never answers
+        private final String location; // the address of the Location header of the answer ("": its own), or null
         private final BlockingQueue<Map<String, String>> queries = new LinkedBlockingQueue<>();
+        private final BlockingQueue<String> authorizations = new LinkedBlockingQueue<>(); // "" for none
+        private final BlockingQueue<Long> clientCloses = new LinkedBlockingQueue<>();
+        private final AtomicInteger connections = new AtomicInteger();
         private final List<Socket> sockets = new ArrayList<>();
 
         static TestServer answering(final String body) throws IOException {
-            return new TestServer(body, 0);
+            return answeringAfter(body, 0);
         }
 
         static TestServer answeringAfter(final String body, final long delayMillis) throws IOException {
-            return new TestServer(body, delayMillis);
+            final byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+            return new TestServer(200, bytes, bytes.length, delayMillis, false, null);
+        }
+
+        static TestServer failing(final int status) throws IOException {
+            return new TestServer(status, new byte[0], 0, 0, false, null);
+        }
+
+        // Sends the headers of the whole body and its first `sentBytes` bytes, then sends nothing more.
+        static TestServer stalling(final byte[] body, final int sentBytes) throws IOException {
+            return new TestServer(200, body, sentBytes, 0, false, null);
         }
 
         static TestServer silent() throws IOException {
-            return new TestServer(null, 0);
+            return new TestServer(200, null, 0, 0, false, null);
         }
 
-        private TestServer(final String body, final long delayMillis) throws IOException {
+        // Accepts a connection and never reads or sends a byte: a TLS client waits for the handshake.
+        static TestServer mute() throws IOException {
+            return new TestServer(200, null, 0, 0, true, null);
+        }
+
+        // Answers every request with 302 to the address of `target`, the query of the request kept.
+        static TestServer redirecting(final TestServer target) throws IOException {
+            return new TestServer(302, new byte[0], 0, 0, false, target.address());
+        }
+
+        // Answers every request with 302 to its own address: a client that follows the redirects never ends.
+        static TestServer redirectingToItself() throws IOException {
+            return new TestServer(302, new byte[0], 0, 0, false, "");
+        }
+
+        private TestServer(final int status, final byte[] body, final int sentBytes, final long delayMillis,
+                final boolean mute, final String location) throws IOException {
+            this.status = status;
             this.body = body;
+            this.sentBytes = sentBytes;
             this.delayMillis = delayMillis;
+            this.mute = mute;
+            this.location = location;
             serverSocket = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
             startDaemon(this::acceptLoop, "HistoryEndpointTest-server");
         }
@@ -329,6 +369,22 @@ public class HistoryEndpointTest {
             final Map<String, String> query = queries.poll(5, TimeUnit.SECONDS);
             assertNotNull("No request reached the server", query);
             return query;
+        }
+
+        /** The Authorization header of the next request, "" if it has none. */
+        String takeAuthorization() throws InterruptedException {
+            final String authorization = authorizations.poll(5, TimeUnit.SECONDS);
+            assertNotNull("No request reached the server", authorization);
+            return authorization;
+        }
+
+        int connections() {
+            return connections.get();
+        }
+
+        /** Whether the client closed a connection that the server stalls on within the time. */
+        boolean clientClosedWithin(final long millis) throws InterruptedException {
+            return clientCloses.poll(millis, TimeUnit.MILLISECONDS) != null;
         }
 
         @Override
@@ -346,6 +402,7 @@ public class HistoryEndpointTest {
             try {
                 while (true) {
                     final Socket socket = serverSocket.accept();
+                    connections.incrementAndGet();
 
                     synchronized (sockets) {
                         sockets.add(socket);
@@ -361,7 +418,15 @@ public class HistoryEndpointTest {
         private void serve(final Socket socket) {
             try (socket) {
                 final InputStream in = socket.getInputStream();
-                final String requestLine = readRequest(in);
+
+                if (mute) {
+                    awaitClientClose(in);
+                    return;
+                }
+
+                final String request = readRequest(in);
+                final String requestLine = request.substring(0, request.indexOf("\r\n"));
+                authorizations.add(header(request, "Authorization"));
                 final String target = requestLine.split(" ")[1];
                 final Map<String, String> query = new HashMap<>();
 
@@ -375,26 +440,59 @@ public class HistoryEndpointTest {
 
                 if (body == null) {
                     // Never answers: waits until the client or close() closes the connection.
-                    while (in.read() >= 0) {
-                        // Nothing is expected.
-                    }
+                    awaitClientClose(in);
                     return;
                 }
 
                 Thread.sleep(delayMillis);
 
-                final byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
                 final OutputStream out = socket.getOutputStream();
-                out.write(("HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Length: "
-                        + bytes.length + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
-                out.write(bytes);
+                out.write(("HTTP/1.1 " + status + " Status\r\nContent-Type: text/plain; charset=UTF-8\r\n"
+                        + (location == null ? "" : "Location: " + (location.isEmpty() ? address() : location)
+                        + target.substring(target.indexOf('?'))
+                        + "\r\n")
+                        + "Content-Length: " + body.length + "\r\nConnection: close\r\n\r\n")
+                        .getBytes(StandardCharsets.US_ASCII));
+                out.write(body, 0, sentBytes);
                 out.flush();
+
+                if (sentBytes < body.length) {
+                    awaitClientClose(in);
+                }
             } catch (final IOException | InterruptedException e) {
                 // The client or close() closed the connection.
             }
         }
 
-        // Reads the request up to the blank line that ends its headers and returns its first line.
+        // Reads until the connection is closed; a close by the client (not by close()) is reported.
+        private void awaitClientClose(final InputStream in) {
+            try {
+                while (in.read() >= 0) {
+                    // Nothing is expected.
+                }
+            } catch (final IOException e) {
+                // A reset by the client, or close().
+            }
+
+            if (!serverSocket.isClosed()) {
+                clientCloses.add(System.nanoTime());
+            }
+        }
+
+        // The value of a header of a request, "" if it has none.
+        private static String header(final String request, final String name) {
+            for (final String line : request.split("\r\n")) {
+                final int colon = line.indexOf(':');
+
+                if (colon > 0 && line.substring(0, colon).trim().equalsIgnoreCase(name)) {
+                    return line.substring(colon + 1).trim();
+                }
+            }
+
+            return "";
+        }
+
+        // Reads the request up to the blank line that ends its headers and returns them.
         private static String readRequest(final InputStream in) throws IOException {
             final StringBuilder request = new StringBuilder();
 
@@ -408,7 +506,7 @@ public class HistoryEndpointTest {
                 request.append((char) b);
             }
 
-            return request.substring(0, request.indexOf("\r\n"));
+            return request.toString();
         }
 
         private static void startDaemon(final Runnable runnable, final String name) {

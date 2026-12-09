@@ -24,8 +24,12 @@ import com.dxfeed.api.impl.EventDelegate;
 import com.dxfeed.api.impl.EventDelegateFactory;
 import com.dxfeed.event.EventType;
 import com.dxfeed.event.TimeSeriesEvent;
+import com.dxfeed.promise.Promise;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.ProtocolException;
+import java.net.URL;
 import java.net.URLConnection;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -40,6 +44,8 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 /**
@@ -132,6 +138,7 @@ public class HistoryEndpoint {
         private Format format = Format.TEXT;
         private Integer connectTimeout;
         private Integer readTimeout;
+        private Executor executor;
 
         /**
          * Specifies the address for the target endpoint.
@@ -240,6 +247,22 @@ public class HistoryEndpoint {
         }
 
         /**
+         * Sets the executor that runs the requests of {@link HistoryEndpoint#getTimeSeriesPromise}. A request holds a
+         * thread of the executor until it ends; the endpoint does not own the executor and never shuts it down. A
+         * request that the executor rejects completes its promise exceptionally.
+         * <p>
+         * When it is not set (or set to {@code null}), the requests run on the default pool of the SDK: daemon threads
+         * "HistoryEndpoint-N", at most 16 of them, with a queue for further requests.
+         *
+         * @param executor the executor, or {@code null} for the default pool
+         * @return the Builder instance with the updated executor
+         */
+        public Builder withExecutor(Executor executor) {
+            this.executor = executor;
+            return this;
+        }
+
+        /**
          * Builds and returns a configured instance of {@code HistoryEndpoint}.
          * <p>
          * This method uses the values set in the {@code Builder} instance, such as address, username, password,
@@ -249,7 +272,7 @@ public class HistoryEndpoint {
          */
         public HistoryEndpoint build() {
             return new HistoryEndpoint(address, userName, password, compression, format, authToken, connectTimeout,
-                    readTimeout);
+                    readTimeout, executor);
         }
     }
 
@@ -269,6 +292,9 @@ public class HistoryEndpoint {
                 .withFormat(Format.BINARY);
     }
 
+    // The redirect limit of the JDK, for the redirects that connectFollowingRedirects follows.
+    private static final int MAX_REDIRECTS = Integer.getInteger("http.maxRedirects", 20);
+
     private final String address;
     private final String userName;
     private final String password;
@@ -277,6 +303,7 @@ public class HistoryEndpoint {
     private final Format format;
     private final Integer connectTimeout;
     private final Integer readTimeout;
+    private final Executor executor;
     // Immutable, so concurrent requests can share it; the zone is the one of the process. The year is printed without a
     // sign past 9999 (as "yyyy" of SimpleDateFormat did), since the pattern "yyyy" would add "+" there.
     private final DateTimeFormatter serviceDateFormat = new DateTimeFormatterBuilder()
@@ -286,7 +313,7 @@ public class HistoryEndpoint {
             .withZone(ZoneId.systemDefault());
 
     private HistoryEndpoint(String address, String userName, String password, Compression compression, Format format,
-            String token, Integer connectTimeout, Integer readTimeout) {
+            String token, Integer connectTimeout, Integer readTimeout, Executor executor) {
         this.address = address;
         this.userName = userName;
         this.password = password;
@@ -295,6 +322,7 @@ public class HistoryEndpoint {
         this.token = token;
         this.connectTimeout = connectTimeout;
         this.readTimeout = readTimeout;
+        this.executor = executor;
     }
 
     /**
@@ -310,8 +338,58 @@ public class HistoryEndpoint {
      */
     public <E extends TimeSeriesEvent<?>> List<E> getTimeSeries(Class<? extends E> eventType, Object symbol, Long from,
             Long to) throws IOException {
-        String fullAddress = getFullAddress(eventType, Collections.singleton(symbol), from, to);
-        byte[] bytes = responseToBytes(fullAddress);
+        return request(eventType, getFullAddress(eventType, Collections.singleton(symbol), from, to));
+    }
+
+    /**
+     * Requests the time series events as {@link #getTimeSeries} does, on the executor of the endpoint (see
+     * {@link Builder#withExecutor}), and returns the promise of the list.
+     * <p>
+     * Cancelling the promise, also by the timeout of {@link Promise#await(long, TimeUnit)} or
+     * {@link Promise#awaitWithoutException}, aborts the request: it closes the connection, frees the thread of the
+     * executor and drops a result that arrives later. The cancel does not block the cancelling thread. It ends a
+     * request that waits for the server or reads the response at once; a request that resolves the host name or
+     * connects ends when that step ends, by the connect timeout at the latest (with no connect timeout, by the one of
+     * the system). Through a proxy, the set-up of the tunnel of an HTTPS request ends by the timeouts. The redirects
+     * are followed as the JDK does, each one on a connection that the cancel closes. The connect and read timeouts of
+     * the endpoint apply as to {@link #getTimeSeries}: when one expires, the promise completes exceptionally.
+     * <p>
+     * The handlers of {@link Promise#whenDone} run on the thread of the executor when the request ends, or on the
+     * cancelling thread when the promise is cancelled.
+     *
+     * @param <E>       the subclass of {@link TimeSeriesEvent} that specifies the type of event to retrieve
+     * @param eventType the class object representing the type of event to retrieve
+     * @param symbol    the identifier of the symbol for which the time series data is requested
+     * @param from      the start timestamp for the time series query, in milliseconds since epoch
+     * @param to        the end timestamp for the time series query, in milliseconds since epoch
+     * @return the promise of the list of events of the specified type and symbol within the given time range
+     */
+    public <E extends TimeSeriesEvent<?>> Promise<List<E>> getTimeSeriesPromise(Class<? extends E> eventType,
+            Object symbol, long from, long to) {
+        final String fullAddress = getFullAddress(eventType, Collections.singleton(symbol), from, to);
+
+        return new HistoryRequest<E>(this, eventType, fullAddress)
+                .submit(executor != null ? executor : HistoryRequestPool.get());
+    }
+
+    /** Sends the request of a full address and parses the response. */
+    <E extends TimeSeriesEvent<?>> List<E> request(Class<? extends E> eventType, String fullAddress)
+            throws IOException {
+        return request(eventType, fullAddress, null);
+    }
+
+    /**
+     * Sends the request of a full address and parses the response; a non-null {@code abort} can end the request from
+     * another thread (see {@link HistoryConnectionAbort}).
+     */
+    <E extends TimeSeriesEvent<?>> List<E> request(Class<? extends E> eventType, String fullAddress,
+            HistoryConnectionAbort abort) throws IOException {
+        byte[] bytes = responseToBytes(fullAddress, abort);
+
+        if (abort != null) {
+            // The parse of a cancelled request would be dropped.
+            abort.checkAborted();
+        }
 
         return getEventsFromBytes(bytes, createDelegate(eventType), createParser(format));
     }
@@ -351,8 +429,85 @@ public class HistoryEndpoint {
         }
     }
 
-    private byte[] responseToBytes(String urlStr) throws IOException {
-        return zipToByteArray(openConnection(urlStr));
+    private byte[] responseToBytes(String urlStr, HistoryConnectionAbort abort) throws IOException {
+        URLConnection connection = openConnection(urlStr);
+
+        if (abort != null) {
+            connection = connectFollowingRedirects(connection, abort);
+        }
+
+        return zipToByteArray(connection);
+    }
+
+    /**
+     * Connects a request that can be aborted. The JDK would follow a redirect on a new socket that the abort cannot
+     * reach, so the redirects are followed here, one connection each, by the rules of the JDK: the codes 300-307
+     * except 304, 305 and 306, the same protocol, at most {@code http.maxRedirects} (20) of them, with the timeouts of
+     * this endpoint; its credentials are dropped from the first redirect to another host or port on.
+     */
+    private URLConnection connectFollowingRedirects(URLConnection connection, HistoryConnectionAbort abort)
+            throws IOException {
+        boolean credentials = true;
+
+        for (int redirects = 0; ; redirects++) {
+            final HttpURLConnection http = connection instanceof HttpURLConnection c && c.getInstanceFollowRedirects()
+                    ? c : null;
+
+            if (http != null) {
+                http.setInstanceFollowRedirects(false);
+            }
+
+            abort.prepare(connection);
+            connection.connect();
+            abort.connected(connection);
+
+            if (http == null) {
+                return connection;
+            }
+
+            final URL target = redirectTarget(http);
+
+            if (target == null) {
+                return connection;
+            }
+
+            if (redirects >= MAX_REDIRECTS) {
+                http.disconnect();
+                throw new ProtocolException("Server redirected too many times (" + MAX_REDIRECTS + ")");
+            }
+
+            http.disconnect();
+            credentials &= sameDestination(http.getURL(), target);
+            connection = openConnection(target.toString(), credentials);
+        }
+    }
+
+    // As the JDK: the same host and port, so the credentials of the request may go there.
+    private static boolean sameDestination(URL from, URL to) {
+        return from.getHost().equalsIgnoreCase(to.getHost())
+                && (from.getPort() == -1 ? from.getDefaultPort() : from.getPort())
+                == (to.getPort() == -1 ? to.getDefaultPort() : to.getPort());
+    }
+
+    /** The URL a response redirects to, or null if the JDK would not follow it. */
+    @SuppressWarnings("deprecation") // new URL(URL, String): the JDK resolves the Location as well.
+    private static URL redirectTarget(HttpURLConnection http) throws IOException {
+        final int code = http.getResponseCode();
+
+        if (code < 300 || code > 307 || code == HttpURLConnection.HTTP_NOT_MODIFIED
+                || code == HttpURLConnection.HTTP_USE_PROXY || code == 306) {
+            return null;
+        }
+
+        final String location = http.getHeaderField("Location");
+
+        if (location == null) {
+            return null;
+        }
+
+        final URL target = new URL(http.getURL(), location);
+
+        return target.getProtocol().equalsIgnoreCase(http.getURL().getProtocol()) ? target : null;
     }
 
     /**
@@ -360,8 +515,17 @@ public class HistoryEndpoint {
      * endpoint.
      */
     URLConnection openConnection(String urlStr) throws IOException {
+        return openConnection(urlStr, true);
+    }
+
+    /**
+     * Creates the connection of a request (it is not connected yet) with the timeouts of this endpoint, and with its
+     * credentials if {@code credentials} is true.
+     */
+    private URLConnection openConnection(String urlStr, boolean credentials) throws IOException {
         // QD sets its own timeouts (or the ones of its system properties); the timeouts set in the builder replace them.
-        URLConnection connection = URLInputStream.openConnection(URLInputStream.resolveURL(urlStr), userName, password);
+        URLConnection connection = URLInputStream.openConnection(URLInputStream.resolveURL(urlStr),
+                credentials ? userName : null, credentials ? password : null);
 
         if (connectTimeout != null) {
             connection.setConnectTimeout(connectTimeout);
@@ -371,7 +535,7 @@ public class HistoryEndpoint {
             connection.setReadTimeout(readTimeout);
         }
 
-        if (token != null && !token.isEmpty()) {
+        if (credentials && token != null && !token.isEmpty()) {
             connection.setRequestProperty("Authorization", "Bearer " + token);
         }
 

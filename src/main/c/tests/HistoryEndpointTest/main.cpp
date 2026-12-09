@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // The history endpoint against an HTTP server on a loopback port: the connect and read timeouts of the builder, the
-// checks of their arguments, and the URL encoding of the query values.
+// checks of their arguments, the URL encoding of the query values, and the promise requests: their result, the cancel
+// and the await timeout that close the connection, the executors that run them, and dxfg_v4_system_shutdown() with a
+// request in flight (in a process of its own, the test suite "TearDown", see CMakeLists.txt).
 
 #ifdef _WIN32
 #    ifndef WIN32_LEAN_AND_MEAN
@@ -23,6 +25,9 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <future>
 #include <memory>
 #include <mutex>
 #include <stdexcept>
@@ -77,12 +82,15 @@ graal_isolatethread_t *isolateThread() {
     return thread;
 }
 
-// An HTTP server on a loopback port for one request: it notes the request line, then either answers it with a body
-// or stays silent until the client closes the connection.
+// An HTTP server on a loopback port for one request: it notes the request line, then answers it with a body, stays
+// silent, or sends the headers and half of the body (stalls), and in the last two cases waits until the client closes
+// the connection.
 class HttpServer {
+    enum class Mode { ANSWER, SILENT, STALL };
+
     NativeSocket listener_ = INVALID_NATIVE_SOCKET;
     std::uint16_t port_ = 0;
-    bool silent_;
+    Mode mode_;
     std::string body_;
     std::mutex mutex_{};
     std::string requestLine_{};
@@ -90,7 +98,7 @@ class HttpServer {
     std::atomic<bool> clientClosed_{false};
     std::thread thread_{};
 
-    HttpServer(bool silent, std::string body) : silent_(silent), body_(std::move(body)) {
+    HttpServer(Mode mode, std::string body) : mode_(mode), body_(std::move(body)) {
 #ifdef _WIN32
         WSADATA wsaData{};
 
@@ -120,11 +128,15 @@ class HttpServer {
 
   public:
     static HttpServer *answering(const std::string &body) {
-        return new HttpServer(false, body);
+        return new HttpServer(Mode::ANSWER, body);
     }
 
     static HttpServer *silent() {
-        return new HttpServer(true, {});
+        return new HttpServer(Mode::SILENT, {});
+    }
+
+    static HttpServer *stalling(const std::string &body) {
+        return new HttpServer(Mode::STALL, body);
     }
 
     HttpServer(const HttpServer &) = delete;
@@ -151,6 +163,19 @@ class HttpServer {
         std::lock_guard<std::mutex> lock(mutex_);
 
         return requestLine_;
+    }
+
+    // Waits until the request line has arrived.
+    bool waitRequest(std::chrono::milliseconds timeout) {
+        for (auto end = std::chrono::steady_clock::now() + timeout; std::chrono::steady_clock::now() < end;) {
+            if (!requestLine().empty()) {
+                return true;
+            }
+
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+
+        return !requestLine().empty();
     }
 
     bool waitClientClosed(std::chrono::milliseconds timeout) const {
@@ -181,12 +206,18 @@ class HttpServer {
 #endif
 
         if (readRequest(client)) {
-            if (silent_) {
+            const std::string headers = "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Length: " +
+                                        std::to_string(body_.size()) + "\r\nConnection: close\r\n\r\n";
+
+            if (mode_ == Mode::ANSWER) {
+                sendAll(client, headers + body_);
+            } else {
+                if (mode_ == Mode::STALL) {
+                    sendAll(client, headers + body_.substr(0, body_.size() / 2));
+                }
+
                 while (!stop_ && !isClosedByClient(client)) {
                 }
-            } else {
-                sendAll(client, "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Length: " +
-                                    std::to_string(body_.size()) + "\r\nConnection: close\r\n\r\n" + body_);
             }
         }
 
@@ -319,6 +350,87 @@ Result getCandles(graal_isolatethread_t *thread, dxfg_v4_history_endpoint_builde
     return result;
 }
 
+// An endpoint built from a builder and its promise of the candles of AAPL{=d}, both released at the end.
+struct PromiseRequest {
+    graal_isolatethread_t *thread;
+    dxfg_v4_history_endpoint_t *endpoint = nullptr;
+    dxfg_v4_promise_events_t *promise = nullptr;
+
+    PromiseRequest(graal_isolatethread_t *thread, dxfg_v4_history_endpoint_builder_t *builder) : thread(thread) {
+        REQUIRE(dxfg_v4_HistoryEndpoint_Builder_build(thread, builder, &endpoint) == DXFG_EXECUTE_SUCCESSFULLY);
+
+        dxfg_string_symbol_t symbol{{STRING}, "AAPL{=d}"};
+
+        REQUIRE(dxfg_v4_HistoryEndpoint_getTimeSeriesPromise(thread, endpoint, DXFG_EVENT_CANDLE, &symbol.supper, FROM,
+                                                             TO, &promise) == DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(promise != nullptr);
+    }
+
+    PromiseRequest(const PromiseRequest &) = delete;
+    PromiseRequest &operator=(const PromiseRequest &) = delete;
+
+    ~PromiseRequest() {
+        if (promise != nullptr) {
+            dxfg_v4_JavaObjectHandler_release(thread, &promise->base.handler);
+        }
+
+        if (endpoint != nullptr) {
+            dxfg_v4_JavaObjectHandler_release(thread, &endpoint->handler);
+        }
+    }
+
+    dxfg_v4_promise_t *base() const {
+        return &promise->base;
+    }
+
+    bool isDone() const {
+        std::int32_t done = -1;
+
+        REQUIRE(dxfg_v4_Promise_isDone(thread, base(), &done) == DXFG_EXECUTE_SUCCESSFULLY);
+
+        return done == 1;
+    }
+
+    bool isCancelled() const {
+        std::int32_t cancelled = -1;
+
+        REQUIRE(dxfg_v4_Promise_isCancelled(thread, base(), &cancelled) == DXFG_EXECUTE_SUCCESSFULLY);
+
+        return cancelled == 1;
+    }
+
+    // The number of the events of the result: 0 if the promise has no result.
+    std::int32_t resultSize() const {
+        dxfg_v4_event_type_list *events = nullptr;
+
+        REQUIRE(dxfg_v4_Promise_List_EventType_getResult(thread, promise, &events) == DXFG_EXECUTE_SUCCESSFULLY);
+
+        const std::int32_t size = events->size;
+
+        REQUIRE(dxfg_v4_event_type_list_release(thread, events) == DXFG_EXECUTE_SUCCESSFULLY);
+
+        return size;
+    }
+};
+
+// An executor released at the end.
+struct Executor {
+    graal_isolatethread_t *thread;
+    dxfg_v4_executor_t *executor = nullptr;
+
+    explicit Executor(graal_isolatethread_t *thread) : thread(thread) {
+    }
+
+    Executor(const Executor &) = delete;
+    Executor &operator=(const Executor &) = delete;
+
+    ~Executor() {
+        if (executor != nullptr) {
+            dxfg_v4_JavaObjectHandler_release(thread, &executor->handler);
+        }
+    }
+};
+
 } // namespace
 
 TEST_CASE("a text request without compression returns the candles of the response") {
@@ -405,6 +517,235 @@ TEST_CASE("a symbol with an ampersand and a space reaches the server URL-encoded
 
     CHECK_MESSAGE(requestLine.find("symbols=A%26B+C&") != std::string::npos, requestLine);
     CHECK_MESSAGE(requestLine.find("records=Candle&") != std::string::npos, requestLine);
+}
+
+TEST_CASE("a promise request completes with the candles of the response") {
+    auto *thread = isolateThread();
+
+    REQUIRE(thread != nullptr);
+
+    std::unique_ptr<HttpServer> server(HttpServer::answering(TWO_CANDLES));
+    Builder builder(thread, server->address());
+    PromiseRequest request(thread, builder.builder);
+
+    CHECK_MESSAGE(dxfg_v4_Promise_await(thread, request.base()) == DXFG_EXECUTE_SUCCESSFULLY,
+                  takeExceptionText(thread));
+    CHECK(request.resultSize() == 2);
+}
+
+TEST_CASE("the cancel of a promise request closes the connection to a server that does not answer") {
+    auto *thread = isolateThread();
+
+    REQUIRE(thread != nullptr);
+
+    std::unique_ptr<HttpServer> server(HttpServer::silent());
+    Builder builder(thread, server->address());
+    PromiseRequest request(thread, builder.builder);
+
+    REQUIRE(server->waitRequest(std::chrono::seconds(5)));
+    REQUIRE(dxfg_v4_Promise_cancel(thread, request.base()) == DXFG_EXECUTE_SUCCESSFULLY);
+
+    CHECK(request.isCancelled());
+    CHECK(server->waitClientClosed(std::chrono::seconds(1)));
+}
+
+TEST_CASE("dxfg_v4_Promise_awaitWithTimeout cancels a promise request and closes the connection") {
+    auto *thread = isolateThread();
+
+    REQUIRE(thread != nullptr);
+
+    std::unique_ptr<HttpServer> server(HttpServer::silent());
+    Builder builder(thread, server->address());
+    PromiseRequest request(thread, builder.builder);
+
+    CHECK(dxfg_v4_Promise_awaitWithTimeout(thread, request.base(), 500) == DXFG_EXECUTE_FAIL);
+
+    const auto exception = takeExceptionText(thread);
+
+    CHECK_MESSAGE(exception.find("CancellationException") != std::string::npos, exception);
+    CHECK(request.isCancelled());
+    CHECK(server->waitClientClosed(std::chrono::seconds(1)));
+}
+
+TEST_CASE("the cancel of a promise request with a stalled body returns at once and closes the connection") {
+    auto *thread = isolateThread();
+
+    REQUIRE(thread != nullptr);
+
+    std::unique_ptr<HttpServer> server(HttpServer::stalling(TWO_CANDLES));
+    Builder builder(thread, server->address());
+    PromiseRequest request(thread, builder.builder);
+
+    REQUIRE(server->waitRequest(std::chrono::seconds(5)));
+    // Lets the client read the headers and the first half of the body.
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+
+    const auto start = std::chrono::steady_clock::now();
+
+    REQUIRE(dxfg_v4_Promise_cancel(thread, request.base()) == DXFG_EXECUTE_SUCCESSFULLY);
+
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+
+    CHECK(elapsed < std::chrono::milliseconds(500));
+    CHECK(request.isCancelled());
+    CHECK(server->waitClientClosed(std::chrono::seconds(1)));
+}
+
+TEST_CASE("a pool of one thread runs the next promise request after a cancelled one") {
+    auto *thread = isolateThread();
+
+    REQUIRE(thread != nullptr);
+
+    Executor executor(thread);
+
+    REQUIRE(dxfg_v4_Executors_newFixedThreadPool(thread, 1, "HistoryEndpointTest", &executor.executor) ==
+            DXFG_EXECUTE_SUCCESSFULLY);
+
+    std::unique_ptr<HttpServer> silentServer(HttpServer::silent());
+    Builder silentBuilder(thread, silentServer->address());
+
+    REQUIRE(dxfg_v4_HistoryEndpoint_Builder_withExecutor(thread, silentBuilder.builder, executor.executor) ==
+            DXFG_EXECUTE_SUCCESSFULLY);
+
+    PromiseRequest stalled(thread, silentBuilder.builder);
+
+    REQUIRE(silentServer->waitRequest(std::chrono::seconds(5)));
+    REQUIRE(dxfg_v4_Promise_cancel(thread, stalled.base()) == DXFG_EXECUTE_SUCCESSFULLY);
+
+    std::unique_ptr<HttpServer> server(HttpServer::answering(TWO_CANDLES));
+    Builder builder(thread, server->address());
+
+    REQUIRE(dxfg_v4_HistoryEndpoint_Builder_withExecutor(thread, builder.builder, executor.executor) ==
+            DXFG_EXECUTE_SUCCESSFULLY);
+
+    PromiseRequest request(thread, builder.builder);
+
+    // The only thread of the pool is free again only if the cancel ended the first request.
+    CHECK_MESSAGE(dxfg_v4_Promise_awaitWithTimeout(thread, request.base(), 5000) == DXFG_EXECUTE_SUCCESSFULLY,
+                  takeExceptionText(thread));
+    CHECK(request.resultSize() == 2);
+    CHECK(silentServer->waitClientClosed(std::chrono::seconds(1)));
+}
+
+TEST_CASE("a NULL executor selects the default pool") {
+    auto *thread = isolateThread();
+
+    REQUIRE(thread != nullptr);
+
+    std::unique_ptr<HttpServer> server(HttpServer::answering(TWO_CANDLES));
+    Builder builder(thread, server->address());
+
+    REQUIRE(dxfg_v4_HistoryEndpoint_Builder_withExecutor(thread, builder.builder, nullptr) ==
+            DXFG_EXECUTE_SUCCESSFULLY);
+
+    PromiseRequest request(thread, builder.builder);
+
+    CHECK_MESSAGE(dxfg_v4_Promise_awaitWithTimeout(thread, request.base(), 5000) == DXFG_EXECUTE_SUCCESSFULLY,
+                  takeExceptionText(thread));
+    CHECK(request.resultSize() == 2);
+}
+
+TEST_CASE("an executor on a queue runs a promise request when its tasks are processed") {
+    auto *thread = isolateThread();
+
+    REQUIRE(thread != nullptr);
+
+    Executor executor(thread);
+
+    REQUIRE(dxfg_v4_ExecutorBaseOnConcurrentLinkedQueue_new(thread, &executor.executor) == DXFG_EXECUTE_SUCCESSFULLY);
+
+    std::unique_ptr<HttpServer> server(HttpServer::answering(TWO_CANDLES));
+    Builder builder(thread, server->address());
+
+    REQUIRE(dxfg_v4_HistoryEndpoint_Builder_withExecutor(thread, builder.builder, executor.executor) ==
+            DXFG_EXECUTE_SUCCESSFULLY);
+
+    PromiseRequest request(thread, builder.builder);
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+
+    CHECK_FALSE(request.isDone());
+    CHECK(server->requestLine().empty());
+
+    // The task runs the request on this thread and completes the promise before the call returns.
+    REQUIRE(dxfg_v4_ExecutorBaseOnConcurrentLinkedQueue_processAllPendingTasks(thread, executor.executor) ==
+            DXFG_EXECUTE_SUCCESSFULLY);
+
+    CHECK(request.isDone());
+    CHECK(request.resultSize() == 2);
+}
+
+TEST_CASE("NULL arguments fail the promise request and the executor setter without a crash") {
+    auto *thread = isolateThread();
+
+    REQUIRE(thread != nullptr);
+
+    dxfg_v4_history_endpoint_builder_t *builder = nullptr;
+    dxfg_v4_history_endpoint_t *endpoint = nullptr;
+
+    REQUIRE(dxfg_v4_HistoryEndpoint_newBuilder(thread, &builder) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_HistoryEndpoint_Builder_build(thread, builder, &endpoint) == DXFG_EXECUTE_SUCCESSFULLY);
+
+    dxfg_string_symbol_t symbol{{STRING}, "AAPL{=d}"};
+    dxfg_v4_promise_events_t *promise = nullptr;
+
+    CHECK(dxfg_v4_HistoryEndpoint_getTimeSeriesPromise(thread, endpoint, DXFG_EVENT_CANDLE, &symbol.supper, FROM, TO,
+                                                       nullptr) == DXFG_EXECUTE_FAIL);
+    CHECK(takeExceptionText(thread).find("IllegalArgumentException") != std::string::npos);
+    CHECK(dxfg_v4_HistoryEndpoint_getTimeSeriesPromise(thread, nullptr, DXFG_EVENT_CANDLE, &symbol.supper, FROM, TO,
+                                                       &promise) == DXFG_EXECUTE_FAIL);
+    CHECK(takeExceptionText(thread).find("IllegalArgumentException") != std::string::npos);
+    CHECK(dxfg_v4_HistoryEndpoint_getTimeSeriesPromise(thread, endpoint, DXFG_EVENT_CANDLE, nullptr, FROM, TO,
+                                                       &promise) == DXFG_EXECUTE_FAIL);
+    CHECK(takeExceptionText(thread).find("IllegalArgumentException") != std::string::npos);
+    CHECK(promise == nullptr);
+    CHECK(dxfg_v4_HistoryEndpoint_Builder_withExecutor(thread, nullptr, nullptr) == DXFG_EXECUTE_FAIL);
+    CHECK(takeExceptionText(thread).find("IllegalArgumentException") != std::string::npos);
+
+    REQUIRE(dxfg_v4_JavaObjectHandler_release(thread, &endpoint->handler) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_JavaObjectHandler_release(thread, &builder->handler) == DXFG_EXECUTE_SUCCESSFULLY);
+}
+
+// The shutdown cannot be undone for an isolate, so the case runs in a process of its own with an isolate of its own
+// (the test suite "TearDown", see CMakeLists.txt).
+TEST_CASE("dxfg_v4_system_shutdown cancels a promise request in flight and the isolate tears down" *
+          doctest::test_suite("TearDown")) {
+    graal_isolate_t *isolate = nullptr;
+    graal_isolatethread_t *thread = nullptr;
+
+    REQUIRE(graal_create_isolate(nullptr, &isolate, &thread) == 0);
+
+    std::unique_ptr<HttpServer> server(HttpServer::silent());
+
+    {
+        Builder builder(thread, server->address());
+        PromiseRequest request(thread, builder.builder);
+
+        REQUIRE(server->waitRequest(std::chrono::seconds(5)));
+        REQUIRE(dxfg_v4_system_shutdown(thread) == DXFG_EXECUTE_SUCCESSFULLY);
+
+        CHECK(request.isCancelled());
+        CHECK(server->waitClientClosed(std::chrono::seconds(1)));
+    }
+
+    // The threads of the default pool, and any thread that the socket I/O of the requests starts, must not keep the
+    // isolate alive. A thread blocked in graal_tear_down_isolate() cannot be joined, so a watchdog ends the process if
+    // it hangs.
+    std::promise<void> tearDownReturned;
+    auto tearDownDone = tearDownReturned.get_future();
+    std::thread watchdog([&tearDownDone] {
+        if (tearDownDone.wait_for(std::chrono::seconds(10)) != std::future_status::ready) {
+            std::fprintf(stderr, "graal_tear_down_isolate() did not return in time\n");
+            std::fflush(stderr);
+            std::_Exit(1);
+        }
+    });
+
+    const int tearDownResult = graal_tear_down_isolate(thread);
+
+    tearDownReturned.set_value();
+    watchdog.join();
+    CHECK(tearDownResult == 0);
 }
 
 } // namespace test
