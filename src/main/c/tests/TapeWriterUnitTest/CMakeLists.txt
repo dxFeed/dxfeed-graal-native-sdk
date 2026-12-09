@@ -90,6 +90,11 @@ target_include_directories(${target}
 
 find_package(Threads REQUIRED)
 
+# The sockets of the writer (net_socket.cpp) use Winsock.
+if (WIN32)
+    target_link_libraries(${target} PRIVATE ws2_32)
+endif ()
+
 target_link_libraries(${target}
         PRIVATE
         ${DEFAULT_LIBRARIES}

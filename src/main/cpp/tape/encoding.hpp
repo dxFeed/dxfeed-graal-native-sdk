@@ -552,6 +552,408 @@ inline unsigned char *putPenta(unsigned char *p, std::int32_t cipher) {
     return p;
 }
 
+// ---- The decoders of the inbound half of a connection ----
+// Each reads at p up to end, advances p past what it read and returns whether the bytes sufficed and were valid; on a
+// failure p stays where it was. They mirror the readers of com.devexperts.io.BufferedInput and of PentaCodec.
+
+/// The number of bytes of a compact number by its first byte: 1 to 8, or 9 for 0xFF.
+constexpr std::size_t compactSizeOf(unsigned char first) {
+    return first < 0x80   ? 1
+           : first < 0xC0 ? 2
+           : first < 0xE0 ? 3
+           : first < 0xF0 ? 4
+           : first < 0xF8 ? 5
+           : first < 0xFC ? 6
+           : first < 0xFE ? 7
+           : first < 0xFF ? 8
+                          : 9;
+}
+
+/// The low bits of a value as a signed number of that many bits.
+constexpr std::int64_t signExtend(std::uint64_t value, unsigned bits) {
+    const std::uint64_t sign = std::uint64_t{1} << (bits - 1);
+    return static_cast<std::int64_t>((value & ((sign << 1) - 1)) ^ sign) - static_cast<std::int64_t>(sign);
+}
+
+inline std::uint32_t getInt32(const unsigned char *p) {
+    return std::uint32_t{p[0]} << 24 | std::uint32_t{p[1]} << 16 | std::uint32_t{p[2]} << 8 | p[3];
+}
+
+/// BufferedInput.readCompactLong.
+inline bool getCompactLong(const unsigned char *&p, const unsigned char *end, std::int64_t &value) {
+    if (p >= end) {
+        return false;
+    }
+
+    const std::size_t size = compactSizeOf(p[0]);
+
+    if (static_cast<std::size_t>(end - p) < size) {
+        return false;
+    }
+
+    const std::uint32_t first = p[0];
+
+    switch (size) {
+    case 1:
+        value = signExtend(first, 7);
+        break;
+    case 2:
+        value = signExtend((first & 0x3F) << 8 | p[1], 14);
+        break;
+    case 3:
+        value = signExtend((first & 0x1F) << 16 | std::uint32_t{p[1]} << 8 | p[2], 21);
+        break;
+    case 4:
+        value = signExtend((first & 0x0F) << 24 | std::uint32_t{p[1]} << 16 | std::uint32_t{p[2]} << 8 | p[3], 28);
+        break;
+    default: {
+        // The high 32 bits come first and the low 32 bits are the last 4 bytes.
+        std::int64_t high;
+
+        if (size == 5) {
+            high = signExtend(first & 0x07, 3);
+        } else if (size == 6) {
+            high = signExtend((first & 0x03) << 8 | p[1], 10);
+        } else if (size == 7) {
+            high = signExtend((first & 0x01) << 16 | std::uint32_t{p[1]} << 8 | p[2], 17);
+        } else if (size == 8) {
+            high = signExtend(std::uint32_t{p[1]} << 16 | std::uint32_t{p[2]} << 8 | p[3], 24);
+        } else {
+            high = static_cast<std::int32_t>(getInt32(p + 1));
+        }
+
+        value = static_cast<std::int64_t>(static_cast<std::uint64_t>(high) << 32 | getInt32(p + size - 4));
+        break;
+    }
+    }
+
+    p += size;
+    return true;
+}
+
+/// BufferedInput.readCompactInt: a compact long of the longer forms is cut to its low 32 bits, as QD does.
+inline bool getCompactInt(const unsigned char *&p, const unsigned char *end, std::int32_t &value) {
+    std::int64_t wide = 0;
+
+    if (!getCompactLong(p, end, wide)) {
+        return false;
+    }
+
+    value = static_cast<std::int32_t>(static_cast<std::uint32_t>(static_cast<std::uint64_t>(wide)));
+    return true;
+}
+
+/// BufferedInput.readUTFString without the decoding: the length in bytes as a compact long, then the bytes. A null
+/// string (length -1) gives a null text. The text points into the input; any other negative length fails.
+inline bool getUtfBytes(const unsigned char *&p, const unsigned char *end, const unsigned char *&text,
+                        std::size_t &size) {
+    const unsigned char *q = p;
+    std::int64_t length = 0;
+
+    if (!getCompactLong(q, end, length) || length < -1 || length > end - q) {
+        return false;
+    }
+
+    p = q + (length > 0 ? length : 0);
+    text = length < 0 ? nullptr : q;
+    size = length < 0 ? 0 : static_cast<std::size_t>(length);
+    return true;
+}
+
+/// BufferedInput.readUTFChar: one UTF-16 unit or code point of UTF-8 as QD accepts it, which is leniently: overlong
+/// forms and the 3-byte forms of surrogates pass. Returns the number of bytes (1 to 4), or 0 for a truncated or
+/// malformed char.
+inline std::size_t getUtfChar(const unsigned char *p, const unsigned char *end, std::uint32_t &codePoint) {
+    if (p >= end) {
+        return 0;
+    }
+
+    const std::uint32_t first = p[0];
+    std::size_t size;
+
+    if (first < 0x80) {
+        codePoint = first;
+        return 1;
+    }
+
+    if ((first & 0xE0) == 0xC0) {
+        size = 2;
+        codePoint = first & 0x1F;
+    } else if ((first & 0xF0) == 0xE0) {
+        size = 3;
+        codePoint = first & 0x0F;
+    } else if ((first & 0xF8) == 0xF0) {
+        size = 4;
+        codePoint = first & 0x07;
+    } else {
+        return 0;
+    }
+
+    if (static_cast<std::size_t>(end - p) < size) {
+        return 0;
+    }
+
+    for (std::size_t i = 1; i < size; i++) {
+        if ((p[i] & 0xC0) != 0x80) {
+            return 0;
+        }
+
+        codePoint = codePoint << 6 | (p[i] & 0x3F);
+    }
+
+    return codePoint > MAX_CODE_POINT ? 0 : size;
+}
+
+/// Re-encodes UTF-8 as QD reads it (lenient, see getUtfChar) into the canonical CESU-8 that putCesu8 writes: each UTF-16
+/// unit by putUtfChar. out has room for 2 * size bytes. Returns false for a malformed text.
+inline bool toCesu8(const unsigned char *text, std::size_t size, unsigned char *out, std::size_t &outSize,
+                    std::size_t &units) {
+    const unsigned char *p = text;
+    const unsigned char *end = text + size;
+    unsigned char *o = out;
+    std::size_t count = 0;
+
+    while (p < end) {
+        std::uint32_t codePoint = 0;
+        const std::size_t length = getUtfChar(p, end, codePoint);
+
+        if (length == 0) {
+            return false;
+        }
+
+        if (codePoint > 0xFFFF) {
+            const std::uint32_t offset = codePoint - 0x10000;
+            o = putUtfChar(o, 0xD800 + (offset >> 10));
+            o = putUtfChar(o, 0xDC00 + (offset & 0x3FF));
+            count += 2;
+        } else {
+            o = putUtfChar(o, codePoint);
+            count++;
+        }
+
+        p += length;
+    }
+
+    outSize = static_cast<std::size_t>(o - out);
+    units = count;
+    return true;
+}
+
+/// The chars of the penta codes (the inverse of PENTA): 0 for a code without a char.
+struct PentaChars {
+    unsigned char chars[1024] = {};
+
+    constexpr PentaChars() {
+        for (int c = ' '; c <= '~'; c++) {
+            if (PENTA.bits[c] != 0) {
+                chars[PENTA.code[c]] = static_cast<unsigned char>(c);
+            }
+        }
+    }
+};
+
+inline constexpr PentaChars PENTA_CHARS{};
+
+/// The cipher of the symbol "*" that a subscription uses for all symbols of a record (PentaCodec.getWildcardCipher).
+constexpr std::int32_t wildcardCipher() {
+    return static_cast<std::int32_t>(0x40000000 + PENTA.code['*']);
+}
+
+/// PentaCodec.encodePenta: the cipher of a penta of up to 35 bits, 0 when it has none.
+inline std::int32_t cipherOfPenta(std::uint64_t penta) {
+    unsigned length = 0;
+
+    while ((penta >> length) != 0) {
+        length += 5;
+    }
+
+    if (length <= 30) {
+        return static_cast<std::int32_t>(static_cast<std::uint32_t>(penta) + 0x40000000u);
+    }
+
+    const std::uint64_t high = penta >> 30;
+    const auto low = static_cast<std::uint32_t>(penta & 0x3FFFFFFF);
+
+    if (high == PENTA.code['/']) {
+        return static_cast<std::int32_t>(low + 0x80000000u);
+    }
+
+    if (high == PENTA.code['$']) {
+        return static_cast<std::int32_t>(low + 0xC0000000u);
+    }
+
+    return 0;
+}
+
+/// PentaCodec.pentaToString: the chars of a penta (7 at most for 35 bits; out has room for 8). False when a code has
+/// no char.
+inline bool pentaToChars(std::uint64_t penta, char *out, std::size_t &size) {
+    unsigned length = 0;
+
+    while ((penta >> length) != 0) {
+        length += 5;
+    }
+
+    std::size_t count = 0;
+
+    while (length > 0) {
+        length -= 5;
+        auto code = static_cast<std::uint32_t>(penta >> length) & 0x1F;
+
+        if (code >= 30 && length > 0) {
+            length -= 5;
+            code = static_cast<std::uint32_t>(penta >> length) & 0x3FF;
+        }
+
+        if (PENTA_CHARS.chars[code] == 0 || count >= 8) {
+            return false;
+        }
+
+        out[count++] = static_cast<char>(PENTA_CHARS.chars[code]);
+    }
+
+    size = count;
+    return true;
+}
+
+/// How a symbol is written in a message: PentaCodec's forms.
+enum class SymbolKind : std::uint8_t {
+    /// A penta (the empty symbol is the penta 0).
+    PENTA,
+    /// A string of UTF-8, its length in bytes (not used by QD on write).
+    UTF8,
+    /// A string of CESU-8, its length in UTF-16 units.
+    CESU8,
+    /// The symbol of the previous record of the message.
+    REPEAT
+};
+
+/// A symbol as it stands in the message, before it is turned into a cipher or a string.
+struct SymbolToken {
+    SymbolKind kind = SymbolKind::REPEAT;
+    std::uint64_t penta = 0;
+    /// The bytes of the string of the UTF8 and CESU8 kinds (in the input) and their count.
+    const unsigned char *text = nullptr;
+    std::size_t textSize = 0;
+    /// The event flags of the prefix 0xF8 or 0xF9, and whether there was a prefix.
+    std::int32_t eventFlags = 0;
+    bool hasEventFlags = false;
+};
+
+/// The state of a reader of symbols: the most recently used event flags, which a message starts with 1.
+constexpr std::int32_t INITIAL_MRU_EVENT_FLAGS = 1;
+
+/// PentaCodec.ReaderImpl.readSymbol: the event flags prefix and the symbol form. mruEventFlags is the state of the
+/// message (INITIAL_MRU_EVENT_FLAGS at its start). Returns nullptr, or the reason of the failure.
+inline const char *getSymbol(const unsigned char *&p, const unsigned char *end, std::int32_t &mruEventFlags,
+                             SymbolToken &token) {
+    const unsigned char *q = p;
+    token = SymbolToken();
+
+    for (;;) {
+        if (q >= end) {
+            return "Truncated symbol";
+        }
+
+        const std::uint32_t first = *q++;
+        const auto left = static_cast<std::size_t>(end - q);
+
+        if (first < 0x80) {
+            if (left < 1) {
+                return "Truncated symbol";
+            }
+
+            token.penta = first << 8 | q[0];
+            q += 1;
+        } else if (first < 0xC0) {
+            if (left < 3) {
+                return "Truncated symbol";
+            }
+
+            token.penta = (first & 0x3F) << 24 | std::uint32_t{q[0]} << 16 | std::uint32_t{q[1]} << 8 | q[2];
+            q += 3;
+        } else if (first < 0xE0) {
+            return "Reserved symbol prefix";
+        } else if (first < 0xF0) {
+            if (left < 2) {
+                return "Truncated symbol";
+            }
+
+            token.penta = (first & 0x0F) << 16 | std::uint32_t{q[0]} << 8 | q[1];
+            q += 2;
+        } else if (first < 0xF8) {
+            if (left < 4) {
+                return "Truncated symbol";
+            }
+
+            token.penta = std::uint64_t{first & 0x07} << 32 | getInt32(q);
+            q += 4;
+        } else if (first == 0xF8 || first == 0xF9) {
+            if (token.hasEventFlags) {
+                return "Duplicated event flags prefix";
+            }
+
+            if (first == 0xF9 && !getCompactInt(q, end, mruEventFlags)) {
+                return "Truncated event flags";
+            }
+
+            token.hasEventFlags = true;
+            token.eventFlags = mruEventFlags;
+            continue;
+        } else if (first < 0xFC) {
+            return "Reserved symbol prefix";
+        } else if (first == 0xFC) {
+            std::int64_t length = 0;
+
+            if (!getCompactLong(q, end, length) || length < 0 || length > end - q) {
+                return "Truncated or invalid UTF-8 symbol";
+            }
+
+            token.kind = SymbolKind::UTF8;
+            token.text = q;
+            token.textSize = static_cast<std::size_t>(length);
+            q += length;
+            p = q;
+            return nullptr;
+        } else if (first == 0xFD) {
+            std::int64_t units = 0;
+
+            if (!getCompactLong(q, end, units) || units < 0 || units > end - q) {
+                return "Truncated or invalid CESU-8 symbol";
+            }
+
+            const unsigned char *body = q;
+
+            for (std::int64_t i = 0; i < units; i++) {
+                std::uint32_t codePoint = 0;
+                const std::size_t length = getUtfChar(q, end, codePoint);
+
+                if (length == 0 || codePoint > 0xFFFF) {
+                    return "Invalid char of a CESU-8 symbol";
+                }
+
+                q += length;
+            }
+
+            token.kind = SymbolKind::CESU8;
+            token.text = body;
+            token.textSize = static_cast<std::size_t>(q - body);
+            p = q;
+            return nullptr;
+        } else if (first == 0xFE) {
+            token.penta = 0;
+        } else {
+            token.kind = SymbolKind::REPEAT;
+            p = q;
+            return nullptr;
+        }
+
+        token.kind = SymbolKind::PENTA;
+        p = q;
+        return nullptr;
+    }
+}
+
 /// TimeUtil.getSecondsFromTime: the seconds of a time in milliseconds, rounded down and saturated to an int.
 inline std::int32_t secondsOf(std::int64_t millis) {
     if (millis >= 0) {
