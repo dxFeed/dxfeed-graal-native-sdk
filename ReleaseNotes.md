@@ -1,3 +1,9 @@
+* **\[MDAPI-805]\[GRAAL]** `dxfg_v4_DXFeedSubscription_getSymbols()` and `getDecoratedSymbols()` (and their older
+  twins) no longer corrupt the heap of the process when another thread changes the symbols of the subscription at the
+  same time: the list could get more elements than were allocated, or a size that did not match its elements. Every
+  list that the SDK returns is now built from one copy of the Java collection. A list read while the symbols change
+  may hold a state in the middle of the change, as the Java `DXFeedSubscription.getSymbols()` view does: `setSymbols`
+  removes the old symbols and adds the new ones one by one, so the list may hold some of the old and some of the new.
 * **\[MDAPI-760]\[GRAAL]** The history endpoint (`dxfg_v4_candlewebservice.h`) gets a connect and a read timeout:
   `dxfg_v4_HistoryEndpoint_Builder_withConnectTimeout()` and `dxfg_v4_HistoryEndpoint_Builder_withReadTimeout()`, in
   milliseconds, 0 for no timeout. Without them a request keeps the timeouts of QD, 30 s to connect and 60 s of silence

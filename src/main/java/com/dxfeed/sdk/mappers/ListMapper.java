@@ -24,22 +24,31 @@ public abstract class ListMapper<
     //ConfigurationValues.getTarget().arch.getWordSize() or ConfigurationValues.getTarget().wordSize;
     protected static final int SIZE_OF_C_POINTER = 8;
 
+    /**
+     * Maps a collection to a new native list. The elements are taken once, as an array, before the list is allocated,
+     * so a collection that another thread changes at the same time (a weakly consistent view such as
+     * {@code DXFeedSubscription.getSymbols()}) gives a list whose size matches its elements.
+     *
+     * @param javaCollection the collection, or {@code null} for an empty list
+     * @return the native list; release it with {@link #release}
+     */
+    @SuppressWarnings("unchecked")
     public NativeListType toNativeList(final Collection<? extends JavaObjectType> javaCollection) {
+        final Object[] javaObjects = javaCollection == null ? new Object[0] : javaCollection.toArray();
         final NativeListType nativeList = UnmanagedMemory.calloc(getNativeListSize());
 
-        if (javaCollection == null || javaCollection.isEmpty()) {
+        if (javaObjects.length == 0) {
             nativeList.setSize(0);
             nativeList.setElements(WordFactory.nullPointer());
         } else {
             final NativeObjectPointerType nativeListElements = UnmanagedMemory.calloc(
-                    SIZE_OF_C_POINTER * javaCollection.size());
-            int i = 0;
+                    SIZE_OF_C_POINTER * javaObjects.length);
 
-            for (final JavaObjectType javaObject : javaCollection) {
-                nativeListElements.addressOf(i++).write(toNative(javaObject));
+            for (int i = 0; i < javaObjects.length; i++) {
+                nativeListElements.addressOf(i).write(toNative((JavaObjectType) javaObjects[i]));
             }
 
-            nativeList.setSize(javaCollection.size());
+            nativeList.setSize(javaObjects.length);
             nativeList.setElements(nativeListElements);
         }
 
