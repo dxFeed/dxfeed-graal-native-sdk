@@ -32,17 +32,13 @@ import java.util.TreeSet;
  * A variant must have the same records and fields in the same order, only other serial types; the build fails
  * otherwise, and when the property changes nothing.
  *
- * <p>A record is left out when one of its fields has a serial type that the writer does not support (SERIAL_OBJECT:
- * serialized Java objects); the report lists those records. The build fails when a record of the OPRA feed would be
- * left out, or when the scheme has a serial type that the generator does not know.
+ * <p>The build fails when the scheme has a serial type that the generator does not know: the writer supports every
+ * record of the scheme. A SERIAL_OBJECT field (a serialized Java object, of Message and Configuration) takes the bytes
+ * of the object from the caller.
  *
  * <p>Usage: {@code java -cp <QD jars> GenerateTapeScheme.java <tape_scheme.cpp> <report.txt>}.
  */
 public final class GenerateTapeScheme {
-
-    // The base names of the records of the OPRA feed, which the writer must support.
-    private static final Set<String> OPRA_RECORDS = Set.of("Quote", "Trade", "TimeAndSale", "Summary", "Profile",
-            "OptionSale", "Greeks", "TheoPrice", "Underlying", "Series");
 
     // The serial types that the writer supports. A named type has the identifier of the type whose bytes it has (e.g.
     // EXCHANGE is UTF_CHAR, BID_TIME is TIME_SECONDS), so the identifiers are compared, not the names.
@@ -50,7 +46,8 @@ public final class GenerateTapeScheme {
     private static final List<SerialFieldType> SUPPORTED = List.of(SerialFieldType.UTF_CHAR,
             SerialFieldType.COMPACT_INT, SerialFieldType.UTF_CHAR_ARRAY, SerialFieldType.TIME_SECONDS,
             SerialFieldType.SEQUENCE, SerialFieldType.DATE, SerialFieldType.DECIMAL, SerialFieldType.SHORT_STRING,
-            SerialFieldType.WIDE_DECIMAL, SerialFieldType.LONG, SerialFieldType.TIME_MILLIS);
+            SerialFieldType.WIDE_DECIMAL, SerialFieldType.LONG, SerialFieldType.TIME_MILLIS,
+            SerialFieldType.SERIAL_OBJECT);
 
     // The variants of the scheme by dxscheme. properties: the suffix of the table (RECORDS_<suffix>), the property and
     // its value. dxscheme.bat=millis: the Bid and Ask times (BidTime, AskTime of Quote, its regional records and
@@ -76,7 +73,6 @@ public final class GenerateTapeScheme {
         final String version = QDFactory.getVersion();
         final StringBuilder fields = new StringBuilder();
         final StringBuilder records = new StringBuilder();
-        final List<String> unsupported = new ArrayList<>();
         final Set<String> unknownTypes = new TreeSet<>();
         final List<String> nameErrors = new ArrayList<>();
         final List<RecordRows> tables = new ArrayList<>();
@@ -85,11 +81,6 @@ public final class GenerateTapeScheme {
         for (int r = 0; r < scheme.getRecordCount(); r++) {
             final DataRecord record = scheme.getRecord(r);
             final RecordRows rows = rows(record, unknownTypes, nameErrors);
-
-            if (rows.unsupported != null) {
-                unsupported.add(record.getName() + ": " + rows.unsupported);
-                continue;
-            }
 
             // The writer applies none of the conversions of BinaryRecordDesc: QD converts only a Profile.Shares
             // of the DECIMAL type (to the shares of the old format), and the scheme has WIDE_DECIMAL there.
@@ -141,10 +132,6 @@ public final class GenerateTapeScheme {
                 final DataRecord record = variantScheme.getRecord(r);
                 final RecordRows rows = rows(record, variantUnknownTypes, errors);
 
-                if (rows.unsupported != null) {
-                    continue;
-                }
-
                 if (index >= recordCount || !rows.sameRecordAs(tables.get(index))) {
                     errors.add("the scheme with " + variant[1] + "=" + variant[2] + " differs from the default one"
                             + " in more than the serial types of the fields: the record " + record.getName());
@@ -188,8 +175,6 @@ public final class GenerateTapeScheme {
             errors.add("the version of QD " + literal(version) + " is not printable ASCII of at most "
                     + MAX_VERSION_LENGTH + " chars");
         }
-        unsupported.stream().filter(line -> OPRA_RECORDS.contains(line.split("[:#&.]")[0]))
-                .forEach(line -> errors.add("the OPRA record " + line + " is not supported"));
 
         if (!errors.isEmpty()) {
             errors.forEach(error -> System.err.println("ERROR: " + error));
@@ -210,9 +195,7 @@ public final class GenerateTapeScheme {
                 + "} // namespace dxfg::tape::scheme\n";
         final String report = "The tape writer supports " + recordCount + " of the " + scheme.getRecordCount()
                 + " records of the default dxFeed scheme of " + version + " (" + scheme.getClass().getName() + ", "
-                + fieldCount + " fields).\nUnsupported records: " + unsupported.size() + "\n"
-                + unsupported.stream().map(line -> "  " + line + "\n").reduce("", String::concat)
-                + variantReport;
+                + fieldCount + " fields).\n" + variantReport;
 
         write(Path.of(args[0]), source);
         write(Path.of(args[1]), report);
@@ -228,7 +211,6 @@ public final class GenerateTapeScheme {
         final List<String> names = new ArrayList<>();
         final List<Boolean> objects = new ArrayList<>();
         final List<Integer> types = new ArrayList<>();
-        String unsupported;
 
         RecordRows(final DataRecord record) {
             name = record.getName();
@@ -265,11 +247,6 @@ public final class GenerateTapeScheme {
             final int qdIndex = object ? i - record.getIntFieldCount() : i;
             final DataField field = object ? record.getObjField(qdIndex) : record.getIntField(qdIndex);
             final SerialFieldType type = field.getSerialType();
-
-            if (type.hasSameRepresentationAs(SerialFieldType.SERIAL_OBJECT)) {
-                result.unsupported = field.getPropertyName() + " is " + type;
-                continue;
-            }
 
             if (type.getId() == SerialFieldType.VOID.getId()) {
                 continue; // the second half of a 64-bit field: no bytes of its own

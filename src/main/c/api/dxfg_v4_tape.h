@@ -160,9 +160,9 @@ DXFG_EXPERIMENTAL
 int32_t dxfg_v4_tape_get_qd_version(DXFG_OUT const char **version);
 
 /**
- * @brief Returns the number of the records that the writer writes: the records of the default dxFeed scheme, except
- * those with a field of a serial type that the writer does not support (`Message` and `Configuration`, whose fields
- * are serialized Java objects).
+ * @brief Returns the number of the records that the writer writes: the records of the default dxFeed scheme, `Message`
+ * and `Configuration` included (their fields of the serial type `SERIAL_OBJECT` take the bytes of a serialized Java
+ * object, dxfg_v4_tape_writer_set_bytes(), and only a binary tape writes them).
  *
  * The records are numbered from 0 to the number minus 1, in the order of the scheme.
  *
@@ -563,6 +563,30 @@ int32_t dxfg_v4_tape_writer_set_string(dxfg_v4_tape_writer_t *writer, int32_t fi
                                        int32_t length);
 
 /**
+ * @brief Sets a `SERIAL_OBJECT` field of the open record (the field `Message` of the record Message, `Configuration`
+ * of Configuration) from the bytes of the serialized object: what `Marshalled.getBytes()` of QD gives for an object
+ * marshalled by `Marshaller.SERIALIZATION` (the Java serialization of the object, which QD reads back by
+ * `Marshalled.getObject()`). The writer writes the size and the bytes as QD does and does not read them.
+ *
+ * Only a binary tape (format=binary, the default) writes these records: a text tape fails their
+ * dxfg_v4_tape_writer_begin_record() (#DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT), as QD writes the text of the object
+ * there.
+ *
+ * @param[in] writer The writer; must not be NULL.
+ * @param[in] field The number of the field for this writer (dxfg_v4_tape_writer_find_field()).
+ * @param[in] data The bytes, copied by the call. NULL with the size 0 is the null object of QD (the value of the field
+ * when it is not set); a non-NULL `data` with the size 0 is an empty array.
+ * @param[in] size The number of the bytes, 0 or more.
+ * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on success or #DXFG_EXECUTE_FAIL (-1) on error, as
+ * dxfg_v4_tape_writer_set_int(), and also a negative size, NULL `data` with a size, a field of another serial type
+ * (#DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT) and no memory (#DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY).
+ * @experimental
+ * @since 3.21.0
+ */
+DXFG_EXPERIMENTAL
+int32_t dxfg_v4_tape_writer_set_bytes(dxfg_v4_tape_writer_t *writer, int32_t field, const void *data, int32_t size);
+
+/**
  * @brief Ends the open record and writes it into the tape, or, when a call inside it failed, drops it and returns the
  * first of those errors. Either way no record is open after the call.
  *
@@ -605,6 +629,9 @@ int32_t dxfg_v4_tape_writer_end_batch(dxfg_v4_tape_writer_t *writer);
  * - A string: `string` points to its UTF-8 bytes and `value` is their number (from 0 to `INT32_MAX`, no NUL needed).
  *   The field takes it as dxfg_v4_tape_writer_set_string() does: a `UTF_CHAR_ARRAY`, `UTF_CHAR` or `SHORT_STRING`
  *   field.
+ * - The bytes of a serialized object, for a `SERIAL_OBJECT` field (since 3.21.0): `string` points to the bytes and
+ *   `value` is their number (from 0 to `INT32_MAX`). The field takes them as dxfg_v4_tape_writer_set_bytes() does;
+ *   `string` NULL with `value` 0 is the null object, and any other number is an error for this field.
  *
  * A `UTF_CHAR_ARRAY` field has two values without characters:
  * - the empty string: a non-NULL `string` (any valid pointer, e.g. `""`) and `value` 0;

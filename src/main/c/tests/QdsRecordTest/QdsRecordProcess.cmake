@@ -10,11 +10,13 @@
 #              are skipped without it)
 #   SYMBOLS    the IPF file of the symbols of NetTest
 #   WORK       the directory of the files of the test
+#   OBJECTS    the golden tape of QD with the records Message and Configuration (objects-message.qds)
 #
 # 1. `Qds help tools` lists the tool `record`.
 # 2. `record` of a binary `file:` tape of N records (one RAW_DATA message per batch) with the pattern `*` and the
 #    wildcard: exit 0 when the file ends, exactly N records on the text tape (not 3N), the same number of each record as
-#    the counts of TapeBench, and one warning that names Message and Configuration.
+#    the counts of TapeBench, and one warning that names Message and Configuration (a text tape takes no serialized
+#    object). The pattern `*` into a binary tape leaves out no record.
 # 3. `record` and `dump -t ...[saveAs=raw_data]` of the same input and options give the same record lines; a binary
 #    tape of `record` read back by `dump` gives them too.
 # 4. `record` of a larger input with a small agent buffer (the system property
@@ -25,7 +27,9 @@
 # 6. A binary `.gz` tape and a text tape with `compression=zip[level=1]`: exit 0, a gzip and a zip file, and `dump`
 #    reads them back with the records of case 3; a binary tape with `time=long`: a time file of `<millis>:<position>`
 #    lines, and `dump` reads the tape back with these records too.
-# 7. The explicit record Message: exit 1, the message names it, no tape file.
+# 7. The explicit record Message into a text tape: exit 1, the message names it, no tape file; into a binary tape:
+#    exit 0. The golden tape of QD with Message and Configuration (OBJECTS) through `record` into a binary tape: `dump`
+#    reads back the record lines that it reads from the golden tape.
 # 8. A tape in a missing directory: exit 1 with the message of the writer.
 # 9. A wrong address: exit 1, an existing file of the tape keeps its content.
 # 10. A second stop signal while the tool stops (a tape slowed down to 30 s a batch, so the first signal waits for the
@@ -197,6 +201,10 @@ endif ()
 
 run_qds(record "${input}" "*" all -t "record.qds")
 expect_code(0 "record into a binary tape")
+
+if (output MATCHES "leaves out")
+    message(FATAL_ERROR "record into a binary tape left out records")
+endif ()
 run_qds(dump "file:${WORK}/record.qds[speed=max]" -t "readback.txt[${text_options},saveAs=raw_data]")
 expect_code(0 "dump of the binary tape of record")
 record_lines("${WORK}/readback.txt" readback_text)
@@ -295,13 +303,45 @@ if (NOT readback_time_text STREQUAL dump_text)
     message(FATAL_ERROR "the tape with time=long of record has other records than dump")
 endif ()
 
-# 7. An explicit record that the tape writer does not have.
+# 7. An explicit record that a text tape does not take, and the same record into a binary tape.
 run_qds(record "${input}" Quote,Message all -t "message.txt[${text_options}]")
 expect_code(1 "record of Message")
-expect_output("does not support the record Message" "record of Message")
+expect_output("does not support the record Message in a text tape" "record of Message")
 
 if (EXISTS "${WORK}/message.txt")
     message(FATAL_ERROR "record of Message left the file message.txt")
+endif ()
+
+run_qds(record "${input}" Quote,Message all -t "message.qds")
+expect_code(0 "record of Message into a binary tape")
+
+# The records Message and Configuration with data, from the golden tape of QD (serialized objects, a long array, an
+# empty one and the null object): the binary tape of record, read back by dump, has the record lines that dump reads
+# from the golden tape (dump writes a serialized object into a text tape as its bytes in Base64).
+if (NOT EXISTS "${OBJECTS}")
+    message(FATAL_ERROR "no golden tape ${OBJECTS}: the Maven build writes it")
+endif ()
+
+run_qds(record "file:${OBJECTS}[speed=max]" "*" all -t "objects.qds")
+expect_code(0 "record of the golden tape of Message and Configuration")
+run_qds(dump "file:${OBJECTS}[speed=max]" -t "objects-expected.txt[${text_options},saveAs=raw_data]")
+expect_code(0 "dump of the golden tape of Message and Configuration")
+run_qds(dump "file:${WORK}/objects.qds[speed=max]" -t "objects-readback.txt[${text_options},saveAs=raw_data]")
+expect_code(0 "dump of the tape of Message and Configuration of record")
+record_lines("${WORK}/objects-expected.txt" objects_expected)
+record_lines("${WORK}/objects-readback.txt" objects_readback)
+set(objects_with_data "${objects_expected}")
+list(FILTER objects_with_data INCLUDE REGEX "^(Message|Configuration)\t.*<marshalled\\[[1-9]")
+list(LENGTH objects_with_data objects_with_data_count)
+
+if (objects_with_data_count LESS 3)
+    message(FATAL_ERROR "the dump of the golden tape has ${objects_with_data_count} records with a serialized object "
+            "(<marshalled[N]> with N > 0), expected 3 or more: the golden spec or the text format of dump in QD changed")
+endif ()
+
+if (NOT objects_readback STREQUAL objects_expected)
+    message(FATAL_ERROR "the binary tape of record has other Message and Configuration records than the golden tape:\n"
+            "${objects_readback}\nexpected:\n${objects_expected}")
 endif ()
 
 # 8. A tape in a missing directory.

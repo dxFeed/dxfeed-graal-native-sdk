@@ -531,6 +531,8 @@ const char *serialTypeName(int32_t serialType) {
         return "WIDE_DECIMAL";
     case qd::TIME_MILLIS:
         return "TIME_MILLIS";
+    case qd::SERIAL_OBJECT:
+        return "SERIAL_OBJECT";
     default:
         return "unknown";
     }
@@ -672,6 +674,9 @@ bool Writer::init(const char *path, const Options &options, const WriterConfig &
             case qd::UTF_CHAR_ARRAY:
                 fields[next++] = FieldInfo{Kind::CHAR_ARRAY, SET_STRING};
                 break;
+            case qd::SERIAL_OBJECT:
+                fields[next++] = FieldInfo{Kind::BYTE_ARRAY, SET_BYTES};
+                break;
             case qd::SHORT_STRING:
                 fields[next++] = FieldInfo{Kind::SHORT_STRING, SET_INT | SET_STRING};
                 break;
@@ -797,10 +802,10 @@ bool Writer::init(const char *path, const Options &options, const WriterConfig &
 
     // The text format: the records go to the file thread as frames, and it formats them with the encoder, which it
     // owns once the sink is open.
-    stringRecords_ = static_cast<unsigned char *>(std::calloc(recordCount, 1));
+    textRecords_ = static_cast<unsigned char *>(std::calloc(recordCount, 1));
     frameSlots_ = static_cast<int64_t *>(std::malloc((maxFieldCount + 1) * sizeof(int64_t)));
 
-    if (stringRecords_ == nullptr || frameSlots_ == nullptr) {
+    if (textRecords_ == nullptr || frameSlots_ == nullptr) {
         error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for a writer");
         return false;
     }
@@ -810,7 +815,9 @@ bool Writer::init(const char *path, const Options &options, const WriterConfig &
 
         for (int32_t i = 0; i < found.fieldCount; i++) {
             if (found.fields[i].serialType == qd::UTF_CHAR_ARRAY) {
-                stringRecords_[record] = 1;
+                textRecords_[record] |= TEXT_HAS_STRINGS;
+            } else if (found.fields[i].serialType == qd::SERIAL_OBJECT) {
+                textRecords_[record] |= TEXT_HAS_BYTES;
             }
         }
     }
@@ -846,7 +853,7 @@ Writer::~Writer() {
     std::free(stringOffsets_);
     std::free(stringSizes_);
     std::free(tables_);
-    std::free(stringRecords_);
+    std::free(textRecords_);
     std::free(frameSlots_);
 }
 
@@ -1119,6 +1126,13 @@ int32_t Writer::beginRecordSlow(int32_t record, const char *symbol, int32_t symb
         return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "There is no record %d", record);
     }
 
+    if (!binary_ && (textRecords_[record] & TEXT_HAS_BYTES) != 0) {
+        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+                    "The record %s has a SERIAL_OBJECT field, which the text format cannot write: write it to a "
+                    "binary tape",
+                    scheme_[record].name);
+    }
+
     if (symbolLength < 0 || (symbol == nullptr && symbolLength > 0)) {
         return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "Wrong symbol: %s with the length %d",
                     symbol == nullptr ? "NULL" : "a string", symbolLength);
@@ -1170,9 +1184,9 @@ int32_t Writer::beginRecordSlow(int32_t record, const char *symbol, int32_t symb
 }
 
 int32_t Writer::prepareField(int32_t field, Setter setter, Kind &kind) {
-    static constexpr const char *SETTERS[] = {"an int", "a long", "a WideDecimal", "a string", "a double"};
+    static constexpr const char *SETTERS[] = {"an int", "a long", "a WideDecimal", "a string", "a double", "bytes"};
     static constexpr std::uint8_t BITS[] = {SET_INT, SET_LONG, SET_WIDE_DECIMAL, SET_STRING,
-                                            SET_WIDE_DECIMAL | SET_DECIMAL};
+                                            SET_WIDE_DECIMAL | SET_DECIMAL, SET_BYTES};
 
     if (const int32_t result = checkCall("set a field", true); result != DXFG_EXECUTE_SUCCESSFULLY) {
         return result;
@@ -1393,6 +1407,65 @@ int32_t Writer::setString(int32_t field, const char *value, int32_t length) {
     return DXFG_EXECUTE_SUCCESSFULLY;
 }
 
+int32_t Writer::setBytes(int32_t field, const void *data, int32_t size) {
+    Kind kind = Kind::NUMBER;
+
+    if (const int32_t result = prepareField(field, Setter::BYTES, kind); result != DXFG_EXECUTE_SUCCESSFULLY) {
+        return result;
+    }
+
+    if (size < 0 || (data == nullptr && size > 0)) {
+        fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "Wrong bytes: %s with the size %d", data == nullptr ? "NULL" : "data",
+             size);
+        return failRecord();
+    }
+
+    // IOUtil.writeByteArray (ObjectSerializer.writeCompact of a Marshalled): -1 for the null object (NULL), else the
+    // size and the bytes, encoded now into the stage. Only a binary tape gets here: a text one rejects the record.
+    const auto index = static_cast<std::uint32_t>(field);
+    const bool inOrder = index == next_;
+
+    if (!inOrder) {
+        toStored();
+    }
+
+    if (data == nullptr) {
+        stringOffsets_[index] = NULL_STRING;
+
+        if (inOrder) {
+            stage_[stageSize_++] = qd::NULL_STRING_BYTE;
+            next_ = index + 1;
+        }
+
+        return DXFG_EXECUTE_SUCCESSFULLY;
+    }
+
+    const auto bytes = static_cast<std::size_t>(size);
+
+    if (bytes > SIZE_MAX / 2 || !reserveStage(stageSize_ + encoding::MAX_COMPACT_INT + bytes)) {
+        fail(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for %zu bytes of an object", bytes);
+        return failRecord();
+    }
+
+    unsigned char *start = stage_ + stageSize_;
+    unsigned char *p = encoding::putCompactInt(start, size);
+
+    if (bytes != 0) {
+        std::memcpy(p, data, bytes);
+    }
+
+    p += bytes;
+    stringOffsets_[index] = stageSize_;
+    stringSizes_[index] = static_cast<std::size_t>(p - start);
+    stageSize_ = static_cast<std::size_t>(p - stage_);
+
+    if (inOrder) {
+        next_ = index + 1;
+    }
+
+    return DXFG_EXECUTE_SUCCESSFULLY;
+}
+
 int32_t Writer::endRecordSlow() {
     if (const int32_t result = checkCall("end a record", true); result != DXFG_EXECUTE_SUCCESSFULLY) {
         return result;
@@ -1422,7 +1495,7 @@ int32_t Writer::endRecordSlow() {
     std::size_t bound = encoding::MAX_COMPACT_LONG * (end + 1);
 
     for (std::uint32_t i = virtualCount; i < end; i++) {
-        if (fields_[i].kind == Kind::CHAR_ARRAY && stringOffsets_[i] != NULL_STRING) {
+        if (isArray(fields_[i].kind) && stringOffsets_[i] != NULL_STRING) {
             bound += stringSizes_[i];
         }
     }
@@ -1441,6 +1514,7 @@ int32_t Writer::endRecordSlow() {
             p = encoding::putUtfChar(p, static_cast<std::uint32_t>(values_[i]));
             break;
         case Kind::CHAR_ARRAY:
+        case Kind::BYTE_ARRAY:
             if (stringOffsets_[i] == NULL_STRING) {
                 *p++ = qd::NULL_STRING_BYTE;
             } else {
@@ -1470,7 +1544,7 @@ int32_t Writer::writeText() {
     leaveRecord(State::IDLE);
     const auto virtualCount = static_cast<std::size_t>(virtualFieldCount());
     const std::size_t fieldCount = fieldEnd_ - virtualCount;
-    const bool hasStrings = stringRecords_[record_] != 0;
+    const bool hasStrings = (textRecords_[record_] & TEXT_HAS_STRINGS) != 0;
     std::size_t stringBytes = 0;
 
     if (hasStrings) {
@@ -1600,29 +1674,36 @@ int32_t Writer::endBatch() {
 }
 
 int32_t Writer::setValueSlow(int32_t field, const dxfg_v4_tape_value_t &value) {
+    // The field is checked by the setter; its range is not, as value_count is checked before.
+    const FieldInfo info = fields_[field];
+
     if (value.string != nullptr) {
         if (value.value < 0 || value.value > INT32_MAX) {
-            fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "Wrong string: the length %lld", static_cast<long long>(value.value));
+            fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "Wrong %s: the length %lld",
+                 info.kind == Kind::BYTE_ARRAY ? "bytes" : "string", static_cast<long long>(value.value));
             return failRecord();
+        }
+
+        // A SERIAL_OBJECT field takes the pointer and the length as the bytes of the object.
+        if (info.kind == Kind::BYTE_ARRAY) {
+            return setBytes(field, value.string, static_cast<int32_t>(value.value));
         }
 
         return setString(field, value.string, static_cast<int32_t>(value.value));
     }
 
-    // The field is checked by the setter; its range is not, as value_count is checked before.
-    const FieldInfo info = fields_[field];
-
     if ((info.setters & SET_LONG) != 0) {
         return setLong(field, value.value);
     }
 
-    if (info.kind == Kind::CHAR_ARRAY) {
+    if (isArray(info.kind)) {
         if (value.value != 0) {
-            fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The field %d is a string: it takes no number but 0 (null)", field);
+            fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The field %d is %s: it takes no number but 0 (null)", field,
+                 info.kind == Kind::BYTE_ARRAY ? "an object" : "a string");
             return failRecord();
         }
 
-        return setString(field, nullptr, 0);
+        return info.kind == Kind::BYTE_ARRAY ? setBytes(field, nullptr, 0) : setString(field, nullptr, 0);
     }
 
     if (value.value < INT32_MIN || value.value > INT32_MAX) {

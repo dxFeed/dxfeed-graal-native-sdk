@@ -17,15 +17,17 @@
 #       event (0 for none). A <value> is an int or a long (decimal or 0x hex), N (null) or S<text> (a string; on a
 #       UTF_CHAR or SHORT_STRING field the C API takes it as a string too) or D<double> (a WIDE_DECIMAL or DECIMAL field
 #       from a double: QD composes it with WideDecimal.composeWide or Decimal.compose, the C API takes it by
-#       dxfg_v4_tape_writer_set_double()). EventTime and EventSequence set the time
+#       dxfg_v4_tape_writer_set_double()) or X<hex> (a SERIAL_OBJECT field from the bytes of a serialized object, as
+#       Marshalled.getBytes() of QD gives them, two hex digits a byte, X alone for the empty array; the C API takes
+#       them by dxfg_v4_tape_writer_set_bytes(); N is the null object). EventTime and EventSequence set the time
 #       of the event with time=field. Symbols and texts escape a byte as %XX (UTF-8), a space as %20.
 #   repeat <count> R ...
 #       the record <count> times; "{i}" in its tokens is the number of the repetition from 0.
 #   B
 #       the end of a batch (one visitData of QD; dxfg_v4_tape_writer_end_batch()). Each block ends with one.
 #   records <variant> <flags> <timeMillis>
-#       one record of each record of the scheme that the writer supports, with edge values of the serial types
-#       picked by the variant (the EdgeValues of the generator).
+#       one record of each record of the scheme without a SERIAL_OBJECT field (Message and Configuration have their
+#       own block), with edge values of the serial types picked by the variant (the EdgeValues of the generator).
 #   quotes <records> <symbols> <seed> <batch> <recordsPerMs>
 #       deterministic Quote records (random symbols, prices, sizes and exchanges), a batch ended after each <batch>
 #       records.
@@ -67,8 +69,8 @@ B
 repeat 900 R Quote IBM 0 1796040003123 BidSize={i}
 R Quote IBM 0 1796040003123
 
-# Each record of the scheme that the writer supports: edge values of each serial type, with and without event flags,
-# REMOVE_EVENT, and flags that the tape does not carry (0x20, 0x80).
+# Each record of the scheme but Message and Configuration: edge values of each serial type, with and without event
+# flags, REMOVE_EVENT, and flags that the tape does not carry (0x20, 0x80).
 tape records-message: records-field:time=field records-none:time=none records-noopt:opt= records-text:format=text records-text-message:format=text,time=message records-text-none:format=text,time=none records-text-noopt:format=text,opt=
 records 0 0 1796040000000
 B
@@ -327,4 +329,21 @@ R Quote AAPL 0 1796040000600 BidPrice=2
 R Quote AAPL 0 1796040001100 BidPrice=3
 B
 R Quote AAPL 0 1796040001700 BidPrice=4
+B
+
+# Message and Configuration, whose SERIAL_OBJECT fields take the bytes of a serialized object (X<hex>, as
+# Marshalled.getBytes() of QD gives them): a short and a long object (its size in two bytes), the empty array, the null
+# object (N, or the field not set), out of order (the stored form) and with REMOVE_EVENT. Binary tapes only: a text
+# tape rejects these records.
+tape objects-message: objects-field:time=field objects-none:time=none objects-noopt:opt= objects-gz: file=objects-gz.qds.gz
+R Message IBM 0 1796040000123 Message=XACED00057400026869
+R Message IBM 0 1796040000123 Message=X000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F202122232425262728292A2B2C2D2E2F303132333435363738393A3B3C3D3E3F404142434445464748494A4B4C4D4E4F505152535455565758595A5B5C5D5E5F606162636465666768696A6B6C6D6E6F707172737475767778797A7B7C7D7E7F808182838485868788898A8B8C8D8E8F909192939495969798999A9B9C9D9E9FA0A1A2A3A4A5A6A7A8A9AAABACADAEAFB0B1B2B3B4B5B6B7B8B9BABBBCBDBEBFC0C1C2C3C4C5C6C7
+R Message - 0 1796040000123 Message=X
+R Message IBM 0 1796040000124 Message=N
+R Message IBM 0 1796040000124
+R Message IBM 2 1796040000124 Message=XACED00057400026869
+R Configuration IBM 0 1796040000124 Version=3 Configuration=XACED00057400026869
+R Configuration IBM 0 1796040000124 Configuration=XACED0005740002686A Version=4
+R Configuration IBM 4 1796040000125 Version=-1
+R Quote IBM 0 1796040000125 BidPrice=5
 B

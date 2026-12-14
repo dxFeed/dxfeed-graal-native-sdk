@@ -71,7 +71,8 @@ import java.util.Set;
                 "<subscription-address> -- address to take the subscription from: the union of the subscription of "
                         + "its peers, of the collectors of -c, for the records that the tape writer supports",
                 "<records>              -- record names pattern (see @link{filters}); a pattern leaves out the "
-                        + "records that the tape writer does not support, with a warning",
+                        + "records that the tape writer does not support in the tape (Message and Configuration in "
+                        + "a text tape), with a warning",
                 "<symbols>              -- comma-separated list of symbols, or \"all\" for a wildcard subscription",
                 "<date-time>            -- date and time for history subscription in standard format "
                         + "(see @link{time format})."
@@ -83,7 +84,8 @@ public class Record extends AbstractTool {
     private final OptionCollector collector = new OptionCollector("ticker");
     private final OptionStripe stripe = new OptionStripe();
     private final OptionString tape = new OptionString('t', "tape", "<file>[<opts>]",
-            "Tape file to write (required): its options are format (binary or text), time (message, none, "
+            "Tape file to write (required): its options are format (binary or text; only binary takes Message and "
+                    + "Configuration), time (message, none, "
                     + "field, long or text: the last two write a .time file), saveAs (a QD message type, raw_data by "
                     + "default), opt (hs or empty), compression (none, gzip or zip, optionally [level=N]; by "
                     + "default the extension .gz or .zip tells it), split (a time period: a file for each, named by "
@@ -139,7 +141,8 @@ public class Record extends AbstractTool {
 
         try {
             selection = TapeRecordMap.select(records,
-                    cloneSubscription ? Collections.emptySet() : explicitNames(recordList), TapeWriterNative.scheme());
+                    cloneSubscription ? Collections.emptySet() : explicitNames(recordList), TapeWriterNative.scheme(),
+                    TapeRecordMap.isText(tape.getValue()));
         } catch (final IllegalArgumentException e) {
             throw new BadToolParametersException(e.getMessage());
         }
@@ -148,9 +151,10 @@ public class Record extends AbstractTool {
             final String leftOut = String.join(", ", selection.leftOut);
 
             if (cloneSubscription) {
-                log.info("The tape writer does not support, and the tape leaves out: " + leftOut);
+                log.info("The tape writer does not support in this tape, and the tape leaves out: " + leftOut);
             } else {
-                log.warn("The record list leaves out the records that the tape writer does not support: " + leftOut);
+                log.warn("The record list leaves out the records that the tape writer does not support in this tape "
+                        + "(a text tape takes no Message or Configuration): " + leftOut);
             }
         }
 

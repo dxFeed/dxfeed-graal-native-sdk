@@ -49,6 +49,11 @@
     described again. The option `tmpDir` keeps the open files in another directory until they close, and
     `storageTime` and `storageSize` delete the oldest files of a split tape, as in QD. `Qds record -t` takes these
     options too.
+  * The tape writer writes the records `Message` and `Configuration` into binary tapes: their `SERIAL_OBJECT` field
+    takes the serialized bytes of the object, as `Marshalled.getBytes()` of QD gives them with the Java serialization,
+    through dxfg_v4_tape_writer_set_bytes() or a batch; NULL is the null object. The tapes have the bytes that QD
+    writes. A text tape rejects these records, as it cannot write an object. `Qds record -t` writes them into a binary
+    tape, and a pattern such as `*` leaves them out of a text tape with a warning.
 * **\[MDAPI-754]\[GRAAL]** The description of `dxfg_v4_DXEndpoint_removeMessageConnectorListener` now says that the
   function does not wait: a state change whose delivery is in progress may still reach the removed listener after it
   returns; release the listener to wait. The behaviour is unchanged. The flaky JVM test of this case is fixed.
@@ -142,6 +147,10 @@
 * To record a feed into a tape without losses, use `qds record ... -c stream -t <file>` instead of `qds connect ... -t`,
   or `qds dump <address> -t <file>` for what a source sends; with `connect -t`, check the log for "Stream buffer
   overflow".
+* The tape writer now has the records `Message` and `Configuration`: dxfg_v4_tape_get_record_count() is larger, and the
+  records after them in the scheme have other numbers than in v3.20.0. Look a record up by name with
+  dxfg_v4_tape_find_record() instead of keeping its number. A loop over all the records into a text tape must skip
+  these two, as dxfg_v4_tape_writer_begin_record() of them fails there with `DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT`.
 * A wrapper with a cancellable history request (a cancellation token, a context) maps its cancel to
   dxfg_v4_Promise_cancel() of the promise of `dxfg_v4_HistoryEndpoint_getTimeSeriesPromise()`. The synchronous
   `dxfg_v4_HistoryEndpoint_getTimeSeries()` cannot be aborted: only its connect and read timeouts bound it.

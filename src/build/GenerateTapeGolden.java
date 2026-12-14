@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Devexperts LLC.
 // SPDX-License-Identifier: MPL-2.0
 
+import com.devexperts.io.Marshalled;
+import com.devexperts.io.Marshaller;
 import com.devexperts.qd.DataField;
 import com.devexperts.qd.DataIntField;
 import com.devexperts.qd.DataObjField;
@@ -582,6 +584,21 @@ public final class GenerateTapeGolden {
                 .noneMatch(f -> f.getSerialType().hasSameRepresentationAs(SerialFieldType.SERIAL_OBJECT));
     }
 
+    // The bytes of hex digits, two a byte (none for the empty array).
+    static byte[] hexBytes(final String hex) {
+        if (hex.length() % 2 != 0) {
+            throw new IllegalArgumentException("an odd number of hex digits: " + hex);
+        }
+
+        final byte[] bytes = new byte[hex.length() / 2];
+
+        for (int i = 0; i < bytes.length; i++) {
+            bytes[i] = (byte) Integer.parseInt(hex.substring(2 * i, 2 * i + 2), 16);
+        }
+
+        return bytes;
+    }
+
     static boolean isLong(final int serialType) {
         return serialType == LONG || serialType == WIDE_DECIMAL || serialType == TIME_MILLIS;
     }
@@ -635,6 +652,14 @@ public final class GenerateTapeGolden {
 
             if (value.equals("N")) {
                 set(cursor, field, 0, null);
+            } else if (value.startsWith("X")) {
+                // The bytes of a serialized object for a SERIAL_OBJECT field, as Marshalled.getBytes() gives them.
+                if (!field.getSerialType().hasSameRepresentationAs(SerialFieldType.SERIAL_OBJECT)) {
+                    throw new IllegalArgumentException("bytes for " + name + ", not a SERIAL_OBJECT field");
+                }
+
+                cursor.setObj(((DataObjField) field).getIndex(),
+                        Marshalled.forBytes(hexBytes(value.substring(1)), Marshaller.SERIALIZATION));
             } else if (value.startsWith("S")) {
                 final String text = unescape(value.substring(1));
 
@@ -670,7 +695,8 @@ public final class GenerateTapeGolden {
         }
     }
 
-    // records <variant> <flags> <timeMillis>: every record that the writer supports, with the edge values.
+    // records <variant> <flags> <timeMillis>: every record without a SERIAL_OBJECT field (Message and Configuration have
+    // their own lines in the spec, binary tapes only), with the edge values.
     private void writeAllRecords(final int variant, final int flags, final long timeMillis) {
         int index = 0;
 

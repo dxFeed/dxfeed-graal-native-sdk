@@ -9,12 +9,17 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
+import com.devexperts.io.ByteArrayInput;
+import com.devexperts.io.ByteArrayOutput;
+import com.devexperts.io.Marshalled;
 import com.devexperts.qd.DataField;
+import com.devexperts.qd.DataObjField;
 import com.devexperts.qd.DataRecord;
 import com.devexperts.qd.DataScheme;
 import com.devexperts.qd.QDFactory;
 import com.devexperts.qd.SerialFieldType;
 import com.devexperts.qd.tools.Tools;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -43,17 +48,12 @@ public class TapeRecordMapTest {
                 final DataRecord record = SCHEME.getRecord(r);
                 final List<String> fieldNames = new ArrayList<>();
                 final List<Integer> fieldTypes = new ArrayList<>();
-                boolean supported = true;
 
                 for (int i = 0; i < record.getIntFieldCount() + record.getObjFieldCount(); i++) {
                     final boolean object = i >= record.getIntFieldCount();
                     final DataField field = object
                             ? record.getObjField(i - record.getIntFieldCount()) : record.getIntField(i);
                     final SerialFieldType type = field.getSerialType();
-
-                    if (type.hasSameRepresentationAs(SerialFieldType.SERIAL_OBJECT)) {
-                        supported = false;
-                    }
 
                     if (type.getId() == SerialFieldType.VOID.getId()) {
                         continue;
@@ -63,16 +63,23 @@ public class TapeRecordMapTest {
                     fieldTypes.add(type.getId());
                 }
 
-                if (supported) {
-                    recordNames.add(record.getName());
-                    names.add(fieldNames);
-                    types.add(fieldTypes);
-                }
+                recordNames.add(record.getName());
+                names.add(fieldNames);
+                types.add(fieldTypes);
             }
         }
 
         int index(final String record) {
             return recordNames.indexOf(record);
+        }
+
+        /** Takes a record out of the tables, as a writer of another scheme would not have it. */
+        FakeScheme without(final String record) {
+            final int index = index(record);
+            recordNames.remove(index);
+            names.remove(index);
+            types.remove(index);
+            return this;
         }
 
         @Override
@@ -181,32 +188,79 @@ public class TapeRecordMapTest {
     }
 
     @Test
-    public void explicitRecordThatTheWriterDoesNotHaveFails() {
+    public void objectFieldsMapAsBytes() {
         final FakeScheme tables = new FakeScheme();
-        final DataRecord[] records = Tools.parseRecords("Quote,Message", SCHEME);
+        final TapeRecordMap message =
+                TapeRecordMap.map(SCHEME.findRecordByName("Message"), tables.index("Message"), tables);
+        final TapeRecordMap configuration =
+                TapeRecordMap.map(SCHEME.findRecordByName("Configuration"), tables.index("Configuration"), tables);
+
+        assertArrayEquals(new String[] {"Message"}, message.names);
+        assertArrayEquals(new byte[] {TapeRecordMap.BYTES}, message.kinds);
+        assertArrayEquals(new String[] {"Version", "Configuration"}, configuration.names);
+        assertArrayEquals(new byte[] {TapeRecordMap.INT, TapeRecordMap.BYTES}, configuration.kinds);
+    }
+
+    @Test
+    public void explicitRecordThatTheWriterDoesNotHaveFails() {
+        final FakeScheme tables = new FakeScheme().without("Trade");
+        final DataRecord[] records = Tools.parseRecords("Quote,Trade", SCHEME);
 
         try {
-            TapeRecordMap.select(records, Set.of("Quote", "Message"), tables);
-            fail("Message is named explicitly");
+            TapeRecordMap.select(records, Set.of("Quote", "Trade"), tables, false);
+            fail("Trade is named explicitly");
         } catch (final IllegalArgumentException e) {
-            assertTrue(e.getMessage(), e.getMessage().contains("does not support the record Message"));
+            assertTrue(e.getMessage(), e.getMessage().contains("does not support the record Trade (it is not"));
         }
     }
 
     @Test
-    public void patternLeavesOutTheRecordsThatTheWriterDoesNotHave() {
+    public void explicitObjectRecordOfATextTapeFails() {
+        final FakeScheme tables = new FakeScheme();
+        final DataRecord[] records = Tools.parseRecords("Quote,Message", SCHEME);
+
+        try {
+            TapeRecordMap.select(records, Set.of("Quote", "Message"), tables, true);
+            fail("Message is named explicitly");
+        } catch (final IllegalArgumentException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("does not support the record Message in a text tape"));
+        }
+    }
+
+    @Test
+    public void explicitObjectRecordOfABinaryTapeIsWritten() {
+        final FakeScheme tables = new FakeScheme();
+        final DataRecord[] records = Tools.parseRecords("Quote,Message", SCHEME);
+        final TapeRecordMap.Selection selection =
+                TapeRecordMap.select(records, Set.of("Quote", "Message"), tables, false);
+
+        assertEquals(2, selection.maps.size());
+        assertTrue(selection.leftOut.isEmpty());
+    }
+
+    @Test
+    public void patternOfATextTapeLeavesOutTheObjectRecords() {
         final FakeScheme tables = new FakeScheme();
         final DataRecord[] records = Tools.parseRecords("*", SCHEME);
-        final TapeRecordMap.Selection selection = TapeRecordMap.select(records, Set.of("*"), tables);
+        final TapeRecordMap.Selection selection = TapeRecordMap.select(records, Set.of("*"), tables, true);
         final Map<String, Boolean> kept = new HashMap<>();
 
         selection.maps.forEach(map -> kept.put(map.record.getName(), true));
 
-        assertTrue(selection.leftOut.contains("Message"));
-        assertTrue(selection.leftOut.contains("Configuration"));
+        assertEquals(List.of("Message", "Configuration"), selection.leftOut);
         assertFalse(kept.containsKey("Message"));
         assertTrue(kept.containsKey("Quote"));
         assertEquals(records.length, selection.maps.size() + selection.leftOut.size());
+    }
+
+    @Test
+    public void patternOfABinaryTapeTakesEveryRecord() {
+        final FakeScheme tables = new FakeScheme();
+        final DataRecord[] records = Tools.parseRecords("*", SCHEME);
+        final TapeRecordMap.Selection selection = TapeRecordMap.select(records, Set.of("*"), tables, false);
+
+        assertTrue(selection.leftOut.toString(), selection.leftOut.isEmpty());
+        assertEquals(records.length, selection.maps.size());
     }
 
     @Test
@@ -215,11 +269,51 @@ public class TapeRecordMapTest {
         final DataRecord[] records = Tools.parseRecords("Message", SCHEME);
 
         try {
-            TapeRecordMap.select(records, Collections.emptySet(), tables);
+            TapeRecordMap.select(records, Collections.emptySet(), tables, true);
             fail("no record to write");
         } catch (final IllegalArgumentException e) {
             assertTrue(e.getMessage(), e.getMessage().contains("No record to write"));
         }
+    }
+
+    @Test
+    public void textFormatIsToldByTheOptions() {
+        assertTrue(TapeRecordMap.isText("tape.txt[format=text]"));
+        assertTrue(TapeRecordMap.isText("tape.txt[time=none,format=text]"));
+        assertTrue(TapeRecordMap.isText("tape.txt[compression=zip[level=1]][format=text]"));
+        assertFalse(TapeRecordMap.isText("tape.txt"));
+        assertFalse(TapeRecordMap.isText("tape.qds[format=binary,time=text]"));
+        assertFalse(TapeRecordMap.isText("tape.qds[format=text"));
+    }
+
+    @Test
+    public void objectBytesAreWhatQdWritesForTheField() throws IOException {
+        final DataObjField field = (DataObjField) TapeRecordMap.objectField(SCHEME.findRecordByName("Message"));
+        final Object[] values = {"hi", Marshalled.forObject("hi"), Marshalled.forBytes(new byte[] {0, 1, 2}),
+                Marshalled.forBytes(new byte[0]), 1234, Marshalled.forObject(null), null,
+                "x".repeat(20000)}; // the last one is long enough for QD to compress its serialization
+
+        for (final Object value : values) {
+            // QD writes the size of the bytes (-1 for the null object) and the bytes.
+            final ByteArrayOutput out = new ByteArrayOutput();
+            field.writeObj(out, value);
+            final ByteArrayInput in = new ByteArrayInput(out.toByteArray());
+            final long size = in.readCompactLong();
+            final byte[] bytes = TapeRecordMap.objectBytes(value);
+
+            if (size < 0) {
+                assertEquals("the null object for " + value, null, bytes);
+            } else {
+                final byte[] expected = new byte[(int) size];
+                in.readFully(expected);
+                assertArrayEquals("the bytes of " + value, expected, bytes);
+                assertEquals("the end of " + value, 0, in.available());
+            }
+        }
+
+        // A plain string from a publisher gives the bytes of its Marshalled from the wire (the golden tapes have them).
+        assertArrayEquals(new byte[] {(byte) 0xAC, (byte) 0xED, 0, 5, 0x74, 0, 2, 'h', 'i'},
+                TapeRecordMap.objectBytes("hi"));
     }
 
     private static void assertSchemeError(final FakeScheme tables, final String record, final String part) {

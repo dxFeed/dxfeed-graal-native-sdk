@@ -23,6 +23,8 @@ constexpr std::int32_t DATE = 0x58;
 constexpr std::int32_t LONG = 0x68;
 constexpr std::int32_t WIDE_DECIMAL = 0x78;
 constexpr std::int32_t TIME_MILLIS = 0x98;
+/// A serialized Java object (BYTE_ARRAY with FLAG_SERIAL_OBJECT): the fields of Message and Configuration.
+constexpr std::int32_t SERIAL_OBJECT = 0xF9;
 
 /// Whether the value of a field of the serial type is a long of QD (two int fields), else an int.
 constexpr bool isLongType(std::int32_t serialType) {
@@ -39,7 +41,8 @@ constexpr const char *EVENT_SYMBOL = "EventSymbol";
 /// EventFlag.REMOVE_EVENT: the record keeps only its leading "Event..." fields and the time of the record.
 constexpr std::int32_t REMOVE_EVENT = 0x02;
 
-/// The null string of a UTF_CHAR_ARRAY field (IOUtil.writeCharArray): the compact int -1.
+/// The null string of a UTF_CHAR_ARRAY field (IOUtil.writeCharArray) and the null object of a SERIAL_OBJECT field
+/// (IOUtil.writeByteArray): the compact int -1.
 constexpr unsigned char NULL_STRING_BYTE = 0x7F;
 
 /// A message type of QD (MessageType): its id, its name and whether it carries data (isData()).

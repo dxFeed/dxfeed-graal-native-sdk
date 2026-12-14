@@ -53,6 +53,21 @@ std::string unescape(const std::string &token) {
     return bytes;
 }
 
+// The bytes of hex digits, two a byte; false for an odd number or a character that is not a hex digit.
+bool hexBytes(const std::string &hex, std::string &bytes) {
+    if (hex.size() % 2 != 0 || hex.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos) {
+        return false;
+    }
+
+    bytes.clear();
+
+    for (size_t i = 0; i < hex.size(); i += 2) {
+        bytes += static_cast<char>(std::stoi(hex.substr(i, 2), nullptr, 16));
+    }
+
+    return true;
+}
+
 // Long.decode of Java: an optional sign, then decimal or 0x hex; false when malformed.
 bool decode(const std::string &text, int64_t &value) {
     size_t i = 0;
@@ -438,6 +453,24 @@ class SpecWriter {
         return check(dxfg_v4_tape_writer_set_string(writer_, field, nullptr, 0), "set null");
     }
 
+    // A SERIAL_OBJECT field: the bytes of the object, or the null object for nullptr.
+    bool setBytes(int32_t field, const std::string *bytes) {
+        if (batch_) {
+            if (bytes == nullptr) {
+                slot(field) = {0, nullptr};
+            } else {
+                strings_.push_back(*bytes);
+                slot(field) = {static_cast<int64_t>(bytes->size()), strings_.back().data()};
+            }
+
+            return true;
+        }
+
+        return check(dxfg_v4_tape_writer_set_bytes(writer_, field, bytes == nullptr ? nullptr : bytes->data(),
+                                                   bytes == nullptr ? 0 : static_cast<int32_t>(bytes->size())),
+                     "set bytes");
+    }
+
     bool setInt(int32_t field, int64_t value) {
         // (int) of Java: the low 32 bits.
         const auto number = static_cast<int32_t>(static_cast<uint32_t>(value));
@@ -590,8 +623,21 @@ class SpecWriter {
             int64_t number64 = 0;
 
             if (value == "N") {
-                if (!(type == UTF_CHAR_ARRAY ? setNull(field) : isLong(type) ? setLong(field, 0, type, alternate)
-                                                                             : setInt(field, 0))) {
+                if (!(type == UTF_CHAR_ARRAY  ? setNull(field)
+                      : type == SERIAL_OBJECT ? setBytes(field, nullptr)
+                      : isLong(type)          ? setLong(field, 0, type, alternate)
+                                              : setInt(field, 0))) {
+                    return false;
+                }
+            } else if (value[0] == 'X') {
+                std::string bytes;
+
+                if (type != SERIAL_OBJECT || !hexBytes(value.substr(1), bytes)) {
+                    result_.error = "spec line " + std::to_string(number) + ": malformed bytes " + value;
+                    return false;
+                }
+
+                if (!setBytes(field, &bytes)) {
                     return false;
                 }
             } else if (value[0] == 'S') {
@@ -622,10 +668,29 @@ class SpecWriter {
         return end();
     }
 
-    // records <variant> <flags> <timeMillis>: every record that the writer supports, with the edge values, set by
-    // the different setters that take them.
+    // Whether a record of the scheme has a SERIAL_OBJECT field (Message, Configuration).
+    static bool hasObject(int32_t record) {
+        int32_t fieldCount = 0;
+
+        dxfg_v4_tape_get_field_count(record, &fieldCount);
+
+        for (int32_t f = 0; f < fieldCount; f++) {
+            int32_t type = 0;
+
+            if (dxfg_v4_tape_get_field_serial_type(record, f, &type) == 0 && type == SERIAL_OBJECT) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // records <variant> <flags> <timeMillis>: every record without a SERIAL_OBJECT field (Message and Configuration
+    // have their own lines in the spec), with the edge values, set by the different setters that take them.
     bool allRecords(int32_t variant, int32_t flags, int64_t timeMillis) {
         int32_t count = 0;
+        // The number of the record among those written, which picks its symbol (as the generator counts them).
+        int32_t index = 0;
 
         dxfg_v4_tape_get_record_count(&count);
 
@@ -633,13 +698,19 @@ class SpecWriter {
             const char *recordName = nullptr;
             int32_t fieldCount = 0;
 
+            if (hasObject(record)) {
+                continue;
+            }
+
             dxfg_v4_tape_get_record_name(record, &recordName);
             dxfg_v4_tape_get_field_count(record, &fieldCount);
 
-            if (!begin(record, edge::SYMBOLS[static_cast<size_t>(record + variant) % edge::size(edge::SYMBOLS)],
+            if (!begin(record, edge::SYMBOLS[static_cast<size_t>(index + variant) % edge::size(edge::SYMBOLS)],
                        flags, timeMillis, recordName)) {
                 return false;
             }
+
+            index++;
 
             for (int32_t f = 0; f < fieldCount; f++) {
                 const char *fieldName = nullptr;

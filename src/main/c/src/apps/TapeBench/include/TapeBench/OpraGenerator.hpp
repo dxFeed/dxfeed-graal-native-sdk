@@ -31,6 +31,7 @@ constexpr int32_t DATE = 88;
 constexpr int32_t LONG = 104;
 constexpr int32_t WIDE_DECIMAL = 120;
 constexpr int32_t TIME_MILLIS = 152;
+constexpr int32_t SERIAL_OBJECT = 249;
 
 // 2026-11-30 00:00:00 UTC in seconds and in milliseconds.
 constexpr int32_t BASE_SECONDS = 1796040000;

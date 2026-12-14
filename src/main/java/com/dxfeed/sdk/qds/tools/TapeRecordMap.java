@@ -3,9 +3,13 @@
 
 package com.dxfeed.sdk.qds.tools;
 
+import com.devexperts.io.IOUtil;
 import com.devexperts.qd.DataField;
 import com.devexperts.qd.DataRecord;
 import com.devexperts.qd.SerialFieldType;
+import com.devexperts.qd.util.QDConfig;
+import com.devexperts.util.InvalidFormatException;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -29,6 +33,12 @@ final class TapeRecordMap {
 
     /** A field of the cursor read with {@code getObj}: a string. */
     static final byte OBJ = 2;
+
+    /**
+     * A field of the cursor read with {@code getObj}: a serialized Java object (a SERIAL_OBJECT field of Message and
+     * Configuration), which the writer takes as its bytes. Only a binary tape writes it.
+     */
+    static final byte BYTES = 3;
 
     /** The scheme tables of the tape writer (the scheme functions of dxfg_v4_tape.h). */
     interface TapeScheme {
@@ -81,21 +91,30 @@ final class TapeRecordMap {
      * @param records       the records of the record list
      * @param explicitNames the names that the record list gives as they are (not through a pattern)
      * @param scheme        the scheme tables of the writer
-     * @return the maps of the records and the names of the records that a pattern matched but the writer does not have
-     * @throws IllegalArgumentException when a record named explicitly is not in the writer, or a record differs from
-     *                                  the writer's
+     * @param text          whether the tape is a text one, which does not take the records with a SERIAL_OBJECT field
+     *                      (Message and Configuration)
+     * @return the maps of the records and the names of the records that a pattern matched but the writer does not
+     *         write into the tape
+     * @throws IllegalArgumentException when a record named explicitly is not in the writer or not written into the
+     *                                  tape, or a record differs from the writer's
      */
-    static Selection select(final DataRecord[] records, final Set<String> explicitNames, final TapeScheme scheme) {
+    static Selection select(final DataRecord[] records, final Set<String> explicitNames, final TapeScheme scheme,
+            final boolean text)
+    {
         final List<TapeRecordMap> maps = new ArrayList<>();
         final List<String> leftOut = new ArrayList<>();
 
         for (final DataRecord record : records) {
             final int tapeRecord = scheme.findRecord(record.getName());
+            final DataField object = text ? objectField(record) : null;
 
-            if (tapeRecord < 0) {
+            if (tapeRecord < 0 || object != null) {
                 if (explicitNames.contains(record.getName())) {
                     throw new IllegalArgumentException("The tape writer does not support the record "
-                            + record.getName() + " (a field of it has a serial type that the writer does not write)");
+                            + record.getName() + (tapeRecord < 0
+                            ? " (it is not a record of the default dxFeed scheme of the QD of the library)"
+                            : " in a text tape: its field " + object.getPropertyName() + " is a serialized Java "
+                            + "object (SERIAL_OBJECT), which only a binary tape takes"));
                 }
 
                 leftOut.add(record.getName());
@@ -138,8 +157,10 @@ final class TapeRecordMap {
         }
 
         for (int i = 0; i < record.getObjFieldCount(); i++) {
-            fields.add(record.getObjField(i));
-            kinds.add(OBJ);
+            final DataField field = record.getObjField(i);
+
+            fields.add(field);
+            kinds.add(isObject(field) ? BYTES : OBJ);
             indexes.add(i);
         }
 
@@ -172,7 +193,7 @@ final class TapeRecordMap {
 
             if (kinds.get(i) == OBJ && field.getSerialType().getId() != SerialFieldType.UTF_CHAR_ARRAY.getId()) {
                 throw schemeError(record, "has the object field " + field.getPropertyName() + " of the serial type "
-                        + field.getSerialType() + ", which the tape writer does not take as a string");
+                        + field.getSerialType() + ", which the tape writer takes neither as a string nor as bytes");
             }
         }
 
@@ -187,6 +208,47 @@ final class TapeRecordMap {
         }
 
         return new TapeRecordMap(record, tapeRecord, kindArray, indexArray, nameArray);
+    }
+
+    /**
+     * Whether the address of a tape names the text format (the option format=text), which does not take the records
+     * with a SERIAL_OBJECT field. A malformed address is not text here: the writer rejects it when it opens the tape.
+     */
+    static boolean isText(final String address) {
+        final List<String> options = new ArrayList<>();
+
+        try {
+            QDConfig.parseProperties(address, options);
+        } catch (final InvalidFormatException e) {
+            return false;
+        }
+
+        return options.contains("format=text");
+    }
+
+    /**
+     * The bytes that QD writes after their size for the value of a SERIAL_OBJECT field ({@code IOUtil.writeObject}):
+     * those of a {@code Marshalled} with the Java serialization (another marshaller fails, as it does in QD), or the
+     * Java serialization of another object, such as a plain string; {@code null} for the null object.
+     */
+    static byte[] objectBytes(final Object value) throws IOException {
+        return IOUtil.objectToBytes(value);
+    }
+
+    /** Whether a field is a serialized Java object (SERIAL_OBJECT). */
+    static boolean isObject(final DataField field) {
+        return field.getSerialType().hasSameRepresentationAs(SerialFieldType.SERIAL_OBJECT);
+    }
+
+    /** The first SERIAL_OBJECT field of a record, or {@code null}. */
+    static DataField objectField(final DataRecord record) {
+        for (int i = 0; i < record.getObjFieldCount(); i++) {
+            if (isObject(record.getObjField(i))) {
+                return record.getObjField(i);
+            }
+        }
+
+        return null;
     }
 
     private static IllegalArgumentException schemeError(final DataRecord record, final String what) {

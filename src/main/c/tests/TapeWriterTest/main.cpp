@@ -33,7 +33,7 @@ namespace test {
 namespace {
 
 // The serial types of QD that the writer supports (com.devexperts.qd.SerialFieldType identifiers).
-const std::set<int32_t> SUPPORTED_SERIAL_TYPES = {2, 8, 10, 24, 40, 56, 72, 88, 104, 120, 152};
+const std::set<int32_t> SUPPORTED_SERIAL_TYPES = {2, 8, 10, 24, 40, 56, 72, 88, 104, 120, 152, 249};
 
 // A directory of its own for the tapes of a test, removed with everything in it.
 struct TempDirectory {
@@ -116,7 +116,7 @@ TEST_CASE("The writer is available, and the feature query of the image says the 
     CHECK(supported == available);
 }
 
-TEST_CASE("The scheme has the records of the OPRA feed and no record of serialized objects") {
+TEST_CASE("The scheme has the event records, and Message and Configuration with serialized objects") {
     const char *version = nullptr;
     int32_t count = 0;
 
@@ -131,8 +131,27 @@ TEST_CASE("The scheme has the records of the OPRA feed and no record of serializ
         CHECK(findRecord(name) >= 0);
     }
 
-    CHECK(findRecord("Message") < 0);
-    CHECK(findRecord("Configuration") < 0);
+    // Message (the field Message) and Configuration (Version, then Configuration): SERIAL_OBJECT, 0xF9.
+    const int32_t message = findRecord("Message");
+    const int32_t configuration = findRecord("Configuration");
+    int32_t fieldCount = 0;
+    int32_t type = 0;
+    const char *fieldName = nullptr;
+
+    REQUIRE(message >= 0);
+    REQUIRE(configuration >= 0);
+    REQUIRE(dxfg_v4_tape_get_field_count(message, &fieldCount) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(fieldCount == 1);
+    REQUIRE(dxfg_v4_tape_get_field_name(message, 0, &fieldName) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(std::string(fieldName) == "Message");
+    REQUIRE(dxfg_v4_tape_get_field_serial_type(message, 0, &type) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(type == 0xF9);
+    REQUIRE(dxfg_v4_tape_get_field_count(configuration, &fieldCount) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(fieldCount == 2);
+    REQUIRE(dxfg_v4_tape_get_field_name(configuration, 1, &fieldName) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(std::string(fieldName) == "Configuration");
+    REQUIRE(dxfg_v4_tape_get_field_serial_type(configuration, 1, &type) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(type == 0xF9);
 
     int32_t decimalFields = 0;
 
@@ -444,7 +463,6 @@ TEST_CASE("Records and fields are found by name") {
     record = -7;
 
     CHECK(dxfg_v4_tape_find_record("NoSuchRecord", &record) == DXFG_EXECUTE_FAIL);
-    CHECK(dxfg_v4_tape_find_record("Message", &record) == DXFG_EXECUTE_FAIL);
     CHECK(dxfg_v4_tape_find_record(nullptr, &record) == DXFG_EXECUTE_FAIL);
     CHECK(dxfg_v4_tape_find_record("Quote", nullptr) == DXFG_EXECUTE_FAIL);
     CHECK(record == -7);
@@ -1311,6 +1329,166 @@ TEST_CASE("A record of a batch that fails is not written, the others are") {
     }
 
     CHECK(readFile(actualFile) == readFile(expectedFile));
+}
+
+TEST_CASE("A SERIAL_OBJECT field takes the bytes of an object in a binary tape, by calls and by batches") {
+    const TempDirectory directory("dxfg-tape-writer-test-bytes");
+    const std::string expectedFile = directory.file("expected.qds");
+    const std::string actualFile = directory.file("actual.qds");
+    const int32_t message = findRecord("Message");
+    const int32_t configuration = findRecord("Configuration");
+    const int32_t quote = findRecord("Quote");
+    // The Java serialization of the string "hi", as Marshalled.getBytes() of QD gives it.
+    static const char OBJECT[] = "\xAC\xED\x00\x05\x74\x00\x02\x68\x69";
+    const auto objectSize = static_cast<int32_t>(sizeof(OBJECT) - 1);
+
+    REQUIRE(message >= 0);
+    REQUIRE(configuration >= 0);
+    CHECK(dxfg_v4_tape_writer_set_bytes(nullptr, 0, OBJECT, objectSize) == DXFG_EXECUTE_FAIL);
+
+    {
+        const CWriter tape(expectedFile + "[time=none]");
+        dxfg_v4_tape_writer_t *writer = tape.writer;
+        const int32_t object = tape.field(message, "Message");
+        const int32_t version = tape.field(configuration, "Version");
+        const int32_t config = tape.field(configuration, "Configuration");
+        const int32_t bidPrice = tape.field(quote, "BidPrice");
+
+        // No record open.
+        CHECK(dxfg_v4_tape_writer_set_bytes(writer, object, OBJECT, objectSize) == DXFG_EXECUTE_FAIL);
+        CHECK(tape.code() == DXFG_V4_TAPE_ERROR_INVALID_STATE);
+
+        // The bytes, the null object (NULL, or not set) and the empty array.
+        REQUIRE(dxfg_v4_tape_writer_begin_record(writer, message, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_tape_writer_set_bytes(writer, object, OBJECT, objectSize) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_tape_writer_end_record(writer) == DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(dxfg_v4_tape_writer_begin_record(writer, message, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_tape_writer_set_bytes(writer, object, nullptr, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_tape_writer_end_record(writer) == DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(dxfg_v4_tape_writer_begin_record(writer, message, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_tape_writer_end_record(writer) == DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(dxfg_v4_tape_writer_begin_record(writer, message, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_tape_writer_set_bytes(writer, object, "", 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_tape_writer_end_record(writer) == DXFG_EXECUTE_SUCCESSFULLY);
+        // Out of order: the stored form.
+        REQUIRE(dxfg_v4_tape_writer_begin_record(writer, configuration, "IBM", 3, 0, 0) ==
+                DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_tape_writer_set_bytes(writer, config, OBJECT, objectSize) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_tape_writer_set_int(writer, version, 7) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_tape_writer_end_record(writer) == DXFG_EXECUTE_SUCCESSFULLY);
+
+        // Wrong bytes, bytes for another field and another setter for the object: each fails the record.
+        const std::vector<std::pair<const char *, std::function<int32_t()>>> failures = {
+            {"Wrong bytes", [&] { return dxfg_v4_tape_writer_set_bytes(writer, object, nullptr, 3); }},
+            {"Wrong bytes", [&] { return dxfg_v4_tape_writer_set_bytes(writer, object, OBJECT, -1); }},
+            {"from a string", [&] { return dxfg_v4_tape_writer_set_string(writer, object, "a", 1); }},
+            {"from an int", [&] { return dxfg_v4_tape_writer_set_int(writer, object, 0); }},
+        };
+
+        for (const auto &[part, call] : failures) {
+            CAPTURE(part);
+            REQUIRE(dxfg_v4_tape_writer_begin_record(writer, message, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+            CHECK(call() == DXFG_EXECUTE_FAIL);
+            CHECK(tape.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+            CHECK(tape.message().find(part) != std::string::npos);
+            CHECK(dxfg_v4_tape_writer_end_record(writer) == DXFG_EXECUTE_FAIL);
+        }
+
+        REQUIRE(dxfg_v4_tape_writer_begin_record(writer, quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_tape_writer_set_bytes(writer, bidPrice, OBJECT, objectSize) == DXFG_EXECUTE_FAIL);
+        CHECK(tape.message().find("BidPrice") != std::string::npos);
+        CHECK(tape.message().find("from bytes") != std::string::npos);
+        CHECK(dxfg_v4_tape_writer_end_record(writer) == DXFG_EXECUTE_FAIL);
+
+        CHECK(dxfg_v4_tape_writer_end_batch(writer) == DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(dxfg_v4_tape_writer_close(writer) == DXFG_EXECUTE_SUCCESSFULLY);
+    }
+
+    {
+        const CWriter tape(actualFile + "[time=none]");
+        const int32_t version = tape.field(configuration, "Version");
+        const std::vector<dxfg_v4_tape_value_t> bytes = {{objectSize, OBJECT}};
+        const std::vector<dxfg_v4_tape_value_t> null = {number(0)};
+        const std::vector<dxfg_v4_tape_value_t> empty = {text("")};
+        std::vector<dxfg_v4_tape_value_t> config(static_cast<size_t>(version + 2), number(0));
+        config[static_cast<size_t>(version)] = number(7);
+        config[static_cast<size_t>(version + 1)] = {objectSize, OBJECT};
+        // A number other than 0 for the object, and a negative length.
+        const std::vector<dxfg_v4_tape_value_t> numberForObject = {number(5)};
+        const std::vector<dxfg_v4_tape_value_t> negativeLength = {{-1, OBJECT}};
+
+        std::vector<dxfg_v4_tape_record_t> records = {
+            batchRecord(message, "IBM", bytes),            // 0: written
+            batchRecord(message, "IBM", null),             // 1: written, the null object
+            batchRecord(message, "IBM", {}),               // 2: written, not set
+            batchRecord(message, "X", numberForObject),    // 3: a number for the object
+            batchRecord(message, "IBM", empty),            // 4: written, the empty array
+            batchRecord(message, "X", negativeLength),     // 5: a negative length
+            batchRecord(configuration, "IBM", config),     // 6: written
+        };
+        std::vector<int32_t> errors(records.size(), -1);
+        int32_t failed = -1;
+
+        CHECK(dxfg_v4_tape_writer_write_batch(tape.writer, records.data(), static_cast<int32_t>(records.size()),
+                                              errors.data(), &failed) == DXFG_EXECUTE_FAIL);
+        CHECK(failed == 2);
+
+        for (size_t i = 0; i < records.size(); i++) {
+            CAPTURE(i);
+            CHECK(errors[i] == (i == 3 || i == 5 ? DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT : DXFG_V4_TAPE_ERROR_NONE));
+        }
+
+        CHECK(tape.message().find("an object") != std::string::npos);
+        REQUIRE(dxfg_v4_tape_writer_close(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
+    }
+
+    const std::string expected = readFile(expectedFile);
+
+    CHECK(readFile(actualFile) == expected);
+    // The description names the type SERIAL_OBJECT (0xF9, a compact int of two bytes); the record has the size of the
+    // object and its bytes.
+    CHECK(expected.find(std::string("\x07" "Message" "\x80\xF9", 10)) != std::string::npos);
+    CHECK(expected.find(std::string("\x09", 1) + std::string(OBJECT, sizeof(OBJECT) - 1)) != std::string::npos);
+}
+
+TEST_CASE("A text tape rejects the records with a SERIAL_OBJECT field, by calls and by batches") {
+    const TempDirectory directory("dxfg-tape-writer-test-bytes-text");
+    const int32_t message = findRecord("Message");
+    const int32_t configuration = findRecord("Configuration");
+    const int32_t quote = findRecord("Quote");
+    const CWriter tape(directory.file("text.txt") + "[format=text,time=none]");
+    dxfg_v4_tape_writer_t *writer = tape.writer;
+    // A symbol that the fast path takes and one that it leaves to the slow path.
+    const std::string longSymbol(100, 'S');
+
+    for (const int32_t record : {message, configuration}) {
+        for (const std::string &symbol : {std::string("IBM"), longSymbol}) {
+            CAPTURE(record);
+            CAPTURE(symbol);
+            CHECK(dxfg_v4_tape_writer_begin_record(writer, record, symbol.data(),
+                                                   static_cast<int32_t>(symbol.size()), 0, 0) == DXFG_EXECUTE_FAIL);
+            CHECK(tape.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+            CHECK(tape.message().find("SERIAL_OBJECT") != std::string::npos);
+            CHECK(tape.message().find("binary") != std::string::npos);
+            // No record is open.
+            CHECK(dxfg_v4_tape_writer_end_record(writer) == DXFG_EXECUTE_FAIL);
+            CHECK(tape.code() == DXFG_V4_TAPE_ERROR_INVALID_STATE);
+        }
+    }
+
+    const std::vector<dxfg_v4_tape_value_t> none = {};
+    const std::vector<dxfg_v4_tape_value_t> ibm = {number(1796040000), text("Q"), number(0x5DC82)};
+    const dxfg_v4_tape_record_t records[] = {batchRecord(message, "IBM", none), batchRecord(quote, "IBM", ibm)};
+    int32_t errors[2] = {-1, -1};
+    int32_t failed = -1;
+
+    CHECK(dxfg_v4_tape_writer_write_batch(writer, records, 2, errors, &failed) == DXFG_EXECUTE_FAIL);
+    const std::string batchError = tape.message();
+    CAPTURE(batchError);
+    CHECK(failed == 1);
+    CHECK(errors[0] == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(errors[1] == DXFG_V4_TAPE_ERROR_NONE);
+    CHECK(dxfg_v4_tape_writer_close(writer) == DXFG_EXECUTE_SUCCESSFULLY);
 }
 
 namespace {

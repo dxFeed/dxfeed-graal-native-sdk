@@ -100,6 +100,7 @@ Op opOf(std::int32_t serialType) {
     case qd::TIME_MILLIS:
         return OP_TIME_MILLIS;
     default:
+        // SERIAL_OBJECT gets here too, but is never formatted: the writer rejects its records in a text tape.
         return OP_COMPACT_INT;
     }
 }

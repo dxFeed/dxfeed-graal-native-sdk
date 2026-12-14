@@ -69,6 +69,12 @@ language as the default.
   `ticker_data`, `stream_data` or `history_data` only to the subscription of that contract: a stream feed (such as
   `DXEndpoint` with the role `STREAM_FEED` and a wildcard subscription) reads nothing from a `ticker_data` tape unless
   the address reads it as another type, `file:tape.qds[readAs=stream_data]`.
+- The records `Message` (its field `Message`) and `Configuration` (`Configuration`, after the int `Version`) have a
+  field of the serial type `SERIAL_OBJECT`: a Java object, which the writer takes as the bytes of its serialization,
+  `Marshalled.getBytes()` of QD for an object marshalled by `Marshaller.SERIALIZATION`
+  (dxfg_v4_tape_writer_set_bytes(), or a batch slot with the pointer and the size). The writer does not read the
+  bytes; a reader of QD deserializes them when it gets the object. NULL with the size 0 is the null object, the value
+  of the field when it is not set. Only a binary tape writes these records.
 
 ## Compressed tapes {#wrapper_tape_compressed}
 
@@ -154,8 +160,8 @@ language as the default.
 
 ## Not supported {#wrapper_tape_unsupported}
 
-- The records `Message` and `Configuration`, whose fields are serialized Java objects: the scheme functions do not
-  list them.
+- The records `Message` and `Configuration` in a text tape: their `SERIAL_OBJECT` fields are serialized Java objects,
+  which QD writes there as the text of the object; dxfg_v4_tape_writer_begin_record() of a text tape rejects them.
 - A scheme other than the default dxFeed scheme of the QD version of the library (dxfg_v4_tape_get_qd_version()), and
   the `dxscheme.` properties of QD other than `dxscheme.bat` (`dxscheme.price`, `dxscheme.size`, `dxscheme.wide`,
   `dxscheme.fob` and the others): dxfg_v4_tape_writer_open() rejects them.

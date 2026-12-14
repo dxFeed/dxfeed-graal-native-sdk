@@ -199,6 +199,17 @@ Bytes header(const char *time, const char *opt = "hs") {
     return frame(DESCRIBE_PROTOCOL, payload);
 }
 
+// Whether a record has a SERIAL_OBJECT field (Message and Configuration).
+bool hasObject(const scheme::Record &desc) {
+    for (int32_t i = 0; i < desc.fieldCount; i++) {
+        if (desc.fields[i].serialType == qd::SERIAL_OBJECT) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 int32_t recordIndex(const char *name) {
     for (int32_t i = 0; i < scheme::RECORD_COUNT; i++) {
         if (std::strcmp(scheme::RECORDS[i].name, name) == 0) {
@@ -1760,6 +1771,13 @@ TEST_CASE("A text tape: each field of each record has the text of its serial typ
         for (int32_t record = 0; record < scheme::RECORD_COUNT; record++) {
             const scheme::Record &desc = scheme::RECORDS[record];
             std::string &line = lines[record];
+
+            // Message and Configuration: the text format takes no serialized object, and the record is not begun.
+            if (hasObject(desc)) {
+                CHECK(writer->beginRecord(record, "S", 1, 0, 0) == DXFG_EXECUTE_FAIL);
+                continue;
+            }
+
             line = std::string(desc.name) + "\tS";
             REQUIRE(writer->beginRecord(record, "S", 1, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
 
@@ -1851,7 +1869,12 @@ TEST_CASE("A text tape: each field of each record has the text of its serial typ
 
     for (int32_t record = 0; record < scheme::RECORD_COUNT; record++) {
         CAPTURE(scheme::RECORDS[record].name);
-        CHECK(contains(text, (EOL + lines[record] + EOL).c_str()));
+
+        if (lines[record].empty()) {
+            CHECK(!contains(text, (EOL + scheme::RECORDS[record].name + "\t").c_str()));
+        } else {
+            CHECK(contains(text, (EOL + lines[record] + EOL).c_str()));
+        }
     }
 }
 

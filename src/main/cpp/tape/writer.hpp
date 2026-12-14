@@ -117,7 +117,8 @@ class Writer {
 
         if (DXFG_TAPE_LIKELY(state_ == State::IDLE && static_cast<std::uint32_t>(record) < recordCount_ &&
                              size <= FAST_SYMBOL_SIZE && (symbol != nullptr || size == 0) && !sink_.failed()) &&
-            DXFG_TAPE_LIKELY(binary_ ? stageSymbol(symbol, size) : stageTextSymbol(symbol, size))) {
+            DXFG_TAPE_LIKELY(binary_ ? stageSymbol(symbol, size)
+                                     : (textRecords_[record] & TEXT_HAS_BYTES) == 0 && stageTextSymbol(symbol, size))) {
             openRecord(record, eventFlags, timeMillis);
             return DXFG_TAPE_SUCCESS;
         }
@@ -182,14 +183,18 @@ class Writer {
 
     int32_t setString(int32_t field, const char *value, int32_t length);
 
+    /// dxfg_v4_tape_writer_set_bytes(): a SERIAL_OBJECT field from the bytes of the serialized object
+    /// (Marshalled.getBytes()), written as IOUtil.writeByteArray writes them; NULL data is the null object.
+    int32_t setBytes(int32_t field, const void *data, int32_t size);
+
     DXFG_TAPE_INLINE int32_t endRecord() {
         if (DXFG_TAPE_LIKELY(next_ != NO_FIELD && binary_ &&
                              encoder_.recordFlags(eventFlags_ & qd::REMOVE_EVENT) == 0 && !sink_.failed())) {
-            // The fields that are not set: 0, a null string (-1) for a string.
+            // The fields that are not set: 0, a null string or a null object (-1) for a string or bytes.
             unsigned char *p = stage_ + stageSize_;
 
             for (auto i = static_cast<std::uint32_t>(next_); i < fieldEnd_; i++) {
-                *p++ = fields_[i].kind == Kind::CHAR_ARRAY ? qd::NULL_STRING_BYTE : 0x00;
+                *p++ = isArray(fields_[i].kind) ? qd::NULL_STRING_BYTE : 0x00;
             }
 
             stageSize_ = static_cast<std::size_t>(p - stage_);
@@ -219,11 +224,17 @@ class Writer {
     enum class State : std::uint8_t { IDLE, IN_RECORD, FAILED, CLOSED, OUTSIDE_BATCH };
 
     // The kind of a call that sets a field.
-    enum class Setter : std::uint8_t { INT, LONG, WIDE_DECIMAL, STRING, DOUBLE };
+    enum class Setter : std::uint8_t { INT, LONG, WIDE_DECIMAL, STRING, DOUBLE, BYTES };
 
     // How a field is encoded: a compact number (a SHORT_STRING too, which a string can also set), a UTF char, a char
-    // array, or one of the virtual time fields of time=field (not encoded with the fields).
-    enum class Kind : std::uint8_t { NUMBER, SHORT_STRING, UTF_CHAR, CHAR_ARRAY, VIRTUAL };
+    // array, a byte array (a SERIAL_OBJECT), or one of the virtual time fields of time=field (not encoded with the
+    // fields).
+    enum class Kind : std::uint8_t { NUMBER, SHORT_STRING, UTF_CHAR, CHAR_ARRAY, BYTE_ARRAY, VIRTUAL };
+
+    // A char array or a byte array: the compact length (-1 for null) and the bytes, staged by the setter.
+    static constexpr bool isArray(Kind kind) {
+        return kind == Kind::CHAR_ARRAY || kind == Kind::BYTE_ARRAY;
+    }
 
     // The setters that a field takes.
     static constexpr std::uint8_t SET_INT = 1;
@@ -233,6 +244,12 @@ class Writer {
     // A DECIMAL field: an int sets its raw value, a double goes through Decimal.compose (a WIDE_DECIMAL field takes a
     // double by SET_WIDE_DECIMAL).
     static constexpr std::uint8_t SET_DECIMAL = 16;
+    static constexpr std::uint8_t SET_BYTES = 32;
+
+    // The fields of a record of a text tape: string fields; bytes (a SERIAL_OBJECT field), which a text tape rejects,
+    // as it would need the text of the object (QD writes Java's deepToString of it).
+    static constexpr unsigned char TEXT_HAS_STRINGS = 1;
+    static constexpr unsigned char TEXT_HAS_BYTES = 2;
 
     struct FieldInfo {
         Kind kind;
@@ -400,7 +417,7 @@ class Writer {
                 return setLong(field, value.value);
             }
 
-            if (info.kind == Kind::CHAR_ARRAY) {
+            if (isArray(info.kind)) {
                 if (DXFG_TAPE_LIKELY(value.value == 0 && index == next_ && !sink_.failed())) {
                     stringOffsets_[index] = NULL_STRING;
                     stage_[stageSize_++] = qd::NULL_STRING_BYTE;
@@ -455,9 +472,9 @@ class Writer {
     void *tables_ = nullptr;
     std::size_t maxFieldEnd_ = 0;
     Reallocate reallocate_ = nullptr;
-    // The text format: whether a record (by its number) has string fields, the slots of a record frame that does not
-    // fit the buffer of the sink.
-    unsigned char *stringRecords_ = nullptr;
+    // The text format: the fields of a record (by its number), TEXT_HAS_STRINGS and TEXT_HAS_BYTES, and the slots of a
+    // record frame that does not fit the buffer of the sink.
+    unsigned char *textRecords_ = nullptr;
     std::int64_t *frameSlots_ = nullptr;
     // The wall clock, and the samples of it that the file thread takes (FileWriterImpl.updateCurTime reads it where
     // the time of the last record is 0): that time as the encoder will have it, the bytes of frames since the last

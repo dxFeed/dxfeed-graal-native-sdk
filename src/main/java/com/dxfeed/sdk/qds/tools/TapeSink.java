@@ -9,6 +9,7 @@ import com.devexperts.qd.QDFilter;
 import com.devexperts.qd.ng.RecordCursor;
 import com.devexperts.qd.ng.RecordSource;
 import com.devexperts.qd.util.TimeSequenceUtil;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.locks.LockSupport;
 import org.graalvm.nativeimage.UnmanagedMemory;
@@ -214,6 +215,9 @@ final class TapeSink {
                 case TapeRecordMap.LONG:
                     putNumber(slots++, cursor.getLong(index));
                     break;
+                case TapeRecordMap.BYTES:
+                    putBytes(slots++, cursor.getObj(index), map, i);
+                    break;
                 default:
                     putObject(slots++, cursor.getObj(index), map, i);
                     break;
@@ -311,6 +315,41 @@ final class TapeSink {
 
         final int offset = stringLength;
         final int length = putString(string);
+        putStringSlot(slot, offset, length);
+    }
+
+    /**
+     * A SERIAL_OBJECT field: the bytes that QD writes for the object after their size, as {@code IOUtil.writeObject}
+     * writes them (a {@code Marshalled} of the field gives its bytes; another marshaller fails, as it does in QD).
+     */
+    private void putBytes(final int slot, final Object value, final TapeRecordMap map, final int field) {
+        final byte[] bytes;
+
+        try {
+            bytes = TapeRecordMap.objectBytes(value);
+        } catch (final IOException e) {
+            throw new IllegalStateException("The field " + map.names[field] + " of " + map.record.getName()
+                    + " cannot be serialized: " + e, e);
+        }
+
+        if (bytes == null) {
+            putNumber(slot, 0); // the null object of QD
+            return;
+        }
+
+        final int offset = stringLength;
+        ensureStrings(stringLength + bytes.length);
+
+        for (int j = 0; j < bytes.length; j++) {
+            strings.writeByte(stringLength + j, bytes[j]);
+        }
+
+        stringLength += bytes.length;
+        putStringSlot(slot, offset, bytes.length);
+    }
+
+    /** A value of bytes in the strings buffer: their offset, made a pointer by fixPointers(). */
+    private void putStringSlot(final int slot, final int offset, final int length) {
         final Pointer pointer = values.add(slot * TapeWriterNative.VALUE_SIZE);
         pointer.writeLong(TapeWriterNative.VALUE_VALUE, length);
         pointer.writeWord(TapeWriterNative.VALUE_STRING, WordFactory.unsigned(offset)); // fixed below

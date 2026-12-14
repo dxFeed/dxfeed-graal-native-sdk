@@ -39,6 +39,7 @@
 #    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_set_wide_decimal")
 #    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_set_double")
 #    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_set_string")
+#    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_set_bytes")
 #    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_end_record")
 #    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_end_batch")
 #    pragma comment(linker, "/EXPORT:dxfg_v4_tape_writer_write_batch")
@@ -279,6 +280,15 @@ DXFG_TAPE_EXPORT int32_t dxfg_v4_tape_writer_set_string(dxfg_v4_tape_writer_t *w
     }
 
     return toWriter(writer)->setString(field, value, length);
+}
+
+DXFG_TAPE_EXPORT int32_t dxfg_v4_tape_writer_set_bytes(dxfg_v4_tape_writer_t *writer, int32_t field,
+                                                       const void *data, int32_t size) {
+    if (writer == nullptr) {
+        return DXFG_EXECUTE_FAIL;
+    }
+
+    return toWriter(writer)->setBytes(field, data, size);
 }
 
 DXFG_TAPE_EXPORT int32_t dxfg_v4_tape_writer_end_record(dxfg_v4_tape_writer_t *writer) {
