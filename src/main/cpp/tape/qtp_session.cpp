@@ -576,6 +576,8 @@ const char *QtpInbound::parseSubscription(const unsigned char *p, const unsigned
     symbolText_.clear();
 
     while (p < end) {
+        // The event flags prefix is read and dropped, as QD does: its parseSubscription takes the flags from the message
+        // type (REMOVE_SYMBOL for a REMOVE only), so flags in the message never turn an ADD into a remove.
         enc::SymbolToken token;
         reason = enc::getSymbol(p, end, mruEventFlags, token);
 

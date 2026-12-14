@@ -299,6 +299,8 @@ public:
         NO_MEMORY = 1,
         /// The change would add a subscription beyond the limit (setLimit()).
         LIMIT = 2,
+        /// The change would keep symbol bytes beyond the byte limit (setByteLimit()).
+        BYTE_LIMIT = 3,
     };
 
     QtpSubscriptions() = default;
@@ -316,6 +318,18 @@ public:
 
     std::size_t limit() const {
         return limit_;
+    }
+
+    /// The most bytes of the string symbols that the table keeps (the copies of the bytes, those of the entries that
+    /// are removed but not dropped yet included); UNLIMITED by default. A change that would keep more fails with
+    /// Failure::BYTE_LIMIT.
+    void setByteLimit(std::size_t limit) {
+        byteLimit_ = limit;
+    }
+
+    /// The bytes of the string symbols that the table keeps.
+    std::size_t symbolBytes() const {
+        return symbolBytes_;
     }
 
     /// Applies an ADD (sets the bit of the contract) or a REMOVE (clears it) of the change; symbol is its bytes (the
@@ -405,6 +419,8 @@ private:
     std::size_t wildcardLength_ = 0;
     std::size_t wildcardRecords_ = 0;
     std::size_t limit_ = UNLIMITED;
+    std::size_t byteLimit_ = UNLIMITED;
+    std::size_t symbolBytes_ = 0;
     Failure failure_ = Failure::NONE;
 };
 

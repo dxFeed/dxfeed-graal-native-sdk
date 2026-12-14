@@ -163,6 +163,13 @@ class BinaryEncoder {
         /// The period of the files of a split tape in milliseconds, 0 for a tape of one file, and its files.
         std::int64_t split = 0;
         SplitFileCalls files;
+        /// The header of a network part (a connection of QTP) instead of that of a tape: DESCRIBE_PROTOCOL of type
+        /// "qtp" that sends RAW_DATA and receives the subscription messages (qtp_session.hpp), no times (time, saveAs
+        /// and split are ignored: the encoder works as for time=none and saveAs=RAW_DATA), no heartbeats, no footer
+        /// and no clock needed. The data messages and the descriptions of the records are those of a tape. One encoder
+        /// serves one connection: take a new one, or init() again, for the next, so that the records are described
+        /// again and the symbol state starts over. The property "opt" is left out of the header when it is empty.
+        bool network = false;
     };
 
     BinaryEncoder() = default;
@@ -182,10 +189,20 @@ class BinaryEncoder {
         return eventFlags & dataFlags_;
     }
 
+    /// The network mode: writes the header now, not with the first data, so that the peer learns what the part receives
+    /// (the subscription messages) before there is anything to send. Does nothing once the header is written, and in the
+    /// mode of a tape.
+    void writeNetworkHeader() {
+        if (config_.network && !headerWritten_) {
+            writeHeader();
+        }
+    }
+
     /// The end of a batch (one FileWriterImpl.visitData): the open data message goes to the output.
     void endBatch();
 
-    /// The end of the tape: the batch ends and the footer follows the header.
+    /// The end of the tape: the batch ends and the footer follows the header. In the network mode the batch ends and
+    /// nothing follows (the connection has no end marker).
     void finish();
 
     /// The idle close of a split tape between batches (FileWriterImpl.FlushThread): the footer and the end of the file.

@@ -5,6 +5,7 @@
 
 #include "dxfg_v4_tape.h"
 #include "encoding.hpp"
+#include "qtp_session.hpp"
 
 #include <cstdlib>
 #include <cstring>
@@ -48,6 +49,20 @@ unsigned char *putUtfString(unsigned char *p, const char *text) {
     return putUtfString(p, text, std::strlen(text));
 }
 
+// A list of messages of DESCRIBE_PROTOCOL (ProtocolDescriptor.writeMessageListTo): the count, then the id, the name and
+// no properties of each.
+unsigned char *putMessageList(unsigned char *p, const qd::MessageType *types, std::size_t count) {
+    p = enc::putCompactInt(p, static_cast<std::int32_t>(count));
+
+    for (std::size_t i = 0; i < count; i++) {
+        p = enc::putCompactInt(p, types[i].id);
+        p = putUtfString(p, types[i].name);
+        p = enc::putCompactInt(p, 0);
+    }
+
+    return p;
+}
+
 std::size_t utfStringBound(const char *text) {
     return enc::MAX_COMPACT_LONG + std::strlen(text);
 }
@@ -61,6 +76,14 @@ BinaryEncoder::~BinaryEncoder() {
 
 bool BinaryEncoder::init(const Config &config, Error &error) {
     config_ = config;
+
+    if (config_.network) {
+        // A connection carries no times, no split and one data type, whatever the options say.
+        config_.time = TapeTime::NONE;
+        config_.saveAs = &qd::RAW_DATA;
+        config_.split = 0;
+    }
+
     historySnapshot_ = std::strcmp(config.opt, "hs") == 0;
     dataFlags_ = historySnapshot_ ? HISTORY_SNAPSHOT_FLAGS : 0;
     // FileWriterImpl.visitData: saveAs if it is a data type, else the type of the data (RAW_DATA here).
@@ -336,29 +359,47 @@ void BinaryEncoder::writeHeader() {
         written_ = 0;
     }
 
-    unsigned char payload[512];
+    unsigned char payload[1024];
     unsigned char *p = payload;
     *p++ = DESCRIBE_PROTOCOL;
-    std::memcpy(p, "DXP3", 4);
-    p += 4;
-    p = enc::putCompactInt(p, config_.time == TapeTime::NONE ? 3 : 4);
-    p = putUtfString(p, "type");
-    p = putUtfString(p, "tape");
-    p = putUtfString(p, "version");
-    p = putUtfString(p, scheme::QD_VERSION);
-    p = putUtfString(p, "opt");
-    p = putUtfString(p, config_.opt);
+    std::memcpy(p, qtp::PROTOCOL_MAGIC, qtp::PROTOCOL_MAGIC_SIZE);
+    p += qtp::PROTOCOL_MAGIC_SIZE;
 
-    if (config_.time != TapeTime::NONE) {
-        p = putUtfString(p, "time");
-        p = putUtfString(p, timeNameOf(config_.time));
+    if (config_.network) {
+        // The properties type, version and opt (opt only when there is one), then what the part sends and what it
+        // receives.
+        const bool hasOpt = config_.opt[0] != '\0';
+        p = enc::putCompactInt(p, hasOpt ? 3 : 2);
+        p = putUtfString(p, "type");
+        p = putUtfString(p, qtp::PROTOCOL_TYPE);
+        p = putUtfString(p, "version");
+        p = putUtfString(p, scheme::QD_VERSION);
+
+        if (hasOpt) {
+            p = putUtfString(p, "opt");
+            p = putUtfString(p, config_.opt);
+        }
+
+        p = putMessageList(p, qtp::SEND_MESSAGES, sizeof(qtp::SEND_MESSAGES) / sizeof(qtp::SEND_MESSAGES[0]));
+        p = putMessageList(p, qtp::RECEIVE_MESSAGES, sizeof(qtp::RECEIVE_MESSAGES) / sizeof(qtp::RECEIVE_MESSAGES[0]));
+    } else {
+        p = enc::putCompactInt(p, config_.time == TapeTime::NONE ? 3 : 4);
+        p = putUtfString(p, "type");
+        p = putUtfString(p, "tape");
+        p = putUtfString(p, "version");
+        p = putUtfString(p, scheme::QD_VERSION);
+        p = putUtfString(p, "opt");
+        p = putUtfString(p, config_.opt);
+
+        if (config_.time != TapeTime::NONE) {
+            p = putUtfString(p, "time");
+            p = putUtfString(p, timeNameOf(config_.time));
+        }
+
+        p = putMessageList(p, config_.saveAs, 1);
+        p = enc::putCompactInt(p, 0);
     }
 
-    p = enc::putCompactInt(p, 1);
-    p = enc::putCompactInt(p, config_.saveAs->id);
-    p = putUtfString(p, config_.saveAs->name);
-    p = enc::putCompactInt(p, 0);
-    p = enc::putCompactInt(p, 0);
     headerWritten_ = true;
     unsigned char length[enc::MAX_COMPACT_LONG];
     const auto body = static_cast<std::size_t>(p - payload);
@@ -371,6 +412,10 @@ void BinaryEncoder::writeHeader() {
 }
 
 void BinaryEncoder::updateCurTime() {
+    if (config_.network) {
+        return; // no times, and no clock
+    }
+
     // FileWriterImpl.updateCurTime: the time of the last record, else the wall clock; a new time goes to the composer
     // (AbstractQTPComposer.visitHeartbeat), which writes a heartbeat for time=message.
     curTime_ = lastIncomingTime_;
@@ -418,7 +463,8 @@ void BinaryEncoder::resetSession() {
 }
 
 void BinaryEncoder::writeFooter(bool closeFile) {
-    if (!headerWritten_) {
+    // A connection has no end marker.
+    if (!headerWritten_ || config_.network) {
         return;
     }
 

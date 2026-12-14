@@ -1194,6 +1194,32 @@ TEST_CASE("qtp: the event flags prefix of a symbol is read") {
     CHECK_FALSE(rig.feed(frame(MESSAGE_TICKER_ADD_SUBSCRIPTION, duplicated)));
 }
 
+TEST_CASE("qtp: an ADD whose symbol carries the REMOVE_SYMBOL flag still subscribes, as in QD") {
+    // BinaryQTPParser.parseSubscription reads the flags of the symbol and then sets them from the message type
+    // (REMOVE_SYMBOL for a REMOVE message only), so the flags of the message never turn an ADD into a remove.
+    constexpr unsigned REMOVE_SYMBOL = 0x20;
+
+    for (const std::int32_t type : {MESSAGE_TICKER_ADD_SUBSCRIPTION, MESSAGE_STREAM_ADD_SUBSCRIPTION}) {
+        Rig rig;
+        REQUIRE(rig.feed(standardRecords()));
+
+        Bytes payload;
+        add(payload, {0xF9, REMOVE_SYMBOL}); // new flags: REMOVE_SYMBOL
+        addSymbol(payload, "AAPL");
+        addCompact(payload, PEER_QUOTE);
+        add(payload, {0xF8}); // the same flags again
+        addSymbol(payload, "IBM");
+        addCompact(payload, PEER_QUOTE);
+
+        REQUIRE(rig.feed(frame(type, payload)));
+        CHECK(rig.subscribed("Quote", "AAPL"));
+        CHECK(rig.subscribed("Quote", "IBM"));
+        REQUIRE(rig.allChanges.size() == 2);
+        CHECK(rig.allChanges[0].add);
+        CHECK(rig.allChanges[1].add);
+    }
+}
+
 TEST_CASE("qtp: a subscription of a record the peer did not describe or the scheme lacks is ignored") {
     Rig rig;
     REQUIRE(rig.feed(describeRecords({{PEER_QUOTE, "Quote"}, {9, "NoSuchRecord"}})));
@@ -1921,6 +1947,48 @@ TEST_CASE("qtp: a limit on the subscriptions fails the change that does not fit,
 
     QtpSubscriptions limited(2);
     CHECK(limited.limit() == 2);
+}
+
+TEST_CASE("qtp: a byte limit on the string symbols fails the change that does not fit, and a removal makes room") {
+    const std::int32_t quote = indexOf("Quote");
+    auto change = [&](const std::string &symbol, bool add) {
+        const WriterSymbol writer = writerSymbol(symbol);
+        Change result;
+        result.record = quote;
+        result.contract = QtpContract::TICKER;
+        result.add = add;
+        result.cipher = writer.cipher;
+        result.symbol.assign(writer.form.begin(), writer.form.end());
+        return result;
+    };
+    const std::string a(200, 'A');
+    const std::string b(200, 'B');
+    const std::string c(200, 'C');
+    const std::size_t one = writerSymbol(a).form.size();
+
+    QtpSubscriptions table;
+    table.setByteLimit(2 * one);
+    CHECK(applyChange(table, change(a, true)));
+    CHECK(applyChange(table, change(b, true)));
+    CHECK(table.symbolBytes() == 2 * one);
+    CHECK_FALSE(applyChange(table, change(c, true)));
+    CHECK(table.failure() == QtpSubscriptions::Failure::BYTE_LIMIT);
+    CHECK(table.size() == 2);
+
+    // A cipher keeps no bytes.
+    CHECK(applyChange(table, change("AAPL", true)));
+    CHECK(table.size() == 3);
+
+    // A removal makes room: the bytes of the dead entry go when the next string needs them.
+    CHECK(applyChange(table, change(a, false)));
+    CHECK(applyChange(table, change(c, true)));
+    CHECK(table.symbolBytes() == 2 * one);
+    CHECK_FALSE(applyChange(table, change(a, true)));
+    CHECK(table.failure() == QtpSubscriptions::Failure::BYTE_LIMIT);
+
+    table.clear();
+    CHECK(table.symbolBytes() == 0);
+    CHECK(applyChange(table, change(a, true)));
 }
 
 TEST_CASE("qtp: a limit on the pending changes fails the feed with a sticky limit error") {

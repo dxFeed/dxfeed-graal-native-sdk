@@ -68,6 +68,7 @@ void QtpSubscriptions::clear() {
     stringCapacity_ = 0;
     stringUsed_ = 0;
     stringLive_ = 0;
+    symbolBytes_ = 0;
     wildcards_ = nullptr;
     wildcardLength_ = 0;
     wildcardRecords_ = 0;
@@ -270,6 +271,7 @@ bool QtpSubscriptions::rebuildStrings() {
 
         if (old.contracts == 0) {
             std::free(old.symbol); // a dead entry goes
+            symbolBytes_ -= old.size;
             continue;
         }
 
@@ -321,6 +323,17 @@ bool QtpSubscriptions::applyString(const SubscriptionChange &change, const unsig
         return failWith(Failure::LIMIT);
     }
 
+    // The removed entries keep their bytes until a rebuild drops them: one comes first when they make the difference.
+    if (size > byteLimit_ - (symbolBytes_ < byteLimit_ ? symbolBytes_ : byteLimit_)) {
+        if (stringUsed_ > stringLive_ && !rebuildStrings()) {
+            return failWith(Failure::NO_MEMORY);
+        }
+
+        if (symbolBytes_ > byteLimit_ || size > byteLimit_ - symbolBytes_) {
+            return failWith(Failure::BYTE_LIMIT);
+        }
+    }
+
     // The copy of the bytes first: a failed rebuild then leaves nothing to undo but the copy.
     auto *copy = static_cast<unsigned char *>(std::malloc(size == 0 ? 1 : size));
 
@@ -352,6 +365,7 @@ bool QtpSubscriptions::applyString(const SubscriptionChange &change, const unsig
     stringSlots_[at].used = 1;
     stringUsed_++;
     stringLive_++;
+    symbolBytes_ += size;
     return true;
 }
 

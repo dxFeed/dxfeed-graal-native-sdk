@@ -79,9 +79,10 @@ class NetSocket {
     /// Closes the handle of a socket that is still open (the destructor is a close(), see its rules).
     ~NetSocket();
 
-    /// Connects to `host:port` within timeoutMillis (in total, over all the addresses of the name). The name is
-    /// resolved once per call (the resolver has no time limit of its own). On success the socket is open, with
-    /// TCP_NODELAY set. Fails when the socket is already open.
+    /// Connects to `host:port` within timeoutMillis (in total, the lookup of the name and all its addresses). A name that
+    /// is not an address is looked up by a thread of its own, which the call leaves behind when the time is up or
+    /// shutdown() comes (the system resolver has no time limit and nothing interrupts it). On success the socket is
+    /// open, with TCP_NODELAY set. Fails when the socket is already open.
     bool connect(const char *address, std::int32_t timeoutMillis, Error &error);
 
     /// Listens on `host:port`, or on all the interfaces for `:port` (IPv6 with IPv4 mapped where the system allows it,
@@ -96,6 +97,13 @@ class NetSocket {
 
     /// Accepts a connection into `accepted`, which must be closed, with TCP_NODELAY set. TIMEOUT when none came in
     /// time, CLOSED after shutdown() of the listener.
+    ///
+    /// A connection that went away before the call took it is skipped, and so is a network error of one that the
+    /// system passes through. When the system has no resources to take the connection (no descriptors, memory or
+    /// buffers) the call waits a slice of up to 100 ms, then tries again, until the time limit (Linux keeps the
+    /// connection queued meanwhile, macOS drops it): TIMEOUT then, with the reason in the Error. So FAILED means a
+    /// listener that is broken for good (it is not a listener, or the system reports an error that no waiting cures): a
+    /// caller that loops on accept() stops on it, and may loop on TIMEOUT.
     NetResult accept(NetSocket &accepted, std::int32_t timeoutMillis, Error &error);
 
     /// Sends all the bytes, in as many writes as the system needs. The time limit is for the whole call: after TIMEOUT
@@ -138,6 +146,40 @@ class NetSocket {
     // 1 after shutdown(): a flag read without a lock, see loadRelaxed().
     std::int32_t shutDown_ = 0;
 };
+
+/// Pieces of the socket code that tests reach directly, because the system calls that they decide about cannot be made to
+/// fail on demand.
+namespace net_detail {
+
+/// The time that connect() gives to one address of the several that a name resolves to: an even share of what is left
+/// (remainingMillis) between the addresses that are left (addressesLeft, this one included), but not less than
+/// MIN_CONNECT_SLICE_MILLIS (or what is left, if that is less), and all that is left for the last address. An address
+/// that does not answer (a packet filter that drops the connection attempts) then costs its share, not the whole
+/// time limit.
+inline constexpr std::int64_t MIN_CONNECT_SLICE_MILLIS = 250;
+std::int64_t connectSliceMillis(std::int64_t remainingMillis, std::int32_t addressesLeft);
+
+/// What accept() does about a system error of the call.
+enum class AcceptFailure : std::int32_t {
+    /// The connection that failed is gone (it was reset or aborted before the call took it, or the network error that
+    /// Linux passes through from the new connection): try again at once.
+    RETRY,
+    /// The system has no resource for the new connection now (no descriptors, memory or buffers): wait a slice and try
+    /// again, until the time limit.
+    WAIT,
+    /// The listener is broken for good.
+    BROKEN,
+};
+
+/// Sorts a system error code (errno, or WSAGetLastError() on Windows) of a failed accept(), other than "no connection
+/// yet".
+AcceptFailure classifyAcceptError(std::int32_t code);
+
+/// A pause that each lookup of a name by connect() makes before it asks the resolver, 0 (none) by default: a slow
+/// resolver for the tests, which cannot get one from the system on demand. Set it only while no connect() runs.
+void setLookupDelayMillis(std::int32_t millis);
+
+} // namespace net_detail
 
 } // namespace dxfg::tape
 

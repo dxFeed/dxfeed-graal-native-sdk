@@ -8,6 +8,21 @@
 
 #include "net_socket.hpp"
 
+#ifdef _WIN32
+#    ifndef NOMINMAX
+#        define NOMINMAX
+#    endif
+#    ifndef WIN32_LEAN_AND_MEAN
+#        define WIN32_LEAN_AND_MEAN
+#    endif
+#    include <winsock2.h>
+#elif !defined(DXFG_TAPE_NO_NETWORK)
+#    include <cerrno>
+#    include <fcntl.h>
+#    include <sys/resource.h>
+#    include <unistd.h>
+#endif
+
 #include <atomic>
 #include <chrono>
 #include <csignal>
@@ -625,6 +640,259 @@ TEST_CASE("net: a send to a peer that closed is an error and raises no signal") 
     CHECK(pipeSignals == 0);
 #    endif
 }
+
+TEST_CASE("net: connect gives each address its share of the time, and the last one the rest") {
+    using net_detail::connectSliceMillis;
+    using net_detail::MIN_CONNECT_SLICE_MILLIS;
+
+    // One address has all the time, the others an even share.
+    CHECK(connectSliceMillis(10000, 1) == 10000);
+    CHECK(connectSliceMillis(10000, 0) == 10000);
+    CHECK(connectSliceMillis(10000, 2) == 5000);
+    CHECK(connectSliceMillis(10000, 4) == 2500);
+    CHECK(connectSliceMillis(9000, 3) == 3000);
+
+    // A share below the floor is raised to it, but never above what is left.
+    CHECK(connectSliceMillis(1000, 10) == MIN_CONNECT_SLICE_MILLIS);
+    CHECK(connectSliceMillis(MIN_CONNECT_SLICE_MILLIS - 50, 10) == MIN_CONNECT_SLICE_MILLIS - 50);
+    CHECK(connectSliceMillis(0, 3) == 0);
+    CHECK(connectSliceMillis(-5, 3) == 0);
+
+    // A blackholed first address does not take the whole time: with the time of three addresses it takes a third.
+    CHECK(connectSliceMillis(30000, 3) < 30000);
+    CHECK(connectSliceMillis(30000, 3) == 10000);
+
+    // Every address that times out takes its share and the last takes what is left: nothing is lost and nothing is
+    // over, for any count of addresses and any time.
+    static constexpr std::int64_t TOTALS[] = {0, 1, 249, 250, 1000, 5000, 30000};
+
+    for (const std::int64_t total : TOTALS) {
+        for (std::int32_t count = 1; count <= 12; count++) {
+            std::int64_t remaining = total;
+
+            for (std::int32_t left = count; left >= 1; left--) {
+                const std::int64_t slice = connectSliceMillis(remaining, left);
+                REQUIRE(slice >= 0);
+                REQUIRE(slice <= remaining);
+
+                if (left == 1) {
+                    CHECK(slice == remaining);
+                }
+
+                remaining -= slice;
+            }
+
+            CHECK(remaining == 0);
+        }
+    }
+}
+
+TEST_CASE("net: connect to a name of several addresses reaches the one that listens") {
+    // "localhost" is ::1 and 127.0.0.1 on most hosts, in either order: the listener is on the IPv4 one only, and the
+    // IPv6 address that refuses first must not stop the call from trying the next.
+    Error error;
+    NetSocket listener;
+    REQUIRE(listener.listen("127.0.0.1:0", error));
+    NetSocket client;
+    const std::string address = "localhost:" + std::to_string(listener.port());
+    CHECK_MESSAGE(client.connect(address.c_str(), 5000, error), error.message);
+    CHECK(client.isOpen());
+}
+
+TEST_CASE("net: connect gives up a slow lookup of a name when its time is up or a shutdown comes") {
+    Error error;
+    NetSocket listener;
+    REQUIRE(listener.listen(":0", error));
+    const std::string address = "localhost:" + std::to_string(listener.port());
+    // A resolver that takes a second: the lookups that the calls give up end later by themselves.
+    net_detail::setLookupDelayMillis(1000);
+
+    NetSocket timed;
+    auto start = std::chrono::steady_clock::now();
+    CHECK_FALSE(timed.connect(address.c_str(), 200, error));
+    auto took = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
+    CHECK(took >= 150);
+    CHECK(took < 800);
+    CHECK_MESSAGE(std::strstr(error.message, "Cannot resolve") != nullptr, error.message);
+    CHECK_FALSE(timed.isOpen());
+
+    NetSocket stopped;
+    std::thread stopper([&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        stopped.shutdown();
+    });
+    start = std::chrono::steady_clock::now();
+    CHECK_FALSE(stopped.connect(address.c_str(), 5000, error));
+    took = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
+    stopper.join();
+    CHECK(took < 800);
+    CHECK_MESSAGE(std::strstr(error.message, "shut down") != nullptr, error.message);
+
+    // An address needs no lookup: the slow resolver does not matter.
+    NetSocket direct;
+    const std::string loopback = "127.0.0.1:" + std::to_string(listener.port());
+    start = std::chrono::steady_clock::now();
+    CHECK_MESSAGE(direct.connect(loopback.c_str(), LIMIT_MILLIS, error), error.message);
+    took = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
+    CHECK(took < 800);
+
+    // A lookup that finishes in time is used.
+    NetSocket patient;
+    CHECK_MESSAGE(patient.connect(address.c_str(), 5000, error), error.message);
+    net_detail::setLookupDelayMillis(0);
+    // The lookups given up above end within their second; wait for them, so that the process leaves nothing running.
+    std::this_thread::sleep_for(std::chrono::milliseconds(1200));
+}
+
+TEST_CASE("net: accept sorts the failures of the system: gone connections retry, no resources wait, the rest is broken") {
+    using net_detail::AcceptFailure;
+    using net_detail::classifyAcceptError;
+
+#    ifdef _WIN32
+    static constexpr int RETRY[] = {WSAEINTR, WSAECONNRESET, WSAECONNABORTED};
+    static constexpr int WAIT[] = {WSAEMFILE, WSAENOBUFS};
+    static constexpr int BROKEN[] = {WSAEINVAL, WSAENOTSOCK, WSAEBADF, WSAEFAULT, WSANOTINITIALISED};
+#    else
+    // The connection is gone, or the error is one that Linux passes through from the new connection (accept(2)).
+    static constexpr int RETRY[] = {
+        EINTR, ECONNABORTED, ENETDOWN, EPROTO, ENOPROTOOPT, EHOSTDOWN, EHOSTUNREACH, EOPNOTSUPP, ENETUNREACH,
+#        ifdef ENONET
+        ENONET,
+#        endif
+    };
+    static constexpr int WAIT[] = {EMFILE, ENFILE, ENOBUFS, ENOMEM};
+    static constexpr int BROKEN[] = {EBADF, EINVAL, ENOTSOCK, EFAULT};
+#    endif
+
+    for (const int code : RETRY) {
+        CHECK_MESSAGE(classifyAcceptError(code) == AcceptFailure::RETRY, "code " << code);
+    }
+
+    for (const int code : WAIT) {
+        CHECK_MESSAGE(classifyAcceptError(code) == AcceptFailure::WAIT, "code " << code);
+    }
+
+    for (const int code : BROKEN) {
+        CHECK_MESSAGE(classifyAcceptError(code) == AcceptFailure::BROKEN, "code " << code);
+    }
+}
+
+#    ifndef _WIN32
+
+namespace {
+
+// Lowers the limit of the descriptors of the process so that the next one fails with EMFILE; the destructor restores it.
+// The code under it must not open a file or a socket meanwhile.
+struct DescriptorLimit {
+    rlimit saved{};
+    bool lowered = false;
+
+    bool lower() {
+        // The lowest free descriptor: the limit set to its number refuses it and every one above.
+        const int probe = ::open("/dev/null", O_RDONLY);
+
+        if (probe < 0 || getrlimit(RLIMIT_NOFILE, &saved) != 0) {
+            return false;
+        }
+
+        ::close(probe);
+        rlimit limit = saved;
+        limit.rlim_cur = static_cast<rlim_t>(probe);
+
+        if (limit.rlim_cur > saved.rlim_max || setrlimit(RLIMIT_NOFILE, &limit) != 0) {
+            return false;
+        }
+
+        lowered = true;
+        return true;
+    }
+
+    void restore() {
+        if (lowered) {
+            setrlimit(RLIMIT_NOFILE, &saved);
+            lowered = false;
+        }
+    }
+
+    ~DescriptorLimit() {
+        restore();
+    }
+};
+
+} // namespace
+
+TEST_CASE("net: accept waits out a lack of descriptors until its time limit instead of failing") {
+    Error error;
+    NetSocket listener;
+    REQUIRE(listener.listen("127.0.0.1:0", error));
+    NetSocket client;
+    const std::string address = "127.0.0.1:" + std::to_string(listener.port());
+    REQUIRE(client.connect(address.c_str(), LIMIT_MILLIS, error));
+    // The connection is queued in the listener; wait until the system has it (the handshake is done by then).
+    sleepMillis(50);
+
+    NetSocket accepted;
+    NetResult result = NetResult::OK;
+    std::int64_t waited = 0;
+    DescriptorLimit limit;
+    REQUIRE(limit.lower());
+    {
+        const Clock::time_point start = Clock::now();
+        result = listener.accept(accepted, 400, error);
+        waited = millisSince(start);
+    }
+    limit.restore();
+
+    // Not FAILED, and not a spin: the call waited for the time limit in slices.
+    CHECK(result == NetResult::TIMEOUT);
+    CHECK(waited >= 300);
+    CHECK(waited < 5000);
+    CHECK_FALSE(accepted.isOpen());
+    CHECK(std::string(error.message).find("No connection") == 0);
+
+    // A connection is taken once the descriptors are back. Linux keeps the queued one; macOS drops a connection that
+    // accept() found no descriptor for, so a second client connects there.
+#if defined(__APPLE__)
+    NetSocket second;
+    REQUIRE(second.connect(address.c_str(), LIMIT_MILLIS, error));
+#endif
+    CHECK_MESSAGE(listener.accept(accepted, LIMIT_MILLIS, error) == NetResult::OK, error.message);
+    CHECK(accepted.isOpen());
+}
+
+TEST_CASE("net: shutdown wakes an accept that waits for descriptors") {
+    Error error;
+    NetSocket listener;
+    REQUIRE(listener.listen("127.0.0.1:0", error));
+    NetSocket client;
+    const std::string address = "127.0.0.1:" + std::to_string(listener.port());
+    REQUIRE(client.connect(address.c_str(), LIMIT_MILLIS, error));
+    sleepMillis(50);
+
+    std::atomic<bool> entered{false};
+    std::atomic<bool> done{false};
+    std::atomic<int> result{-1};
+    DescriptorLimit limit;
+    REQUIRE(limit.lower());
+    std::thread waiter([&] {
+        Error waiterError;
+        NetSocket other;
+        entered = true;
+        result = static_cast<int>(listener.accept(other, -1, waiterError));
+        done = true;
+    });
+    REQUIRE(waitFlag(entered, LIMIT_MILLIS));
+    sleepMillis(250);
+    CHECK_FALSE(done.load());
+    listener.shutdown();
+    const bool woke = waitFlag(done, 5000);
+    limit.restore();
+    CHECK(woke);
+    waiter.join();
+    CHECK(result.load() == static_cast<int>(NetResult::CLOSED));
+}
+
+#    endif
 
 #else // DXFG_TAPE_NO_NETWORK
 

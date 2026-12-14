@@ -24,6 +24,7 @@
 #    include <netinet/in.h>
 #    include <netinet/tcp.h>
 #    include <poll.h>
+#    include <pthread.h>
 #    include <sys/socket.h>
 #    include <sys/types.h>
 #    include <unistd.h>
@@ -31,6 +32,7 @@
 
 #include <cerrno>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 #if defined(_MSC_VER)
@@ -84,7 +86,12 @@ bool isInterrupted(int code) {
 
 // A connection that went away before accept() took it: accept() goes on with the next one.
 bool isAcceptRetryable(int code) {
-    return code == WSAEINTR || code == WSAECONNRESET;
+    return code == WSAEINTR || code == WSAECONNRESET || code == WSAECONNABORTED;
+}
+
+// The system has no descriptors or buffers for the new connection now; it stays queued.
+bool isAcceptResourceShortage(int code) {
+    return code == WSAEMFILE || code == WSAENOBUFS;
 }
 
 bool isConnectPending(int code) {
@@ -164,6 +171,10 @@ void shutdownBoth(Native socket) {
     ::shutdown(socket, SD_BOTH);
 }
 
+void pauseMillis(std::int64_t millis) {
+    Sleep(static_cast<DWORD>(millis));
+}
+
 // 0 when the socket is ready (or has an error: the call that follows reports it), -1 on a time out, else the error.
 int waitSlice(Native socket, bool forWrite, std::int64_t millis) {
     fd_set readSet;
@@ -204,8 +215,31 @@ bool isInterrupted(int code) {
     return code == EINTR;
 }
 
+// A connection that went away before accept() took it, or a network error of the new connection that Linux passes
+// through accept() (accept(2): the errors of the network protocols, to be treated like EAGAIN or ECONNABORTED).
 bool isAcceptRetryable(int code) {
-    return code == EINTR || code == ECONNABORTED;
+    switch (code) {
+    case EINTR:
+    case ECONNABORTED:
+    case ENETDOWN:
+    case EPROTO:
+    case ENOPROTOOPT:
+    case EHOSTDOWN:
+#        ifdef ENONET
+    case ENONET:
+#        endif
+    case EHOSTUNREACH:
+    case EOPNOTSUPP:
+    case ENETUNREACH:
+        return true;
+    default:
+        return false;
+    }
+}
+
+// The system has no descriptors, memory or buffers for the new connection now; Linux keeps it queued, macOS drops it.
+bool isAcceptResourceShortage(int code) {
+    return code == EMFILE || code == ENFILE || code == ENOBUFS || code == ENOMEM;
 }
 
 bool isConnectPending(int code) {
@@ -255,6 +289,11 @@ bool makeNonBlocking(Native socket) {
 
 void shutdownBoth(Native socket) {
     ::shutdown(socket, SHUT_RDWR);
+}
+
+// poll() with no descriptor is a sleep; a signal ends it early, which the callers take as a wake-up like any other.
+void pauseMillis(std::int64_t millis) {
+    poll(nullptr, 0, static_cast<int>(millis));
 }
 
 int waitSlice(Native socket, bool forWrite, std::int64_t millis) {
@@ -536,6 +575,44 @@ void publishHandle(std::intptr_t *handle, std::intptr_t value) {
 
 } // namespace
 
+namespace net_detail {
+
+std::int64_t connectSliceMillis(std::int64_t remainingMillis, std::int32_t addressesLeft) {
+    if (remainingMillis <= 0) {
+        return 0;
+    }
+
+    if (addressesLeft <= 1) {
+        return remainingMillis;
+    }
+
+    const std::int64_t share = remainingMillis / addressesLeft;
+
+    if (share >= MIN_CONNECT_SLICE_MILLIS) {
+        return share;
+    }
+
+    return MIN_CONNECT_SLICE_MILLIS < remainingMillis ? MIN_CONNECT_SLICE_MILLIS : remainingMillis;
+}
+
+AcceptFailure classifyAcceptError(std::int32_t code) {
+    if (isAcceptRetryable(code)) {
+        return AcceptFailure::RETRY;
+    }
+
+    return isAcceptResourceShortage(code) ? AcceptFailure::WAIT : AcceptFailure::BROKEN;
+}
+
+namespace {
+std::int32_t lookupDelayMillis = 0;
+} // namespace
+
+void setLookupDelayMillis(std::int32_t millis) {
+    lookupDelayMillis = millis;
+}
+
+} // namespace net_detail
+
 NetSocket::~NetSocket() {
     close();
 }
@@ -586,6 +663,170 @@ NetSocket::Wait NetSocket::waitFor(bool forWrite, std::int64_t deadline, Error &
     }
 }
 
+namespace {
+
+// A lookup of a name that the caller may give up: getaddrinfo() has no time limit and nothing interrupts it, so a name
+// that is not an address is resolved by a thread of its own, which the caller leaves when its time is up or its socket
+// is shut down. The caller and the thread share the block; the one that is done last frees it with what it still holds.
+struct Lookup {
+    char host[NetAddress::HOST_SIZE];
+    char service[16];
+    addrinfo hints;
+    addrinfo *list;
+    int status;
+    std::int32_t delayMillis;
+    std::int32_t done;
+    std::int32_t released;
+};
+
+std::int32_t loadAcquire(const std::int32_t *value) {
+#    ifdef _MSC_VER
+    return _InterlockedCompareExchange(reinterpret_cast<volatile long *>(const_cast<std::int32_t *>(value)), 0, 0);
+#    else
+    return __atomic_load_n(value, __ATOMIC_ACQUIRE);
+#    endif
+}
+
+// Marks the side of the caller or of the thread as done; true for the one that is done last.
+bool releaseLookup(Lookup *lookup) {
+#    ifdef _MSC_VER
+    return _InterlockedExchange(reinterpret_cast<volatile long *>(&lookup->released), 1) == 1;
+#    else
+    return __atomic_exchange_n(&lookup->released, 1, __ATOMIC_ACQ_REL) == 1;
+#    endif
+}
+
+void freeLookup(Lookup *lookup) {
+    if (releaseLookup(lookup)) {
+        if (lookup->list != nullptr) {
+            freeaddrinfo(lookup->list);
+        }
+
+        std::free(lookup);
+    }
+}
+
+void runLookup(Lookup *lookup) {
+    if (lookup->delayMillis > 0) {
+        pauseMillis(lookup->delayMillis);
+    }
+
+    lookup->status = getaddrinfo(lookup->host, lookup->service, &lookup->hints, &lookup->list);
+    storeRelease(&lookup->done, 1);
+    freeLookup(lookup);
+}
+
+#    ifdef _WIN32
+unsigned long __stdcall lookupMain(void *argument) {
+    runLookup(static_cast<Lookup *>(argument));
+    return 0;
+}
+
+bool startLookup(Lookup *lookup) {
+    const HANDLE handle = CreateThread(nullptr, 0, &lookupMain, lookup, 0, nullptr);
+
+    if (handle == nullptr) {
+        return false;
+    }
+
+    CloseHandle(handle); // the thread ends by itself
+    return true;
+}
+#    else
+void *lookupMain(void *argument) {
+    runLookup(static_cast<Lookup *>(argument));
+    return nullptr;
+}
+
+bool startLookup(Lookup *lookup) {
+    pthread_t thread;
+
+    if (pthread_create(&thread, nullptr, &lookupMain, lookup) != 0) {
+        return false;
+    }
+
+    pthread_detach(thread); // the thread ends by itself
+    return true;
+}
+#    endif
+
+// The longest pause between two looks at a lookup of another thread.
+constexpr std::int64_t LOOKUP_SLICE_MILLIS = 20;
+
+// Resolves the host of the address into list, or tells why not: 0 with the list, else the code of getaddrinfo(), or
+// EAI_AGAIN with timedOut or shut set when the caller gave the lookup up. An address resolves at once; a name is looked
+// up by a thread of its own until the deadline or until isShutDown() says so.
+template <typename ShutDown>
+int resolve(const NetAddress &parsed, std::int64_t deadline, addrinfo *&list, bool &timedOut, bool &shut,
+            ShutDown isShutDown) {
+    char service[16];
+    std::snprintf(service, sizeof(service), "%d", static_cast<int>(parsed.port));
+    addrinfo hints;
+    std::memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    hints.ai_protocol = IPPROTO_TCP;
+    list = nullptr;
+    timedOut = false;
+    shut = false;
+
+    addrinfo numeric = hints;
+    numeric.ai_flags = AI_NUMERICHOST;
+
+    if (getaddrinfo(parsed.host, service, &numeric, &list) == 0) {
+        return 0;
+    }
+
+    list = nullptr;
+    auto *lookup = static_cast<Lookup *>(std::calloc(1, sizeof(Lookup)));
+
+    if (lookup == nullptr) {
+        return getaddrinfo(parsed.host, service, &hints, &list); // no memory for a thread: resolved here
+    }
+
+    std::snprintf(lookup->host, sizeof(lookup->host), "%s", parsed.host);
+    std::snprintf(lookup->service, sizeof(lookup->service), "%s", service);
+    lookup->hints = hints;
+    lookup->delayMillis = net_detail::lookupDelayMillis;
+
+    if (!startLookup(lookup)) {
+        std::free(lookup);
+        return getaddrinfo(parsed.host, service, &hints, &list); // no thread: resolved here
+    }
+
+    std::int64_t slice = 1;
+
+    while (loadAcquire(&lookup->done) == 0) {
+        if (isShutDown()) {
+            shut = true;
+            break;
+        }
+
+        const std::int64_t now = monotonicMillis();
+
+        if (now >= deadline) {
+            timedOut = true;
+            break;
+        }
+
+        pauseMillis(deadline - now < slice ? deadline - now : slice);
+        slice = slice * 2 < LOOKUP_SLICE_MILLIS ? slice * 2 : LOOKUP_SLICE_MILLIS;
+    }
+
+    int status = EAI_AGAIN;
+
+    if (!shut && !timedOut) {
+        status = lookup->status;
+        list = lookup->list;
+        lookup->list = nullptr; // the caller's now
+    }
+
+    freeLookup(lookup);
+    return status;
+}
+
+} // namespace
+
 bool NetSocket::connect(const char *address, std::int32_t timeoutMillis, Error &error) {
     if (isOpen()) {
         error.set(DXFG_V4_TAPE_ERROR_INVALID_STATE, "The socket is already open");
@@ -604,15 +845,22 @@ bool NetSocket::connect(const char *address, std::int32_t timeoutMillis, Error &
         return false;
     }
 
-    char service[16];
-    std::snprintf(service, sizeof(service), "%d", static_cast<int>(parsed.port));
-    addrinfo hints;
-    std::memset(&hints, 0, sizeof(hints));
-    hints.ai_family = AF_UNSPEC;
-    hints.ai_socktype = SOCK_STREAM;
-    hints.ai_protocol = IPPROTO_TCP;
+    const std::int64_t deadline = deadlineAfter(timeoutMillis);
     addrinfo *list = nullptr;
-    const int resolved = getaddrinfo(parsed.host, service, &hints, &list);
+    bool lookupTimedOut = false;
+    bool lookupShut = false;
+    const int resolved = resolve(parsed, deadline, list, lookupTimedOut, lookupShut, [this] { return isShutDown(); });
+
+    if (lookupShut) {
+        error.set(DXFG_V4_TAPE_ERROR_IO, "The socket is shut down");
+        return false;
+    }
+
+    if (lookupTimedOut) {
+        error.set(DXFG_V4_TAPE_ERROR_IO, "Cannot resolve the host \"%s\" in %d ms", parsed.host,
+                  static_cast<int>(timeoutMillis));
+        return false;
+    }
 
     if (resolved != 0) {
 #    ifdef _WIN32
@@ -625,17 +873,35 @@ bool NetSocket::connect(const char *address, std::int32_t timeoutMillis, Error &
         return false;
     }
 
-    const std::int64_t deadline = deadlineAfter(timeoutMillis);
     char reason[256];
     std::snprintf(reason, sizeof(reason), "no address to connect to");
     bool connected = false;
     // A request of shutdown() ends the call: no other address is tried, and the request stays for the owner.
     bool shut = false;
+    std::int32_t addressesLeft = 0;
 
-    for (const addrinfo *entry = list; entry != nullptr && !connected; entry = entry->ai_next) {
+    for (const addrinfo *entry = list; entry != nullptr; entry = entry->ai_next) {
+        addressesLeft++;
+    }
+
+    for (const addrinfo *entry = list; entry != nullptr && !connected; entry = entry->ai_next, addressesLeft--) {
         if (isShutDown()) {
             shut = true;
             break;
+        }
+
+        // Each address gets a share of what is left, so that one that does not answer (a filter that drops the attempts)
+        // does not take the time of the others; the last address gets all that is left.
+        std::int64_t attemptDeadline = NO_DEADLINE;
+
+        if (deadline != NO_DEADLINE) {
+            const std::int64_t now = monotonicMillis();
+
+            if (entry != list && now >= deadline) {
+                break; // the time is up
+            }
+
+            attemptDeadline = now + net_detail::connectSliceMillis(deadline - now, addressesLeft);
         }
 
         const Native socket = ::socket(entry->ai_family, entry->ai_socktype, entry->ai_protocol);
@@ -669,7 +935,7 @@ bool NetSocket::connect(const char *address, std::int32_t timeoutMillis, Error &
             if (isConnectPending(code)) {
                 code = 0;
                 Error ignored;
-                const Wait waited = waitFor(true, deadline, ignored);
+                const Wait waited = waitFor(true, attemptDeadline, ignored);
 
                 if (waited == Wait::READY) {
                     int status = 0;
@@ -679,8 +945,8 @@ bool NetSocket::connect(const char *address, std::int32_t timeoutMillis, Error &
                 } else if (waited == Wait::TIMEOUT) {
                     std::snprintf(reason, sizeof(reason), "timed out");
                     releaseHandle();
-                    // The time is up for every other address as well.
-                    break;
+                    // The share of this address is used up; the next one has its own, until the whole time is.
+                    continue;
                 } else if (waited == Wait::SHUT) {
                     releaseHandle();
                     shut = true;
@@ -898,7 +1164,9 @@ NetResult NetSocket::accept(NetSocket &accepted, std::int32_t timeoutMillis, Err
             continue;
         }
 
-        if (isAcceptRetryable(code)) {
+        const net_detail::AcceptFailure failure = net_detail::classifyAcceptError(code);
+
+        if (failure == net_detail::AcceptFailure::RETRY) {
             continue;
         }
 
@@ -909,6 +1177,29 @@ NetResult NetSocket::accept(NetSocket &accepted, std::int32_t timeoutMillis, Err
 
         char reason[256];
         describe(code, reason, sizeof(reason));
+
+        if (failure == net_detail::AcceptFailure::WAIT) {
+            // A connection that stays queued would make a poll of the listener return at once: pause for a slice
+            // instead, and try again until the time limit (the top of the loop looks at the request of shutdown()).
+            std::int64_t slice = WAIT_SLICE_MILLIS;
+
+            if (deadline != NO_DEADLINE) {
+                const std::int64_t remaining = deadline - monotonicMillis();
+
+                if (remaining <= 0) {
+                    error.set(DXFG_V4_TAPE_ERROR_IO, "No connection could be accepted in time: %s (%d)", reason, code);
+                    return NetResult::TIMEOUT;
+                }
+
+                if (remaining < slice) {
+                    slice = remaining;
+                }
+            }
+
+            pauseMillis(slice);
+            continue;
+        }
+
         error.set(DXFG_V4_TAPE_ERROR_IO, "Cannot accept a connection: %s (%d)", reason, code);
         return NetResult::FAILED;
     }

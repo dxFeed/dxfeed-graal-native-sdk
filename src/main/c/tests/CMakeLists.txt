@@ -48,4 +48,5 @@ set_target_properties(TapeZlib PROPERTIES FOLDER "${IDE_FOLDER}" POSITION_INDEPE
 add_subdirectory(TapeWriterTest)
 add_subdirectory(TapeWriterUnitTest)
 add_subdirectory(TapeWriterGoldenTest)
+add_subdirectory(QtpWriterNetworkTest)
 add_subdirectory(QdsRecordTest)
