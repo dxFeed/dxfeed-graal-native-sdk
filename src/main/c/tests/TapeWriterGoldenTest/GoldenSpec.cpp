@@ -3,7 +3,7 @@
 
 #include "GoldenSpec.hpp"
 
-#include <TapeBench/OpraGenerator.hpp>
+#include <TapeBench/OptionsGenerator.hpp>
 #include <decimal.hpp>
 #include <dxfg_v4_tape.h>
 
@@ -373,8 +373,8 @@ class SpecWriter {
             return quotes(std::stoi(t[1]), std::stoi(t[2]), std::stoull(t[3]), std::stoi(t[4]), std::stoi(t[5]));
         }
 
-        if (t[0] == "opra" && t.size() == 7) {
-            return opra(std::stoi(t[1]), std::stoi(t[2]), std::stoull(t[3]), std::stoi(t[4]), std::stoi(t[5]),
+        if (t[0] == "options" && t.size() == 7) {
+            return options(std::stoi(t[1]), std::stoi(t[2]), std::stoull(t[3]), std::stoi(t[4]), std::stoi(t[5]),
                         std::stoi(t[6]));
         }
 
@@ -823,10 +823,10 @@ class SpecWriter {
         return true;
     }
 
-    // opra <records> <symbols> <seed> <batch> <tickMillis> <recordsPerTick>
-    bool opra(int32_t count, int32_t symbolCount, uint64_t seed, int32_t batch, int32_t tickMillis,
+    // options <records> <symbols> <seed> <batch> <tickMillis> <recordsPerTick>
+    bool options(int32_t count, int32_t symbolCount, uint64_t seed, int32_t batch, int32_t tickMillis,
               int32_t perTick) {
-        auto gen = std::make_unique<OpraGenerator>(seed, symbolCount, writer_, shift());
+        auto gen = std::make_unique<OptionsGenerator>(seed, symbolCount, writer_, shift());
 
         if (!gen->error.empty()) {
             result_.error = gen->error;
@@ -851,7 +851,7 @@ class SpecWriter {
 
                 if (type == UTF_CHAR_ARRAY) {
                     if (value >= 0) {
-                        ok = setString(field, OpraGenerator::string(value));
+                        ok = setString(field, OptionsGenerator::string(value));
                     }
                 } else if (isLong(type)) {
                     ok = setLong(field, value, type, (i + f) % 2 == 0);

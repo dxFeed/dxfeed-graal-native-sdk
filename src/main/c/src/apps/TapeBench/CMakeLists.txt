@@ -53,7 +53,7 @@ add_executable(${target})
 target_sources(${target}
         PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/main.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/include/TapeBench/OpraGenerator.hpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/include/TapeBench/OptionsGenerator.hpp"
         )
 
 set_target_properties(${target}

@@ -46,8 +46,8 @@ import java.util.stream.Stream;
  * C API of the SDK; the test compares the bytes. The spec format is described at the top of the spec file.
  *
  * <p>Each batch of the spec is one {@code visitData} of QD, as the {@code tape:} connector calls it. The generators of
- * the spec ({@code records}, {@code quotes}, {@code opra}) are mirrored bit for bit by the C++ test
- * (GoldenSpec.cpp and the OPRA generator of TapeBench): a change here needs the same change there.
+ * the spec ({@code records}, {@code quotes}, {@code options}) are mirrored bit for bit by the C++ test
+ * (GoldenSpec.cpp and the options generator of TapeBench): a change here needs the same change there.
  *
  * <p>Usage: {@code java -cp <QD jars> GenerateTapeGolden.java <spec.txt> <output directory>}. The output directory
  * gets a directory {@code <name>} for each tape of the spec with the files that QD writes for it ({@code <name>.qds}
@@ -522,8 +522,8 @@ public final class GenerateTapeGolden {
                     writeQuotes(Integer.parseInt(t[1]), Integer.parseInt(t[2]), Long.parseLong(t[3]),
                             Integer.parseInt(t[4]), Integer.parseInt(t[5]));
                     break;
-                case "opra":
-                    writeOpra(Integer.parseInt(t[1]), Integer.parseInt(t[2]), Long.parseLong(t[3]),
+                case "options":
+                    writeOptions(Integer.parseInt(t[1]), Integer.parseInt(t[2]), Long.parseLong(t[3]),
                             Integer.parseInt(t[4]), Integer.parseInt(t[5]), Integer.parseInt(t[6]));
                     break;
                 default:
@@ -753,10 +753,10 @@ public final class GenerateTapeGolden {
         }
     }
 
-    // opra <records> <symbols> <seed> <batch> <tickMillis> <recordsPerTick>: the OPRA-like mix of TapeBench.
-    private void writeOpra(final int count, final int symbolCount, final long seed, final int batch,
+    // options <records> <symbols> <seed> <batch> <tickMillis> <recordsPerTick>: the options mix of TapeBench.
+    private void writeOptions(final int count, final int symbolCount, final long seed, final int batch,
             final int tickMillis, final int perTick) {
-        final OpraGen gen = new OpraGen(scheme, seed, symbolCount);
+        final OptionsGen gen = new OptionsGen(scheme, seed, symbolCount);
 
         for (int i = 0; i < count; i++) {
             gen.next(i, tickMillis, perTick);
@@ -770,7 +770,7 @@ public final class GenerateTapeGolden {
                 final long value = gen.values[f];
 
                 set(cursor, fields.get(f), value,
-                        type == UTF_CHAR_ARRAY && value >= 0 ? OpraGen.STRINGS[(int) value] : null);
+                        type == UTF_CHAR_ARRAY && value >= 0 ? OptionsGen.STRINGS[(int) value] : null);
             }
 
             if ((i + 1) % batch == 0) {
@@ -930,10 +930,10 @@ public final class GenerateTapeGolden {
     }
 
     /**
-     * The OPRA-like generator of TapeBench (OpraGenerator.hpp): option symbols in random order with repeats, regional
+     * The options generator of TapeBench (OptionsGenerator.hpp): option symbols in random order with repeats, regional
      * records, a share of TimeAndSale and OptionSale, event flags on the indexed and time series records.
      */
-    static final class OpraGen extends Random {
+    static final class OptionsGen extends Random {
         static final String REGIONS = "ABCDEHIJKMNPQTVWXYZ";
         static final String[] UNDERLYINGS = {"AAPL", "SPY", "IBM", "F", "GE", "GOOGL", "$SPX", "$VIX", "$NDX",
                 "BRK/A", "QQQ", "TSLA", "SPXW"};
@@ -961,7 +961,7 @@ public final class GenerateTapeGolden {
         long timeMillis;
 
         @SuppressWarnings("unchecked")
-        OpraGen(final DataScheme scheme, final long seed, final int symbolCount) {
+        OptionsGen(final DataScheme scheme, final long seed, final int symbolCount) {
             super(seed);
 
             final List<String> names = new ArrayList<>();

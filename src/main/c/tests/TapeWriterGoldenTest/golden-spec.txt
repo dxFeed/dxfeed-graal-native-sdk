@@ -31,8 +31,8 @@
 #   quotes <records> <symbols> <seed> <batch> <recordsPerMs>
 #       deterministic Quote records (random symbols, prices, sizes and exchanges), a batch ended after each <batch>
 #       records.
-#   opra <records> <symbols> <seed> <batch> <tickMillis> <recordsPerTick>
-#       the OPRA-like mix of TapeBench: option symbols in random order with repeats, regional records, TimeAndSale and
+#   options <records> <symbols> <seed> <batch> <tickMillis> <recordsPerTick>
+#       the options mix of TapeBench: option symbols in random order with repeats, regional records, TimeAndSale and
 #       OptionSale, event flags; the time grows by <tickMillis> after each <recordsPerTick> records.
 #
 # The option dxscheme.bat=millis (or seconds) is a property of the scheme in QD: the generator writes the tape with the
@@ -83,10 +83,10 @@ records 4 0x11 1796040002500
 records 5 0 1796040002500
 records 6 0x08 1796040002501
 
-# The OPRA records in depth: every kind with its fields, each symbol form, the event flags of the indexed and time
+# The option records in depth: every kind with its fields, each symbol form, the event flags of the indexed and time
 # series records (REMOVE_EVENT, the snapshot flags, TX_PENDING, the flags the tape drops), records without a time
 # after a record with one, a time going back, and batches of one record.
-tape opra-message: opra-field:time=field opra-none:time=none opra-noopt:opt= opra-text:format=text opra-text-message:format=text,time=message opra-text-none:format=text,time=none opra-text-noopt:format=text,opt= opra-gz: file=opra-gz.qds.gz opra-text-zip:format=text file=opra-text-zip.txt.zip
+tape options-message: options-field:time=field options-none:time=none options-noopt:opt= options-text:format=text options-text-message:format=text,time=message options-text-none:format=text,time=none options-text-noopt:format=text,opt= options-gz: file=options-gz.qds.gz options-text-zip:format=text file=options-text-zip.txt.zip
 R Quote F 0 1796040000000 BidTime=1796040000 BidExchangeCode=SQ BidPrice=0x5DC82 BidSize=0x6480 AskTime=1796040000 AskExchangeCode=SZ AskPrice=0x5DD82 AskSize=0x3280
 R Quote GE 0 1796040000000 BidPrice=0x5DC82
 R Quote IBM 0 1796040000000 BidPrice=0x5DC82
@@ -167,18 +167,18 @@ R Quote IBM 0 1796040000123 EventSequence=77 BidPrice=0x5DC82
 R TimeAndSale IBM 0 1796040000124 EventTime=1796040001 EventSequence=0x12345678 Time=1796040001 Price=0x5DC82
 R Greeks IBM 0x02 1796040000125 EventTime=1796040002
 
-# The OPRA-like mix: batches of 1, 7 and 8000 records with the time in milliseconds (a heartbeat and a message for
+# The options mix: batches of 1, 7 and 8000 records with the time in milliseconds (a heartbeat and a message for
 # each new millisecond, messages split at 8000 bytes), the time in seconds, and no time (time=none).
-tape opra-b1-ms: opra-b1-text-message:format=text,time=message
-opra 3000 2000 11 1 1 1
-tape opra-b7-ms:
-opra 20000 20000 12 7 1 5
-tape opra-b8000-ms: opra-b8000-text:format=text
-opra 40000 50000 13 8000 1 50
-tape opra-b7-s: opra-b7-none:time=none opra-b7-field:time=field opra-b7-noopt:opt= opra-b7-text-message:format=text,time=message
-opra 20000 20000 14 7 1000 3000
-tape opra-b8000-s: opra-b8000-none:time=none
-opra 40000 50000 15 8000 1000 20000
+tape options-b1-ms: options-b1-text-message:format=text,time=message
+options 3000 2000 11 1 1 1
+tape options-b7-ms:
+options 20000 20000 12 7 1 5
+tape options-b8000-ms: options-b8000-text:format=text
+options 40000 50000 13 8000 1 50
+tape options-b7-s: options-b7-none:time=none options-b7-field:time=field options-b7-noopt:opt= options-b7-text-message:format=text,time=message
+options 20000 20000 14 7 1000 3000
+tape options-b8000-s: options-b8000-none:time=none
+options 40000 50000 15 8000 1000 20000
 
 # Long Quote streams of 30000 records: one record per millisecond, 50 and 500 per millisecond, batches of 1000 and
 # 777 records, 1000 and 5000 symbols.
@@ -231,7 +231,7 @@ R Trade AAPL 0 1796040000125 Time=1796040000 Sequence=6 Price=15025 Size=300
 B
 quotes 3000 300 21 77 30
 B
-opra 3000 2000 22 7 1 5
+options 3000 2000 22 7 1 5
 B
 
 # dxscheme.bat=millis in every record that the writer supports: MarketMaker has the Bid and Ask times in milliseconds

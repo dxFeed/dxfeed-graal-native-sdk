@@ -30,7 +30,7 @@ A record is written either by a call per record and per field (dxfg_v4_tape_writ
 dxfg_v4_tape_writer_end_record()) or in a batch: dxfg_v4_tape_writer_write_batch() takes an array of
 #dxfg_v4_tape_record_t filled in the memory of the caller. A call of the writer costs a few nanoseconds; one thread
 writes about 12 million records per second into a binary tape with the file write on Linux and Windows x64 (the
-OPRA-like records of the `TapeBench` app of the SDK). So the cost of crossing into C decides the way:
+option records of the `TapeBench` app of the SDK). So the cost of crossing into C decides the way:
 
 | Language | Way | Why |
 |----------|-----|-----|

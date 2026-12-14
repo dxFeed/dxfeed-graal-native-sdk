@@ -3,13 +3,13 @@
 
 // A batch call (dxfg_v4_tape_writer_write_batch()) writes the same bytes as the calls of each record followed by
 // dxfg_v4_tape_writer_end_batch(): the tapes of the spec written by batches are the golden tapes of QD, and the
-// OPRA-like records of TapeBench give the same file written record by record, by batches and by both mixed, for the
+// option records of TapeBench give the same file written record by record, by batches and by both mixed, for the
 // batches of 1, 7 and 8000 records, binary and text, in each time mode. It needs no isolate.
 
 #include "GoldenSpec.hpp"
 #include "TapeFiles.hpp"
 
-#include <TapeBench/OpraGenerator.hpp>
+#include <TapeBench/OptionsGenerator.hpp>
 #include <doctest.h>
 #include <dxfg_v4_tape.h>
 
@@ -73,8 +73,8 @@ std::string errorOf(dxfg_v4_tape_writer_t *writer) {
     return std::to_string(code) + ": " + message;
 }
 
-// The OPRA-like record that gen made last, by the calls of a record.
-bool writeRecord(dxfg_v4_tape_writer_t *writer, const OpraGenerator &gen, int32_t shift) {
+// The option record that gen made last, by the calls of a record.
+bool writeRecord(dxfg_v4_tape_writer_t *writer, const OptionsGenerator &gen, int32_t shift) {
     const auto &kind = gen.kinds[static_cast<size_t>(gen.kind)];
     const std::string &symbol = gen.symbols[static_cast<size_t>(gen.symbol)];
 
@@ -91,7 +91,7 @@ bool writeRecord(dxfg_v4_tape_writer_t *writer, const OpraGenerator &gen, int32_
 
         if (type == UTF_CHAR_ARRAY) {
             if (value >= 0) {
-                const char *string = OpraGenerator::string(value);
+                const char *string = OptionsGenerator::string(value);
 
                 rc = dxfg_v4_tape_writer_set_string(writer, field, string, static_cast<int32_t>(std::strlen(string)));
             }
@@ -115,8 +115,8 @@ class Batch {
     std::vector<std::vector<dxfg_v4_tape_value_t>> values_{};
 
   public:
-    // The OPRA-like record that gen made last; EventTime and EventSequence (shift 2) stay 0, so they take its time.
-    void add(const OpraGenerator &gen, int32_t shift) {
+    // The option record that gen made last; EventTime and EventSequence (shift 2) stay 0, so they take its time.
+    void add(const OptionsGenerator &gen, int32_t shift) {
         const auto &kind = gen.kinds[static_cast<size_t>(gen.kind)];
         const std::string &symbol = gen.symbols[static_cast<size_t>(gen.symbol)];
         std::vector<dxfg_v4_tape_value_t> values(static_cast<size_t>(kind.fieldCount + shift),
@@ -130,7 +130,7 @@ class Batch {
             if (type != UTF_CHAR_ARRAY) {
                 slot.value = isLong(type) ? value : static_cast<int32_t>(value);
             } else if (value >= 0) {
-                slot.string = OpraGenerator::string(value);
+                slot.string = OptionsGenerator::string(value);
                 slot.value = static_cast<int64_t>(std::strlen(slot.string));
             }
         }
@@ -169,12 +169,12 @@ class Batch {
 
 enum class Mode { RECORD, BATCH, MIXED };
 
-// Writes the OPRA-like records into the file, a batch ended after each batchSize records and after the last one:
+// Writes the option records into the file, a batch ended after each batchSize records and after the last one:
 // - RECORD: by the calls of a record and dxfg_v4_tape_writer_end_batch();
 // - BATCH: by a batch call for each batch;
 // - MIXED: the even batches as RECORD, the odd ones by the calls of their first record and a batch call with the
 //   others (the record ended before the call belongs to its batch).
-bool writeOpra(const std::string &file, const std::string &options, int32_t batchSize, Mode mode) {
+bool writeOptions(const std::string &file, const std::string &options, int32_t batchSize, Mode mode) {
     Writer writer = openWriter(file, options);
 
     if (!writer) {
@@ -186,7 +186,7 @@ bool writeOpra(const std::string &file, const std::string &options, int32_t batc
     const int32_t shift =
         options.find("time=field") != std::string::npos || (text && options.find("time=") == std::string::npos) ? 2
                                                                                                                  : 0;
-    auto gen = std::make_unique<OpraGenerator>(SEED, SYMBOLS);
+    auto gen = std::make_unique<OptionsGenerator>(SEED, SYMBOLS);
     Batch batch{};
 
     REQUIRE_MESSAGE(gen->error.empty(), gen->error);
@@ -240,7 +240,7 @@ size_t firstDifference(const std::string &a, const std::string &b) {
 
 } // namespace
 
-TEST_CASE("OPRA-like records give the same file written by records, by batches and mixed") {
+TEST_CASE("Option records give the same file written by records, by batches and mixed") {
     for (const char *options : OPTIONS) {
         for (const int32_t batchSize : BATCHES) {
             CAPTURE(options);
@@ -250,7 +250,7 @@ TEST_CASE("OPRA-like records give the same file written by records, by batches a
             const std::string byRecords = base + "-record.qds";
             std::string expected;
 
-            REQUIRE(writeOpra(byRecords, options, batchSize, Mode::RECORD));
+            REQUIRE(writeOptions(byRecords, options, batchSize, Mode::RECORD));
             REQUIRE(readFile(byRecords, expected));
             CHECK(expected.size() > static_cast<size_t>(RECORDS));
 
@@ -269,7 +269,7 @@ TEST_CASE("OPRA-like records give the same file written by records, by batches a
                 std::string actual;
 
                 CAPTURE(file);
-                REQUIRE(writeOpra(file, options, batchSize, mode));
+                REQUIRE(writeOptions(file, options, batchSize, mode));
                 REQUIRE(readFile(file, actual));
                 CHECK_MESSAGE(actual == expected, "The tape differs at the byte ", firstDifference(actual, expected),
                               " (", actual.size(), " bytes, written by records ", expected.size(), ")");

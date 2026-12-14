@@ -73,7 +73,7 @@ target_include_directories(${target}
         ${DEFAULT_INCLUDE_DIRECTORIES}
         ${PROJECT_BINARY_DIR}/include
         ${PROJECT_BINARY_DIR}/source/include
-        # The OPRA-like generator of TapeBench, which the spec uses too.
+        # The options generator of TapeBench, which the spec uses too.
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/apps/TapeBench/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../common
         "${tape_source_path}"

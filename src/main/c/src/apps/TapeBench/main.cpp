@@ -1,12 +1,12 @@
 // Copyright (c) 2026 Devexperts LLC.
 // SPDX-License-Identifier: MPL-2.0
 
-// TapeBench: the rate of the tape writer of the SDK (dxfg_v4_tape_) on OPRA-like records written a record at a time
+// TapeBench: the rate of the tape writer of the SDK (dxfg_v4_tape_) on option records written a record at a time
 // (--api record) or a batch at a time (--api batch, dxfg_v4_tape_writer_write_batch()), with the file write. It reports
 // the records per second, the CPU time per record of the calling thread and of the process (with the file thread of the
 // writer), and the stalls of the calling thread (--help lists the options).
 
-#include <TapeBench/OpraGenerator.hpp>
+#include <TapeBench/OptionsGenerator.hpp>
 #include <dxfg_v4_tape.h>
 
 #include <algorithm>
@@ -296,7 +296,7 @@ int main(int argc, char **argv) {
 
     // The pool of records, generated before the run, with the serial types of the writer (dxscheme.bat of --file).
     const auto poolSize = std::min(options.pool, options.records);
-    auto generator = std::make_unique<OpraGenerator>(options.seed, options.symbols, raw, shift);
+    auto generator = std::make_unique<OptionsGenerator>(options.seed, options.symbols, raw, shift);
 
     if (!generator->error.empty()) {
         std::fprintf(stderr, "%s\n", generator->error.c_str());
@@ -331,7 +331,7 @@ int main(int argc, char **argv) {
     }
 
     const auto &kinds = generator->kinds;
-    std::vector<std::array<Setter, OpraGenerator::MAX_FIELDS>> setters(kinds.size());
+    std::vector<std::array<Setter, OptionsGenerator::MAX_FIELDS>> setters(kinds.size());
 
     for (size_t k = 0; k < kinds.size(); k++) {
         for (int32_t f = 0; f < kinds[k].fieldCount; f++) {
@@ -370,7 +370,7 @@ int main(int argc, char **argv) {
     const bool batchApi = options.api == "batch";
     // --api batch: the records of a batch and the values of their fields, filled from the pool for each batch as a
     // wrapper fills them from its events. EventTime and EventSequence of time=field stay 0: they take the time.
-    const int32_t slotStride = shift + OpraGenerator::MAX_FIELDS;
+    const int32_t slotStride = shift + OptionsGenerator::MAX_FIELDS;
     std::vector<dxfg_v4_tape_record_t> batch(batchApi ? static_cast<size_t>(options.batch) : 0);
     std::vector<dxfg_v4_tape_value_t> slots(batch.size() * static_cast<size_t>(slotStride),
                                             dxfg_v4_tape_value_t{0, nullptr});
@@ -404,7 +404,7 @@ int main(int argc, char **argv) {
                     slot.string = nullptr;
                     break;
                 case Setter::STRING:
-                    slot.string = value >= 0 ? OpraGenerator::string(value) : nullptr;
+                    slot.string = value >= 0 ? OptionsGenerator::string(value) : nullptr;
                     slot.value = value >= 0 ? static_cast<int64_t>(std::strlen(slot.string)) : 0;
                     break;
                 }
@@ -480,7 +480,7 @@ int main(int argc, char **argv) {
                 break;
             case Setter::STRING:
                 if (value >= 0) {
-                    const char *text = OpraGenerator::string(value);
+                    const char *text = OptionsGenerator::string(value);
 
                     failed |= dxfg_v4_tape_writer_set_string(raw, f + shift, text,
                                                              static_cast<int32_t>(std::strlen(text)));

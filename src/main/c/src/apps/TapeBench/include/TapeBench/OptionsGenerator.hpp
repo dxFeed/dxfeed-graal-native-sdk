@@ -1,13 +1,13 @@
 // Copyright (c) 2026 Devexperts LLC.
 // SPDX-License-Identifier: MPL-2.0
 
-// The OPRA-like records of TapeBench: option symbols in random order with repeats, regional records, a share of
+// The option records of TapeBench: option symbols in random order with repeats, regional records, a share of
 // TimeAndSale and OptionSale, event flags on the indexed and time series records. It is deterministic: the golden
-// tapes of the tape writer (src/build/GenerateTapeGolden.java, its OpraGen) have the same records, bit for bit, so a
+// tapes of the tape writer (src/build/GenerateTapeGolden.java, its OptionsGen) have the same records, bit for bit, so a
 // change here needs the same change there. It uses only the scheme functions of the tape writer (no isolate).
 
-#ifndef DXFG_TAPE_BENCH_OPRA_GENERATOR_HPP
-#define DXFG_TAPE_BENCH_OPRA_GENERATOR_HPP
+#ifndef DXFG_TAPE_BENCH_OPTIONS_GENERATOR_HPP
+#define DXFG_TAPE_BENCH_OPTIONS_GENERATOR_HPP
 
 #include <dxfg_v4_tape.h>
 
@@ -81,7 +81,7 @@ inline int64_t wide(int64_t significand, int32_t scale) {
     return static_cast<int64_t>(static_cast<uint64_t>(significand) << 8) | (128 + scale);
 }
 
-class OpraGenerator : public Random {
+class OptionsGenerator : public Random {
   public:
     static constexpr int32_t MAX_FIELDS = 32;
     static constexpr const char *REGIONS = "ABCDEHIJKMNPQTVWXYZ";
@@ -116,7 +116,8 @@ class OpraGenerator : public Random {
     // Check error after the construction: it is not empty when the scheme lacks a record or a record has too many
     // fields. The serial types of the fields are those of the writer (its dxscheme.bat), of the default scheme without
     // one; firstField is the number of the first field of a record for the writer (2 with time=field).
-    OpraGenerator(uint64_t seed, int32_t symbolCount, dxfg_v4_tape_writer_t *writer = nullptr, int32_t firstField = 0)
+    OptionsGenerator(uint64_t seed, int32_t symbolCount, dxfg_v4_tape_writer_t *writer = nullptr,
+                     int32_t firstField = 0)
         : Random(seed) {
         std::vector<std::string> names{};
 
@@ -348,4 +349,4 @@ class OpraGenerator : public Random {
 } // namespace tape_bench
 } // namespace dxfg
 
-#endif // DXFG_TAPE_BENCH_OPRA_GENERATOR_HPP
+#endif // DXFG_TAPE_BENCH_OPTIONS_GENERATOR_HPP
