@@ -96,10 +96,10 @@ struct WriterConfig {
 
 struct TapePart;
 
-/// A writer of an address of one or more parts: the first tape is its own, each record goes to the other tapes and
-/// to the network parts too. It is allocated with malloc and constructed in place, so the writer needs no C++ runtime
-/// library (operator new lives there). Each function that returns int32_t returns DXFG_EXECUTE_SUCCESSFULLY,
-/// DXFG_EXECUTE_FAIL with the error in error(), or a documented positive code.
+/// A writer of an address of one or more parts: one tape is its own (the first text tape, else the first tape), each
+/// record goes to the other tapes and to the network parts too. It is allocated with malloc and constructed in place,
+/// so the writer needs no C++ runtime library (operator new lives there). Each function that returns int32_t returns
+/// DXFG_EXECUTE_SUCCESSFULLY, DXFG_EXECUTE_FAIL with the error in error(), or a documented positive code.
 ///
 /// The calls of a record encode it as they come, into the stage: the symbol first, then each field set in the order
 /// of the record, so that the end of the record only adds the header and copies the bytes into the message. The
@@ -108,6 +108,8 @@ struct TapePart;
 /// A record of the text format takes the same calls with its symbol and strings as given (UTF-8): the values are kept
 /// by field either way (the bytes staged in order are not used), and its end packs them into a frame
 /// (text_frames.hpp) that the file thread formats with the TextEncoder; the binary one goes to the BinaryEncoder.
+/// A writer with a text tape and other parts takes the calls as for text: the frame goes to each text tape, and the
+/// end of a record encodes the binary form from the values for the binary tapes and the network parts.
 class Writer {
   public:
     static Writer *open(const char *address, Error &error, const WriterConfig *config = nullptr);
@@ -296,8 +298,8 @@ class Writer {
     Writer() = default;
     ~Writer();
 
-    // A part of the address: the primary tape (sink_ and encoder_: tape and net are NULL), another tape or a network
-    // part.
+    // A part of the address: the writer's own tape (sink_ and encoder_ or textEncoder_: tape and net are NULL), another
+    // tape or a network part.
     struct Part {
         int32_t kind;
         TapePart *tape;
@@ -308,6 +310,10 @@ class Writer {
     void abandonOpen();
     bool init(const char *path, const Options &options, const WriterConfig &config, Error &error);
     int32_t writeParts(const EncodedRecord &record);
+    int32_t writeOtherParts(const EncodedRecord &record, bool encoded);
+    int32_t writeTextParts(const unsigned char *frame, std::size_t size, const unsigned char *header);
+    int32_t writeBinaryParts();
+    unsigned char *putBinaryFields(unsigned char *p, std::uint32_t begin, std::uint32_t end) const;
     bool extraTapeFailed();
     void enterBatches();
     void closeParts(bool &failed);
@@ -449,7 +455,7 @@ class Writer {
     unsigned char *putStored(unsigned char *p, std::uint32_t begin, std::uint32_t end) const;
     unsigned char *putRecordTime(unsigned char *p, std::uint32_t virtualCount) const;
     int32_t writeText();
-    void writeTextSlow(const unsigned char *header, std::size_t fieldCount, std::size_t virtualCount);
+    void writeTextSlow(FileSink &sink, const unsigned char *header, std::size_t fieldCount, std::size_t virtualCount);
     void sampleClock();
     void leaveRecord(State state);
     int32_t writeBatchRecord(const dxfg_v4_qtp_record_t &record, int32_t stride);
@@ -534,16 +540,23 @@ class Writer {
     std::size_t sinceSample_ = 0;
     bool needsSample_ = true;
     bool batchHasRecords_ = false;
+    // Whether a text tape writes times (its time is not none): the samples go to each such tape.
+    bool textClock_ = false;
     // Whether error_ is the error of the file thread or of the file: it stays.
     bool fileFailed_ = false;
     // REMOVE_EVENT when a part keeps the flag (such a record takes the stored form), else 0.
     int32_t removeEvent_ = 0;
-    // The parts: whether the writer has a primary tape (a writer of network parts only has none), whether it has
-    // other parts (the records then go to each by writeParts()), and whether a tape is split (the batches then enter
-    // and leave the file threads).
+    // The parts: whether the writer has its own tape (a writer of network parts only has none), whether it has other
+    // parts (the records then go to each by writeParts(), or by writeTextParts() for the text format), and whether a
+    // tape is split (the batches then enter and leave the file threads).
     bool hasTape_ = true;
     bool fanOut_ = false;
     bool anySplit_ = false;
+    // A writer of the text format with other parts: whether it has a binary tape or a network part (the end of a record
+    // then encodes the binary form into binaryStage_ for them).
+    bool binaryParts_ = false;
+    unsigned char *binaryStage_ = nullptr;
+    std::size_t binaryStageCapacity_ = 0;
     Part *parts_ = nullptr;
     int32_t partCount_ = 0;
 

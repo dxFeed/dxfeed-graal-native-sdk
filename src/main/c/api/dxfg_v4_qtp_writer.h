@@ -31,7 +31,8 @@ extern "C" {
  *  A writer is opened with an address of one or more parts (dxfg_v4_qtp_writer_open()), closed
  *  (dxfg_v4_qtp_writer_close()) and released (dxfg_v4_qtp_writer_release()). A part is a tape, a file in the format of
  *  QD, or a network part, which speaks QTP, the binary protocol of QD, to one peer at a time. Each record is encoded
- *  once and goes to every part. The writer writes a record at a time: dxfg_v4_qtp_writer_begin_record() opens a
+ *  once and goes to every part (with a text tape among other parts, once for the text tapes and once in the binary
+ *  form for the others). The writer writes a record at a time: dxfg_v4_qtp_writer_begin_record() opens a
  *  record, the `dxfg_v4_qtp_writer_set_` functions set its fields (a field that is not set is 0, or null for a string),
  *  dxfg_v4_qtp_writer_end_record() writes it, and dxfg_v4_qtp_writer_end_batch() ends a batch of records. Or it writes
  *  a batch of records in one call: dxfg_v4_qtp_writer_write_batch() takes an array of #dxfg_v4_qtp_record_t filled in
@@ -347,7 +348,10 @@ int32_t dxfg_v4_qtp_find_record(const char *name, DXFG_OUT int32_t *record);
  *  - `format`: `binary` (the default) or `text` (a line per record, its times in the local time zone and its lines
  *    ended as on the platform: CR LF on Windows, LF elsewhere, as QD writes them). A symbol or a string value that
  *    ends in a backslash (`\`) is written as QD writes it, but the text reader of QD then fails on its line, so such
- *    values need the binary format to be read back. A text tape must be the only part of its writer;
+ *    values need the binary format to be read back. A writer with a text tape fails
+ *    dxfg_v4_qtp_writer_begin_record() of the records with a `SERIAL_OBJECT` field (dxfg_v4_qtp_writer_set_bytes()),
+ *    which the text format cannot write, for all its parts. A text tape writes `time=field` by default,
+ *    so next to a binary tape give `time` to the text tape (or `time=field` to every tape);
  *  - `time`: how the times of the records go into the tape: `message` (heartbeat messages, the default of the binary
  *    format), `none`, `field` (the fields `EventTime` and `EventSequence` in front of the fields of each record, the
  *    default of the text format), `long` or `text` (a time file next to the tape, as QD writes it: a line
@@ -684,8 +688,8 @@ int32_t dxfg_v4_qtp_writer_set_string(dxfg_v4_qtp_writer_t *writer, int32_t fiel
  * marshalled by `Marshaller.SERIALIZATION` (the Java serialization of the object, which QD reads back by
  * `Marshalled.getObject()`). The writer writes the size and the bytes as QD does and does not read them.
  *
- * A text tape does not write these records: it fails their dxfg_v4_qtp_writer_begin_record()
- * (#DXFG_V4_QTP_ERROR_INVALID_ARGUMENT), as QD writes the text of the object there.
+ * A text tape does not write these records: a writer with a text tape, also among other parts, fails their
+ * dxfg_v4_qtp_writer_begin_record() (#DXFG_V4_QTP_ERROR_INVALID_ARGUMENT), as QD writes the text of the object there.
  *
  * @param[in] writer The writer; must not be NULL.
  * @param[in] field The number of the field for this writer (dxfg_v4_qtp_writer_find_field()).

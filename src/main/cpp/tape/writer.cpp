@@ -740,6 +740,42 @@ bool openBinaryTape(const char *path, Options &options, TapeTime time, const sch
     return sink.open(path, sinkConfig, error);
 }
 
+// Opens a text tape: its encoder and its sink, whose file thread formats the frames of the records with the encoder (it
+// owns the encoder once the sink is open). The options must live as long as the encoder (it keeps opt).
+bool openTextTape(const char *path, Options &options, TapeTime time, const scheme::Record *records,
+                  const WriterConfig &config, std::int64_t (*clock)(), FileSink &sink, TextEncoder &encoder,
+                  Error &error) {
+    SinkConfig sinkConfig;
+    FreeOnExit tmpDir{nullptr};
+    FreeOnExit timePath{nullptr};
+
+    if (!sinkConfigOf(path, options, time, config, clock, sinkConfig, tmpDir, timePath, error)) {
+        return false;
+    }
+
+    // TapeConnector: opt is the supported set of QD ("hs") unless given.
+    TextEncoder::Config encoderConfig;
+    encoderConfig.time = time;
+    encoderConfig.opt = options.optGiven ? options.opt : "hs";
+    encoderConfig.saveAs = options.saveAs;
+    encoderConfig.records = records;
+    encoderConfig.output = sink.formattedOutput();
+    encoderConfig.reallocate = config.reallocate;
+    encoderConfig.timeMarks = sink.formattedTimeMarks();
+
+    if (options.split != 0) {
+        encoderConfig.split = options.split;
+        encoderConfig.files = sink.textSplitCalls();
+    }
+
+    if (!encoder.init(encoderConfig, error)) {
+        return false;
+    }
+
+    sinkConfig.encoder = &encoder;
+    return sink.open(path, sinkConfig, error);
+}
+
 // A part of an address as openParts() parses it: its text (NUL-terminated, with its options), the file name or
 // host:port, and its options.
 struct ParsedPart {
@@ -764,12 +800,15 @@ struct ParsedParts {
 
 } // namespace
 
-/// A tape of a writer of several parts other than its first one (that one is in the writer): binary only.
+/// A tape of a writer of several parts other than its own one (that one is in the writer): a binary tape with its
+/// encoder, or a text tape whose file thread formats the frames of the writer with its text encoder.
 struct TapePart {
     Options options;
     TapeTime time = TapeTime::MESSAGE;
+    bool text = false;
     FileSink sink;
     BinaryEncoder encoder;
+    TextEncoder textEncoder;
 };
 
 Writer *Writer::open(const char *address, Error &error, const WriterConfig *config) {
@@ -814,6 +853,7 @@ bool Writer::openParts(const RawArray<AddressPart> &list, const WriterConfig &co
     parsed.parts = static_cast<ParsedPart *>(memory);
     partCount_ = static_cast<int32_t>(count);
     std::size_t firstTape = count;
+    std::size_t firstText = count;
     const ParsedPart *bidAskTimeGiven = nullptr;
 
     for (std::size_t i = 0; i < count; i++) {
@@ -839,12 +879,8 @@ bool Writer::openParts(const RawArray<AddressPart> &list, const WriterConfig &co
         } else {
             parts_[i].kind = DXFG_V4_QTP_PART_TAPE;
 
-            if (count > 1 && part.options.format == Format::TEXT) {
-                error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
-                          "A text tape must be the only part of its address (write the other parts with another "
-                          "writer): %s",
-                          part.text);
-                return false;
+            if (firstText == count && part.options.format == Format::TEXT) {
+                firstText = i;
             }
 
             if (firstTape == count) {
@@ -916,12 +952,15 @@ bool Writer::openParts(const RawArray<AddressPart> &list, const WriterConfig &co
         anyNet = true;
     }
 
-    // The first tape is the one of the writer; a writer of network parts only has none.
-    hasTape_ = firstTape != count;
+    // The writer's own tape: the first text tape, so that the writer takes the calls as for text when it has one, else
+    // the first tape; a writer of network parts only has none.
+    const std::size_t ownTape = firstText != count ? firstText : firstTape;
+    hasTape_ = ownTape != count;
     fanOut_ = count > 1 || !hasTape_;
+    binaryParts_ = anyNet;
 
-    if (!init(hasTape_ ? parsed.parts[firstTape].path : nullptr, parsed.parts[hasTape_ ? firstTape : 0].options,
-              config, error)) {
+    if (!init(hasTape_ ? parsed.parts[ownTape].path : nullptr, parsed.parts[hasTape_ ? ownTape : 0].options, config,
+              error)) {
         return false;
     }
 
@@ -930,7 +969,7 @@ bool Writer::openParts(const RawArray<AddressPart> &list, const WriterConfig &co
     anySplit_ = hasTape_ && options_.split != 0;
 
     for (std::size_t i = 0; i < count; i++) {
-        if (i == firstTape || parts_[i].kind != DXFG_V4_QTP_PART_TAPE) {
+        if (i == ownTape || parts_[i].kind != DXFG_V4_QTP_PART_TAPE) {
             continue;
         }
 
@@ -945,13 +984,25 @@ bool Writer::openParts(const RawArray<AddressPart> &list, const WriterConfig &co
         parts_[i].tape = tape;
         tape->options = parsed.parts[i].options;
         tape->time = tapeTimeOf(tape->options);
+        tape->text = tape->options.format == Format::TEXT;
 
-        if (!openBinaryTape(parsed.parts[i].path, tape->options, tape->time, scheme_, config, clock_, tape->sink,
-                            tape->encoder, error)) {
-            return false;
+        if (tape->text) {
+            if (!openTextTape(parsed.parts[i].path, tape->options, tape->time, scheme_, config, clock_, tape->sink,
+                              tape->textEncoder, error)) {
+                return false;
+            }
+
+            textClock_ = textClock_ || tape->time != TapeTime::NONE;
+        } else {
+            if (!openBinaryTape(parsed.parts[i].path, tape->options, tape->time, scheme_, config, clock_, tape->sink,
+                                tape->encoder, error)) {
+                return false;
+            }
+
+            removeEvent_ |= tape->encoder.recordFlags(qd::REMOVE_EVENT);
+            binaryParts_ = true;
         }
 
-        removeEvent_ |= tape->encoder.recordFlags(qd::REMOVE_EVENT);
         anySplit_ = anySplit_ || tape->options.split != 0;
     }
 
@@ -1072,16 +1123,8 @@ bool Writer::init(const char *path, const Options &options, const WriterConfig &
         return openBinaryTape(path, options_, time_, scheme_, config, clock_, sink_, encoder_, error);
     }
 
-    // The text format: the records go to the file thread as frames, and it formats them with the encoder, which it
-    // owns once the sink is open.
-    SinkConfig sinkConfig;
-    FreeOnExit tmpDir{nullptr};
-    FreeOnExit timePath{nullptr};
-
-    if (!sinkConfigOf(path, options_, time_, config, clock_, sinkConfig, tmpDir, timePath, error)) {
-        return false;
-    }
-
+    // The text format: the records go to the file thread as frames, and it formats them with the encoder.
+    textClock_ = time_ != TapeTime::NONE;
     textRecords_ = static_cast<unsigned char *>(std::calloc(recordCount, 1));
     frameSlots_ = static_cast<int64_t *>(std::malloc((maxFieldCount + 1) * sizeof(int64_t)));
 
@@ -1102,27 +1145,7 @@ bool Writer::init(const char *path, const Options &options, const WriterConfig &
         }
     }
 
-    // TapeConnector: opt is the supported set of QD ("hs") unless given.
-    TextEncoder::Config encoderConfig;
-    encoderConfig.time = time_;
-    encoderConfig.opt = options_.optGiven ? options_.opt : "hs";
-    encoderConfig.saveAs = options_.saveAs;
-    encoderConfig.records = scheme_;
-    encoderConfig.output = sink_.formattedOutput();
-    encoderConfig.reallocate = config.reallocate;
-    encoderConfig.timeMarks = sink_.formattedTimeMarks();
-
-    if (options_.split != 0) {
-        encoderConfig.split = options_.split;
-        encoderConfig.files = sink_.textSplitCalls();
-    }
-
-    if (!textEncoder_.init(encoderConfig, error)) {
-        return false;
-    }
-
-    sinkConfig.encoder = &textEncoder_;
-    return sink_.open(path, sinkConfig, error);
+    return openTextTape(path, options_, time_, scheme_, config, clock_, sink_, textEncoder_, error);
 }
 
 Writer::~Writer() {
@@ -1152,6 +1175,7 @@ Writer::~Writer() {
     std::free(tables_);
     std::free(textRecords_);
     std::free(frameSlots_);
+    std::free(binaryStage_);
 }
 
 void Writer::release(Writer *writer) {
@@ -1214,15 +1238,17 @@ bool Writer::extraTapeFailed() {
 }
 
 int32_t Writer::writeParts(const EncodedRecord &record) {
-    // Each part takes the record, also after another one has no memory for it.
-    bool encoded = !hasTape_ || encoder_.writeRecord(record);
+    return writeOtherParts(record, !hasTape_ || encoder_.writeRecord(record));
+}
 
+int32_t Writer::writeOtherParts(const EncodedRecord &record, bool encoded) {
+    // Each part takes the record, also after another one has no memory for it; the text tapes have its frame.
     for (int32_t i = 0; i < partCount_; i++) {
         const Part &part = parts_[i];
 
         if (part.net != nullptr) {
             part.net->push(record);
-        } else if (part.tape != nullptr) {
+        } else if (part.tape != nullptr && !part.tape->text) {
             encoded = part.tape->encoder.writeRecord(record) && encoded;
         }
     }
@@ -1326,7 +1352,7 @@ int32_t Writer::failEncode() {
 }
 
 void Writer::closeParts(bool &failed) {
-    // The other tapes, as the first one: each that has not failed is finished; the first error of a close is kept.
+    // The other tapes, as the own one: each that has not failed is finished; the first error of a close is kept.
     Error ioError;
 
     for (int32_t i = 0; i < partCount_; i++) {
@@ -1337,7 +1363,11 @@ void Writer::closeParts(bool &failed) {
         }
 
         if (tape->sink.isOpen() && !tape->sink.failed()) {
-            tape->encoder.finish();
+            if (tape->text) {
+                tape->sink.putByte(frames::FINISH);
+            } else {
+                tape->encoder.finish();
+            }
         }
 
         if (!tape->sink.close(ioError) && !failed) {
@@ -1557,8 +1587,8 @@ int32_t Writer::beginRecordSlow(int32_t record, const char *symbol, int32_t symb
 
     if (!binary_ && (textRecords_[record] & TEXT_HAS_BYTES) != 0) {
         return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
-                    "The record %s has a SERIAL_OBJECT field, which the text format cannot write: write it to a "
-                    "binary tape",
+                    "The record %s has a SERIAL_OBJECT field, which the text format cannot write: write it with a "
+                    "writer of binary tapes and network parts only",
                     scheme_[record].name);
     }
 
@@ -2020,7 +2050,7 @@ int32_t Writer::writeText() {
         lastIncomingTime_ = encoding::millisOfTimeSequence(timeSequence);
     }
 
-    if (lastIncomingTime_ == 0 && time_ != TapeTime::NONE && (needsSample_ || sinceSample_ >= CLOCK_SAMPLE_BYTES)) {
+    if (lastIncomingTime_ == 0 && textClock_ && (needsSample_ || sinceSample_ >= CLOCK_SAMPLE_BYTES)) {
         sampleClock();
     }
 
@@ -2032,8 +2062,8 @@ int32_t Writer::writeText() {
 
     if (frame == nullptr) {
         // No room in the buffer for the whole frame (or the file thread has failed): piece by piece.
-        writeTextSlow(header, fieldCount, virtualCount);
-        return DXFG_TAPE_SUCCESS;
+        writeTextSlow(sink_, header, fieldCount, virtualCount);
+        return DXFG_TAPE_LIKELY(!fanOut_) ? DXFG_TAPE_SUCCESS : writeTextParts(nullptr, 0, header);
     }
 
     std::memcpy(frame + frames::RECORD_HEADER, stage_, fieldStart_);
@@ -2060,13 +2090,42 @@ int32_t Writer::writeText() {
         }
     }
 
+    if (DXFG_TAPE_LIKELY(!fanOut_)) {
+        sink_.commit(size);
+        return DXFG_TAPE_SUCCESS;
+    }
+
+    // The frame goes to the other parts before the commit hands it over with a full buffer.
+    const int32_t result = writeTextParts(frame, size, nullptr);
     sink_.commit(size);
-    return DXFG_TAPE_SUCCESS;
+    return result;
 }
 
-void Writer::writeTextSlow(const unsigned char *header, std::size_t fieldCount, std::size_t virtualCount) {
-    sink_.write(header, frames::RECORD_HEADER);
-    sink_.write(stage_, fieldStart_);
+int32_t Writer::writeTextParts(const unsigned char *frame, std::size_t size, const unsigned char *header) {
+    // The other text tapes take the frame of the record: whole as the buffer of the own tape has it, else (frame is
+    // NULL) piece by piece after the header. The binary tapes and the network parts take its binary form.
+    for (int32_t i = 0; i < partCount_; i++) {
+        if (TapePart *tape = parts_[i].tape; tape != nullptr && tape->text) {
+            if (frame != nullptr) {
+                tape->sink.write(frame, size);
+            } else {
+                const auto virtualCount = static_cast<std::size_t>(virtualFieldCount());
+                writeTextSlow(tape->sink, header, fieldEnd_ - virtualCount, virtualCount);
+            }
+        }
+    }
+
+    if (binaryParts_) {
+        return writeBinaryParts();
+    }
+
+    return extraTapeFailed() ? DXFG_EXECUTE_FAIL : DXFG_TAPE_SUCCESS;
+}
+
+void Writer::writeTextSlow(FileSink &sink, const unsigned char *header, std::size_t fieldCount,
+                           std::size_t virtualCount) {
+    sink.write(header, frames::RECORD_HEADER);
+    sink.write(stage_, fieldStart_);
     // The slots as writeText() puts them into the buffer.
     auto *const slots = reinterpret_cast<unsigned char *>(frameSlots_);
     std::memcpy(slots, values_ + virtualCount, fieldCount * frames::SLOT_SIZE);
@@ -2078,19 +2137,129 @@ void Writer::writeTextSlow(const unsigned char *header, std::size_t fieldCount, 
         }
     }
 
-    sink_.write(slots, fieldCount * frames::SLOT_SIZE);
+    sink.write(slots, fieldCount * frames::SLOT_SIZE);
 
     for (std::size_t i = virtualCount; i < fieldEnd_; i++) {
         if (fields_[i].kind == Kind::CHAR_ARRAY && stringOffsets_[i] != NULL_STRING) {
-            sink_.write(stage_ + stringOffsets_[i], stringSizes_[i]);
+            sink.write(stage_ + stringOffsets_[i], stringSizes_[i]);
         }
     }
+}
+
+int32_t Writer::writeBinaryParts() {
+    // The binary form of the record from its values, as endRecordSlow() encodes the stored form of a binary tape: the
+    // symbol (its cipher, or FD, its length in UTF-16 units and its CESU-8 bytes), then the fields with each string as
+    // its length and its CESU-8 bytes. A record of REMOVE_EVENT that a part keeps has both forms.
+    const auto virtualCount = static_cast<std::uint32_t>(virtualFieldCount());
+    const auto *symbol = reinterpret_cast<const char *>(stage_);
+    const int32_t cipher = encoding::pentaCipher(symbol, fieldStart_);
+    encoding::Utf16Measure symbolMeasure;
+
+    if (cipher == 0) {
+        encoding::measureUtf8(symbol, fieldStart_, symbolMeasure); // checked by the begin of the record
+    }
+
+    const bool removeEvent = (eventFlags_ & removeEvent_) != 0;
+    const std::size_t forms = removeEvent ? 2 : 1;
+    std::size_t bound =
+        1 + encoding::MAX_COMPACT_INT + symbolMeasure.bytes + encoding::MAX_COMPACT_LONG * (fieldEnd_ + 1) * forms;
+
+    for (std::uint32_t i = virtualCount; i < fieldEnd_; i++) {
+        if (fields_[i].kind == Kind::CHAR_ARRAY && stringOffsets_[i] != NULL_STRING) {
+            // CESU-8 takes at most one and a half bytes for each byte of UTF-8: a surrogate pair of 6 bytes for the 4
+            // bytes of a supplementary character, the same number of bytes for the others.
+            const std::size_t size = stringSizes_[i];
+
+            if (bound > SIZE_MAX / 8 || size > (SIZE_MAX / 8 - bound) / 4) {
+                return failEncode();
+            }
+
+            bound += (encoding::MAX_COMPACT_INT + size + (size + 1) / 2) * forms;
+        }
+    }
+
+    if (bound > binaryStageCapacity_) {
+        const std::size_t capacity = bound > binaryStageCapacity_ * 2 ? bound : binaryStageCapacity_ * 2;
+        auto *grown = static_cast<unsigned char *>(reallocate(reallocate_, binaryStage_, capacity));
+
+        if (grown == nullptr) {
+            return failEncode();
+        }
+
+        binaryStage_ = grown;
+        binaryStageCapacity_ = capacity;
+    }
+
+    unsigned char *p = binaryStage_;
+
+    if (cipher == 0) {
+        *p++ = 0xFD;
+        p = encoding::putCompactInt(p, static_cast<int32_t>(symbolMeasure.units));
+        p = encoding::putCesu8(p, symbol, fieldStart_);
+    }
+
+    EncodedRecord record;
+    record.record = record_;
+    record.eventFlags = eventFlags_;
+    record.eventTimeSequence = eventTimeSequence();
+    record.cipher = cipher;
+    record.symbol = binaryStage_;
+    record.symbolSize = static_cast<std::size_t>(p - binaryStage_);
+    record.fields = p;
+    p = putBinaryFields(p, virtualCount, fieldEnd_);
+    record.fieldsSize = static_cast<std::size_t>(p - record.fields);
+
+    if (removeEvent) {
+        record.removedFields = p;
+        p = putRecordTime(putBinaryFields(p, virtualCount, eventFieldEnd_), virtualCount);
+        record.removedFieldsSize = static_cast<std::size_t>(p - record.removedFields);
+    }
+
+    return writeOtherParts(record, true);
+}
+
+unsigned char *Writer::putBinaryFields(unsigned char *p, std::uint32_t begin, std::uint32_t end) const {
+    // putStored() of the values of a record of the text format, whose strings are UTF-8 in the stage.
+    for (std::uint32_t i = begin; i < end; i++) {
+        switch (fields_[i].kind) {
+        case Kind::UTF_CHAR:
+            p = encoding::putUtfChar(p, static_cast<std::uint32_t>(values_[i]));
+            break;
+        case Kind::CHAR_ARRAY:
+            if (stringOffsets_[i] == NULL_STRING) {
+                *p++ = qd::NULL_STRING_BYTE;
+            } else {
+                const auto *text = reinterpret_cast<const char *>(stage_ + stringOffsets_[i]);
+                encoding::Utf16Measure measure;
+                encoding::measureUtf8(text, stringSizes_[i], measure); // checked by the setter
+                p = encoding::putCompactInt(p, static_cast<int32_t>(measure.units));
+                p = encoding::putCesu8(p, text, stringSizes_[i]);
+            }
+            break;
+        default:
+            p = encoding::putCompactLong(p, values_[i]);
+            break;
+        }
+    }
+
+    return p;
 }
 
 void Writer::sampleClock() {
     unsigned char frame[frames::CLOCK_SIZE];
     frames::storeClock(frame, clock_());
-    sink_.write(frame, sizeof(frame));
+
+    // Each text tape that writes times takes the sample, as it would alone.
+    if (time_ != TapeTime::NONE) {
+        sink_.write(frame, sizeof(frame));
+    }
+
+    for (int32_t i = 0; fanOut_ && i < partCount_; i++) {
+        if (TapePart *tape = parts_[i].tape; tape != nullptr && tape->text && tape->time != TapeTime::NONE) {
+            tape->sink.write(frame, sizeof(frame));
+        }
+    }
+
     needsSample_ = false;
     sinceSample_ = 0;
 }
@@ -2105,12 +2274,14 @@ int32_t Writer::endBatch() {
         return DXFG_EXECUTE_SUCCESSFULLY;
     }
 
+    // A text tape: the encoder ends nothing in a batch without records; the next batch takes a new sample of the clock.
+    const bool textBatch = batchHasRecords_;
+
     if (!hasTape_) {
         // A writer of network parts only: nothing of its own to end.
     } else if (binary_) {
         encoder_.endBatch();
-    } else if (batchHasRecords_) {
-        // The encoder ends nothing in a batch without records; the next batch takes a new sample of the clock.
+    } else if (textBatch) {
         sink_.putByte(frames::BATCH_END);
         batchHasRecords_ = false;
         needsSample_ = true;
@@ -2123,7 +2294,12 @@ int32_t Writer::endBatch() {
     if (fanOut_) {
         for (int32_t i = 0; i < partCount_; i++) {
             if (TapePart *tape = parts_[i].tape; tape != nullptr) {
-                tape->encoder.endBatch();
+                if (!tape->text) {
+                    tape->encoder.endBatch();
+                } else if (textBatch) {
+                    tape->sink.putByte(frames::BATCH_END);
+                }
+
                 tape->sink.endBatch();
             } else if (parts_[i].net != nullptr) {
                 parts_[i].net->endBatch();

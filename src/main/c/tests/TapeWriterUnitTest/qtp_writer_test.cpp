@@ -13,6 +13,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -275,6 +276,171 @@ std::vector<std::pair<int, bool>> receivedOf(const peer::Wire &wire) {
     return received;
 }
 
+// The strings of the fields of writeEveryField(): ASCII, empty, null, UTF-8 of 2 to 4 bytes (a pair of surrogates in
+// CESU-8), and a long one.
+const char *const STRINGS[] = {"plain", "", nullptr, "\xc3\x9c" "n\xc3\xaf" "c\xc3\xb6" "de \xf0\x9f\x98\x80", "with space",
+                               "a string of some length that takes more than one line of a narrow buffer, "
+                               "longer than sixty four bytes"};
+// The symbols: a penta cipher, a string of UTF-8 (two bytes per char), a long ASCII one, the empty one.
+const char *const SYMBOLS[] = {"AAPL", "\xd0\xa4\xd0\xac\xd0\xae", "./ABZ25-ABH26:XYZ", ""};
+
+bool hasBytesField(const scheme::Record &record) {
+    for (int32_t i = 0; i < record.fieldCount; i++) {
+        if (record.fields[i].serialType == qd::SERIAL_OBJECT) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+// Each record that a text tape takes (no SERIAL_OBJECT field) with each field set by the calls of its serial type: in
+// the order of the fields (pass 0), in the reverse order (pass 1, the stored form), or as a batch (pass 2). Some have
+// REMOVE_EVENT or other flags, some a time.
+void writeEveryField(Writer *writer, int pass) {
+    std::vector<dxfg_v4_qtp_record_t> batch;
+    std::vector<std::vector<dxfg_v4_qtp_value_t>> values;
+    values.reserve(scheme::RECORD_COUNT);
+
+    for (int32_t r = 0; r < scheme::RECORD_COUNT; r++) {
+        const scheme::Record &record = scheme::RECORDS[r];
+
+        if (hasBytesField(record)) {
+            continue;
+        }
+
+        INFO(record.name);
+        const char *symbol = SYMBOLS[(r + pass) % 4];
+        const auto symbolLength = static_cast<int32_t>(std::strlen(symbol));
+        const int32_t eventFlags = r % 5 == 0 ? qd::REMOVE_EVENT : r % 3 == 0 ? 0x04 : 0;
+        // The first record has no time: the text tapes that write times take a sample of the clock.
+        const std::int64_t timeMillis = r % 2 == 1 ? 1796040000123LL + r : 0;
+        std::vector<int32_t> fields(static_cast<std::size_t>(record.fieldCount));
+
+        for (int32_t f = 0; f < record.fieldCount; f++) {
+            REQUIRE(writer->findField(r, record.fields[f].name, &fields[f]) == DXFG_EXECUTE_SUCCESSFULLY);
+        }
+
+        if (pass == 2) {
+            values.emplace_back(static_cast<std::size_t>(fields.empty() ? 0 : fields.back() + 1),
+                                dxfg_v4_qtp_value_t{0, nullptr});
+            std::vector<dxfg_v4_qtp_value_t> &row = values.back();
+
+            for (int32_t f = 0; f < record.fieldCount; f++) {
+                dxfg_v4_qtp_value_t &value = row[static_cast<std::size_t>(fields[f])];
+
+                switch (record.fields[f].serialType) {
+                case qd::UTF_CHAR_ARRAY:
+                    value.string = STRINGS[(r + f) % 6];
+                    value.value = value.string != nullptr ? static_cast<int64_t>(std::strlen(value.string)) : 0;
+                    break;
+                case qd::UTF_CHAR:
+                    value.value = 0xDC + f;
+                    break;
+                case qd::LONG:
+                case qd::TIME_MILLIS:
+                    value.value = 1796040000000LL + r * 1000 + f;
+                    break;
+                default:
+                    value.value = r * 7 + f;
+                    break;
+                }
+            }
+
+            dxfg_v4_qtp_record_t item{};
+            item.struct_size = sizeof(dxfg_v4_qtp_record_t);
+            item.record = r;
+            item.symbol = symbol;
+            item.symbol_length = symbolLength;
+            item.event_flags = eventFlags;
+            item.time_millis = timeMillis;
+            item.value_count = static_cast<int32_t>(row.size());
+            item.values = row.data();
+            batch.push_back(item);
+            continue;
+        }
+
+        REQUIRE(writer->beginRecord(r, symbol, symbolLength, eventFlags, timeMillis) == DXFG_EXECUTE_SUCCESSFULLY);
+
+        for (int32_t k = 0; k < record.fieldCount; k++) {
+            const int32_t f = pass == 0 ? k : record.fieldCount - 1 - k;
+            const int32_t field = fields[f];
+            int32_t result = DXFG_EXECUTE_FAIL;
+
+            switch (record.fields[f].serialType) {
+            case qd::UTF_CHAR_ARRAY: {
+                const char *string = STRINGS[(r + f + pass) % 6];
+                result = writer->setString(field, string,
+                                           string != nullptr ? static_cast<int32_t>(std::strlen(string)) : 0);
+                break;
+            }
+            case qd::UTF_CHAR:
+                result = f % 2 == 0 ? writer->setString(field, "\xc3\x9c", 2) : writer->setInt(field, 'Z');
+                break;
+            case qd::SHORT_STRING:
+                result = writer->setString(field, "AB", 2);
+                break;
+            case qd::WIDE_DECIMAL:
+                result = writer->setDouble(field, r + 0.25);
+                break;
+            case qd::DECIMAL:
+                result = writer->setDouble(field, 1.5);
+                break;
+            case qd::LONG:
+            case qd::TIME_MILLIS:
+                result = writer->setLong(field, 1796040000000LL + r * 1000 + f);
+                break;
+            default:
+                result = writer->setInt(field, r * 7 + f);
+                break;
+            }
+
+            REQUIRE(result == DXFG_EXECUTE_SUCCESSFULLY);
+        }
+
+        REQUIRE(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+
+        if (r % 4 == 3) {
+            REQUIRE(writer->endBatch() == DXFG_EXECUTE_SUCCESSFULLY);
+        }
+    }
+
+    if (pass == 2) {
+        int32_t failed = -1;
+        REQUIRE(writer->writeBatch(batch.data(), static_cast<int32_t>(batch.size()), nullptr, &failed) ==
+                DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(failed == 0);
+    }
+
+    REQUIRE(writer->endBatch() == DXFG_EXECUTE_SUCCESSFULLY);
+}
+
+// The path of the file of a tape address: without "tape:" and the options.
+std::string pathOf(const std::string &address) {
+    std::string path = address.substr(0, address.find('['));
+    return path.rfind("tape:", 0) == 0 ? path.substr(5) : path;
+}
+
+// Opens the address with the buffer size, writes every field in each pass and closes.
+void writeEveryFieldTo(const std::string &address, std::size_t bufferSize) {
+    NetPartTiming timing = peer::fastTiming();
+    WriterConfig config;
+    config.netTiming = &timing;
+    config.clock = &fixedClock;
+    config.bufferSize = bufferSize;
+    Error error;
+    Writer *writer = Writer::open(address.c_str(), error, &config);
+    REQUIRE_MESSAGE(writer != nullptr, error.message);
+    const std::unique_ptr<Writer, void (*)(Writer *)> releaser(writer, &Writer::release);
+
+    for (int pass = 0; pass < 3; pass++) {
+        INFO("pass " << pass);
+        writeEveryField(writer, pass);
+    }
+
+    REQUIRE(writer->close() == DXFG_EXECUTE_SUCCESSFULLY);
+}
+
 } // namespace
 
 TEST_CASE("qtp writer: one part in parentheses writes the bytes of the address without them") {
@@ -334,8 +500,8 @@ TEST_CASE("qtp writer: the errors of an address of several parts, and no file is
     WriterDirectory directory("errors");
     const std::string tape = "tape:" + directory.file("a.qds");
 
-    CHECK(has(openFailure("(" + tape + ")(tape:" + directory.file("b.txt") + "[format=text])"),
-              "A text tape must be the only part"));
+    CHECK(has(openFailure("(" + tape + ")(tape:" + directory.file("b.txt") + "[format=text,time=field])"),
+              "time=field must be given to all the tapes"));
     CHECK(has(openFailure("(" + tape + "[time=field])(tape:" + directory.file("b.qds") + ")"),
               "time=field must be given to all the tapes"));
     CHECK(has(openFailure("(" + tape + "[dxscheme.bat=seconds])(:0[dxscheme.bat=millis])"), "different dxscheme.bat"));
@@ -420,9 +586,10 @@ struct FullGzipDisk {
     }
 };
 
-} // namespace
-
-TEST_CASE("qtp writer: a tape that fails fails the writer, while a network part never does") {
+// The writer of the tapes firstName and failingName (compressed, on the full disk), with a listening part between them
+// or not.
+void checkFailingTape(const char *firstName, const char *failingName, bool listening = true) {
+    INFO(firstName << " and " << failingName << (listening ? " with a listening part" : ""));
     WriterDirectory directory("tape-fails");
     NetPartTiming timing = peer::fastTiming();
     WriterConfig config;
@@ -431,8 +598,9 @@ TEST_CASE("qtp writer: a tape that fails fails the writer, while a network part 
     config.bufferSize = 64;
     config.syncFlushMillis = 10;
     config.fileHook.beforeWrite = &FullGzipDisk::beforeWrite;
-    const std::string address = "(tape:" + directory.file("a.qds") + "[time=none])(:0)(tape:" +
-                                directory.file("b.qds.gz") + "[time=none])";
+    const std::string first = directory.file(firstName);
+    const std::string address =
+        "(tape:" + first + ")" + (listening ? "(:0)" : "") + "(tape:" + directory.file(failingName) + ")";
     Error error;
     Writer *writer = Writer::open(address.c_str(), error, &config);
     REQUIRE_MESSAGE(writer != nullptr, error.message);
@@ -464,13 +632,28 @@ TEST_CASE("qtp writer: a tape that fails fails the writer, while a network part 
     // The error stays; the parts still tell their state, and the close ends them all and returns the error.
     CHECK(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_FAIL);
     CHECK(writer->error().code == DXFG_V4_QTP_ERROR_IO);
-    dxfg_v4_qtp_part_status_t status{};
-    REQUIRE(writer->partStatus(1, status));
-    CHECK(status.state == DXFG_V4_QTP_PART_STATE_NO_CONNECTION);
-    CHECK(status.dropped_no_connection > 0);
+    if (listening) {
+        dxfg_v4_qtp_part_status_t status{};
+        REQUIRE(writer->partStatus(1, status));
+        CHECK(status.state == DXFG_V4_QTP_PART_STATE_NO_CONNECTION);
+        CHECK(status.dropped_no_connection > 0);
+    }
+
     CHECK(writer->close() == DXFG_EXECUTE_FAIL);
     CHECK(writer->error().code == DXFG_V4_QTP_ERROR_IO);
-    CHECK_FALSE(fileBytes(directory.file("a.qds")).empty());
+    CHECK_FALSE(fileBytes(pathOf(first)).empty());
+}
+
+} // namespace
+
+TEST_CASE("qtp writer: a tape that fails fails the writer, while a network part never does") {
+    // The compressed tape that fails: binary after a binary tape, binary or text after a text tape (the writer then
+    // takes the calls as for text).
+    checkFailingTape("a.qds[time=none]", "b.qds.gz[time=none]");
+    checkFailingTape("a.txt[format=text,time=none]", "b.qds.gz[time=none]");
+    checkFailingTape("a.txt[format=text,time=none]", "b.txt.gz[format=text,time=none]");
+    // Text tapes only: no binary form is encoded, the frame goes to each.
+    checkFailingTape("a.txt[format=text,time=none]", "b.txt.gz[format=text,time=none]", false);
 }
 
 TEST_CASE("qtp writer: the status of each part, and the error of a part that cannot connect") {
@@ -520,8 +703,11 @@ TEST_CASE("qtp writer: the status of each part, and the error of a part that can
 
 TEST_CASE("qtp writer: a tape and a connecting part: the peer receives the records, the tape has the bytes of one "
           "tape") {
-    for (const bool withFlags : {true, false}) {
-        INFO(withFlags);
+    // A text tape too: the writer takes the calls as for text and encodes the binary form for the part.
+    for (const bool withFlags : {true, false})
+    for (const char *tapeName : {"a.qds[time=none]", "a.txt[format=text,time=none]"}) {
+        const std::string label = std::string(withFlags ? "opt=hs " : "opt= ") + tapeName;
+        INFO(label);
         std::vector<std::unique_ptr<Consumer>> consumers;
         consumers.push_back(std::make_unique<Consumer>());
         peer::Wire &wire = consumers[0]->wire;
@@ -529,7 +715,7 @@ TEST_CASE("qtp writer: a tape and a connecting part: the peer receives the recor
         Error error;
         REQUIRE(listener.listen("127.0.0.1:0", error));
         WriterDirectory directory("tape-and-hub");
-        const std::string tape = "tape:" + directory.file("a.qds") + "[time=none]";
+        const std::string tape = "tape:" + directory.file(tapeName);
         Script script;
 
         {
@@ -552,15 +738,18 @@ TEST_CASE("qtp writer: a tape and a connecting part: the peer receives the recor
                     : std::vector<std::pair<int, bool>>{{1, false}, {2, false}, {3, false}, {4, false}, {5, false}};
             CHECK(receivedOf(wire) == expected);
 
+            // The part counts the records after the send returns: the peer may have them before.
+            CHECK(peer::waitUntil([&] {
+                return writer.status(1).sent >= 5;
+            }));
             const dxfg_v4_qtp_part_status_t status = writer.status(1);
             CHECK(status.kind == DXFG_V4_QTP_PART_CONNECT);
             CHECK(status.state == DXFG_V4_QTP_PART_STATE_STREAMING);
-            CHECK(status.sent >= 5);
             CHECK(writer->close() == DXFG_EXECUTE_SUCCESSFULLY);
         }
 
-        CHECK(script.replay("tape:" + directory.file("alone.qds") + "[time=none]") ==
-              fileBytes(directory.file("a.qds")));
+        const std::string alone = std::string(tapeName).replace(0, 1, "alone");
+        CHECK(script.replay("tape:" + directory.file(alone.c_str())) == fileBytes(pathOf(tape)));
     }
 }
 
@@ -670,6 +859,108 @@ TEST_CASE("qtp writer: the close of several parts whose peers stop reading takes
     const std::int64_t elapsed = peer::nowMillis() - start;
     MESSAGE("The close took " << elapsed << " ms");
     CHECK(elapsed < LINGER * PARTS * 3 / 4);
+}
+
+TEST_CASE("qtp writer: text tapes next to binary tapes: each tape gets the bytes that a writer of that tape alone "
+          "writes") {
+    // The times of the binary tapes, of the writer's own text tape (the first text one) and of the other text tape:
+    // the samples of the clock go to the text tapes that write times, the time fields to all or none.
+    const char *const variants[][3] = {{"time=none", "time=none", "time=message"},
+                                       {"time=field", "time=field", "time=field"},
+                                       {"time=message", "time=text", "time=none"}};
+
+    struct Case {
+        std::size_t bufferSize;
+        bool withBinary;
+    };
+    // A buffer of 64 bytes takes no frame whole: each goes piece by piece. The text tapes go with the binary ones or
+    // alone (no binary form is encoded then).
+    const Case cases[] = {{0, true}, {64, true}, {0, false}, {64, false}};
+
+    for (const auto &variant : variants) {
+        for (const Case &c : cases) {
+            const std::string label = std::string(variant[0]) + " " + variant[1] + " " + variant[2] + ", buffer " +
+                                      std::to_string(c.bufferSize) +
+                                      (c.withBinary ? ", with binary tapes" : ", text tapes only");
+            INFO(label);
+            WriterDirectory directory("text-and-tapes");
+            struct Part {
+                const char *name;
+                const char *alone;
+                std::string options;
+                bool binary;
+            };
+            const Part parts[] = {
+                {"first.qds", "first-alone.qds", std::string(variant[0]) + ",opt=hs", true},
+                {"text.txt", "text-alone.txt", std::string("format=text,") + variant[1], false},
+                {"second.qds.gz", "second-alone.qds.gz", std::string(variant[0]) + ",opt=", true},
+                {"other.txt.gz", "other-alone.txt.gz", std::string("format=text,") + variant[2] + ",opt=", false}};
+            const auto address = [&directory](const char *name, const std::string &options) {
+                return "tape:" + directory.file(name) + "[" + options + "]";
+            };
+            std::string all;
+
+            for (const Part &part : parts) {
+                if (c.withBinary || !part.binary) {
+                    all += "(" + address(part.name, part.options) + ")";
+                }
+            }
+
+            writeEveryFieldTo(all, c.bufferSize);
+
+            for (const Part &part : parts) {
+                if (c.withBinary || !part.binary) {
+                    INFO(std::string(part.name));
+                    writeEveryFieldTo(address(part.alone, part.options), 0);
+                    CHECK(fileBytes(directory.file(part.alone)) == fileBytes(directory.file(part.name)));
+                }
+            }
+        }
+    }
+}
+
+TEST_CASE("qtp writer: a text tape next to a binary one and a listening part: the status of the parts, the records "
+          "that a text tape cannot write") {
+    WriterDirectory directory("text-parts");
+    const std::string binary = "tape:" + directory.file("a.qds") + "[time=none]";
+    const std::string text = "tape:" + directory.file("b.txt") + "[format=text,time=none]";
+    Script script;
+
+    {
+        Opened writer("(" + binary + ")(:0)(" + text + ")");
+        REQUIRE(writer->partCount() == 3);
+        CHECK(writer.status(0).kind == DXFG_V4_QTP_PART_TAPE);
+        CHECK(writer.status(0).state == DXFG_V4_QTP_PART_STATE_OPEN);
+        CHECK(writer.status(1).kind == DXFG_V4_QTP_PART_LISTEN);
+        CHECK(writer.status(2).kind == DXFG_V4_QTP_PART_TAPE);
+        CHECK(writer.status(2).state == DXFG_V4_QTP_PART_STATE_OPEN);
+        script.quote(writer.writer, "AAPL", 1);
+
+        // A record with a SERIAL_OBJECT field fails in a writer with a text tape, and the writer goes on.
+        int32_t message = -1;
+
+        for (int32_t r = 0; r < scheme::RECORD_COUNT; r++) {
+            if (hasBytesField(scheme::RECORDS[r])) {
+                message = r;
+                break;
+            }
+        }
+
+        REQUIRE(message >= 0);
+        CHECK(writer->beginRecord(message, "AAPL", 4, 0, 0) == DXFG_EXECUTE_FAIL);
+        CHECK(writer->error().code == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
+        CHECK(has(writer->error().message, "write it with a writer of binary tapes and network parts only"));
+        script.quote(writer.writer, "IBM", 2, qd::REMOVE_EVENT);
+        script.endBatch(writer.writer);
+        CHECK(peer::waitUntil([&] {
+            return writer.status(1).dropped_no_connection == 2;
+        }));
+        CHECK(writer->close() == DXFG_EXECUTE_SUCCESSFULLY);
+    }
+
+    CHECK(script.replay("tape:" + directory.file("a-alone.qds") + "[time=none]") == fileBytes(directory.file("a.qds")));
+    CHECK(script.replay("tape:" + directory.file("b-alone.txt") + "[format=text,time=none]") ==
+          fileBytes(directory.file("b.txt")));
 }
 
 } // namespace dxfg::tape::test

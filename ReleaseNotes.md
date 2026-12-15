@@ -8,8 +8,9 @@
   no snapshot. dxfg_v4_qtp_writer_get_part_status() tells the state, the port and the counters of each part, and
   dxfg_v4_qtp_writer_get_part_error() its last network error. A QD hub takes the records on a connector for its data
   sources, and a dxFeed endpoint of the role `FEED` that connects to a listening part gets what it subscribes to. The
-  option `bufferSize` sets the buffer of a network part. Network parts are not available on iOS, and a text tape must
-  be the only part of its writer.
+  option `bufferSize` sets the buffer of a network part. Network parts are not available on iOS. A text tape may be
+  one of the parts: the writer then encodes each record once as text and once in the binary form for the other parts,
+  and fails the records `Message` and `Configuration` for all of them.
   * The functions of `dxfg_v4_tape.h` are deprecated and will be removed in a later version. Each one has a twin with
     the same arguments: `dxfg_v4_tape_writer_` becomes `dxfg_v4_qtp_writer_`, the other `dxfg_v4_tape_` functions
     `dxfg_v4_qtp_`, and the types and codes change their names only. The tape functions call the same writer, so a

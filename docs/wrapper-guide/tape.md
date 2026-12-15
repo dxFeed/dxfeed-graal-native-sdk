@@ -177,6 +177,12 @@ language as the default.
   They do not touch the error of the writer. The status has no `struct_size`: the group is experimental, and a later
   version may add members, so a wrapper binds the layout of the SDK version it is built with.
 - `:0` listens on a free port, which the `port` of the status tells after the open.
+- A text tape may be one of the parts, next to binary tapes and network parts:
+  `(tape:quotes.txt[format=text,time=none])(:7400)`. Each text tape and each other part gets what it would get alone.
+  The writer then encodes each record twice, as text for the text tapes and in the binary form for the others, so it
+  writes slower than a writer without a text tape. A text tape writes `time=field` by default, and the tapes of a
+  writer agree on `time=field`, so next to a binary tape give `time` to the text tape. A writer with a text tape fails
+  the records `Message` and `Configuration` for all its parts.
 - A port that cannot be listened on fails the open before any tape creates its file; a host is looked up later, by
   the part. A tape is the part that can fail the writer: one that cannot be created fails the open, and a later error of
   any tape fails the writer with a sticky error, as for a writer of one tape.
@@ -197,7 +203,8 @@ language as the default.
 ## Not supported {#wrapper_tape_unsupported}
 
 - The records `Message` and `Configuration` in a text tape: their `SERIAL_OBJECT` fields are serialized Java objects,
-  which QD writes there as the text of the object; dxfg_v4_qtp_writer_begin_record() of a text tape rejects them.
+  which QD writes there as the text of the object; dxfg_v4_qtp_writer_begin_record() of a writer with a text tape
+  rejects them, also for its other parts.
 - A scheme other than the default dxFeed scheme of the QD version of the library (dxfg_v4_qtp_get_qd_version()), and
   the `dxscheme.` properties of QD other than `dxscheme.bat` (`dxscheme.price`, `dxscheme.size`, `dxscheme.wide`,
   `dxscheme.fob` and the others): dxfg_v4_qtp_writer_open() rejects them.
@@ -205,5 +212,3 @@ language as the default.
 - A tape writer that does not wait when its buffers are full.
 - On a network part: a snapshot of the last values when a peer subscribes, several peers on one listening part, the
   login or authorization of QD, TLS, and the text format or compression on the wire. Network parts on iOS.
-- A text tape next to other parts: it must be the only part of its writer, so an application that writes a text tape
-  and publishes to the network opens two writers.
