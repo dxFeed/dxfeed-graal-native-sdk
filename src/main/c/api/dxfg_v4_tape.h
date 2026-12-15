@@ -4,7 +4,7 @@
 /**
  * @file
  * @brief The QD tape writer: QD tapes written by native code without an isolate (see the group @ref V4_Tape).
- * Experimental.
+ * Experimental and deprecated: use the QTP writer of dxfg_v4_qtp_writer.h.
  */
 
 #ifndef DXFG_V4_TAPE_H
@@ -19,8 +19,13 @@
 extern "C" {
 #endif
 
-/** @defgroup V4_Tape Tape writer (v4, experimental)
+/** @defgroup V4_Tape Tape writer (v4, experimental, deprecated)
  *  @brief QD tapes written by native code, without an isolate and without the QD pipeline.
+ *
+ *  Deprecated since 3.21.0: the QTP writer (@ref V4_Qtp, `dxfg_v4_qtp_writer.h`) has the same functions under the
+ *  prefixes `dxfg_v4_qtp_` and `dxfg_v4_qtp_writer_`, the same types and codes under the names `dxfg_v4_qtp_` and
+ *  `DXFG_V4_QTP_`, and writes to the network too. Each function of this group calls its QTP one, so a tape written by
+ *  either group has the same bytes.
  *
  *  The writer is C++ code inside the library: its functions take no `graal_isolatethread_t`, need no isolate and run
  *  no Java code, so a call costs a few nanoseconds. It writes the tapes of the default dxFeed scheme of the QD version
@@ -140,10 +145,12 @@ typedef struct dxfg_v4_tape_writer_t dxfg_v4_tape_writer_t;
  *
  * @param[out] available 1 when the library has the writer, else 0. It is written on success only.
  * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on success or #DXFG_EXECUTE_FAIL (-1) when `available` is NULL.
+ * @deprecated Use dxfg_v4_qtp_is_available().
  * @experimental
  * @since 3.20.0
  */
 DXFG_EXPERIMENTAL
+DXFG_DEPRECATED("use dxfg_v4_qtp_is_available()")
 int32_t dxfg_v4_tape_is_available(DXFG_OUT int32_t *available);
 
 /**
@@ -153,10 +160,12 @@ int32_t dxfg_v4_tape_is_available(DXFG_OUT int32_t *available);
  * @param[out] version The version, a NUL-terminated string of the library: it is not released and stays valid while
  * the library is loaded. It is written on success only.
  * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on success or #DXFG_EXECUTE_FAIL (-1) when `version` is NULL.
+ * @deprecated Use dxfg_v4_qtp_get_qd_version().
  * @experimental
  * @since 3.20.0
  */
 DXFG_EXPERIMENTAL
+DXFG_DEPRECATED("use dxfg_v4_qtp_get_qd_version()")
 int32_t dxfg_v4_tape_get_qd_version(DXFG_OUT const char **version);
 
 /**
@@ -168,10 +177,12 @@ int32_t dxfg_v4_tape_get_qd_version(DXFG_OUT const char **version);
  *
  * @param[out] count The number of the records. It is written on success only.
  * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on success or #DXFG_EXECUTE_FAIL (-1) when `count` is NULL.
+ * @deprecated Use dxfg_v4_qtp_get_record_count().
  * @experimental
  * @since 3.20.0
  */
 DXFG_EXPERIMENTAL
+DXFG_DEPRECATED("use dxfg_v4_qtp_get_record_count()")
 int32_t dxfg_v4_tape_get_record_count(DXFG_OUT int32_t *count);
 
 /**
@@ -182,10 +193,12 @@ int32_t dxfg_v4_tape_get_record_count(DXFG_OUT int32_t *count);
  * library is loaded. It is written on success only.
  * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on success or #DXFG_EXECUTE_FAIL (-1) when `record` is out of range or `name`
  * is NULL.
+ * @deprecated Use dxfg_v4_qtp_get_record_name().
  * @experimental
  * @since 3.20.0
  */
 DXFG_EXPERIMENTAL
+DXFG_DEPRECATED("use dxfg_v4_qtp_get_record_name()")
 int32_t dxfg_v4_tape_get_record_name(int32_t record, DXFG_OUT const char **name);
 
 /**
@@ -196,10 +209,12 @@ int32_t dxfg_v4_tape_get_record_name(int32_t record, DXFG_OUT const char **name)
  * @param[out] count The number of the fields. It is written on success only.
  * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on success or #DXFG_EXECUTE_FAIL (-1) when `record` is out of range or
  * `count` is NULL.
+ * @deprecated Use dxfg_v4_qtp_get_field_count().
  * @experimental
  * @since 3.20.0
  */
 DXFG_EXPERIMENTAL
+DXFG_DEPRECATED("use dxfg_v4_qtp_get_field_count()")
 int32_t dxfg_v4_tape_get_field_count(int32_t record, DXFG_OUT int32_t *count);
 
 /**
@@ -211,10 +226,12 @@ int32_t dxfg_v4_tape_get_field_count(int32_t record, DXFG_OUT int32_t *count);
  * library is loaded. It is written on success only.
  * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on success or #DXFG_EXECUTE_FAIL (-1) when `record` or `field` is out of
  * range or `name` is NULL.
+ * @deprecated Use dxfg_v4_qtp_get_field_name().
  * @experimental
  * @since 3.20.0
  */
 DXFG_EXPERIMENTAL
+DXFG_DEPRECATED("use dxfg_v4_qtp_get_field_name()")
 int32_t dxfg_v4_tape_get_field_name(int32_t record, int32_t field, DXFG_OUT const char **name);
 
 /**
@@ -229,10 +246,12 @@ int32_t dxfg_v4_tape_get_field_name(int32_t record, int32_t field, DXFG_OUT cons
  * @param[out] serialType The identifier of the serial type. It is written on success only.
  * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on success or #DXFG_EXECUTE_FAIL (-1) when `record` or `field` is out of
  * range or `serialType` is NULL.
+ * @deprecated Use dxfg_v4_qtp_get_field_serial_type().
  * @experimental
  * @since 3.20.0
  */
 DXFG_EXPERIMENTAL
+DXFG_DEPRECATED("use dxfg_v4_qtp_get_field_serial_type()")
 int32_t dxfg_v4_tape_get_field_serial_type(int32_t record, int32_t field, DXFG_OUT int32_t *serialType);
 
 /**
@@ -242,10 +261,12 @@ int32_t dxfg_v4_tape_get_field_serial_type(int32_t record, int32_t field, DXFG_O
  * @param[out] record The number of the record. It is written on success only.
  * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on success or #DXFG_EXECUTE_FAIL (-1) when the writer has no such record or
  * `name` or `record` is NULL.
+ * @deprecated Use dxfg_v4_qtp_find_record().
  * @experimental
  * @since 3.20.0
  */
 DXFG_EXPERIMENTAL
+DXFG_DEPRECATED("use dxfg_v4_qtp_find_record()")
 int32_t dxfg_v4_tape_find_record(const char *name, DXFG_OUT int32_t *record);
 
 /**
@@ -319,10 +340,12 @@ int32_t dxfg_v4_tape_find_record(const char *name, DXFG_OUT int32_t *record);
  * @param[out] writer The writer; release it with dxfg_v4_tape_writer_release(). It is written on success only.
  * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on success or #DXFG_EXECUTE_FAIL (-1) on error: a NULL `address` or
  * `writer`, a malformed address, an unsupported option or value, a file that cannot be created or no memory.
+ * @deprecated Use dxfg_v4_qtp_writer_open().
  * @experimental
  * @since 3.20.0
  */
 DXFG_EXPERIMENTAL
+DXFG_DEPRECATED("use dxfg_v4_qtp_writer_open()")
 int32_t dxfg_v4_tape_writer_open(const char *address, char *error, int32_t errorSize,
                                  DXFG_OUT dxfg_v4_tape_writer_t **writer);
 
@@ -337,10 +360,12 @@ int32_t dxfg_v4_tape_writer_open(const char *address, char *error, int32_t error
  * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on success, #DXFG_V4_TAPE_RECORD_DISCARDED (1) when a record was open, or
  * #DXFG_EXECUTE_FAIL (-1) on error: a NULL `writer` or an error of the file thread, now or before
  * (dxfg_v4_tape_writer_get_error() tells which).
+ * @deprecated Use dxfg_v4_qtp_writer_close().
  * @experimental
  * @since 3.20.0
  */
 DXFG_EXPERIMENTAL
+DXFG_DEPRECATED("use dxfg_v4_qtp_writer_close()")
 int32_t dxfg_v4_tape_writer_close(dxfg_v4_tape_writer_t *writer);
 
 /**
@@ -349,10 +374,12 @@ int32_t dxfg_v4_tape_writer_close(dxfg_v4_tape_writer_t *writer);
  *
  * @param[in] writer The writer, or NULL (then the function does nothing).
  * @return #DXFG_EXECUTE_SUCCESSFULLY (0).
+ * @deprecated Use dxfg_v4_qtp_writer_release().
  * @experimental
  * @since 3.20.0
  */
 DXFG_EXPERIMENTAL
+DXFG_DEPRECATED("use dxfg_v4_qtp_writer_release()")
 int32_t dxfg_v4_tape_writer_release(dxfg_v4_tape_writer_t *writer);
 
 /**
@@ -366,10 +393,12 @@ int32_t dxfg_v4_tape_writer_release(dxfg_v4_tape_writer_t *writer);
  * @param[out] code The code of the error, one of the `DXFG_V4_TAPE_ERROR_` macros (#DXFG_V4_TAPE_ERROR_NONE without
  * an error). It is written on success only.
  * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on success or #DXFG_EXECUTE_FAIL (-1) when `writer` or `code` is NULL.
+ * @deprecated Use dxfg_v4_qtp_writer_get_error().
  * @experimental
  * @since 3.20.0
  */
 DXFG_EXPERIMENTAL
+DXFG_DEPRECATED("use dxfg_v4_qtp_writer_get_error()")
 int32_t dxfg_v4_tape_writer_get_error(dxfg_v4_tape_writer_t *writer, char *message, int32_t messageSize,
                                       DXFG_OUT int32_t *code);
 
@@ -386,10 +415,12 @@ int32_t dxfg_v4_tape_writer_get_error(dxfg_v4_tape_writer_t *writer, char *messa
  * @param[out] field The number of the field for this writer. It is written on success only.
  * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on success or #DXFG_EXECUTE_FAIL (-1) on error
  * (#DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT): a NULL argument, a record out of range or no such field.
+ * @deprecated Use dxfg_v4_qtp_writer_find_field().
  * @experimental
  * @since 3.20.0
  */
 DXFG_EXPERIMENTAL
+DXFG_DEPRECATED("use dxfg_v4_qtp_writer_find_field()")
 int32_t dxfg_v4_tape_writer_find_field(dxfg_v4_tape_writer_t *writer, int32_t record, const char *name,
                                        DXFG_OUT int32_t *field);
 
@@ -412,10 +443,12 @@ int32_t dxfg_v4_tape_writer_find_field(dxfg_v4_tape_writer_t *writer, int32_t re
  * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on success or #DXFG_EXECUTE_FAIL (-1) on error
  * (#DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT): a NULL `writer`, a record out of range, a negative `count`, a NULL `names`
  * or `fields` with a `count`, or a name that is not a field of the record or is NULL.
+ * @deprecated Use dxfg_v4_qtp_writer_find_fields().
  * @experimental
  * @since 3.20.0
  */
 DXFG_EXPERIMENTAL
+DXFG_DEPRECATED("use dxfg_v4_qtp_writer_find_fields()")
 int32_t dxfg_v4_tape_writer_find_fields(dxfg_v4_tape_writer_t *writer, int32_t record, const char *const *names,
                                         int32_t count, DXFG_OUT int32_t *fields);
 
@@ -436,10 +469,12 @@ int32_t dxfg_v4_tape_writer_find_fields(dxfg_v4_tape_writer_t *writer, int32_t r
  * @param[out] serialType The identifier of the serial type. It is written on success only.
  * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on success or #DXFG_EXECUTE_FAIL (-1) on error
  * (#DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT): a NULL `writer` or `serialType`, or a record or field out of range.
+ * @deprecated Use dxfg_v4_qtp_writer_get_field_serial_type().
  * @experimental
  * @since 3.21.0
  */
 DXFG_EXPERIMENTAL
+DXFG_DEPRECATED("use dxfg_v4_qtp_writer_get_field_serial_type()")
 int32_t dxfg_v4_tape_writer_get_field_serial_type(dxfg_v4_tape_writer_t *writer, int32_t record, int32_t field,
                                                   DXFG_OUT int32_t *serialType);
 
@@ -464,10 +499,12 @@ int32_t dxfg_v4_tape_writer_get_field_serial_type(dxfg_v4_tape_writer_t *writer,
  * (#DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT), a record already open (#DXFG_V4_TAPE_ERROR_INVALID_STATE: that record then
  * fails at its end), a closed writer (#DXFG_V4_TAPE_ERROR_INVALID_STATE), an error of the file thread
  * (#DXFG_V4_TAPE_ERROR_IO or #DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY) or no memory (#DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY).
+ * @deprecated Use dxfg_v4_qtp_writer_begin_record().
  * @experimental
  * @since 3.20.0
  */
 DXFG_EXPERIMENTAL
+DXFG_DEPRECATED("use dxfg_v4_qtp_writer_begin_record()")
 int32_t dxfg_v4_tape_writer_begin_record(dxfg_v4_tape_writer_t *writer, int32_t record, const char *symbol,
                                          int32_t symbolLength, int32_t eventFlags, int64_t timeMillis);
 
@@ -485,10 +522,12 @@ int32_t dxfg_v4_tape_writer_begin_record(dxfg_v4_tape_writer_t *writer, int32_t 
  * open or a closed writer (#DXFG_V4_TAPE_ERROR_INVALID_STATE), a field out of range, a field of another serial type or
  * a value out of range (#DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT: the record then fails at its end), or an error of the
  * file thread (#DXFG_V4_TAPE_ERROR_IO or #DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY).
+ * @deprecated Use dxfg_v4_qtp_writer_set_int().
  * @experimental
  * @since 3.20.0
  */
 DXFG_EXPERIMENTAL
+DXFG_DEPRECATED("use dxfg_v4_qtp_writer_set_int()")
 int32_t dxfg_v4_tape_writer_set_int(dxfg_v4_tape_writer_t *writer, int32_t field, int32_t value);
 
 /**
@@ -500,10 +539,12 @@ int32_t dxfg_v4_tape_writer_set_int(dxfg_v4_tape_writer_t *writer, int32_t field
  * @param[in] value The value.
  * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on success or #DXFG_EXECUTE_FAIL (-1) on error, as
  * dxfg_v4_tape_writer_set_int().
+ * @deprecated Use dxfg_v4_qtp_writer_set_long().
  * @experimental
  * @since 3.20.0
  */
 DXFG_EXPERIMENTAL
+DXFG_DEPRECATED("use dxfg_v4_qtp_writer_set_long()")
 int32_t dxfg_v4_tape_writer_set_long(dxfg_v4_tape_writer_t *writer, int32_t field, int64_t value);
 
 /**
@@ -515,10 +556,12 @@ int32_t dxfg_v4_tape_writer_set_long(dxfg_v4_tape_writer_t *writer, int32_t fiel
  * @param[in] raw The raw value of the WideDecimal.
  * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on success or #DXFG_EXECUTE_FAIL (-1) on error, as
  * dxfg_v4_tape_writer_set_int().
+ * @deprecated Use dxfg_v4_qtp_writer_set_wide_decimal().
  * @experimental
  * @since 3.20.0
  */
 DXFG_EXPERIMENTAL
+DXFG_DEPRECATED("use dxfg_v4_qtp_writer_set_wide_decimal()")
 int32_t dxfg_v4_tape_writer_set_wide_decimal(dxfg_v4_tape_writer_t *writer, int32_t field, int64_t raw);
 
 /**
@@ -535,10 +578,12 @@ int32_t dxfg_v4_tape_writer_set_wide_decimal(dxfg_v4_tape_writer_t *writer, int3
  * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on success or #DXFG_EXECUTE_FAIL (-1) on error, as
  * dxfg_v4_tape_writer_set_int(): a field of another serial type is #DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT and the record
  * then fails at its end.
+ * @deprecated Use dxfg_v4_qtp_writer_set_double().
  * @experimental
  * @since 3.20.0
  */
 DXFG_EXPERIMENTAL
+DXFG_DEPRECATED("use dxfg_v4_qtp_writer_set_double()")
 int32_t dxfg_v4_tape_writer_set_double(dxfg_v4_tape_writer_t *writer, int32_t field, double value);
 
 /**
@@ -555,10 +600,12 @@ int32_t dxfg_v4_tape_writer_set_double(dxfg_v4_tape_writer_t *writer, int32_t fi
  * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on success or #DXFG_EXECUTE_FAIL (-1) on error, as
  * dxfg_v4_tape_writer_set_int(), and also a negative length, a NULL `value` with a length or a string that is not
  * valid UTF-8 (#DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT) and no memory (#DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY).
+ * @deprecated Use dxfg_v4_qtp_writer_set_string().
  * @experimental
  * @since 3.20.0
  */
 DXFG_EXPERIMENTAL
+DXFG_DEPRECATED("use dxfg_v4_qtp_writer_set_string()")
 int32_t dxfg_v4_tape_writer_set_string(dxfg_v4_tape_writer_t *writer, int32_t field, const char *value,
                                        int32_t length);
 
@@ -580,10 +627,12 @@ int32_t dxfg_v4_tape_writer_set_string(dxfg_v4_tape_writer_t *writer, int32_t fi
  * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on success or #DXFG_EXECUTE_FAIL (-1) on error, as
  * dxfg_v4_tape_writer_set_int(), and also a negative size, NULL `data` with a size, a field of another serial type
  * (#DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT) and no memory (#DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY).
+ * @deprecated Use dxfg_v4_qtp_writer_set_bytes().
  * @experimental
  * @since 3.21.0
  */
 DXFG_EXPERIMENTAL
+DXFG_DEPRECATED("use dxfg_v4_qtp_writer_set_bytes()")
 int32_t dxfg_v4_tape_writer_set_bytes(dxfg_v4_tape_writer_t *writer, int32_t field, const void *data, int32_t size);
 
 /**
@@ -595,10 +644,12 @@ int32_t dxfg_v4_tape_writer_set_bytes(dxfg_v4_tape_writer_t *writer, int32_t fie
  * open or a closed writer (#DXFG_V4_TAPE_ERROR_INVALID_STATE), the error of a call inside the record, an error of the
  * file thread (#DXFG_V4_TAPE_ERROR_IO or #DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY) or no memory
  * (#DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY).
+ * @deprecated Use dxfg_v4_qtp_writer_end_record().
  * @experimental
  * @since 3.20.0
  */
 DXFG_EXPERIMENTAL
+DXFG_DEPRECATED("use dxfg_v4_qtp_writer_end_record()")
 int32_t dxfg_v4_tape_writer_end_record(dxfg_v4_tape_writer_t *writer);
 
 /**
@@ -613,10 +664,12 @@ int32_t dxfg_v4_tape_writer_end_record(dxfg_v4_tape_writer_t *writer);
  * open (#DXFG_V4_TAPE_ERROR_INVALID_STATE: that record then fails at its end), a closed writer
  * (#DXFG_V4_TAPE_ERROR_INVALID_STATE) or an error of the file thread (#DXFG_V4_TAPE_ERROR_IO or
  * #DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY).
+ * @deprecated Use dxfg_v4_qtp_writer_end_batch().
  * @experimental
  * @since 3.20.0
  */
 DXFG_EXPERIMENTAL
+DXFG_DEPRECATED("use dxfg_v4_qtp_writer_end_batch()")
 int32_t dxfg_v4_tape_writer_end_batch(dxfg_v4_tape_writer_t *writer);
 
 /**
@@ -765,10 +818,12 @@ _Static_assert(offsetof(dxfg_v4_tape_record_t, values) == 48, "the layout of dxf
  * call as a whole or an error of the file thread. dxfg_v4_tape_writer_get_error() then returns the error of the first
  * record that failed, with its index in the message, the error of the call, or the error of the file thread, which
  * stays.
+ * @deprecated Use dxfg_v4_qtp_writer_write_batch().
  * @experimental
  * @since 3.20.0
  */
 DXFG_EXPERIMENTAL
+DXFG_DEPRECATED("use dxfg_v4_qtp_writer_write_batch()")
 int32_t dxfg_v4_tape_writer_write_batch(dxfg_v4_tape_writer_t *writer, const dxfg_v4_tape_record_t *records,
                                         int32_t count, DXFG_OUT int32_t *errors, DXFG_OUT int32_t *failedCount);
 

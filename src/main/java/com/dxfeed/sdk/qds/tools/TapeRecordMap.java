@@ -40,7 +40,7 @@ final class TapeRecordMap {
      */
     static final byte BYTES = 3;
 
-    /** The scheme tables of the tape writer (the scheme functions of dxfg_v4_tape.h). */
+    /** The scheme tables of the tape writer (the scheme functions of dxfg_v4_qtp_writer.h). */
     interface TapeScheme {
         /** The number of the record, or -1 when the writer has no record of that name. */
         int findRecord(String name);

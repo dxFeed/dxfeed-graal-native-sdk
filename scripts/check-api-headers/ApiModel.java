@@ -33,7 +33,7 @@ final class ApiModel {
      * src/main/cpp/tape), not by entry points of the image, so they are not in the header that native-image generates.
      * scripts/tape-writer/BuildTapeWriter.java checks that the library exports them.
      */
-    static final Set<String> NATIVE_HEADERS = Set.of("dxfg_v4_tape.h");
+    static final Set<String> NATIVE_HEADERS = Set.of("dxfg_v4_qtp_writer.h", "dxfg_v4_tape.h");
 
     static final String V4_PREFIX = "dxfg_v4_";
     static final String EXPERIMENTAL_MARKER = "DXFG_EXPERIMENTAL";

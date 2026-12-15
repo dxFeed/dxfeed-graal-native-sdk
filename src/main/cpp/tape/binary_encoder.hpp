@@ -53,6 +53,11 @@ struct EncodedRecord {
     /// "Event..." ones and the time of the record (BinaryRecordDesc.writeFields).
     const unsigned char *fields = nullptr;
     std::size_t fieldsSize = 0;
+    /// A record with REMOVE_EVENT for consumers that differ in whether they keep the flag (the parts of a writer of
+    /// several parts): `fields` has all the fields, and these the form of REMOVE_EVENT. An encoder whose recordFlags()
+    /// keep REMOVE_EVENT writes these; NULL when the record has one form.
+    const unsigned char *removedFields = nullptr;
+    std::size_t removedFieldsSize = 0;
 };
 
 /// RecordCursor.getTime(): the long of the int fields 0 and 1 of QD, 0 for a record without time; valueOf(i) is the

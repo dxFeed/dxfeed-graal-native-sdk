@@ -6,10 +6,13 @@
 
 #include "binary_encoder.hpp"
 #include "decimal.hpp"
+#include "dxfg_v4_qtp_writer.h"
 #include "dxfg_v4_tape.h"
 #include "encoding.hpp"
 #include "error.hpp"
 #include "file_sink.hpp"
+#include "net_address.hpp"
+#include "net_part.hpp"
 #include "qd_constants.hpp"
 #include "text_encoder.hpp"
 
@@ -38,7 +41,8 @@ struct Options {
     /// Whether "opt" is given, and its value: "hs" or empty.
     bool optGiven = false;
     char opt[OPT_SIZE] = {};
-    /// "dxscheme.bat": the precision of the Bid and Ask times of the scheme.
+    /// "dxscheme.bat": whether it is given, and the precision of the Bid and Ask times of the scheme.
+    bool bidAskTimeGiven = false;
     scheme::BidAskTime bidAskTime = scheme::BidAskTime::SECONDS;
     /// "saveAs": the message type that the header names, and the type of the data messages if it is a data type.
     const qd::MessageType *saveAs = &qd::RAW_DATA;
@@ -54,11 +58,14 @@ struct Options {
     /// "storageTime" and "storageSize": the retention of the files of a split tape, UNLIMITED for none.
     std::int64_t storageTime = INT64_MAX;
     std::int64_t storageSize = INT64_MAX;
+    /// "bufferSize" of a network part: the size of its ring in bytes, 0 for the default.
+    std::size_t bufferSize = 0;
 };
 
 /// Parses a tape address: an optional "tape:" prefix, the file name and the options in square brackets at its end.
-/// On success path gets the file name allocated with malloc (the caller frees it).
-bool parseAddress(const char *address, char *&path, Options &options, Error &error);
+/// On success path gets the file name allocated with malloc (the caller frees it). With network, it parses a network
+/// part instead: "host:port" or ":port" (into path) and its options, bufferSize and dxscheme.bat.
+bool parseAddress(const char *address, char *&path, Options &options, Error &error, bool network = false);
 
 /// The settings of a writer that only the tests change.
 struct WriterConfig {
@@ -83,9 +90,14 @@ struct WriterConfig {
     std::int64_t (*idleClock)() = nullptr;
     std::int64_t idleCheckMillis = 0;
     bool moveByCopy = false;
+    /// The times of the network parts, nullptr for those of QD.
+    const NetPartTiming *netTiming = nullptr;
 };
 
-/// A writer of a tape. It is allocated with malloc and constructed in place, so the writer needs no C++ runtime
+struct TapePart;
+
+/// A writer of an address of one or more parts: the first tape is its own, each record goes to the other tapes and
+/// to the network parts too. It is allocated with malloc and constructed in place, so the writer needs no C++ runtime
 /// library (operator new lives there). Each function that returns int32_t returns DXFG_EXECUTE_SUCCESSFULLY,
 /// DXFG_EXECUTE_FAIL with the error in error(), or a documented positive code.
 ///
@@ -188,8 +200,7 @@ class Writer {
     int32_t setBytes(int32_t field, const void *data, int32_t size);
 
     DXFG_TAPE_INLINE int32_t endRecord() {
-        if (DXFG_TAPE_LIKELY(next_ != NO_FIELD && binary_ &&
-                             encoder_.recordFlags(eventFlags_ & qd::REMOVE_EVENT) == 0 && !sink_.failed())) {
+        if (DXFG_TAPE_LIKELY(next_ != NO_FIELD && binary_ && (eventFlags_ & removeEvent_) == 0 && !sink_.failed())) {
             // The fields that are not set: 0, a null string or a null object (-1) for a string or bytes.
             unsigned char *p = stage_ + stageSize_;
 
@@ -212,11 +223,20 @@ class Writer {
 
     /// dxfg_v4_tape_writer_write_batch(): the calls of each record, then endBatch(). The errors and the failed count
     /// may be NULL.
-    int32_t writeBatch(const dxfg_v4_tape_record_t *records, int32_t count, int32_t *errors, int32_t *failedCount);
+    int32_t writeBatch(const dxfg_v4_qtp_record_t *records, int32_t count, int32_t *errors, int32_t *failedCount);
 
     const Error &error() const {
         return error_;
     }
+
+    /// The parts of the writer in the order of its address (dxfg_v4_qtp_writer_get_part_count() and the next ones);
+    /// these may be called from any thread while the writer is not released.
+    int32_t partCount() const {
+        return partCount_;
+    }
+
+    bool partStatus(int32_t part, dxfg_v4_qtp_part_status_t &status) const;
+    bool partError(int32_t part, Error &error) const;
 
   private:
     // OUTSIDE_BATCH: a split tape between batches, where the file thread may close an idle file (FileSink::enterBatch()
@@ -276,7 +296,21 @@ class Writer {
     Writer() = default;
     ~Writer();
 
+    // A part of the address: the primary tape (sink_ and encoder_: tape and net are NULL), another tape or a network
+    // part.
+    struct Part {
+        int32_t kind;
+        TapePart *tape;
+        NetPart *net;
+    };
+
+    bool openParts(const RawArray<AddressPart> &list, const WriterConfig &config, Error &error);
+    void abandonOpen();
     bool init(const char *path, const Options &options, const WriterConfig &config, Error &error);
+    int32_t writeParts(const EncodedRecord &record);
+    bool extraTapeFailed();
+    void enterBatches();
+    void closeParts(bool &failed);
 
     // The virtual time fields of time=field come first in the fields of a writer.
     int32_t virtualFieldCount() const {
@@ -357,8 +391,10 @@ class Writer {
         return lastTimeSequence_;
     }
 
-    // Writes the open record: the symbol at the start of the stage, the fields from fieldsStart to its end.
-    int32_t writeStaged(std::size_t fieldsStart) {
+    // Writes the open record: the symbol at the start of the stage, the fields from fieldsStart to fieldsEnd (the end
+    // of the stage by default), and from fieldsEnd to the end of the stage the form of REMOVE_EVENT for the parts that
+    // keep the flag (EncodedRecord::removedFields).
+    int32_t writeStaged(std::size_t fieldsStart, std::size_t fieldsEnd = SIZE_MAX) {
         state_ = State::IDLE;
         next_ = NO_FIELD;
         EncodedRecord record;
@@ -369,13 +405,25 @@ class Writer {
         record.symbol = stage_;
         record.symbolSize = cipher_ != 0 ? 0 : fieldStart_;
         record.fields = stage_ + fieldsStart;
-        record.fieldsSize = stageSize_ - fieldsStart;
 
-        if (DXFG_TAPE_LIKELY(encoder_.writeRecord(record))) {
-            return DXFG_TAPE_SUCCESS;
+        if (DXFG_TAPE_LIKELY(fieldsEnd == SIZE_MAX)) {
+            record.fieldsSize = stageSize_ - fieldsStart;
+        } else {
+            record.fieldsSize = fieldsEnd - fieldsStart;
+            record.removedFields = stage_ + fieldsEnd;
+            record.removedFieldsSize = stageSize_ - fieldsEnd;
         }
 
-        return failEncode();
+        // One tape: the encoder of the tape; several parts or a network one: each of them.
+        if (DXFG_TAPE_LIKELY(!fanOut_)) {
+            if (DXFG_TAPE_LIKELY(encoder_.writeRecord(record))) {
+                return DXFG_TAPE_SUCCESS;
+            }
+
+            return failEncode();
+        }
+
+        return writeParts(record);
     }
 
 #if defined(__GNUC__) || defined(__clang__)
@@ -397,17 +445,19 @@ class Writer {
     void toStored();
     bool reserveStage(std::size_t size);
     int32_t endRecordSlow();
+    // The stored form of the fields begin to end, and the time of a record of REMOVE_EVENT, at p in the stage.
+    unsigned char *putStored(unsigned char *p, std::uint32_t begin, std::uint32_t end) const;
+    unsigned char *putRecordTime(unsigned char *p, std::uint32_t virtualCount) const;
     int32_t writeText();
     void writeTextSlow(const unsigned char *header, std::size_t fieldCount, std::size_t virtualCount);
     void sampleClock();
     void leaveRecord(State state);
-    static void idleCloseEncoder(void *self);
-    int32_t writeBatchRecord(const dxfg_v4_tape_record_t &record, int32_t stride);
-    int32_t setValueSlow(int32_t field, const dxfg_v4_tape_value_t &value);
+    int32_t writeBatchRecord(const dxfg_v4_qtp_record_t &record, int32_t stride);
+    int32_t setValueSlow(int32_t field, const dxfg_v4_qtp_value_t &value);
 
     // A value of a batch (field below fieldEnd_): a number by the inline setters, the null string of a zeroed slot in
     // order inline too (as setString with NULL), the rest by setValueSlow.
-    DXFG_TAPE_INLINE int32_t setValue(int32_t field, const dxfg_v4_tape_value_t &value) {
+    DXFG_TAPE_INLINE int32_t setValue(int32_t field, const dxfg_v4_qtp_value_t &value) {
         const auto index = static_cast<std::uint32_t>(field);
 
         if (DXFG_TAPE_LIKELY(value.string == nullptr)) {
@@ -486,6 +536,16 @@ class Writer {
     bool batchHasRecords_ = false;
     // Whether error_ is the error of the file thread or of the file: it stays.
     bool fileFailed_ = false;
+    // REMOVE_EVENT when a part keeps the flag (such a record takes the stored form), else 0.
+    int32_t removeEvent_ = 0;
+    // The parts: whether the writer has a primary tape (a writer of network parts only has none), whether it has
+    // other parts (the records then go to each by writeParts()), and whether a tape is split (the batches then enter
+    // and leave the file threads).
+    bool hasTape_ = true;
+    bool fanOut_ = false;
+    bool anySplit_ = false;
+    Part *parts_ = nullptr;
+    int32_t partCount_ = 0;
 
     Options options_;
     FileSink sink_;

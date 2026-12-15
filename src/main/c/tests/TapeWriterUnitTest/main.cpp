@@ -2729,11 +2729,11 @@ void checkStickyOutOfMemory(OpenWriter &writer, const char *message) {
     CHECK(writer->endBatch() == DXFG_EXECUTE_FAIL);
     CHECK(writer.code() == DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY);
 
-    dxfg_v4_tape_record_t records[2] = {};
+    dxfg_v4_qtp_record_t records[2] = {};
     int32_t errors[2] = {};
     int32_t failedCount = 0;
 
-    for (dxfg_v4_tape_record_t &record : records) {
+    for (dxfg_v4_qtp_record_t &record : records) {
         record.struct_size = sizeof(record);
         record.record = quote;
         record.symbol = "IBM";
@@ -2807,11 +2807,11 @@ TEST_CASE("No memory on the file thread during write_batch: the call returns tha
     config.reallocate = &limitedReallocate;
     allocationsLeft = -1;
     OpenWriter writer(directory.file("oom.txt") + "[format=text,time=none]", &config);
-    std::vector<dxfg_v4_tape_record_t> records(100);
+    std::vector<dxfg_v4_qtp_record_t> records(100);
     std::vector<int32_t> errors(records.size());
     int32_t failedCount = 0;
 
-    for (dxfg_v4_tape_record_t &record : records) {
+    for (dxfg_v4_qtp_record_t &record : records) {
         record.struct_size = sizeof(record);
         record.record = quote;
         record.symbol = "IBM";

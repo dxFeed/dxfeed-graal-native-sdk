@@ -16,7 +16,7 @@ import org.graalvm.word.PointerBase;
 import org.graalvm.word.WordFactory;
 
 /**
- * The calls of the tape writer of dxfg_v4_tape.h from Java: the C++ writer linked into the library.
+ * The calls of the tape writer of dxfg_v4_qtp_writer.h from Java: the C++ writer linked into the library.
  *
  * <p>The calls are the SDK's own {@code @CFunction} declarations, without a {@code @CContext} and a {@code @CLibrary},
  * as in {@code ReadySignalNative}: native-image uses its built-in directives and adds no C query, and the linker
@@ -29,13 +29,13 @@ final class TapeWriterNative {
     /** {@code DXFG_V4_TAPE_ERROR_NONE}. */
     static final int ERROR_NONE = 0;
 
-    /** The size of {@code dxfg_v4_tape_record_t} on the 64-bit platforms of the library. */
+    /** The size of {@code dxfg_v4_qtp_record_t} on the 64-bit platforms of the library. */
     static final int RECORD_SIZE = 56;
 
-    /** The size of {@code dxfg_v4_tape_value_t} on the 64-bit platforms of the library. */
+    /** The size of {@code dxfg_v4_qtp_value_t} on the 64-bit platforms of the library. */
     static final int VALUE_SIZE = 16;
 
-    // The offsets of the members of dxfg_v4_tape_record_t (asserted by dxfg_v4_tape.h).
+    // The offsets of the members of dxfg_v4_qtp_record_t (asserted by dxfg_v4_qtp_writer.h).
     static final int RECORD_STRUCT_SIZE = 0;
     static final int RECORD_RECORD = 4;
     static final int RECORD_SYMBOL = 8;
@@ -47,7 +47,7 @@ final class TapeWriterNative {
     static final int RECORD_VALUE_COUNT = 44;
     static final int RECORD_VALUES = 48;
 
-    // The offsets of the members of dxfg_v4_tape_value_t.
+    // The offsets of the members of dxfg_v4_qtp_value_t.
     static final int VALUE_VALUE = 0;
     static final int VALUE_STRING = 8;
 
@@ -69,7 +69,7 @@ final class TapeWriterNative {
         final CIntPointer available = StackValue.get(CIntPointer.class);
         available.write(0);
 
-        if (Calls.dxfg_v4_tape_is_available(available) != 0 || available.read() == 0) {
+        if (Calls.dxfg_v4_qtp_is_available(available) != 0 || available.read() == 0) {
             return "the tape writer of this library reports that it is not available";
         }
 
@@ -109,7 +109,7 @@ final class TapeWriterNative {
         final CIntPointer record = StackValue.get(CIntPointer.class);
 
         try (CTypeConversion.CCharPointerHolder holder = CTypeConversion.toCString(name)) {
-            return Calls.dxfg_v4_tape_find_record(holder.get(), record) == 0 ? record.read() : -1;
+            return Calls.dxfg_v4_qtp_find_record(holder.get(), record) == 0 ? record.read() : -1;
         }
     }
 
@@ -120,7 +120,7 @@ final class TapeWriterNative {
 
         final CIntPointer count = StackValue.get(CIntPointer.class);
 
-        if (Calls.dxfg_v4_tape_get_field_count(record, count) != 0) {
+        if (Calls.dxfg_v4_qtp_get_field_count(record, count) != 0) {
             throw new IllegalStateException("The tape writer has no record " + record);
         }
 
@@ -134,7 +134,7 @@ final class TapeWriterNative {
 
         final CCharPointerPointer name = StackValue.get(CCharPointerPointer.class);
 
-        if (Calls.dxfg_v4_tape_get_field_name(record, field, name) != 0) {
+        if (Calls.dxfg_v4_qtp_get_field_name(record, field, name) != 0) {
             throw new IllegalStateException("The tape writer has no field " + field + " in the record " + record);
         }
 
@@ -148,7 +148,7 @@ final class TapeWriterNative {
 
         final CIntPointer type = StackValue.get(CIntPointer.class);
 
-        if (Calls.dxfg_v4_tape_get_field_serial_type(record, field, type) != 0) {
+        if (Calls.dxfg_v4_qtp_get_field_serial_type(record, field, type) != 0) {
             throw new IllegalStateException("The tape writer has no field " + field + " in the record " + record);
         }
 
@@ -172,7 +172,7 @@ final class TapeWriterNative {
         error.write(0, (byte) 0);
 
         try (CTypeConversion.CCharPointerHolder holder = CTypeConversion.toCString(address)) {
-            if (Calls.dxfg_v4_tape_writer_open(holder.get(), error, ERROR_BUFFER_SIZE, writer) != 0) {
+            if (Calls.dxfg_v4_qtp_writer_open(holder.get(), error, ERROR_BUFFER_SIZE, writer) != 0) {
                 throw new IllegalArgumentException(CTypeConversion.toJavaString(error));
             }
         }
@@ -193,7 +193,7 @@ final class TapeWriterNative {
         final CIntPointer field = StackValue.get(CIntPointer.class);
 
         try (CTypeConversion.CCharPointerHolder holder = CTypeConversion.toCString(name)) {
-            return Calls.dxfg_v4_tape_writer_find_field(writer, record, holder.get(), field) == 0 ? field.read() : -1;
+            return Calls.dxfg_v4_qtp_writer_find_field(writer, record, holder.get(), field) == 0 ? field.read() : -1;
         }
     }
 
@@ -209,7 +209,7 @@ final class TapeWriterNative {
 
         final CIntPointer failedCount = StackValue.get(CIntPointer.class);
 
-        if (Calls.dxfg_v4_tape_writer_write_batch(writer, records, count, WordFactory.nullPointer(), failedCount)
+        if (Calls.dxfg_v4_qtp_writer_write_batch(writer, records, count, WordFactory.nullPointer(), failedCount)
                 == 0) {
             return null;
         }
@@ -228,12 +228,12 @@ final class TapeWriterNative {
         }
 
         // DXFG_V4_TAPE_RECORD_DISCARDED (1) cannot happen: the sink never leaves a record open.
-        return Calls.dxfg_v4_tape_writer_close(writer) < 0 ? error(writer, "the close failed") : null;
+        return Calls.dxfg_v4_qtp_writer_close(writer) < 0 ? error(writer, "the close failed") : null;
     }
 
     static void release(final PointerBase writer) {
         if (SdkFeatures.TAPE_WRITER_LINKED) {
-            Calls.dxfg_v4_tape_writer_release(writer);
+            Calls.dxfg_v4_qtp_writer_release(writer);
         }
     }
 
@@ -243,7 +243,7 @@ final class TapeWriterNative {
         message.write(0, (byte) 0);
         code.write(ERROR_NONE);
 
-        if (Calls.dxfg_v4_tape_writer_get_error(writer, message, ERROR_BUFFER_SIZE, code) != 0) {
+        if (Calls.dxfg_v4_qtp_writer_get_error(writer, message, ERROR_BUFFER_SIZE, code) != 0) {
             return fallback;
         }
 
@@ -253,48 +253,48 @@ final class TapeWriterNative {
     }
 
     /**
-     * The functions of dxfg_v4_tape.h. A normal transition: {@code write_batch} and {@code close} may wait for the file
-     * thread of the writer, and the isolate goes on (GC, safepoints) meanwhile.
+     * The functions of dxfg_v4_qtp_writer.h. A normal transition: {@code write_batch} and {@code close} may wait for the
+     * file thread of the writer, and the isolate goes on (GC, safepoints) meanwhile.
      */
     static final class Calls {
         private Calls() {
         }
 
         @CFunction(transition = Transition.TO_NATIVE)
-        static native int dxfg_v4_tape_is_available(CIntPointer available);
+        static native int dxfg_v4_qtp_is_available(CIntPointer available);
 
         @CFunction(transition = Transition.TO_NATIVE)
-        static native int dxfg_v4_tape_find_record(CCharPointer name, CIntPointer record);
+        static native int dxfg_v4_qtp_find_record(CCharPointer name, CIntPointer record);
 
         @CFunction(transition = Transition.TO_NATIVE)
-        static native int dxfg_v4_tape_get_field_count(int record, CIntPointer count);
+        static native int dxfg_v4_qtp_get_field_count(int record, CIntPointer count);
 
         @CFunction(transition = Transition.TO_NATIVE)
-        static native int dxfg_v4_tape_get_field_name(int record, int field, CCharPointerPointer name);
+        static native int dxfg_v4_qtp_get_field_name(int record, int field, CCharPointerPointer name);
 
         @CFunction(transition = Transition.TO_NATIVE)
-        static native int dxfg_v4_tape_get_field_serial_type(int record, int field, CIntPointer serialType);
+        static native int dxfg_v4_qtp_get_field_serial_type(int record, int field, CIntPointer serialType);
 
         @CFunction(transition = Transition.TO_NATIVE)
-        static native int dxfg_v4_tape_writer_open(CCharPointer address, CCharPointer error, int errorSize,
+        static native int dxfg_v4_qtp_writer_open(CCharPointer address, CCharPointer error, int errorSize,
                 WordPointer writer);
 
         @CFunction(transition = Transition.TO_NATIVE)
-        static native int dxfg_v4_tape_writer_close(PointerBase writer);
+        static native int dxfg_v4_qtp_writer_close(PointerBase writer);
 
         @CFunction(transition = Transition.TO_NATIVE)
-        static native int dxfg_v4_tape_writer_release(PointerBase writer);
+        static native int dxfg_v4_qtp_writer_release(PointerBase writer);
 
         @CFunction(transition = Transition.TO_NATIVE)
-        static native int dxfg_v4_tape_writer_get_error(PointerBase writer, CCharPointer message, int messageSize,
+        static native int dxfg_v4_qtp_writer_get_error(PointerBase writer, CCharPointer message, int messageSize,
                 CIntPointer code);
 
         @CFunction(transition = Transition.TO_NATIVE)
-        static native int dxfg_v4_tape_writer_find_field(PointerBase writer, int record, CCharPointer name,
+        static native int dxfg_v4_qtp_writer_find_field(PointerBase writer, int record, CCharPointer name,
                 CIntPointer field);
 
         @CFunction(transition = Transition.TO_NATIVE)
-        static native int dxfg_v4_tape_writer_write_batch(PointerBase writer, PointerBase records, int count,
+        static native int dxfg_v4_qtp_writer_write_batch(PointerBase writer, PointerBase records, int count,
                 CIntPointer errors, CIntPointer failedCount);
     }
 }

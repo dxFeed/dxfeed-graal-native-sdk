@@ -1658,5 +1658,86 @@ TEST_CASE("The QD of the image writes the QD version of the writer into the head
     CHECK(header.substr(valueStart, header.find('\t', valueStart) - valueStart) == std::string(tapeQdVersion));
 }
 
+TEST_CASE("The QTP functions of an address of several parts, and the tape ones give the same bytes") {
+    const TempDirectory directory("dxfg-tape-writer-test-qtp");
+    const std::string qtpTape = "tape:" + directory.file("qtp.qds") + "[time=none]";
+    const std::string tapeTape = "tape:" + directory.file("tape.qds") + "[time=none]";
+    char message[256] = "";
+    dxfg_v4_qtp_writer_t *qtp = nullptr;
+    REQUIRE(dxfg_v4_qtp_writer_open(("(" + qtpTape + ")(:0)").c_str(), message, sizeof(message), &qtp) ==
+            DXFG_EXECUTE_SUCCESSFULLY);
+    dxfg_v4_tape_writer_t *tape = nullptr;
+    REQUIRE(dxfg_v4_tape_writer_open(tapeTape.c_str(), message, sizeof(message), &tape) == DXFG_EXECUTE_SUCCESSFULLY);
+
+    int32_t count = 0;
+    REQUIRE(dxfg_v4_qtp_writer_get_part_count(qtp, &count) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(count == 2);
+    dxfg_v4_qtp_part_status_t status{};
+    REQUIRE(dxfg_v4_qtp_writer_get_part_status(qtp, 1, &status) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(status.kind == DXFG_V4_QTP_PART_LISTEN);
+    CHECK(status.port > 0);
+    CHECK(dxfg_v4_qtp_writer_get_part_status(qtp, 2, &status) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_get_part_status(qtp, 0, nullptr) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_get_part_status(nullptr, 0, &status) == DXFG_EXECUTE_FAIL);
+    char partMessage[64] = "x";
+    REQUIRE(dxfg_v4_qtp_writer_get_part_error(qtp, 1, partMessage, sizeof(partMessage)) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(partMessage[0] == '\0');
+    CHECK(dxfg_v4_qtp_writer_get_part_error(qtp, -1, partMessage, sizeof(partMessage)) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_get_part_count(nullptr, &count) == DXFG_EXECUTE_FAIL);
+
+    // A wrong part is no error of the writer.
+    int32_t code = -1;
+    REQUIRE(dxfg_v4_qtp_writer_get_error(qtp, message, sizeof(message), &code) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(code == DXFG_V4_QTP_ERROR_NONE);
+
+    // The same batch through write_batch, in the types of each group.
+    int32_t quote = -1;
+    REQUIRE(dxfg_v4_qtp_find_record("Quote", &quote) == DXFG_EXECUTE_SUCCESSFULLY);
+    int32_t fieldCount = 0;
+    REQUIRE(dxfg_v4_qtp_get_field_count(quote, &fieldCount) == DXFG_EXECUTE_SUCCESSFULLY);
+    int32_t tapeFieldCount = 0;
+    REQUIRE(dxfg_v4_tape_get_field_count(quote, &tapeFieldCount) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(tapeFieldCount == fieldCount);
+    std::vector<dxfg_v4_qtp_value_t> qtpValues(static_cast<std::size_t>(fieldCount));
+    std::vector<dxfg_v4_tape_value_t> tapeValues(static_cast<std::size_t>(fieldCount));
+
+    for (int32_t i = 0; i < fieldCount; i++) {
+        qtpValues[static_cast<std::size_t>(i)].value = i;
+        tapeValues[static_cast<std::size_t>(i)].value = i;
+    }
+
+    dxfg_v4_qtp_record_t qtpRecords[2] = {};
+    dxfg_v4_tape_record_t tapeRecords[2] = {};
+    const char *symbols[2] = {"AAPL", "IBM"};
+
+    for (int i = 0; i < 2; i++) {
+        qtpRecords[i].struct_size = sizeof(dxfg_v4_qtp_record_t);
+        qtpRecords[i].record = quote;
+        qtpRecords[i].symbol = symbols[i];
+        qtpRecords[i].symbol_length = static_cast<int32_t>(std::strlen(symbols[i]));
+        qtpRecords[i].event_flags = i == 1 ? 0x02 /* REMOVE_EVENT */ : 0;
+        qtpRecords[i].value_count = fieldCount;
+        qtpRecords[i].values = qtpValues.data();
+        tapeRecords[i].struct_size = sizeof(dxfg_v4_tape_record_t);
+        tapeRecords[i].record = quote;
+        tapeRecords[i].symbol = symbols[i];
+        tapeRecords[i].symbol_length = qtpRecords[i].symbol_length;
+        tapeRecords[i].event_flags = qtpRecords[i].event_flags;
+        tapeRecords[i].value_count = fieldCount;
+        tapeRecords[i].values = tapeValues.data();
+    }
+
+    int32_t failed = -1;
+    CHECK(dxfg_v4_qtp_writer_write_batch(qtp, qtpRecords, 2, nullptr, &failed) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(failed == 0);
+    CHECK(dxfg_v4_tape_writer_write_batch(tape, tapeRecords, 2, nullptr, &failed) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(failed == 0);
+    CHECK(dxfg_v4_qtp_writer_close(qtp) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_tape_writer_close(tape) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_qtp_writer_release(qtp) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_tape_writer_release(tape) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(readFile(directory.file("qtp.qds")) == readFile(directory.file("tape.qds")));
+}
+
 } // namespace test
 } // namespace dxfg

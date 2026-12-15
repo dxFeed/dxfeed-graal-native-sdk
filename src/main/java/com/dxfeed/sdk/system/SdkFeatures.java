@@ -83,8 +83,8 @@ public final class SdkFeatures {
     public static final String BUILD_INFO = "build_info";
 
     /**
-     * {@code DXFG_V4_FEATURE_TAPE_WRITER}: the tape writer of dxfg_v4_tape.h, which needs no isolate
-     * ({@code dxfg_v4_tape_is_available} gives the same answer). The library built without it (see
+     * {@code DXFG_V4_FEATURE_TAPE_WRITER}: the writer of dxfg_v4_qtp_writer.h (and of the deprecated dxfg_v4_tape.h),
+     * which needs no isolate ({@code dxfg_v4_qtp_is_available} gives the same answer). The library built without it (see
      * {@link #TAPE_WRITER_SKIP_PROPERTY}) does not report it.
      *
      * @since 3.20.0

@@ -355,6 +355,17 @@ struct Candidate {
     bool dualStack = false;
 };
 
+#    ifndef _WIN32
+// The port of the address of a candidate, 0 when the system is to pick it.
+int portOf(const Candidate &candidate) {
+    if (candidate.address.ss_family == AF_INET6) {
+        return ntohs(reinterpret_cast<const sockaddr_in6 *>(&candidate.address)->sin6_port);
+    }
+
+    return ntohs(reinterpret_cast<const sockaddr_in *>(&candidate.address)->sin_port);
+}
+#    endif
+
 // Creates a listening socket for a candidate; NO_SOCKET with the system error otherwise.
 Native listenOn(const Candidate &candidate, int &code) {
     const Native socket = ::socket(candidate.family, SOCK_STREAM, candidate.protocol);
@@ -380,8 +391,13 @@ Native listenOn(const Candidate &candidate, int &code) {
         // what it means elsewhere, so it is not set).
         setsockopt(socket, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, reinterpret_cast<const char *>(&on), sizeof(on));
 #    else
-        // A restart of a listener does not wait for the connections of the old one in TIME_WAIT.
-        setsockopt(socket, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on));
+        // A restart of a listener on its port does not wait for the connections of the old one in TIME_WAIT. A port
+        // that the system picks (port 0) needs no such wait, and there the option would do harm: with it, macOS checks
+        // a picked port only against the sockets of the same address, so a wildcard listener may get a port that
+        // another socket holds on 127.0.0.1, and the clients of 127.0.0.1 then reach that socket instead.
+        if (portOf(candidate) != 0) {
+            setsockopt(socket, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on));
+        }
 #    endif
     }
 

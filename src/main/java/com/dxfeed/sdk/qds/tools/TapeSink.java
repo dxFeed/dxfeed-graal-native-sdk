@@ -19,11 +19,11 @@ import org.graalvm.word.WordFactory;
 
 /**
  * Writes the records of QD data messages into a tape through the C++ tape writer of the library: one
- * {@code dxfg_v4_tape_writer_write_batch} per message, so a message is a batch of the tape as a {@code visitData} of
+ * {@code dxfg_v4_qtp_writer_write_batch} per message, so a message is a batch of the tape as a {@code visitData} of
  * QD's tape writer is.
  *
  * <p>The records go into unmanaged memory owned by the sink and reused from message to message: the
- * {@code dxfg_v4_tape_record_t} array, the {@code dxfg_v4_tape_value_t} array and the UTF-8 bytes of the symbols and
+ * {@code dxfg_v4_qtp_record_t} array, the {@code dxfg_v4_qtp_value_t} array and the UTF-8 bytes of the symbols and
  * strings. The buffers grow to the largest message; while one is filled it may move, so the pointers are written as
  * offsets and fixed after the last record.
  *

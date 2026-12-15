@@ -201,6 +201,11 @@ class FileSink {
     /// file thread or of the close. Does nothing for a sink that is not open or already closed.
     bool close(Error &error);
 
+    /// A writer whose open failed after this sink opened: stops and joins the file thread with nothing handed over, and
+    /// closes the files as a failed open of the sink does (the temporary ones are deleted, the others stay empty).
+    /// Does nothing for a sink that is not open.
+    void abandon();
+
   private:
     static void run(void *self);
     static void putFormatted(void *self, const unsigned char *data, std::size_t size);

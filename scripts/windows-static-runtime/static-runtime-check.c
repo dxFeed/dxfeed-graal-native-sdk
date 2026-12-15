@@ -25,24 +25,24 @@ static const char *checkTapeWriter(void) {
     int32_t records = 0;
     char path[MAX_PATH + 32];
     char error[256] = "";
-    dxfg_v4_tape_writer_t *writer = NULL;
+    dxfg_v4_qtp_writer_t *writer = NULL;
 
-    if (dxfg_v4_tape_get_record_count(&records) != DXFG_EXECUTE_SUCCESSFULLY || records <= 0) {
-        return "dxfg_v4_tape_get_record_count";
+    if (dxfg_v4_qtp_get_record_count(&records) != DXFG_EXECUTE_SUCCESSFULLY || records <= 0) {
+        return "dxfg_v4_qtp_get_record_count";
     }
     DWORD length = GetTempPathA(MAX_PATH, path);
     if (length == 0 || length > MAX_PATH) {
         return "GetTempPathA";
     }
     memcpy(path + length, TAPE_FILE, sizeof(TAPE_FILE));
-    if (dxfg_v4_tape_writer_open(path, error, sizeof(error), &writer) != DXFG_EXECUTE_SUCCESSFULLY) {
+    if (dxfg_v4_qtp_writer_open(path, error, sizeof(error), &writer) != DXFG_EXECUTE_SUCCESSFULLY) {
         fprintf(stderr, "%s\n", error);
-        return "dxfg_v4_tape_writer_open";
+        return "dxfg_v4_qtp_writer_open";
     }
-    int closed = dxfg_v4_tape_writer_close(writer);
-    dxfg_v4_tape_writer_release(writer);
+    int closed = dxfg_v4_qtp_writer_close(writer);
+    dxfg_v4_qtp_writer_release(writer);
     if (closed != DXFG_EXECUTE_SUCCESSFULLY || !DeleteFileA(path)) {
-        return "dxfg_v4_tape_writer_close";
+        return "dxfg_v4_qtp_writer_close";
     }
 
     return NULL;

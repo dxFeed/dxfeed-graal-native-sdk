@@ -1074,6 +1074,30 @@ bool FileSink::close(Error &error) {
     return closed;
 }
 
+void FileSink::abandon() {
+    if (!open_) {
+        return;
+    }
+
+    open_ = false;
+
+    {
+        const Lock lock(mutex_);
+        stop_ = true;
+        condition_.notifyAll();
+    }
+
+    thread_.join();
+    compressor_.release();
+    timeCompressor_.release();
+    abandonFiles();
+    freeBuffers();
+    std::free(tmpDir_);
+    tmpDir_ = nullptr;
+    active_ = nullptr;
+    used_ = 0;
+}
+
 #ifdef DXFG_TAPE_PROBE
 void FileSink::printProbe() const {
     if (encoder_ == nullptr || probe_.records == 0 || probe_.sampled == 0) {

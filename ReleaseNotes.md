@@ -1,3 +1,19 @@
+* **\[MDAPI-803]\[GRAAL]** The QTP writer (`dxfg_v4_qtp_writer.h`, experimental) replaces the tape writer: it writes
+  QD records into tapes, as before, and publishes them to QD peers over the network, without an isolate. An address of
+  several parts, each in parentheses, encodes each record once and writes it to every part:
+  `(tape:quotes.qds)(hub.example.com:7400)`. A network part `host:port` connects to a peer and reconnects after a
+  failure, and `:port` listens for one peer at a time. It speaks QTP and sends the records its peer subscribes to as
+  `RAW_DATA`, with the event flags when the peer takes them. It never makes a call wait or fail: the records it cannot
+  send (no peer, a peer slower than the writer, no subscription) are dropped and counted, and a new subscription gets
+  no snapshot. dxfg_v4_qtp_writer_get_part_status() tells the state, the port and the counters of each part, and
+  dxfg_v4_qtp_writer_get_part_error() its last network error. A QD hub takes the records on a connector for its data
+  sources, and a dxFeed endpoint of the role `FEED` that connects to a listening part gets what it subscribes to. The
+  option `bufferSize` sets the buffer of a network part. Network parts are not available on iOS, and a text tape must
+  be the only part of its writer.
+  * The functions of `dxfg_v4_tape.h` are deprecated and will be removed in a later version. Each one has a twin with
+    the same arguments: `dxfg_v4_tape_writer_` becomes `dxfg_v4_qtp_writer_`, the other `dxfg_v4_tape_` functions
+    `dxfg_v4_qtp_`, and the types and codes change their names only. The tape functions call the same writer, so a
+    tape has the same bytes either way.
 * **\[MDAPI-805]\[GRAAL]** `dxfg_v4_DXFeedSubscription_getSymbols()` and `getDecoratedSymbols()` (and their older
   twins) no longer corrupt the heap of the process when another thread changes the symbols of the subscription at the
   same time: the list could get more elements than were allocated, or a size that did not match its elements. Every
@@ -51,7 +67,7 @@
     options too.
   * The tape writer writes the records `Message` and `Configuration` into binary tapes: their `SERIAL_OBJECT` field
     takes the serialized bytes of the object, as `Marshalled.getBytes()` of QD gives them with the Java serialization,
-    through dxfg_v4_tape_writer_set_bytes() or a batch; NULL is the null object. The tapes have the bytes that QD
+    through dxfg_v4_qtp_writer_set_bytes() or a batch; NULL is the null object. The tapes have the bytes that QD
     writes. A text tape rejects these records, as it cannot write an object. `Qds record -t` writes them into a binary
     tape, and a pattern such as `*` leaves them out of a text tape with a warning.
 * **\[MDAPI-754]\[GRAAL]** The description of `dxfg_v4_DXEndpoint_removeMessageConnectorListener` now says that the
@@ -147,10 +163,14 @@
 * To record a feed into a tape without losses, use `qds record ... -c stream -t <file>` instead of `qds connect ... -t`,
   or `qds dump <address> -t <file>` for what a source sends; with `connect -t`, check the log for "Stream buffer
   overflow".
-* The tape writer now has the records `Message` and `Configuration`: dxfg_v4_tape_get_record_count() is larger, and the
+* The tape writer now has the records `Message` and `Configuration`: dxfg_v4_qtp_get_record_count() is larger, and the
   records after them in the scheme have other numbers than in v3.20.0. Look a record up by name with
-  dxfg_v4_tape_find_record() instead of keeping its number. A loop over all the records into a text tape must skip
-  these two, as dxfg_v4_tape_writer_begin_record() of them fails there with `DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT`.
+  dxfg_v4_qtp_find_record() instead of keeping its number. A loop over all the records into a text tape must skip
+  these two, as dxfg_v4_qtp_writer_begin_record() of them fails there with `DXFG_V4_QTP_ERROR_INVALID_ARGUMENT`.
+* A C or C++ build that calls the tape writer (`dxfg_v4_tape_`) now gets a deprecation warning for each call, which
+  fails a build that treats warnings as errors. Move to the `dxfg_v4_qtp_` twins, which the wrapper guide lists
+  (`docs/wrapper-guide/tape.md`), or define `DXFG_DEPRECATED(message)` empty before the headers until you do (MSVC:
+  `/wd4996`). A wrapper that binds the functions by name keeps working until they are removed.
 * A wrapper with a cancellable history request (a cancellation token, a context) maps its cancel to
   dxfg_v4_Promise_cancel() of the promise of `dxfg_v4_HistoryEndpoint_getTimeSeriesPromise()`. The synchronous
   `dxfg_v4_HistoryEndpoint_getTimeSeries()` cannot be aborted: only its connect and read timeouts bound it.

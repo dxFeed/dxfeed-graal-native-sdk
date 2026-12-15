@@ -162,8 +162,19 @@ bool parseCompression(Span value, Options &options) {
     return true;
 }
 
-// Applies one key=value option; strict: an unknown key or value is an error.
-bool applyOption(Span item, Options &options, unsigned &seen, Error &error) {
+// The options of a tape, which a network part does not take.
+bool isTapeOption(Span key) {
+    return key.is("format") || key.is("time") || key.is("saveAs") || key.is("opt") || key.is("compression") ||
+           key.is("split") || key.is("tmpDir") || key.is("storageTime") || key.is("storageSize");
+}
+
+// The size of the ring of a network part: 64 KiB to 1 GiB.
+constexpr std::int64_t MIN_BUFFER_SIZE = std::int64_t{1} << 16;
+constexpr std::int64_t MAX_BUFFER_SIZE = std::int64_t{1} << 30;
+
+// Applies one key=value option of a tape, or of a network part with network; strict: an unknown key or value is an
+// error.
+bool applyOption(Span item, Options &options, unsigned &seen, Error &error, bool network) {
     const void *equals = std::memchr(item.begin, '=', item.size);
 
     if (item.size == 0 || equals == nullptr) {
@@ -176,7 +187,29 @@ bool applyOption(Span item, Options &options, unsigned &seen, Error &error) {
     const Span value{key.begin + key.size + 1, item.size - key.size - 1};
     unsigned bit;
 
-    if (key.is("format")) {
+    if (network && !key.is("dxscheme.bat")) {
+        if (!key.is("bufferSize")) {
+            error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+                      isTapeOption(key) ? "The option \"%.*s\" is an option of a tape, not of a network part: "
+                                          "bufferSize or dxscheme.bat"
+                                        : "Unsupported option \"%.*s\" of a network part: bufferSize or dxscheme.bat",
+                      static_cast<int>(key.size), key.begin);
+            return false;
+        }
+
+        bit = 1024;
+        std::int64_t size = 0;
+
+        if (!parseConfigLong(value.begin, value.size, size) || size < MIN_BUFFER_SIZE || size > MAX_BUFFER_SIZE) {
+            error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+                      "Unsupported bufferSize=%.*s: a number of bytes from 64Ki to 1Gi, with an optional k, M, G or "
+                      "Ki, Mi, Gi",
+                      static_cast<int>(utf8Prefix(value.begin, value.size, MAX_SHOWN_VALUE)), value.begin);
+            return false;
+        }
+
+        options.bufferSize = static_cast<std::size_t>(size);
+    } else if (key.is("format")) {
         bit = 1;
 
         if (value.is("binary")) {
@@ -247,6 +280,8 @@ bool applyOption(Span item, Options &options, unsigned &seen, Error &error) {
 
         // The property of the scheme of QD (SchemeProperties.selectTime), whose values it takes in any case; QD
         // ignores another value, the writer rejects it.
+        options.bidAskTimeGiven = true;
+
         if (value.isIgnoringCase("seconds")) {
             options.bidAskTime = scheme::BidAskTime::SECONDS;
         } else if (value.isIgnoringCase("millis")) {
@@ -419,10 +454,10 @@ bool checkNames(Span path, const Options &options, const char *address, Error &e
 
 } // namespace
 
-bool parseAddress(const char *address, char *&path, Options &options, Error &error) {
+bool parseAddress(const char *address, char *&path, Options &options, Error &error, bool network) {
     const char *begin = address;
 
-    if (std::strncmp(begin, PREFIX, sizeof(PREFIX) - 1) == 0) {
+    if (!network && std::strncmp(begin, PREFIX, sizeof(PREFIX) - 1) == 0) {
         begin += sizeof(PREFIX) - 1;
     }
 
@@ -458,7 +493,7 @@ bool parseAddress(const char *address, char *&path, Options &options, Error &err
 
         for (std::size_t i = open + 1; i <= end - 1; i++) {
             if (i == end - 1 || (begin[i] == ',' && nested == 0)) {
-                if (!applyOption(Span{begin + item, i - item}, options, seen, error)) {
+                if (!applyOption(Span{begin + item, i - item}, options, seen, error, network)) {
                     return false;
                 }
 
@@ -478,13 +513,17 @@ bool parseAddress(const char *address, char *&path, Options &options, Error &err
         return false;
     }
 
-    if (std::memchr(begin, '[', end) != nullptr || std::memchr(begin, ']', end) != nullptr) {
-        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The options of the address must be at its end: %s", address);
-        return false;
-    }
+    // A network part: host:port, which the part checks (an IPv6 host is in brackets).
+    if (!network) {
+        if (std::memchr(begin, '[', end) != nullptr || std::memchr(begin, ']', end) != nullptr) {
+            error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The options of the address must be at its end: %s",
+                      address);
+            return false;
+        }
 
-    if (!checkNames(Span{begin, end}, options, address, error)) {
-        return false;
+        if (!checkNames(Span{begin, end}, options, address, error)) {
+            return false;
+        }
     }
 
     path = static_cast<char *>(std::malloc(end + 1));
@@ -567,28 +606,191 @@ CompressionSettings compressionOf(const char *path, const Options &options, std:
 
 } // namespace
 
-Writer *Writer::open(const char *address, Error &error, const WriterConfig *config) {
-    Options options;
-    char *path = nullptr;
+namespace {
 
-    if (!parseAddress(address, path, options, error)) {
+// Frees memory from malloc at the end of a scope.
+struct FreeOnExit {
+    void *memory;
+
+    ~FreeOnExit() {
+        std::free(memory);
+    }
+};
+
+// How the times of the records go into a tape: FileFormat.getTimestampsType, heartbeats in a binary tape and the time
+// fields in a text one, unless given.
+TapeTime tapeTimeOf(const Options &options) {
+    switch (options.time) {
+    case TimeMode::MESSAGE:
+        return TapeTime::MESSAGE;
+    case TimeMode::NONE:
+        return TapeTime::NONE;
+    case TimeMode::FIELD:
+        return TapeTime::FIELD;
+    case TimeMode::LONG:
+        return TapeTime::LONG;
+    case TimeMode::TEXT:
+        return TapeTime::TEXT;
+    case TimeMode::DEFAULT:
+        break;
+    }
+
+    return options.format == Format::BINARY ? TapeTime::MESSAGE : TapeTime::FIELD;
+}
+
+// The idle close of a split binary tape, on the file thread, while the caller waits in FileSink::enterBatch() (or has
+// not left the batch).
+void idleCloseEncoder(void *encoder) {
+    static_cast<BinaryEncoder *>(encoder)->idleClose();
+}
+
+// The settings of the files of a tape. The names that they point to live in tmpDir and timePath until the sink is open
+// (the sink copies them); the address of tmpDir in options is cleared.
+bool sinkConfigOf(const char *path, Options &options, TapeTime time, const WriterConfig &config,
+                  std::int64_t (*clock)(), SinkConfig &sinkConfig, FreeOnExit &tmpDir, FreeOnExit &timePath,
+                  Error &error) {
+    sinkConfig.bufferSize = config.bufferSize;
+    sinkConfig.hook = config.hook;
+    sinkConfig.fileHook = config.fileHook;
+    sinkConfig.allocator = config.reallocate;
+    sinkConfig.compression = compressionOf(path, options, clock);
+    sinkConfig.syncFlushMillis = config.syncFlushMillis;
+    sinkConfig.split = options.split;
+    sinkConfig.storageTime = options.storageTime;
+    sinkConfig.storageSize = options.storageSize;
+    sinkConfig.wallClock = clock;
+    sinkConfig.idleClock = config.idleClock;
+    sinkConfig.idleCheckMillis = config.idleCheckMillis;
+    sinkConfig.moveByCopy = config.moveByCopy;
+
+    // tmpDir points into the address. An empty one is none (FileWriterImpl trims it).
+    if (options.tmpDirSize != 0) {
+        tmpDir.memory = std::malloc(options.tmpDirSize + 1);
+
+        if (tmpDir.memory == nullptr) {
+            error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the name of tmpDir");
+            return false;
+        }
+
+        std::memcpy(tmpDir.memory, options.tmpDir, options.tmpDirSize);
+        static_cast<char *>(tmpDir.memory)[options.tmpDirSize] = '\0';
+        sinkConfig.tmpDir = static_cast<const char *>(tmpDir.memory);
+    }
+
+    options.tmpDir = nullptr;
+    options.tmpDirSize = 0;
+
+    // The time file of time=long and time=text: compressed as the tape, a zip entry named after it and dated as the one
+    // of the tape. A split tape names its time files by those of the tape: the path only says that they exist.
+    if (usesTimeFile(time)) {
+        char *timeFile = timeFilePathOf(path, sinkConfig.compression.kind);
+        timePath.memory = timeFile;
+
+        if (timeFile == nullptr) {
+            error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the name of the time file");
+            return false;
+        }
+
+        sinkConfig.timePath = timeFile;
+        sinkConfig.timeText = time == TapeTime::TEXT;
+        sinkConfig.timeCompression = sinkConfig.compression;
+        sinkConfig.timeFileHook = config.timeFileHook;
+
+        if (sinkConfig.timeCompression.kind == Compression::ZIP) {
+            nameZipEntry(sinkConfig.timeCompression, timeFile);
+        }
+    }
+
+    return true;
+}
+
+// Opens a binary tape: its encoder and its sink. The options must live as long as the encoder (it keeps opt).
+bool openBinaryTape(const char *path, Options &options, TapeTime time, const scheme::Record *records,
+                    const WriterConfig &config, std::int64_t (*clock)(), FileSink &sink, BinaryEncoder &encoder,
+                    Error &error) {
+    SinkConfig sinkConfig;
+    FreeOnExit tmpDir{nullptr};
+    FreeOnExit timePath{nullptr};
+
+    if (!sinkConfigOf(path, options, time, config, clock, sinkConfig, tmpDir, timePath, error)) {
+        return false;
+    }
+
+    // TapeConnector: opt is the supported set of QD ("hs") unless given.
+    BinaryEncoder::Config encoderConfig;
+    encoderConfig.time = time;
+    encoderConfig.opt = options.optGiven ? options.opt : "hs";
+    encoderConfig.saveAs = options.saveAs;
+    encoderConfig.records = records;
+    encoderConfig.output = Output{&sink, &writeToSink};
+    encoderConfig.clock = clock;
+    encoderConfig.timeMarks = sink.timeMarks();
+
+    if (options.split != 0) {
+        encoderConfig.split = options.split;
+        encoderConfig.files = sink.splitCalls();
+        sinkConfig.idleCloseContext = &encoder;
+        sinkConfig.idleClose = &idleCloseEncoder;
+    }
+
+    if (!encoder.init(encoderConfig, error)) {
+        return false;
+    }
+
+    return sink.open(path, sinkConfig, error);
+}
+
+// A part of an address as openParts() parses it: its text (NUL-terminated, with its options), the file name or
+// host:port, and its options.
+struct ParsedPart {
+    char *text = nullptr;
+    char *path = nullptr;
+    Options options;
+};
+
+struct ParsedParts {
+    ParsedPart *parts = nullptr;
+    std::size_t count = 0;
+
+    ~ParsedParts() {
+        for (std::size_t i = 0; i < count; i++) {
+            std::free(parts[i].text);
+            std::free(parts[i].path);
+        }
+
+        std::free(parts);
+    }
+};
+
+} // namespace
+
+/// A tape of a writer of several parts other than its first one (that one is in the writer): binary only.
+struct TapePart {
+    Options options;
+    TapeTime time = TapeTime::MESSAGE;
+    FileSink sink;
+    BinaryEncoder encoder;
+};
+
+Writer *Writer::open(const char *address, Error &error, const WriterConfig *config) {
+    RawArray<AddressPart> list;
+
+    if (!splitAddress(address, list, error)) {
         return nullptr;
     }
 
     void *memory = std::malloc(sizeof(Writer));
 
     if (memory == nullptr) {
-        std::free(path);
         error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for a writer");
         return nullptr;
     }
 
     const WriterConfig defaults;
     auto *writer = new (memory, InPlace{}) Writer();
-    const bool initialized = writer->init(path, options, config != nullptr ? *config : defaults, error);
-    std::free(path);
 
-    if (!initialized) {
+    if (!writer->openParts(list, config != nullptr ? *config : defaults, error)) {
+        writer->abandonOpen();
         release(writer);
         return nullptr;
     }
@@ -596,32 +798,190 @@ Writer *Writer::open(const char *address, Error &error, const WriterConfig *conf
     return writer;
 }
 
+bool Writer::openParts(const RawArray<AddressPart> &list, const WriterConfig &config, Error &error) {
+    // All the parts are parsed and checked before any of them opens a file or a port.
+    const std::size_t count = list.size();
+    ParsedParts parsed;
+    void *memory = std::malloc(count * sizeof(ParsedPart));
+    parts_ = static_cast<Part *>(std::calloc(count, sizeof(Part)));
+
+    if (memory == nullptr || parts_ == nullptr) {
+        std::free(memory);
+        error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for a writer");
+        return false;
+    }
+
+    parsed.parts = static_cast<ParsedPart *>(memory);
+    partCount_ = static_cast<int32_t>(count);
+    std::size_t firstTape = count;
+    const ParsedPart *bidAskTimeGiven = nullptr;
+
+    for (std::size_t i = 0; i < count; i++) {
+        ParsedPart &part = *new (&parsed.parts[i], InPlace{}) ParsedPart();
+        parsed.count = i + 1;
+        part.text = static_cast<char *>(std::malloc(list[i].size + 1));
+
+        if (part.text == nullptr) {
+            error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the address");
+            return false;
+        }
+
+        std::memcpy(part.text, list[i].begin, list[i].size);
+        part.text[list[i].size] = '\0';
+        const bool network = kindOf(list[i]) == AddressPartKind::NETWORK;
+
+        if (!parseAddress(part.text, part.path, part.options, error, network)) {
+            return false;
+        }
+
+        if (network) {
+            parts_[i].kind = part.path[0] == ':' ? DXFG_V4_QTP_PART_LISTEN : DXFG_V4_QTP_PART_CONNECT;
+        } else {
+            parts_[i].kind = DXFG_V4_QTP_PART_TAPE;
+
+            if (count > 1 && part.options.format == Format::TEXT) {
+                error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+                          "A text tape must be the only part of its address (write the other parts with another "
+                          "writer): %s",
+                          part.text);
+                return false;
+            }
+
+            if (firstTape == count) {
+                firstTape = i;
+            } else if ((tapeTimeOf(part.options) == TapeTime::FIELD) !=
+                       (tapeTimeOf(parsed.parts[firstTape].options) == TapeTime::FIELD)) {
+                // time=field adds the time fields to the fields of a writer: its tapes agree on them.
+                error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+                          "time=field must be given to all the tapes of the address or to none: %s", part.text);
+                return false;
+            }
+        }
+
+        if (part.options.bidAskTimeGiven) {
+            if (bidAskTimeGiven != nullptr && bidAskTimeGiven->options.bidAskTime != part.options.bidAskTime) {
+                error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+                          "The parts of the address give different dxscheme.bat: %s and %s", bidAskTimeGiven->text,
+                          part.text);
+                return false;
+            }
+
+            bidAskTimeGiven = &part;
+        }
+    }
+
+    // dxscheme.bat belongs to the writer: the scheme of all its parts.
+    const scheme::BidAskTime bidAskTime =
+        bidAskTimeGiven != nullptr ? bidAskTimeGiven->options.bidAskTime : scheme::BidAskTime::SECONDS;
+
+    for (std::size_t i = 0; i < count; i++) {
+        parsed.parts[i].options.bidAskTime = bidAskTime;
+    }
+
+    // The network parts open first: a port in use fails the open before any tape creates its file.
+    scheme_ = scheme::recordsOf(bidAskTime);
+    bool anyNet = false;
+
+    for (std::size_t i = 0; i < count; i++) {
+        if (parts_[i].kind == DXFG_V4_QTP_PART_TAPE) {
+            continue;
+        }
+
+        void *netMemory = std::malloc(sizeof(NetPart));
+
+        if (netMemory == nullptr) {
+            error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for a network part of the writer");
+            return false;
+        }
+
+        NetPart *net = new (netMemory, InPlace{}) NetPart();
+        parts_[i].net = net;
+        NetPartConfig netConfig;
+        netConfig.address = parsed.parts[i].path;
+        netConfig.records = scheme_;
+        netConfig.recordCount = scheme::RECORD_COUNT;
+
+        if (parsed.parts[i].options.bufferSize != 0) {
+            netConfig.bufferSize = parsed.parts[i].options.bufferSize;
+        }
+
+        if (config.netTiming != nullptr) {
+            netConfig.timing = *config.netTiming;
+        }
+
+        if (!net->open(netConfig, error)) {
+            return false;
+        }
+
+        anyNet = true;
+    }
+
+    // The first tape is the one of the writer; a writer of network parts only has none.
+    hasTape_ = firstTape != count;
+    fanOut_ = count > 1 || !hasTape_;
+
+    if (!init(hasTape_ ? parsed.parts[firstTape].path : nullptr, parsed.parts[hasTape_ ? firstTape : 0].options,
+              config, error)) {
+        return false;
+    }
+
+    // A peer may keep REMOVE_EVENT (opt=hs): such records go to it in the form of the flag.
+    removeEvent_ = anyNet ? qd::REMOVE_EVENT : hasTape_ && binary_ ? encoder_.recordFlags(qd::REMOVE_EVENT) : 0;
+    anySplit_ = hasTape_ && options_.split != 0;
+
+    for (std::size_t i = 0; i < count; i++) {
+        if (i == firstTape || parts_[i].kind != DXFG_V4_QTP_PART_TAPE) {
+            continue;
+        }
+
+        void *tapeMemory = std::malloc(sizeof(TapePart));
+
+        if (tapeMemory == nullptr) {
+            error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for a tape of the writer");
+            return false;
+        }
+
+        TapePart *tape = new (tapeMemory, InPlace{}) TapePart();
+        parts_[i].tape = tape;
+        tape->options = parsed.parts[i].options;
+        tape->time = tapeTimeOf(tape->options);
+
+        if (!openBinaryTape(parsed.parts[i].path, tape->options, tape->time, scheme_, config, clock_, tape->sink,
+                            tape->encoder, error)) {
+            return false;
+        }
+
+        removeEvent_ |= tape->encoder.recordFlags(qd::REMOVE_EVENT);
+        anySplit_ = anySplit_ || tape->options.split != 0;
+    }
+
+    // A split tape starts between batches: its first record enters the batch.
+    if (anySplit_) {
+        state_ = State::OUTSIDE_BATCH;
+    }
+
+    return true;
+}
+
+void Writer::abandonOpen() {
+    // The tapes that opened before the failure are not finished: their files stay as a failed open of one tape leaves
+    // its file (a temporary one is deleted). The network parts close as usual: none has a peer yet to linger for.
+    anySplit_ = false;
+    sink_.abandon();
+
+    for (int32_t i = 0; parts_ != nullptr && i < partCount_; i++) {
+        if (TapePart *tape = parts_[i].tape; tape != nullptr) {
+            tape->sink.abandon();
+        }
+    }
+}
+
 bool Writer::init(const char *path, const Options &options, const WriterConfig &config, Error &error) {
     options_ = options;
     scheme_ = scheme::recordsOf(options.bidAskTime);
     binary_ = options.format == Format::BINARY;
-
-    switch (options.time) {
-    case TimeMode::MESSAGE:
-        time_ = TapeTime::MESSAGE;
-        break;
-    case TimeMode::NONE:
-        time_ = TapeTime::NONE;
-        break;
-    case TimeMode::FIELD:
-        time_ = TapeTime::FIELD;
-        break;
-    case TimeMode::LONG:
-        time_ = TapeTime::LONG;
-        break;
-    case TimeMode::TEXT:
-        time_ = TapeTime::TEXT;
-        break;
-    case TimeMode::DEFAULT:
-        // FileFormat.getTimestampsType: heartbeats in a binary tape, the time fields in a text one.
-        time_ = options.format == Format::BINARY ? TapeTime::MESSAGE : TapeTime::FIELD;
-        break;
-    }
+    // A writer without a tape has no time fields.
+    time_ = path != nullptr ? tapeTimeOf(options) : TapeTime::NONE;
 
     // The fields of each record for the writer: the virtual ones, the fields of the record and the end.
     const auto virtualCount = static_cast<std::size_t>(virtualFieldCount());
@@ -701,107 +1061,27 @@ bool Writer::init(const char *path, const Options &options, const WriterConfig &
 
     records_ = records;
     fieldInfo_ = fields;
-
-    // TapeConnector: opt is the supported set of QD ("hs") unless given.
-    const char *opt = options_.optGiven ? options_.opt : "hs";
     clock_ = config.clock != nullptr ? config.clock : &wallClockMillis;
     reallocate_ = config.reallocate;
 
-    SinkConfig sinkConfig;
-    sinkConfig.bufferSize = config.bufferSize;
-    sinkConfig.hook = config.hook;
-    sinkConfig.fileHook = config.fileHook;
-    sinkConfig.allocator = config.reallocate;
-    sinkConfig.compression = compressionOf(path, options_, clock_);
-    sinkConfig.syncFlushMillis = config.syncFlushMillis;
-    sinkConfig.split = options_.split;
-    sinkConfig.storageTime = options_.storageTime;
-    sinkConfig.storageSize = options_.storageSize;
-    sinkConfig.wallClock = clock_;
-    sinkConfig.idleClock = config.idleClock;
-    sinkConfig.idleCheckMillis = config.idleCheckMillis;
-    sinkConfig.moveByCopy = config.moveByCopy;
-
-    // tmpDir points into the address: a copy that lives until the sink is open (the sink copies it). An empty one is
-    // none (FileWriterImpl trims it).
-    struct FreeOnExit {
-        char *memory;
-
-        ~FreeOnExit() {
-            std::free(memory);
-        }
-    } tmpDir{nullptr};
-
-    if (options_.tmpDirSize != 0) {
-        tmpDir.memory = static_cast<char *>(std::malloc(options_.tmpDirSize + 1));
-
-        if (tmpDir.memory == nullptr) {
-            error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the name of tmpDir");
-            return false;
-        }
-
-        std::memcpy(tmpDir.memory, options_.tmpDir, options_.tmpDirSize);
-        tmpDir.memory[options_.tmpDirSize] = '\0';
-        sinkConfig.tmpDir = tmpDir.memory;
-    }
-
-    options_.tmpDir = nullptr;
-    options_.tmpDirSize = 0;
-
-    // A split tape starts between batches: its first record enters the batch.
-    if (options_.split != 0) {
-        state_ = State::OUTSIDE_BATCH;
-    }
-
-    // The time file of time=long and time=text: compressed as the tape, a zip entry named after it and dated as the one
-    // of the tape. Its path lives until the sink is open (the compressor copies the entry name). A split tape names its
-    // time files by those of the tape: the path only says that they exist.
-    FreeOnExit timePath{nullptr};
-
-    if (usesTimeFile(time_)) {
-        timePath.memory = timeFilePathOf(path, sinkConfig.compression.kind);
-
-        if (timePath.memory == nullptr) {
-            error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the name of the time file");
-            return false;
-        }
-
-        sinkConfig.timePath = timePath.memory;
-        sinkConfig.timeText = time_ == TapeTime::TEXT;
-        sinkConfig.timeCompression = sinkConfig.compression;
-        sinkConfig.timeFileHook = config.timeFileHook;
-
-        if (sinkConfig.timeCompression.kind == Compression::ZIP) {
-            nameZipEntry(sinkConfig.timeCompression, timePath.memory);
-        }
+    if (path == nullptr) {
+        return true;
     }
 
     if (binary_) {
-        BinaryEncoder::Config encoderConfig;
-        encoderConfig.time = time_;
-        encoderConfig.opt = opt;
-        encoderConfig.saveAs = options_.saveAs;
-        encoderConfig.records = scheme_;
-        encoderConfig.output = Output{&sink_, &writeToSink};
-        encoderConfig.clock = clock_;
-        encoderConfig.timeMarks = sink_.timeMarks();
-
-        if (options_.split != 0) {
-            encoderConfig.split = options_.split;
-            encoderConfig.files = sink_.splitCalls();
-            sinkConfig.idleCloseContext = this;
-            sinkConfig.idleClose = &Writer::idleCloseEncoder;
-        }
-
-        if (!encoder_.init(encoderConfig, error)) {
-            return false;
-        }
-
-        return sink_.open(path, sinkConfig, error);
+        return openBinaryTape(path, options_, time_, scheme_, config, clock_, sink_, encoder_, error);
     }
 
     // The text format: the records go to the file thread as frames, and it formats them with the encoder, which it
     // owns once the sink is open.
+    SinkConfig sinkConfig;
+    FreeOnExit tmpDir{nullptr};
+    FreeOnExit timePath{nullptr};
+
+    if (!sinkConfigOf(path, options_, time_, config, clock_, sinkConfig, tmpDir, timePath, error)) {
+        return false;
+    }
+
     textRecords_ = static_cast<unsigned char *>(std::calloc(recordCount, 1));
     frameSlots_ = static_cast<int64_t *>(std::malloc((maxFieldCount + 1) * sizeof(int64_t)));
 
@@ -822,9 +1102,10 @@ bool Writer::init(const char *path, const Options &options, const WriterConfig &
         }
     }
 
+    // TapeConnector: opt is the supported set of QD ("hs") unless given.
     TextEncoder::Config encoderConfig;
     encoderConfig.time = time_;
-    encoderConfig.opt = opt;
+    encoderConfig.opt = options_.optGiven ? options_.opt : "hs";
     encoderConfig.saveAs = options_.saveAs;
     encoderConfig.records = scheme_;
     encoderConfig.output = sink_.formattedOutput();
@@ -845,9 +1126,25 @@ bool Writer::init(const char *path, const Options &options, const WriterConfig &
 }
 
 Writer::~Writer() {
-    // The file thread uses the text encoder, a member destroyed before the sink: it stops first.
+    // The file thread uses the text encoder, a member destroyed before the sink: it stops first. So do the threads of
+    // the other parts.
     Error ignored;
     sink_.close(ignored);
+
+    for (int32_t i = 0; i < partCount_; i++) {
+        if (TapePart *tape = parts_[i].tape; tape != nullptr) {
+            tape->sink.close(ignored);
+            tape->TapePart::~TapePart();
+            std::free(tape);
+        }
+
+        if (NetPart *net = parts_[i].net; net != nullptr) {
+            net->NetPart::~NetPart();
+            std::free(net);
+        }
+    }
+
+    std::free(parts_);
     std::free(stage_);
     std::free(values_);
     std::free(stringOffsets_);
@@ -886,11 +1183,6 @@ void Writer::leaveRecord(State state) {
     direct_ = false;
 }
 
-void Writer::idleCloseEncoder(void *self) {
-    // On the file thread, while the caller waits in FileSink::enterBatch() (or has not left the batch).
-    static_cast<Writer *>(self)->encoder_.idleClose();
-}
-
 bool Writer::checkIo() {
     if (state_ == State::FAILED) {
         return false;
@@ -901,6 +1193,96 @@ bool Writer::checkIo() {
         fileFailed_ = true;
         leaveRecord(State::FAILED);
         return false;
+    }
+
+    return !fanOut_ || !extraTapeFailed();
+}
+
+bool Writer::extraTapeFailed() {
+    for (int32_t i = 0; i < partCount_; i++) {
+        TapePart *tape = parts_[i].tape;
+
+        if (tape != nullptr && tape->sink.failed()) {
+            tape->sink.copyError(error_);
+            fileFailed_ = true;
+            leaveRecord(State::FAILED);
+            return true;
+        }
+    }
+
+    return false;
+}
+
+int32_t Writer::writeParts(const EncodedRecord &record) {
+    // Each part takes the record, also after another one has no memory for it.
+    bool encoded = !hasTape_ || encoder_.writeRecord(record);
+
+    for (int32_t i = 0; i < partCount_; i++) {
+        const Part &part = parts_[i];
+
+        if (part.net != nullptr) {
+            part.net->push(record);
+        } else if (part.tape != nullptr) {
+            encoded = part.tape->encoder.writeRecord(record) && encoded;
+        }
+    }
+
+    if (extraTapeFailed()) {
+        return DXFG_EXECUTE_FAIL;
+    }
+
+    return encoded ? DXFG_TAPE_SUCCESS : failEncode();
+}
+
+void Writer::enterBatches() {
+    // A split tape: the batch takes the side of the caller from the idle close of the file thread.
+    if (hasTape_ && options_.split != 0 && sink_.isOpen()) {
+        sink_.enterBatch();
+    }
+
+    for (int32_t i = 0; i < partCount_; i++) {
+        TapePart *tape = parts_[i].tape;
+
+        if (tape != nullptr && tape->options.split != 0 && tape->sink.isOpen()) {
+            tape->sink.enterBatch();
+        }
+    }
+}
+
+bool Writer::partStatus(int32_t part, dxfg_v4_qtp_part_status_t &status) const {
+    if (part < 0 || part >= partCount_) {
+        return false;
+    }
+
+    const Part &found = parts_[part];
+    status = dxfg_v4_qtp_part_status_t{};
+    status.kind = found.kind;
+
+    if (found.net == nullptr) {
+        status.state = DXFG_V4_QTP_PART_STATE_OPEN;
+        return true;
+    }
+
+    const NetPartCounters counters = found.net->counters();
+    status.state = static_cast<int32_t>(found.net->state());
+    status.port = found.kind == DXFG_V4_QTP_PART_LISTEN ? found.net->port() : 0;
+    status.sent = static_cast<int64_t>(counters.sent);
+    status.conflated = static_cast<int64_t>(counters.conflated);
+    status.dropped_no_connection = static_cast<int64_t>(counters.droppedNoConnection);
+    status.dropped_pressure = static_cast<int64_t>(counters.droppedPressure);
+    status.filtered = static_cast<int64_t>(counters.filtered);
+    status.reconnects = static_cast<int64_t>(counters.reconnects);
+    status.conflation_table_size = static_cast<int64_t>(counters.conflationTableSize);
+    return true;
+}
+
+bool Writer::partError(int32_t part, Error &error) const {
+    if (part < 0 || part >= partCount_) {
+        return false;
+    }
+
+    if (parts_[part].net == nullptr || !parts_[part].net->lastError(error)) {
+        error.clear();
     }
 
     return true;
@@ -943,6 +1325,43 @@ int32_t Writer::failEncode() {
     return fail(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory to encode a record of %s", scheme_[record_].name);
 }
 
+void Writer::closeParts(bool &failed) {
+    // The other tapes, as the first one: each that has not failed is finished; the first error of a close is kept.
+    Error ioError;
+
+    for (int32_t i = 0; i < partCount_; i++) {
+        TapePart *tape = parts_[i].tape;
+
+        if (tape == nullptr) {
+            continue;
+        }
+
+        if (tape->sink.isOpen() && !tape->sink.failed()) {
+            tape->encoder.finish();
+        }
+
+        if (!tape->sink.close(ioError) && !failed) {
+            error_ = ioError;
+            failed = true;
+        }
+    }
+
+    // The network parts last, with one linger for all: each sends what it holds until the same time.
+    std::int64_t deadline = 0;
+    bool hasDeadline = false;
+
+    for (int32_t i = 0; i < partCount_; i++) {
+        if (NetPart *net = parts_[i].net; net != nullptr) {
+            if (!hasDeadline) {
+                deadline = monotonicMillis() + net->lingerMillis();
+                hasDeadline = true;
+            }
+
+            net->close(deadline);
+        }
+    }
+}
+
 int32_t Writer::close() {
     if (state_ == State::CLOSED) {
         return closeResult_;
@@ -951,12 +1370,15 @@ int32_t Writer::close() {
     const bool discarded = state_ == State::IN_RECORD;
 
     // A split tape: the close takes the side of the caller from the idle close of the file thread.
-    if (options_.split != 0 && sink_.isOpen()) {
-        sink_.enterBatch();
+    if (anySplit_) {
+        enterBatches();
     }
 
-    // A writer whose open failed (release() closes it) has no sink to finish: its buffers do not exist.
-    if (sink_.isOpen() && checkIo()) {
+    // The error of a file thread that has failed; a tape whose sink has not failed is finished. A writer whose open
+    // failed (release() closes it) has no sink to finish: its buffers do not exist.
+    checkIo();
+
+    if (hasTape_ && sink_.isOpen() && !sink_.failed()) {
         if (binary_) {
             encoder_.finish();
         } else {
@@ -965,11 +1387,19 @@ int32_t Writer::close() {
     }
 
     Error ioError;
-    const bool closed = sink_.close(ioError);
+    bool failed = !sink_.close(ioError);
+
+    if (failed) {
+        error_ = ioError;
+    }
+
+    if (fanOut_) {
+        closeParts(failed);
+    }
+
     leaveRecord(State::CLOSED);
 
-    if (!closed) {
-        error_ = ioError;
+    if (failed) {
         fileFailed_ = true;
         closeResult_ = DXFG_EXECUTE_FAIL;
     } else {
@@ -1117,8 +1547,7 @@ int32_t Writer::beginRecordSlow(int32_t record, const char *symbol, int32_t symb
     }
 
     if (state_ == State::OUTSIDE_BATCH) {
-        // A split tape: the batch takes the side of the caller from the idle close of the file thread.
-        sink_.enterBatch();
+        enterBatches();
         state_ = State::IDLE;
     }
 
@@ -1487,10 +1916,12 @@ int32_t Writer::endRecordSlow() {
 
     // The stored form (REMOVE_EVENT turns a record to it): the fields encoded at the end of the stage, after the
     // strings; BinaryRecordDesc.writeFields with REMOVE_EVENT keeps only the leading "Event..." fields and adds the
-    // time of the record.
+    // time of the record. The parts of a writer of several parts may differ in whether they keep REMOVE_EVENT: such a
+    // record has both forms, all the fields and then those of REMOVE_EVENT.
     toStored();
-    const bool removeEvent = (encoder_.recordFlags(eventFlags_) & qd::REMOVE_EVENT) != 0;
-    const std::uint32_t end = removeEvent ? eventFieldEnd_ : fieldEnd_;
+    const bool removeEvent = (eventFlags_ & removeEvent_) != 0;
+    const bool bothForms = removeEvent && fanOut_;
+    const std::uint32_t end = removeEvent && !bothForms ? eventFieldEnd_ : fieldEnd_;
     const auto virtualCount = static_cast<std::uint32_t>(virtualFieldCount());
     std::size_t bound = encoding::MAX_COMPACT_LONG * (end + 1);
 
@@ -1500,15 +1931,41 @@ int32_t Writer::endRecordSlow() {
         }
     }
 
+    if (bothForms) {
+        bound += encoding::MAX_COMPACT_LONG * (eventFieldEnd_ + 1);
+
+        for (std::uint32_t i = virtualCount; i < eventFieldEnd_; i++) {
+            if (isArray(fields_[i].kind) && stringOffsets_[i] != NULL_STRING) {
+                bound += stringSizes_[i];
+            }
+        }
+    }
+
     if (bound > SIZE_MAX / 2 - stageSize_ || !reserveStage(stageSize_ + bound)) {
         leaveRecord(State::IDLE);
         return failEncode();
     }
 
     const std::size_t fieldsStart = stageSize_;
-    unsigned char *p = stage_ + fieldsStart;
+    unsigned char *p = putStored(stage_ + fieldsStart, virtualCount, end);
 
-    for (std::uint32_t i = virtualCount; i < end; i++) {
+    if (removeEvent && !bothForms) {
+        p = putRecordTime(p, virtualCount);
+    }
+
+    if (!bothForms) {
+        stageSize_ = static_cast<std::size_t>(p - stage_);
+        return writeStaged(fieldsStart);
+    }
+
+    const auto fieldsEnd = static_cast<std::size_t>(p - stage_);
+    p = putRecordTime(putStored(p, virtualCount, eventFieldEnd_), virtualCount);
+    stageSize_ = static_cast<std::size_t>(p - stage_);
+    return writeStaged(fieldsStart, fieldsEnd);
+}
+
+unsigned char *Writer::putStored(unsigned char *p, std::uint32_t begin, std::uint32_t end) const {
+    for (std::uint32_t i = begin; i < end; i++) {
         switch (fields_[i].kind) {
         case Kind::UTF_CHAR:
             p = encoding::putUtfChar(p, static_cast<std::uint32_t>(values_[i]));
@@ -1528,13 +1985,12 @@ int32_t Writer::endRecordSlow() {
         }
     }
 
-    if (removeEvent) {
-        const int64_t *values = values_ + virtualCount;
-        p = encoding::putCompactLong(p, recordTime(scheme_[record_], [values](int32_t i) { return values[i]; }));
-    }
+    return p;
+}
 
-    stageSize_ = static_cast<std::size_t>(p - stage_);
-    return writeStaged(fieldsStart);
+unsigned char *Writer::putRecordTime(unsigned char *p, std::uint32_t virtualCount) const {
+    const int64_t *values = values_ + virtualCount;
+    return encoding::putCompactLong(p, recordTime(scheme_[record_], [values](int32_t i) { return values[i]; }));
 }
 
 int32_t Writer::writeText() {
@@ -1649,7 +2105,9 @@ int32_t Writer::endBatch() {
         return DXFG_EXECUTE_SUCCESSFULLY;
     }
 
-    if (binary_) {
+    if (!hasTape_) {
+        // A writer of network parts only: nothing of its own to end.
+    } else if (binary_) {
         encoder_.endBatch();
     } else if (batchHasRecords_) {
         // The encoder ends nothing in a batch without records; the next batch takes a new sample of the clock.
@@ -1658,22 +2116,44 @@ int32_t Writer::endBatch() {
         needsSample_ = true;
     }
 
-    sink_.endBatch();
+    if (hasTape_) {
+        sink_.endBatch();
+    }
+
+    if (fanOut_) {
+        for (int32_t i = 0; i < partCount_; i++) {
+            if (TapePart *tape = parts_[i].tape; tape != nullptr) {
+                tape->encoder.endBatch();
+                tape->sink.endBatch();
+            } else if (parts_[i].net != nullptr) {
+                parts_[i].net->endBatch();
+            }
+        }
+    }
 
     if (!checkIo()) {
         return DXFG_EXECUTE_FAIL;
     }
 
-    if (options_.split != 0) {
-        // The file thread may close an idle file until the next batch.
-        sink_.leaveBatch();
+    if (anySplit_) {
+        // The file threads may close an idle file until the next batch.
+        if (hasTape_ && options_.split != 0) {
+            sink_.leaveBatch();
+        }
+
+        for (int32_t i = 0; i < partCount_; i++) {
+            if (TapePart *tape = parts_[i].tape; tape != nullptr && tape->options.split != 0) {
+                tape->sink.leaveBatch();
+            }
+        }
+
         state_ = State::OUTSIDE_BATCH;
     }
 
     return DXFG_EXECUTE_SUCCESSFULLY;
 }
 
-int32_t Writer::setValueSlow(int32_t field, const dxfg_v4_tape_value_t &value) {
+int32_t Writer::setValueSlow(int32_t field, const dxfg_v4_qtp_value_t &value) {
     // The field is checked by the setter; its range is not, as value_count is checked before.
     const FieldInfo info = fields_[field];
 
@@ -1715,7 +2195,7 @@ int32_t Writer::setValueSlow(int32_t field, const dxfg_v4_tape_value_t &value) {
     return setInt(field, static_cast<int32_t>(value.value));
 }
 
-int32_t Writer::writeBatchRecord(const dxfg_v4_tape_record_t &record, int32_t stride) {
+int32_t Writer::writeBatchRecord(const dxfg_v4_qtp_record_t &record, int32_t stride) {
     if (record.struct_size != stride) {
         return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The struct_size %d differs from the %d of the first record",
                     record.struct_size, stride);
@@ -1754,7 +2234,7 @@ int32_t Writer::writeBatchRecord(const dxfg_v4_tape_record_t &record, int32_t st
         if (isZero(0) && isZero(1)) {
             first = valueCount < virtualCount ? valueCount : virtualCount;
         } else {
-            static constexpr dxfg_v4_tape_value_t ZERO = {0, nullptr};
+            static constexpr dxfg_v4_qtp_value_t ZERO = {0, nullptr};
 
             for (int32_t i = valueCount; i < virtualCount; i++) {
                 setValue(i, ZERO);
@@ -1771,7 +2251,7 @@ int32_t Writer::writeBatchRecord(const dxfg_v4_tape_record_t &record, int32_t st
     return endRecord();
 }
 
-int32_t Writer::writeBatch(const dxfg_v4_tape_record_t *records, int32_t count, int32_t *errors,
+int32_t Writer::writeBatch(const dxfg_v4_qtp_record_t *records, int32_t count, int32_t *errors,
                            int32_t *failedCount) {
     int32_t result = checkCall("write a batch", false);
 
@@ -1813,14 +2293,14 @@ int32_t Writer::writeBatch(const dxfg_v4_tape_record_t *records, int32_t count, 
         if (state_ == State::FAILED) {
             // An error of the file or of the file thread: no record is written from here on.
             code = error_.code;
-        } else if (size == sizeof(dxfg_v4_tape_record_t)) {
-            code = writeBatchRecord(*reinterpret_cast<const dxfg_v4_tape_record_t *>(at), stride) ==
+        } else if (size == sizeof(dxfg_v4_qtp_record_t)) {
+            code = writeBatchRecord(*reinterpret_cast<const dxfg_v4_qtp_record_t *>(at), stride) ==
                            DXFG_EXECUTE_SUCCESSFULLY
                        ? DXFG_V4_TAPE_ERROR_NONE
                        : error_.code;
         } else {
             // Another size: the members that it covers, the rest 0; the bytes after the members must be 0.
-            dxfg_v4_tape_record_t record{};
+            dxfg_v4_qtp_record_t record{};
             bool tailZero = true;
 
             std::memcpy(&record, at, size < sizeof(record) ? size : sizeof(record));

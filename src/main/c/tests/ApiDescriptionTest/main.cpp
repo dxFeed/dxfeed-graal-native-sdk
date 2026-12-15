@@ -14,6 +14,7 @@
 #include <regex>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace dxfg {
@@ -264,6 +265,44 @@ TEST_CASE("The tape batch function, its structs, the field helpers and the tape 
     CHECK(entryOf("dxfg_v4_tape_writer_get_field_serial_type").find("\"tier\": \"experimental\"") !=
           std::string::npos);
     CHECK(entryOf("dxfg_v4_tape_writer_get_field_serial_type").find("\"since\": \"3.21.0\"") != std::string::npos);
+}
+
+TEST_CASE("The QTP writer is experimental since 3.21.0, and each tape function is deprecated in favour of its twin") {
+    const auto description = readDescription();
+
+    // The entry of a name: the text from the name to the next entry (the tier, the version and the deprecation are
+    // among its first fields).
+    const auto entryOf = [&description](const std::string &name) {
+        const auto start = description.find("\"name\": \"" + name + "\"");
+        REQUIRE(start != std::string::npos);
+
+        return description.substr(start, 400);
+    };
+
+    for (const char *name : {"dxfg_v4_qtp_writer_open", "dxfg_v4_qtp_writer_write_batch", "dxfg_v4_qtp_writer_set_bytes",
+                             "dxfg_v4_qtp_writer_get_part_count", "dxfg_v4_qtp_writer_get_part_status",
+                             "dxfg_v4_qtp_writer_get_part_error", "dxfg_v4_qtp_is_available", "dxfg_v4_qtp_find_record",
+                             "dxfg_v4_qtp_record_t", "dxfg_v4_qtp_part_status_t", "DXFG_V4_QTP_PART_LISTEN",
+                             "DXFG_V4_QTP_ERROR_INVALID_ARGUMENT"}) {
+        INFO(name);
+        CHECK(entryOf(name).find("\"tier\": \"experimental\"") != std::string::npos);
+        CHECK(entryOf(name).find("\"since\": \"3.21.0\"") != std::string::npos);
+    }
+
+    const std::vector<std::pair<std::string, std::string>> twins = {
+        {"dxfg_v4_tape_writer_open", "dxfg_v4_qtp_writer_open"},
+        {"dxfg_v4_tape_writer_write_batch", "dxfg_v4_qtp_writer_write_batch"},
+        {"dxfg_v4_tape_writer_set_bytes", "dxfg_v4_qtp_writer_set_bytes"},
+        {"dxfg_v4_tape_is_available", "dxfg_v4_qtp_is_available"},
+        {"dxfg_v4_tape_get_field_serial_type", "dxfg_v4_qtp_get_field_serial_type"}};
+
+    for (const auto &[tape, qtp] : twins) {
+        INFO(tape);
+        const auto entry = entryOf(tape);
+        CHECK(entry.find("\"tier\": \"experimental\"") != std::string::npos);
+        CHECK(entry.find("\"replacements\"") != std::string::npos);
+        CHECK(entry.find("\"" + qtp + "\"") != std::string::npos);
+    }
 }
 
 } // namespace test

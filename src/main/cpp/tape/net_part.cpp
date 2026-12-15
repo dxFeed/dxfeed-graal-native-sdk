@@ -68,6 +68,9 @@ std::size_t NetPart::writeFrame(const EncodedRecord &record, unsigned char *out)
     p = putValue(p, record.cipher);
     p = putValue(p, static_cast<std::uint32_t>(record.symbolSize));
     p = putValue(p, static_cast<std::uint32_t>(record.fieldsSize));
+    // The other form of the fields: 0xFFFFFFFF for none (an empty form is valid).
+    p = putValue(p, record.removedFields != nullptr ? static_cast<std::uint32_t>(record.removedFieldsSize)
+                                                    : NO_REMOVED_FIELDS);
 
     if (record.symbolSize > 0) {
         std::memcpy(p, record.symbol, record.symbolSize);
@@ -77,6 +80,11 @@ std::size_t NetPart::writeFrame(const EncodedRecord &record, unsigned char *out)
     if (record.fieldsSize > 0) {
         std::memcpy(p, record.fields, record.fieldsSize);
         p += record.fieldsSize;
+    }
+
+    if (record.removedFields != nullptr && record.removedFieldsSize > 0) {
+        std::memcpy(p, record.removedFields, record.removedFieldsSize);
+        p += record.removedFieldsSize;
     }
 
     return static_cast<std::size_t>(p - out);
@@ -90,14 +98,17 @@ bool NetPart::readFrame(const unsigned char *frame, std::size_t size, EncodedRec
     const unsigned char *p = frame;
     std::uint32_t symbolSize = 0;
     std::uint32_t fieldsSize = 0;
+    std::uint32_t removedSize = 0;
     p = getValue(p, record.record);
     p = getValue(p, record.eventFlags);
     p = getValue(p, record.eventTimeSequence);
     p = getValue(p, record.cipher);
     p = getValue(p, symbolSize);
     p = getValue(p, fieldsSize);
+    p = getValue(p, removedSize);
+    const bool removed = removedSize != NO_REMOVED_FIELDS;
 
-    if (size - FRAME_HEADER_SIZE != std::size_t{symbolSize} + fieldsSize) {
+    if (size - FRAME_HEADER_SIZE != std::size_t{symbolSize} + fieldsSize + (removed ? removedSize : 0)) {
         return false;
     }
 
@@ -105,6 +116,8 @@ bool NetPart::readFrame(const unsigned char *frame, std::size_t size, EncodedRec
     record.symbolSize = symbolSize;
     record.fields = p + symbolSize;
     record.fieldsSize = fieldsSize;
+    record.removedFields = removed ? p + symbolSize + fieldsSize : nullptr;
+    record.removedFieldsSize = removed ? removedSize : 0;
     return true;
 }
 
@@ -202,6 +215,10 @@ bool NetPart::open(const NetPartConfig &config, Error &error) {
 }
 
 void NetPart::close() {}
+
+void NetPart::close(std::int64_t lingerDeadline) {
+    (void)lingerDeadline;
+}
 
 #else
 
@@ -370,6 +387,12 @@ std::size_t NetPart::discardRing() {
 }
 
 void NetPart::close() {
+    if (opened_) {
+        close(monotonicMillis() + config_.timing.lingerMillis);
+    }
+}
+
+void NetPart::close(std::int64_t lingerDeadline) {
     if (!opened_) {
         return;
     }
@@ -379,7 +402,7 @@ void NetPart::close() {
     if (state() == NetPartState::STREAMING) {
         // The linger: the sender sends what the ring holds, and says when it is empty or the connection has ended. A
         // connection whose peer does not read keeps the sender in its write, and the time ends it.
-        const std::int64_t deadline = monotonicMillis() + config_.timing.lingerMillis;
+        const std::int64_t deadline = lingerDeadline;
         Lock lock(mutex_);
         closing_ = true;
         condition_.notifyAll();

@@ -23,6 +23,7 @@
 #include <functional>
 #include <map>
 #include <mutex>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <vector>
@@ -255,10 +256,23 @@ NetPartTiming testTiming() {
 
 const char *const SYMBOLS[] = {"AAPL", "MSFT", "IBM", "GOOG", "TSLA"};
 
+// What the part says of itself, for the message of a failure: its state, its counters and its last error.
+std::string describe(const NetPart &part) {
+    const NetPartCounters counters = part.counters();
+    Error error;
+    const bool failed = part.lastError(error);
+    std::ostringstream out;
+    out << "state " << static_cast<int>(part.state()) << ", sent " << counters.sent << ", dropped without a connection "
+        << counters.droppedNoConnection << ", dropped by pressure " << counters.droppedPressure << ", filtered "
+        << counters.filtered << ", reconnects " << counters.reconnects << ", last error "
+        << (failed ? error.message : "none");
+    return out.str();
+}
+
 // Writes the Quotes of all five symbols again and again until the feed has the symbols it subscribed to (the part
 // takes a handshake and the feed a subscription before anything passes), then writes a last round of known values.
 void publishUntilDelivered(NetPart &part, Feed &feed, const std::vector<int> &subscribed, int &sequence) {
-    REQUIRE(waitUntil([&] {
+    const bool delivered = waitUntil([&] {
         sequence++;
 
         for (int i = 0; i < 5; i++) {
@@ -273,7 +287,11 @@ void publishUntilDelivered(NetPart &part, Feed &feed, const std::vector<int> &su
         }
 
         return all;
-    }));
+    });
+
+    if (!delivered) {
+        FAIL("The feed got no Quotes of its symbols; the part: " << describe(part));
+    }
 }
 
 } // namespace

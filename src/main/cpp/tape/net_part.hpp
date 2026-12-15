@@ -162,6 +162,15 @@ class NetPart {
     /// without open().
     void close();
 
+    /// close() with the end of the linger given as a time of monotonicMillis(), so that the parts of a writer linger
+    /// together: their senders keep sending while close() waits for one of them.
+    void close(std::int64_t lingerDeadline);
+
+    /// The longest linger of close() (NetPartTiming::lingerMillis).
+    std::int64_t lingerMillis() const {
+        return config_.timing.lingerMillis;
+    }
+
     NetPartState state() const;
 
     /// Reads the counters one by one: each is exact, the set is not a snapshot of one instant.
@@ -181,11 +190,14 @@ class NetPart {
 
     /// The size of the frame that push() writes into the ring for a record, and its decoder (the sender's side); the
     /// tests pin the format with them. The frame: record (int32), eventFlags (int32), eventTimeSequence (int64),
-    /// cipher (int32), symbolSize (uint32), fieldsSize (uint32), then the symbol bytes and the field bytes, in the byte
-    /// order of the machine.
-    static constexpr std::size_t FRAME_HEADER_SIZE = 28;
+    /// cipher (int32), symbolSize (uint32), fieldsSize (uint32), removedFieldsSize (uint32, NO_REMOVED_FIELDS when the
+    /// record has one form of its fields), then the symbol bytes, the field bytes and the removed form of the fields,
+    /// in the byte order of the machine.
+    static constexpr std::size_t FRAME_HEADER_SIZE = 32;
+    static constexpr std::uint32_t NO_REMOVED_FIELDS = 0xFFFFFFFFu;
     static std::size_t frameSize(const EncodedRecord &record) {
-        return FRAME_HEADER_SIZE + record.symbolSize + record.fieldsSize;
+        return FRAME_HEADER_SIZE + record.symbolSize + record.fieldsSize +
+               (record.removedFields != nullptr ? record.removedFieldsSize : 0);
     }
 
     /// Writes the frame of a record at `out`, which has room for frameSize() bytes; returns the size.

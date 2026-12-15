@@ -41,7 +41,8 @@ import java.util.stream.Stream;
  *   {@code -arch} of the image first), except for the link of the image, where it adds the writer functions to the
  *   export list of native-image and the archive to the link. So the exports keep their form (on Linux one anonymous
  *   version script, no symbol versions);</li>
- *   <li>{@code exports.txt}: the writer functions, one per line (the ones of src/main/c/api/dxfg_v4_tape.h).</li>
+ *   <li>{@code exports.txt}: the writer functions, one per line (the ones of src/main/c/api/dxfg_v4_qtp_writer.h and
+ *   of the deprecated src/main/c/api/dxfg_v4_tape.h).</li>
  * </ul>
  *
  * <p>{@code check} fails the build unless the library exports every writer function and every function of the header
@@ -67,7 +68,7 @@ import java.util.stream.Stream;
  */
 public final class BuildTapeWriter {
 
-    private static final Pattern DECLARATION = Pattern.compile("\\b(dxfg_v4_tape_\\w+)\\s*\\(");
+    private static final Pattern DECLARATION = Pattern.compile("\\b(dxfg_v4_(?:qtp|tape)_\\w+)\\s*\\(");
     private static final Pattern FUNCTION = Pattern.compile("\\b(dxfg_\\w+)\\s*\\(");
     private static final Pattern COMMENTS = Pattern.compile("/\\*.*?\\*/|//[^\\n]*", Pattern.DOTALL);
     // The deflate side of zlib (src/main/cpp/tape/zlib), which compresses the .gz and .zip tapes.
@@ -178,7 +179,8 @@ public final class BuildTapeWriter {
         final List<Path> zlibSources = ZLIB_SOURCES.stream().map(sourceDirectory.resolve("zlib")::resolve).toList();
         Files.createDirectories(output);
 
-        final Set<String> exports = exports(apiDirectory.resolve("dxfg_v4_tape.h"));
+        final Set<String> exports = exports(apiDirectory.resolve("dxfg_v4_qtp_writer.h"));
+        exports.addAll(exports(apiDirectory.resolve("dxfg_v4_tape.h")));
         Files.writeString(output.resolve("exports.txt"), String.join("\n", exports) + "\n", StandardCharsets.UTF_8);
         final List<String> extra = new ArrayList<>();
 
@@ -453,7 +455,7 @@ public final class BuildTapeWriter {
         }
 
         if (names.isEmpty()) {
-            fail("no dxfg_v4_tape_ function is declared in " + header);
+            fail("no writer function is declared in " + header);
         }
 
         return names;
@@ -631,13 +633,13 @@ public final class BuildTapeWriter {
     private static void checkDefined(final Set<String> exports, final Set<String> defined, final String what) {
         for (final String name : exports) {
             if (!defined.contains(name)) {
-                fail(name + " is declared in dxfg_v4_tape.h, but the writer (" + what + ") does not define it");
+                fail(name + " is declared in the writer headers, but the writer (" + what + ") does not define it");
             }
         }
 
         for (final String name : defined) {
             if (name.startsWith("dxfg_") && !name.startsWith("dxfg_z_") && !exports.contains(name)) {
-                fail("the writer (" + what + ") defines " + name + ", which dxfg_v4_tape.h does not declare");
+                fail("the writer (" + what + ") defines " + name + ", which the writer headers do not declare");
             }
         }
     }

@@ -124,6 +124,16 @@ bool BinaryEncoder::grow(std::size_t capacity) {
 }
 
 bool BinaryEncoder::writeRecord(const EncodedRecord &input) {
+    if (input.removedFields != nullptr && (recordFlags(input.eventFlags) & qd::REMOVE_EVENT) != 0) {
+        // BinaryRecordDesc.writeFields with REMOVE_EVENT: the form that keeps only the leading fields and the time.
+        EncodedRecord removed = input;
+        removed.fields = input.removedFields;
+        removed.fieldsSize = input.removedFieldsSize;
+        removed.removedFields = nullptr;
+        removed.removedFieldsSize = 0;
+        return writeRecord(removed);
+    }
+
     const std::int32_t cipher = input.cipher;
     // All the memory first, so that a failure changes nothing: the record goes into the current message or into a
     // new one, after a description of the record in a message of its own.
