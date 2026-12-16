@@ -18,7 +18,9 @@
 #    the counts of TapeBench, and one warning that names Message and Configuration (a text tape takes no serialized
 #    object). The pattern `*` into a binary tape leaves out no record.
 # 3. `record` and `dump -t ...[saveAs=raw_data]` of the same input and options give the same record lines; a binary
-#    tape of `record` read back by `dump` gives them too.
+#    tape of `record` read back by `dump` gives them too. So do they with the scheme properties -Ddxscheme.bat=millis
+#    and -Ddxscheme.price=int (`record` opens the writer with the scheme of the endpoint), whose lines differ from
+#    those without.
 # 4. `record` of a larger input with a small agent buffer (the system property
 #    com.devexperts.qd.impl.matrix.Agent.MaxBufferSize) and a tape slowed down after each batch (the test property
 #    batchDelayMicros): all its records.
@@ -212,6 +214,25 @@ record_lines("${WORK}/readback.txt" readback_text)
 if (NOT readback_text STREQUAL dump_text)
     message(FATAL_ERROR "the binary tape of record has other records than dump")
 endif ()
+
+# Another scheme of the endpoint: the times of quotes in milliseconds, the prices as ints.
+foreach (property IN ITEMS dxscheme.bat=millis dxscheme.price=int)
+    string(REGEX REPLACE "[^a-z]+" "-" suffix "${property}")
+    run_qds(-D${property} record "${input}" "*" all -t "record-${suffix}.txt[${text_options}]")
+    expect_code(0 "record with -D${property}")
+    run_qds(-D${property} dump "${input}" -t "dump-${suffix}.txt[${text_options},saveAs=raw_data]")
+    expect_code(0 "dump with -D${property}")
+    record_lines("${WORK}/record-${suffix}.txt" record_scheme_text)
+    record_lines("${WORK}/dump-${suffix}.txt" dump_scheme_text)
+
+    if (NOT record_scheme_text STREQUAL dump_scheme_text)
+        message(FATAL_ERROR "record and dump with -D${property} wrote different lines")
+    endif ()
+
+    if (record_scheme_text STREQUAL dump_text)
+        message(FATAL_ERROR "record with -D${property} wrote the lines of the default scheme: the case is not red")
+    endif ()
+endforeach ()
 
 # The large input of the cases 4 and 5: the same input and the same small agent buffer for record and connect.
 make_input(large 300000)

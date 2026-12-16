@@ -19,6 +19,8 @@ import com.devexperts.qd.DataScheme;
 import com.devexperts.qd.QDFactory;
 import com.devexperts.qd.SerialFieldType;
 import com.devexperts.qd.tools.Tools;
+import com.dxfeed.api.DXEndpoint;
+import com.dxfeed.api.impl.DXEndpointImpl;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -26,26 +28,34 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import org.junit.Test;
 
 /**
- * The map of the QD records to the tables of the tape writer, against tables made from the default scheme as the
- * build makes them (src/build/GenerateTapeScheme.java): the order and kinds of the fields, and the errors of a scheme
- * that differs and of a record that the writer does not have.
+ * The choice of the records of a tape and their map to the tables of an opened tape writer, against tables made from
+ * a scheme as the writer lists a scheme built from it (without the VOID fields): the order and kinds of the fields,
+ * the errors of tables that differ, and the records that the writer does not take.
  */
 public class TapeRecordMapTest {
 
     private static final DataScheme SCHEME = QDFactory.getDefaultScheme();
 
-    /** The tables of the writer as GenerateTapeScheme makes them, with optional changes. */
+    /** The writer takes every record. */
+    private static final Function<DataRecord, String> ALL = record -> null;
+
+    /** The tables of a writer opened with a scheme built from a DataScheme, with optional changes. */
     private static final class FakeScheme implements TapeRecordMap.TapeScheme {
         final List<String> recordNames = new ArrayList<>();
         final List<List<String>> names = new ArrayList<>();
         final List<List<Integer>> types = new ArrayList<>();
 
         FakeScheme() {
-            for (int r = 0; r < SCHEME.getRecordCount(); r++) {
-                final DataRecord record = SCHEME.getRecord(r);
+            this(SCHEME);
+        }
+
+        FakeScheme(final DataScheme scheme) {
+            for (int r = 0; r < scheme.getRecordCount(); r++) {
+                final DataRecord record = scheme.getRecord(r);
                 final List<String> fieldNames = new ArrayList<>();
                 final List<Integer> fieldTypes = new ArrayList<>();
 
@@ -73,14 +83,6 @@ public class TapeRecordMapTest {
             return recordNames.indexOf(record);
         }
 
-        /** Takes a record out of the tables, as a writer of another scheme would not have it. */
-        FakeScheme without(final String record) {
-            final int index = index(record);
-            recordNames.remove(index);
-            names.remove(index);
-            types.remove(index);
-            return this;
-        }
 
         @Override
         public int findRecord(final String name) {
@@ -202,25 +204,89 @@ public class TapeRecordMapTest {
     }
 
     @Test
-    public void explicitRecordThatTheWriterDoesNotHaveFails() {
-        final FakeScheme tables = new FakeScheme().without("Trade");
-        final DataRecord[] records = Tools.parseRecords("Quote,Trade", SCHEME);
+    public void recordWithAVoidFirstTimeFieldMapsFromTheSecondIntField() {
+        // SchemeBuilder of dxFeed: a record whose time is its second time field only has a VOID first one.
+        DataRecord found = null;
 
+        for (int r = 0; r < SCHEME.getRecordCount() && found == null; r++) {
+            final DataRecord record = SCHEME.getRecord(r);
+
+            if (record.getIntFieldCount() > 1
+                    && record.getIntField(0).getSerialType().getId() == SerialFieldType.VOID.getId())
+            {
+                found = record;
+            }
+        }
+
+        assertTrue("the default scheme has a record with a VOID first int field", found != null);
+        final FakeScheme tables = new FakeScheme();
+        final TapeRecordMap map = TapeRecordMap.map(found, tables.index(found.getName()), tables);
+
+        assertEquals(1, map.indexes[0]);
+        assertEquals(found.getIntField(1).getPropertyName(), map.names[0]);
+    }
+
+    @Test
+    public void schemeWithOtherPropertiesMapsAgainstAWriterOfItsOwnScheme() throws InterruptedException {
+        // The scheme of an endpoint with these properties, as Qds record gets it with -Ddxscheme.bat=millis.
+        final DXEndpoint endpoint = DXEndpoint.newBuilder().withRole(DXEndpoint.Role.LOCAL_HUB)
+                .withProperty("dxscheme.bat", "millis").withProperty("dxscheme.price", "int").build();
+        final DataScheme other = ((DXEndpointImpl) endpoint).getQDEndpoint().getScheme();
+        endpoint.closeAndAwaitTermination();
+        final FakeScheme tables = new FakeScheme(other);
+        final DataRecord quote = other.findRecordByName("Quote");
+        final TapeRecordMap map = TapeRecordMap.map(quote, tables.index("Quote"), tables);
+        final int bidTime = List.of(map.names).indexOf("BidTime");
+        final int bidPrice = List.of(map.names).indexOf("BidPrice");
+
+        assertEquals(TapeRecordMap.LONG, map.kinds[bidTime]);
+        assertEquals(TapeRecordMap.INT, map.kinds[bidPrice]);
+
+        for (int r = 0; r < other.getRecordCount(); r++) {
+            TapeRecordMap.map(other.getRecord(r), r, tables);
+        }
+
+        // The tables of the default scheme, which the writer had before, differ from this scheme.
         try {
-            TapeRecordMap.select(records, Set.of("Quote", "Trade"), tables, false);
-            fail("Trade is named explicitly");
+            TapeRecordMap.map(quote, tables.index("Quote"), new FakeScheme());
+            fail("the default tables differ");
         } catch (final IllegalArgumentException e) {
-            assertTrue(e.getMessage(), e.getMessage().contains("does not support the record Trade (it is not"));
+            assertTrue(e.getMessage(), e.getMessage().contains("the record Quote has the field"));
         }
     }
 
     @Test
+    public void explicitRecordThatTheWriterDoesNotTakeFails() {
+        final DataRecord[] records = Tools.parseRecords("Quote,Trade", SCHEME);
+
+        try {
+            TapeRecordMap.select(records, Set.of("Quote", "Trade"),
+                    record -> record.getName().equals("Trade") ? "the serial type 1 of the field Trade.X" : null,
+                    false);
+            fail("Trade is named explicitly");
+        } catch (final IllegalArgumentException e) {
+            assertTrue(e.getMessage(),
+                    e.getMessage().contains("does not support the record Trade: the serial type 1 of the field"));
+        }
+    }
+
+    @Test
+    public void patternLeavesOutARecordThatTheWriterDoesNotTake() {
+        final DataRecord[] records = Tools.parseRecords("Quote,Trade*", SCHEME);
+        final TapeRecordMap.Selection selection = TapeRecordMap.select(records, Set.of("Quote"),
+                record -> record.getName().equals("Trade") ? "not taken" : null, false);
+
+        assertEquals(List.of("Trade"), selection.leftOut);
+        assertEquals(records.length - 1, selection.records.size());
+        assertFalse(selection.records.contains(SCHEME.findRecordByName("Trade")));
+    }
+
+    @Test
     public void explicitObjectRecordOfATextTapeFails() {
-        final FakeScheme tables = new FakeScheme();
         final DataRecord[] records = Tools.parseRecords("Quote,Message", SCHEME);
 
         try {
-            TapeRecordMap.select(records, Set.of("Quote", "Message"), tables, true);
+            TapeRecordMap.select(records, Set.of("Quote", "Message"), ALL, true);
             fail("Message is named explicitly");
         } catch (final IllegalArgumentException e) {
             assertTrue(e.getMessage(), e.getMessage().contains("does not support the record Message in a text tape"));
@@ -229,47 +295,42 @@ public class TapeRecordMapTest {
 
     @Test
     public void explicitObjectRecordOfABinaryTapeIsWritten() {
-        final FakeScheme tables = new FakeScheme();
         final DataRecord[] records = Tools.parseRecords("Quote,Message", SCHEME);
-        final TapeRecordMap.Selection selection =
-                TapeRecordMap.select(records, Set.of("Quote", "Message"), tables, false);
+        final TapeRecordMap.Selection selection = TapeRecordMap.select(records, Set.of("Quote", "Message"), ALL, false);
 
-        assertEquals(2, selection.maps.size());
+        assertEquals(2, selection.records.size());
         assertTrue(selection.leftOut.isEmpty());
     }
 
     @Test
     public void patternOfATextTapeLeavesOutTheObjectRecords() {
-        final FakeScheme tables = new FakeScheme();
         final DataRecord[] records = Tools.parseRecords("*", SCHEME);
-        final TapeRecordMap.Selection selection = TapeRecordMap.select(records, Set.of("*"), tables, true);
+        final TapeRecordMap.Selection selection = TapeRecordMap.select(records, Set.of("*"), ALL, true);
         final Map<String, Boolean> kept = new HashMap<>();
 
-        selection.maps.forEach(map -> kept.put(map.record.getName(), true));
+        selection.records.forEach(record -> kept.put(record.getName(), true));
 
         assertEquals(List.of("Message", "Configuration"), selection.leftOut);
         assertFalse(kept.containsKey("Message"));
         assertTrue(kept.containsKey("Quote"));
-        assertEquals(records.length, selection.maps.size() + selection.leftOut.size());
+        assertEquals(records.length, selection.records.size() + selection.leftOut.size());
     }
 
     @Test
     public void patternOfABinaryTapeTakesEveryRecord() {
-        final FakeScheme tables = new FakeScheme();
         final DataRecord[] records = Tools.parseRecords("*", SCHEME);
-        final TapeRecordMap.Selection selection = TapeRecordMap.select(records, Set.of("*"), tables, false);
+        final TapeRecordMap.Selection selection = TapeRecordMap.select(records, Set.of("*"), ALL, false);
 
         assertTrue(selection.leftOut.toString(), selection.leftOut.isEmpty());
-        assertEquals(records.length, selection.maps.size());
+        assertEquals(records.length, selection.records.size());
     }
 
     @Test
     public void onlyUnsupportedRecordsFail() {
-        final FakeScheme tables = new FakeScheme();
         final DataRecord[] records = Tools.parseRecords("Message", SCHEME);
 
         try {
-            TapeRecordMap.select(records, Collections.emptySet(), tables, true);
+            TapeRecordMap.select(records, Collections.emptySet(), ALL, true);
             fail("no record to write");
         } catch (final IllegalArgumentException e) {
             assertTrue(e.getMessage(), e.getMessage().contains("No record to write"));

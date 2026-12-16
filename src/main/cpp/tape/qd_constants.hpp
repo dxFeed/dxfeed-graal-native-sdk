@@ -12,6 +12,7 @@
 namespace dxfg::tape::qd {
 
 /// The identifiers of the serial types of QD (SerialFieldType.getId()).
+constexpr std::int32_t VOID = 0x00;
 constexpr std::int32_t UTF_CHAR = 0x02;
 constexpr std::int32_t COMPACT_INT = 0x08;
 constexpr std::int32_t UTF_CHAR_ARRAY = 0x0A;

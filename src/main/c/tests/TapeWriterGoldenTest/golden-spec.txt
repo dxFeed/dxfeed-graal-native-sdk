@@ -1,7 +1,7 @@
 # The spec of the golden tapes of the tape writer (src/main/cpp/tape). src/build/GenerateTapeGolden.java writes each
 # tape with QD's own tape writer (FileWriterImpl) into the directory target/tape-writer/golden/<name> during the Maven
-# build; TapeWriterGoldenTest writes the same tape through the dxfg_v4_tape_ functions of the SDK, compares the files
-# (their names and bytes; a compressed file by its container and its decompressed bytes, since the deflate stream
+# build; TapeWriterGoldenTest writes the same tape through the dxfg_v4_qtp_writer_ functions of the SDK, compares the
+# files (their names and bytes; a compressed file by its container and its decompressed bytes, since the deflate stream
 # depends on when QD flushes it) and reads its tape back through the feed of the SDK. A change here regenerates the
 # golden tapes with the next Maven build.
 # A text tape (format=text) has its times in the local time zone: the generator runs in GMT-03:30 and the test with
@@ -17,14 +17,14 @@
 #       event (0 for none). A <value> is an int or a long (decimal or 0x hex), N (null) or S<text> (a string; on a
 #       UTF_CHAR or SHORT_STRING field the C API takes it as a string too) or D<double> (a WIDE_DECIMAL or DECIMAL field
 #       from a double: QD composes it with WideDecimal.composeWide or Decimal.compose, the C API takes it by
-#       dxfg_v4_tape_writer_set_double()) or X<hex> (a SERIAL_OBJECT field from the bytes of a serialized object, as
+#       dxfg_v4_qtp_writer_set_double()) or X<hex> (a SERIAL_OBJECT field from the bytes of a serialized object, as
 #       Marshalled.getBytes() of QD gives them, two hex digits a byte, X alone for the empty array; the C API takes
-#       them by dxfg_v4_tape_writer_set_bytes(); N is the null object). EventTime and EventSequence set the time
+#       them by dxfg_v4_qtp_writer_set_bytes(); N is the null object). EventTime and EventSequence set the time
 #       of the event with time=field. Symbols and texts escape a byte as %XX (UTF-8), a space as %20.
 #   repeat <count> R ...
 #       the record <count> times; "{i}" in its tokens is the number of the repetition from 0.
 #   B
-#       the end of a batch (one visitData of QD; dxfg_v4_tape_writer_end_batch()). Each block ends with one.
+#       the end of a batch (one visitData of QD; dxfg_v4_qtp_writer_end_batch()). Each block ends with one.
 #   records <variant> <flags> <timeMillis>
 #       one record of each record of the scheme without a SERIAL_OBJECT field (Message and Configuration have their
 #       own block), with edge values of the serial types picked by the variant (the EdgeValues of the generator).
@@ -37,7 +37,12 @@
 #
 # The option dxscheme.bat=millis (or seconds) is a property of the scheme in QD: the generator writes the tape with the
 # scheme of that property instead of putting it into the address. The values follow the serial types of that scheme
-# (dxfg_v4_tape_writer_get_field_serial_type()): the times of quotes are in milliseconds with it.
+# (dxfg_v4_qtp_writer_get_field_serial_type()): the times of quotes are in milliseconds with it.
+# The other dxscheme.<property>=<value> options (with dxscheme.bat or not) and scheme=<file> (a scheme of XML in the
+# file next to this one, which the XML scheme loader of QD loads) give the tape a scheme of its own: the generator
+# writes the tape with that scheme of QD and writes the scheme into <name>.scheme.txt of the output directory, from
+# which the test builds the scheme of the writer (dxfg_v4_qtp_scheme_ functions) and opens the writer with it, the
+# address without these options. The records and fields of the lines are those of that scheme.
 
 # The symbol forms, the fields of each kind, the event flags and a message split at 8000 bytes, in each time mode
 # and without the event flags (opt empty); compressed by the extension of the file in any case (the zip entry loses
@@ -346,4 +351,39 @@ R Configuration IBM 0 1796040000124 Version=3 Configuration=XACED00057400026869
 R Configuration IBM 0 1796040000124 Configuration=XACED0005740002686A Version=4
 R Configuration IBM 4 1796040000125 Version=-1
 R Quote IBM 0 1796040000125 BidPrice=5
+B
+
+# Schemes of their own, built at run time (dxfg_v4_qtp_writer_open_with_scheme()): dxFeed schemes with other
+# properties (int prices, DECIMAL instead of WIDE_DECIMAL, the full order book records, TimeNanoPart in every event,
+# the regional records of two exchanges, int prices with the times of quotes in milliseconds) and a scheme of XML
+# (golden-scheme.xml), whose Tick has the time in its first two int fields, Bar the second time field only and Level
+# none. Each record of the scheme in the edge values, in binary, time=field and text. Profile.Shares of a DECIMAL
+# type goes into a binary tape divided by 1000 (in order and after a later field) and into a text tape as it is;
+# REMOVE_EVENT records keep their time.
+tape scheme-price-int:dxscheme.price=int scheme-price-int-field:time=field,dxscheme.price=int scheme-price-int-text:format=text,dxscheme.price=int scheme-wide-false:dxscheme.wide=false scheme-wide-false-text:format=text,dxscheme.wide=false scheme-fob:dxscheme.fob=true scheme-nano:dxscheme.enabled.TimeNanoPart=* scheme-exchanges:dxscheme.exchanges=AB scheme-price-int-bat:dxscheme.price=int,dxscheme.bat=millis
+R Quote AAPL 0 1796040000123 BidTime=1796040000 BidPrice=15025 AskPrice=15030 BidSize=100
+R Profile IBM 0 1796040000124 Shares=D1234567
+R Profile IBM 0 1796040000124 Shares=D-1500.5
+R Profile IBM 0 1796040000124 Shares=DNaN
+R Profile IBM 0 1796040000124 Shares=16
+R Profile IBM 0 1796040000124 Shares=-16
+R Profile IBM 0 1796040000124 Flags=1 Shares=D2500
+R TimeAndSale AAPL 2 1796040000127 Price=15025
+B
+records 0 0 1796040001000
+B
+records 1 0x45 1796040001001
+B
+tape scheme-test:scheme=golden-scheme.xml scheme-test-field:scheme=golden-scheme.xml,time=field scheme-test-none:scheme=golden-scheme.xml,time=none scheme-test-text:scheme=golden-scheme.xml,format=text scheme-test-gz:scheme=golden-scheme.xml file=scheme-test-gz.qds.gz
+R Tick AAPL 0 1796040000123 Time=1796040000 Sequence=5 Price=D150.25 Size=100 Note=Sa%20note
+R Level IBM 0 1796040000124 Venue=SXNAS Bid=D1.5 Day=20400 Volume=12345678901 Side=SB
+R Tick AAPL 4 1796040000125 Note=N
+R Bar MSFT 0 1796040000125 Sequence=7 Close=D99.5
+R Level IBM 0 1796040000126 Stamp=1796040000126
+R Tick AAPL 2 1796040000127 Time=1796040001 Sequence=6
+R Bar MSFT 2 1796040000127 Sequence=8
+B
+records 0 0 1796040001000
+B
+records 1 0x45 1796040001001
 B

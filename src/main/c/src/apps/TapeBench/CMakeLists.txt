@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 
 #
-# The benchmark of the tape writer of the C API (dxfg_v4_tape_): the executable TapeBench
+# The benchmark of the tape writer of the C API (dxfg_v4_qtp_): the executable TapeBench
 #
 # The tool is not installed: no install() rule, so neither the SDK archive nor the cpack zip contains it.
 #

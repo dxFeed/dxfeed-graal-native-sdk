@@ -187,6 +187,15 @@ bool applyOption(Span item, Options &options, unsigned &seen, Error &error, bool
     const Span value{key.begin + key.size + 1, item.size - key.size - 1};
     unsigned bit;
 
+    // The other dxscheme. properties of QD change the records or their types: a scheme built at run time has them.
+    if (!key.is("dxscheme.bat") && key.size > 9 && std::memcmp(key.begin, "dxscheme.", 9) == 0) {
+        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+                  "The option \"%.*s\" is a property of the scheme, not of the address: build the scheme with it "
+                  "(dxfg_v4_qtp_scheme_new) and open the writer with dxfg_v4_qtp_writer_open_with_scheme",
+                  static_cast<int>(key.size), key.begin);
+        return false;
+    }
+
     if (network && !key.is("dxscheme.bat")) {
         if (!key.is("bufferSize")) {
             error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
@@ -706,8 +715,8 @@ bool sinkConfigOf(const char *path, Options &options, TapeTime time, const Write
 
 // Opens a binary tape: its encoder and its sink. The options must live as long as the encoder (it keeps opt).
 bool openBinaryTape(const char *path, Options &options, TapeTime time, const scheme::Record *records,
-                    const WriterConfig &config, std::int64_t (*clock)(), FileSink &sink, BinaryEncoder &encoder,
-                    Error &error) {
+                    std::int32_t recordCount, const WriterConfig &config, std::int64_t (*clock)(), FileSink &sink,
+                    BinaryEncoder &encoder, Error &error) {
     SinkConfig sinkConfig;
     FreeOnExit tmpDir{nullptr};
     FreeOnExit timePath{nullptr};
@@ -722,6 +731,7 @@ bool openBinaryTape(const char *path, Options &options, TapeTime time, const sch
     encoderConfig.opt = options.optGiven ? options.opt : "hs";
     encoderConfig.saveAs = options.saveAs;
     encoderConfig.records = records;
+    encoderConfig.recordCount = recordCount;
     encoderConfig.output = Output{&sink, &writeToSink};
     encoderConfig.clock = clock;
     encoderConfig.timeMarks = sink.timeMarks();
@@ -743,8 +753,8 @@ bool openBinaryTape(const char *path, Options &options, TapeTime time, const sch
 // Opens a text tape: its encoder and its sink, whose file thread formats the frames of the records with the encoder (it
 // owns the encoder once the sink is open). The options must live as long as the encoder (it keeps opt).
 bool openTextTape(const char *path, Options &options, TapeTime time, const scheme::Record *records,
-                  const WriterConfig &config, std::int64_t (*clock)(), FileSink &sink, TextEncoder &encoder,
-                  Error &error) {
+                  std::int32_t recordCount, const WriterConfig &config, std::int64_t (*clock)(), FileSink &sink,
+                  TextEncoder &encoder, Error &error) {
     SinkConfig sinkConfig;
     FreeOnExit tmpDir{nullptr};
     FreeOnExit timePath{nullptr};
@@ -759,6 +769,7 @@ bool openTextTape(const char *path, Options &options, TapeTime time, const schem
     encoderConfig.opt = options.optGiven ? options.opt : "hs";
     encoderConfig.saveAs = options.saveAs;
     encoderConfig.records = records;
+    encoderConfig.recordCount = recordCount;
     encoderConfig.output = sink.formattedOutput();
     encoderConfig.reallocate = config.reallocate;
     encoderConfig.timeMarks = sink.formattedTimeMarks();
@@ -811,7 +822,7 @@ struct TapePart {
     TextEncoder textEncoder;
 };
 
-Writer *Writer::open(const char *address, Error &error, const WriterConfig *config) {
+Writer *Writer::open(const char *address, Error &error, const WriterConfig *config, const SchemeBuilder *scheme) {
     RawArray<AddressPart> list;
 
     if (!splitAddress(address, list, error)) {
@@ -828,7 +839,13 @@ Writer *Writer::open(const char *address, Error &error, const WriterConfig *conf
     const WriterConfig defaults;
     auto *writer = new (memory, InPlace{}) Writer();
 
-    if (!writer->openParts(list, config != nullptr ? *config : defaults, error)) {
+    // The writer keeps its own copy of a scheme built at run time: the scheme may change or go after the open.
+    if (scheme != nullptr && !scheme->freeze(writer->ownedScheme_, error)) {
+        release(writer);
+        return nullptr;
+    }
+
+    if (!writer->openParts(list, config != nullptr ? *config : defaults, scheme != nullptr, error)) {
         writer->abandonOpen();
         release(writer);
         return nullptr;
@@ -837,7 +854,8 @@ Writer *Writer::open(const char *address, Error &error, const WriterConfig *conf
     return writer;
 }
 
-bool Writer::openParts(const RawArray<AddressPart> &list, const WriterConfig &config, Error &error) {
+bool Writer::openParts(const RawArray<AddressPart> &list, const WriterConfig &config, bool runtimeScheme,
+                       Error &error) {
     // All the parts are parsed and checked before any of them opens a file or a port.
     const std::size_t count = list.size();
     ParsedParts parsed;
@@ -895,6 +913,15 @@ bool Writer::openParts(const RawArray<AddressPart> &list, const WriterConfig &co
         }
 
         if (part.options.bidAskTimeGiven) {
+            if (runtimeScheme) {
+                // The scheme of the caller has its own types; dxscheme.bat picks a variant of the default one.
+                error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+                          "The option dxscheme.bat selects a variant of the default scheme: a writer opened with a "
+                          "scheme writes the serial types of that scheme: %s",
+                          part.text);
+                return false;
+            }
+
             if (bidAskTimeGiven != nullptr && bidAskTimeGiven->options.bidAskTime != part.options.bidAskTime) {
                 error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
                           "The parts of the address give different dxscheme.bat: %s and %s", bidAskTimeGiven->text,
@@ -914,8 +941,16 @@ bool Writer::openParts(const RawArray<AddressPart> &list, const WriterConfig &co
         parsed.parts[i].options.bidAskTime = bidAskTime;
     }
 
+    // The scheme of the writer: the one built at run time (frozen by open()), else the default one.
+    if (runtimeScheme) {
+        scheme_ = ownedScheme_.records;
+        schemeCount_ = ownedScheme_.recordCount;
+    } else {
+        scheme_ = scheme::recordsOf(bidAskTime);
+        schemeCount_ = scheme::RECORD_COUNT;
+    }
+
     // The network parts open first: a port in use fails the open before any tape creates its file.
-    scheme_ = scheme::recordsOf(bidAskTime);
     bool anyNet = false;
 
     for (std::size_t i = 0; i < count; i++) {
@@ -935,7 +970,7 @@ bool Writer::openParts(const RawArray<AddressPart> &list, const WriterConfig &co
         NetPartConfig netConfig;
         netConfig.address = parsed.parts[i].path;
         netConfig.records = scheme_;
-        netConfig.recordCount = scheme::RECORD_COUNT;
+        netConfig.recordCount = schemeCount_;
 
         if (parsed.parts[i].options.bufferSize != 0) {
             netConfig.bufferSize = parsed.parts[i].options.bufferSize;
@@ -987,15 +1022,15 @@ bool Writer::openParts(const RawArray<AddressPart> &list, const WriterConfig &co
         tape->text = tape->options.format == Format::TEXT;
 
         if (tape->text) {
-            if (!openTextTape(parsed.parts[i].path, tape->options, tape->time, scheme_, config, clock_, tape->sink,
-                              tape->textEncoder, error)) {
+            if (!openTextTape(parsed.parts[i].path, tape->options, tape->time, scheme_, schemeCount_, config, clock_,
+                              tape->sink, tape->textEncoder, error)) {
                 return false;
             }
 
             textClock_ = textClock_ || tape->time != TapeTime::NONE;
         } else {
-            if (!openBinaryTape(parsed.parts[i].path, tape->options, tape->time, scheme_, config, clock_, tape->sink,
-                                tape->encoder, error)) {
+            if (!openBinaryTape(parsed.parts[i].path, tape->options, tape->time, scheme_, schemeCount_, config, clock_,
+                                tape->sink, tape->encoder, error)) {
                 return false;
             }
 
@@ -1029,14 +1064,13 @@ void Writer::abandonOpen() {
 
 bool Writer::init(const char *path, const Options &options, const WriterConfig &config, Error &error) {
     options_ = options;
-    scheme_ = scheme::recordsOf(options.bidAskTime);
     binary_ = options.format == Format::BINARY;
     // A writer without a tape has no time fields.
     time_ = path != nullptr ? tapeTimeOf(options) : TapeTime::NONE;
 
     // The fields of each record for the writer: the virtual ones, the fields of the record and the end.
     const auto virtualCount = static_cast<std::size_t>(virtualFieldCount());
-    const auto recordCount = static_cast<std::size_t>(scheme::RECORD_COUNT);
+    const auto recordCount = static_cast<std::size_t>(schemeCount_);
     std::size_t fieldCount = 0;
     std::size_t maxFieldCount = 0;
 
@@ -1099,7 +1133,14 @@ bool Writer::init(const char *path, const Options &options, const WriterConfig &
                 fields[next++] = FieldInfo{Kind::NUMBER, SET_LONG};
                 break;
             case qd::DECIMAL:
-                fields[next++] = FieldInfo{Kind::NUMBER, SET_INT | SET_DECIMAL};
+                // BinaryRecordDesc of QD: the field Shares of the record Profile, by these names, goes into the
+                // binary form divided by 1000 (that of a binary tape, also of the binary parts of a writer with a
+                // text tape); a text tape takes the value as it is.
+                fields[next++] = FieldInfo{std::strcmp(found.name, "Profile") == 0 &&
+                                                   std::strcmp(found.fields[i].name, "Shares") == 0
+                                               ? Kind::SHARES
+                                               : Kind::NUMBER,
+                                           SET_INT | SET_DECIMAL};
                 break;
             default:
                 fields[next++] = FieldInfo{Kind::NUMBER, SET_INT};
@@ -1120,7 +1161,7 @@ bool Writer::init(const char *path, const Options &options, const WriterConfig &
     }
 
     if (binary_) {
-        return openBinaryTape(path, options_, time_, scheme_, config, clock_, sink_, encoder_, error);
+        return openBinaryTape(path, options_, time_, scheme_, schemeCount_, config, clock_, sink_, encoder_, error);
     }
 
     // The text format: the records go to the file thread as frames, and it formats them with the encoder.
@@ -1145,7 +1186,7 @@ bool Writer::init(const char *path, const Options &options, const WriterConfig &
         }
     }
 
-    return openTextTape(path, options_, time_, scheme_, config, clock_, sink_, textEncoder_, error);
+    return openTextTape(path, options_, time_, scheme_, schemeCount_, config, clock_, sink_, textEncoder_, error);
 }
 
 Writer::~Writer() {
@@ -1176,6 +1217,8 @@ Writer::~Writer() {
     std::free(textRecords_);
     std::free(frameSlots_);
     std::free(binaryStage_);
+    // Last: the parts and encoders above point into the scheme.
+    std::free(ownedScheme_.block);
 }
 
 void Writer::release(Writer *writer) {
@@ -1439,8 +1482,84 @@ int32_t Writer::close() {
     return closeResult_;
 }
 
+int32_t Writer::getRecordCount(int32_t *count) {
+    if (count == nullptr) {
+        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The result must not be NULL");
+    }
+
+    *count = schemeCount_;
+    return DXFG_EXECUTE_SUCCESSFULLY;
+}
+
+int32_t Writer::getRecordName(int32_t record, const char **name) {
+    if (record < 0 || record >= schemeCount_) {
+        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "There is no record %d", record);
+    }
+
+    if (name == nullptr) {
+        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The result must not be NULL");
+    }
+
+    *name = scheme_[record].name;
+    return DXFG_EXECUTE_SUCCESSFULLY;
+}
+
+int32_t Writer::findRecord(const char *name, int32_t *record) {
+    if (name == nullptr || record == nullptr) {
+        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The name of the record and the result must not be NULL");
+    }
+
+    for (int32_t i = 0; i < schemeCount_; i++) {
+        if (std::strcmp(scheme_[i].name, name) == 0) {
+            *record = i;
+            return DXFG_EXECUTE_SUCCESSFULLY;
+        }
+    }
+
+    return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The scheme of the writer has no record %s", name);
+}
+
+int32_t Writer::getFieldCount(int32_t record, int32_t *count) {
+    if (record < 0 || record >= schemeCount_) {
+        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "There is no record %d", record);
+    }
+
+    if (count == nullptr) {
+        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The result must not be NULL");
+    }
+
+    *count = virtualFieldCount() + scheme_[record].fieldCount;
+    return DXFG_EXECUTE_SUCCESSFULLY;
+}
+
+int32_t Writer::getFieldName(int32_t record, int32_t field, const char **name) {
+    if (record < 0 || record >= schemeCount_) {
+        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "There is no record %d", record);
+    }
+
+    if (name == nullptr) {
+        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The result must not be NULL");
+    }
+
+    const scheme::Record &found = scheme_[record];
+    const int32_t virtualCount = virtualFieldCount();
+
+    if (field < 0 || field >= virtualCount + found.fieldCount) {
+        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The record %s has no field %d", found.name, field);
+    }
+
+    // The virtual fields of time=field: EventTime and EventSequence, as findField() takes them.
+    if (field < virtualCount) {
+        *name = field == 0 ? qd::EVENT_TIME : qd::EVENT_SEQUENCE;
+    } else {
+        *name = found.fields[field - virtualCount].name;
+    }
+
+    return DXFG_EXECUTE_SUCCESSFULLY;
+}
+
 int32_t Writer::findField(int32_t record, const char *name, int32_t *field) {
-    if (record < 0 || record >= scheme::RECORD_COUNT) {
+    if (record < 0 || record >= schemeCount_) {
         return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "There is no record %d", record);
     }
 
@@ -1460,7 +1579,7 @@ int32_t Writer::findField(int32_t record, const char *name, int32_t *field) {
 }
 
 int32_t Writer::findFields(int32_t record, const char *const *names, int32_t count, int32_t *fields) {
-    if (record < 0 || record >= scheme::RECORD_COUNT) {
+    if (record < 0 || record >= schemeCount_) {
         return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "There is no record %d", record);
     }
 
@@ -1498,7 +1617,7 @@ int32_t Writer::findFields(int32_t record, const char *const *names, int32_t cou
 }
 
 int32_t Writer::fieldSerialType(int32_t record, int32_t field, int32_t *serialType) {
-    if (record < 0 || record >= scheme::RECORD_COUNT) {
+    if (record < 0 || record >= schemeCount_) {
         return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "There is no record %d", record);
     }
 
@@ -1581,7 +1700,7 @@ int32_t Writer::beginRecordSlow(int32_t record, const char *symbol, int32_t symb
         state_ = State::IDLE;
     }
 
-    if (record < 0 || record >= scheme::RECORD_COUNT) {
+    if (record < 0 || record >= schemeCount_) {
         return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "There is no record %d", record);
     }
 
@@ -1705,8 +1824,10 @@ int32_t Writer::storeValue(std::uint32_t field, int64_t value) {
 
     if (field == next_) {
         unsigned char *p = stage_ + stageSize_;
-        p = fields_[field].kind == Kind::UTF_CHAR ? encoding::putUtfChar(p, static_cast<std::uint32_t>(value))
-                                                  : encoding::putCompactLong(p, value);
+        const Kind kind = fields_[field].kind;
+        p = kind == Kind::UTF_CHAR ? encoding::putUtfChar(p, static_cast<std::uint32_t>(value))
+            : kind == Kind::SHARES ? encoding::putCompactInt(p, decimal::decimalToShares(static_cast<int32_t>(value)))
+                                   : encoding::putCompactLong(p, value);
         stageSize_ = static_cast<std::size_t>(p - stage_);
         next_ = field + 1;
     } else {
@@ -2000,6 +2121,9 @@ unsigned char *Writer::putStored(unsigned char *p, std::uint32_t begin, std::uin
         case Kind::UTF_CHAR:
             p = encoding::putUtfChar(p, static_cast<std::uint32_t>(values_[i]));
             break;
+        case Kind::SHARES:
+            p = encoding::putCompactInt(p, decimal::decimalToShares(static_cast<int32_t>(values_[i])));
+            break;
         case Kind::CHAR_ARRAY:
         case Kind::BYTE_ARRAY:
             if (stringOffsets_[i] == NULL_STRING) {
@@ -2224,6 +2348,9 @@ unsigned char *Writer::putBinaryFields(unsigned char *p, std::uint32_t begin, st
         switch (fields_[i].kind) {
         case Kind::UTF_CHAR:
             p = encoding::putUtfChar(p, static_cast<std::uint32_t>(values_[i]));
+            break;
+        case Kind::SHARES:
+            p = encoding::putCompactInt(p, decimal::decimalToShares(static_cast<int32_t>(values_[i])));
             break;
         case Kind::CHAR_ARRAY:
             if (stringOffsets_[i] == NULL_STRING) {

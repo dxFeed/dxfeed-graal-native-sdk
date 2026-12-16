@@ -26,7 +26,10 @@ extern "C" {
  *  The writer is C++ code inside the library: its functions take no `graal_isolatethread_t`, need no isolate and run
  *  no Java code, so a call costs a few nanoseconds. It writes the records of the default dxFeed scheme of the QD version
  *  of the library (dxfg_v4_qtp_get_qd_version()), whose records and fields the scheme functions list
- *  (dxfg_v4_qtp_get_record_count() and the next ones).
+ *  (dxfg_v4_qtp_get_record_count() and the next ones), or those of a scheme built at run time: records and fields with
+ *  their serial types given by the caller (dxfg_v4_qtp_scheme_new() and dxfg_v4_qtp_writer_open_with_scheme()), as a
+ *  QD with other `dxscheme.` properties or another scheme has them. The functions of a writer number the records and
+ *  fields of its own scheme (dxfg_v4_qtp_writer_find_record() and the next ones).
  *
  *  A writer is opened with an address of one or more parts (dxfg_v4_qtp_writer_open()), closed
  *  (dxfg_v4_qtp_writer_close()) and released (dxfg_v4_qtp_writer_release()). A part is a tape, a file in the format of
@@ -89,9 +92,10 @@ extern "C" {
  *
  *  One thread at a time uses a writer; different writers are independent. The scheme functions can be called from any
  *  thread, and the strings they return stay valid while the library is loaded; so can the functions of the parts, while
- *  the writer is not released. A network part runs two or three threads of its own (a sender, a receiver for each
- *  connection and, for a listening part, an acceptor), which the close stops. Close every writer before the library is
- *  unloaded.
+ *  the writer is not released. One thread at a time uses a scheme built at run time (#dxfg_v4_qtp_scheme_t); the
+ *  writers opened with it keep copies of it. A network part runs two or three threads of its own (a sender, a receiver
+ *  for each connection and, for a listening part, an acceptor), which the close stops. Close every writer before the
+ *  library is unloaded.
  *
  *  A wrapper in another language binds the writer as @ref wrapper_tape says: which way of writing suits its language,
  *  the memory of a batch, and what is not supported.
@@ -271,7 +275,7 @@ int32_t dxfg_v4_qtp_get_record_name(int32_t record, DXFG_OUT const char **name);
 
 /**
  * @brief Returns the number of the fields of a record that the writer writes: the fields of the scheme in their order,
- * without the second halves of the 64-bit fields (the `VOID` fields of QD).
+ * without the `VOID` fields of QD (such as the second halves of the 64-bit fields).
  *
  * @param[in] record The number of the record, from 0 to dxfg_v4_qtp_get_record_count() minus 1.
  * @param[out] count The number of the fields. It is written on success only.
@@ -330,6 +334,112 @@ DXFG_EXPERIMENTAL
 int32_t dxfg_v4_qtp_find_record(const char *name, DXFG_OUT int32_t *record);
 
 /**
+ * @brief The handle of a scheme built at run time (dxfg_v4_qtp_scheme_new()), released with
+ * dxfg_v4_qtp_scheme_release().
+ * @experimental
+ * @since 3.21.0
+ */
+typedef struct dxfg_v4_qtp_scheme_t dxfg_v4_qtp_scheme_t;
+
+/**
+ * @brief Creates an empty scheme, to which dxfg_v4_qtp_scheme_add_record() and dxfg_v4_qtp_scheme_add_field() add the
+ * records and fields that a writer opened with it (dxfg_v4_qtp_writer_open_with_scheme()) writes.
+ *
+ * A scheme built at run time stands for a `DataScheme` of QD other than the default dxFeed one of the library: the
+ * default scheme with other `dxscheme.` properties of QD (such as `dxscheme.price`, `dxscheme.wide`, `dxscheme.fob`,
+ * `dxscheme.enabled.` or `dxscheme.exchanges`) or a scheme of its own (the `scheme=` of a QD address). A Java wrapper
+ * builds it from the `DataScheme` of its endpoint, each record with its int fields, the `VOID` ones included, and then
+ * its object fields (`DataRecord.getIntField()` and `DataRecord.getObjField()`); a wrapper in another language
+ * describes the records it writes. The writer derives the rest as QD does: the indices of the fields in the record of
+ * QD, the time of a record with time (its first two int fields), and the leading fields whose names start with
+ * `Event`, which a record with `REMOVE_EVENT` keeps.
+ *
+ * @param[out] scheme The scheme; release it with dxfg_v4_qtp_scheme_release(). It is written on success only.
+ * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on success or #DXFG_EXECUTE_FAIL (-1) when `scheme` is NULL or there is no
+ * memory.
+ * @experimental
+ * @since 3.21.0
+ */
+DXFG_EXPERIMENTAL
+int32_t dxfg_v4_qtp_scheme_new(DXFG_OUT dxfg_v4_qtp_scheme_t **scheme);
+
+/**
+ * @brief Adds a record with no fields yet to the end of a scheme.
+ *
+ * The records are numbered as they are added, from 0: the writer takes the number for the record. Its name and its
+ * identifier, which the tape writes, are those of the record in QD, e.g. `Quote` or `Trade.1min` and
+ * `DataRecord.getId()` (its index in the `DataScheme`). A scheme may have a part of the records of a `DataScheme`,
+ * each with its own identifier.
+ *
+ * @param[in] scheme The scheme; must not be NULL.
+ * @param[in] name The name of the record, a NUL-terminated string of 1 to 256 printable ASCII characters (0x20 to
+ * 0x7E, as the writer writes names byte by byte), not the name of another record of the scheme; must not be NULL. It is
+ * copied.
+ * @param[in] qdId The identifier of the record in QD (`DataRecord.getId()`), 0 or more, not that of another record of
+ * the scheme.
+ * @param[in] hasTime 1 when the record has time (`DataRecord.hasTime()`), else 0. A record with time needs two int
+ * fields of time at least, or one 64-bit field, when the writer is opened.
+ * @param[out] error The buffer for the message of an error of this call, or NULL. On error it gets the message,
+ * truncated to the buffer and NUL-terminated; it is not changed on success.
+ * @param[in] errorSize The size of the buffer `error` in bytes; 0 or less when `error` is NULL.
+ * @param[out] record The number of the record. It is written on success only.
+ * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on success or #DXFG_EXECUTE_FAIL (-1) on error: a NULL `scheme`, `name` or
+ * `record`, a wrong name, a name or an identifier that the scheme has already, a negative identifier, or no memory.
+ * The scheme does not change then.
+ * @experimental
+ * @since 3.21.0
+ */
+DXFG_EXPERIMENTAL
+int32_t dxfg_v4_qtp_scheme_add_record(dxfg_v4_qtp_scheme_t *scheme, const char *name, int32_t qdId, int32_t hasTime,
+                                      char *error, int32_t errorSize, DXFG_OUT int32_t *record);
+
+/**
+ * @brief Adds a field to the end of the fields of a record of a scheme.
+ *
+ * The fields are given as the record of QD has them: every int field (`DataRecord.getIntField()`), then the object
+ * fields (`DataRecord.getObjField()`: `UTF_CHAR_ARRAY` and `SERIAL_OBJECT`). The `VOID` int fields are given too: the
+ * second half that follows each 64-bit field (`LONG`, `WIDE_DECIMAL` and `TIME_MILLIS`), and a time field that the
+ * record does not have (such as the first time field of a record whose time is its sequence). They keep the places of
+ * the other fields in the record of QD but have no bytes in a tape: the writer leaves them out, and a tape describes
+ * the record with the other fields in this order, which the setters of a writer take (dxfg_v4_qtp_writer_find_field()).
+ *
+ * @param[in] scheme The scheme; must not be NULL.
+ * @param[in] record The number of the record in the scheme (dxfg_v4_qtp_scheme_add_record()).
+ * @param[in] name The name of the field as QD describes it in a tape (`DataField.getPropertyName()`), e.g. `Bid.Price`
+ * or `BidPrice`, a NUL-terminated string of 1 to 256 printable ASCII characters, not `EventSymbol` (the name of the
+ * symbol in QD) and not the name of another field of the record; must not be NULL. It is copied.
+ * @param[in] serialType The identifier of the QD serial type of the field (`SerialFieldType.getId()`): 0 `VOID`,
+ * 2 `UTF_CHAR`, 8 `COMPACT_INT`, 10 `UTF_CHAR_ARRAY`, 24 `DECIMAL`, 40 `SHORT_STRING`, 56 `TIME_SECONDS`,
+ * 72 `SEQUENCE`, 88 `DATE`, 104 `LONG`, 120 `WIDE_DECIMAL`, 152 `TIME_MILLIS` or 249 `SERIAL_OBJECT`. A named type of
+ * QD has the identifier of the type whose bytes it has (e.g. `BID_TIME` is 56, `EXCHANGE` is 2). Another type is an
+ * error that lists these.
+ * @param[out] error The buffer for the message of an error of this call, or NULL. On error it gets the message,
+ * truncated to the buffer and NUL-terminated; it is not changed on success.
+ * @param[in] errorSize The size of the buffer `error` in bytes; 0 or less when `error` is NULL.
+ * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on success or #DXFG_EXECUTE_FAIL (-1) on error: a NULL `scheme` or `name`, a
+ * record out of range, a wrong name, a name that the record has already, an unsupported serial type, an int field
+ * after an object field, a field other than `VOID` after a 64-bit field, a record of 32000 fields other than `VOID`
+ * already, or no memory. The scheme does not change then.
+ * @experimental
+ * @since 3.21.0
+ */
+DXFG_EXPERIMENTAL
+int32_t dxfg_v4_qtp_scheme_add_field(dxfg_v4_qtp_scheme_t *scheme, int32_t record, const char *name,
+                                     int32_t serialType, char *error, int32_t errorSize);
+
+/**
+ * @brief Releases a scheme. The writers opened with it keep their copies of it and are not affected. The handle is
+ * invalid after the call.
+ *
+ * @param[in] scheme The scheme, or NULL (then the function does nothing).
+ * @return #DXFG_EXECUTE_SUCCESSFULLY (0).
+ * @experimental
+ * @since 3.21.0
+ */
+DXFG_EXPERIMENTAL
+int32_t dxfg_v4_qtp_scheme_release(dxfg_v4_qtp_scheme_t *scheme);
+
+/**
  * @brief Opens a writer: creates or truncates the files of its tapes, and opens its network parts.
  *
  * The address has one part, or several as QD writes them, each in parentheses: `(tape:quotes.qds)(hub.example.com:7400)`.
@@ -374,7 +484,8 @@ int32_t dxfg_v4_qtp_find_record(const char *name, DXFG_OUT int32_t *record);
  *    dxfg_v4_qtp_writer_set_long()), in any case. The tape describes these fields with the type, as QD with this
  *    property writes it; dxfg_v4_qtp_writer_get_field_serial_type() tells the type of each field. QD itself takes the
  *    property from the endpoint, not from the address of the tape. The option belongs to the whole writer: it may be
- *    given on any part, and parts that give different values are an error;
+ *    given on any part, and parts that give different values are an error. The other `dxscheme.` properties of QD are
+ *    not options: a scheme built at run time has their records and types (dxfg_v4_qtp_writer_open_with_scheme());
  *  - `compression`: `none`, `gzip` or `zip` in any case, the last two optionally with the level of deflate, `[level=N]`
  *    of 0 to 9 (e.g. `quotes.qds[compression=zip[level=1]]`), as the option of QD. Without it a file name that ends in
  *    `.gz` or `.zip` in any case compresses the tape. A gzip file is written as QD writes it, and a zip file has one
@@ -447,6 +558,36 @@ int32_t dxfg_v4_qtp_writer_open(const char *address, char *error, int32_t errorS
                                 DXFG_OUT dxfg_v4_qtp_writer_t **writer);
 
 /**
+ * @brief Opens a writer of a scheme built at run time: as dxfg_v4_qtp_writer_open() opens one, but the writer writes
+ * the records and fields of the scheme instead of those of the default dxFeed scheme.
+ *
+ * The writer copies the scheme now: adding to the scheme or releasing it later does not change the writer. The
+ * records of the writer are those of the scheme in their order (dxfg_v4_qtp_writer_find_record()), and a tape
+ * describes each record with the fields of the scheme and their serial types, as a QD with that scheme writes it.
+ * The header of a tape names the QD version of the library (dxfg_v4_qtp_get_qd_version()), as for the default scheme.
+ *
+ * The option `dxscheme.bat` selects a variant of the default scheme, so it is an error here: the serial types of the
+ * fields of the scheme already tell the precision of the Bid and Ask times. The other options are those of
+ * dxfg_v4_qtp_writer_open().
+ *
+ * @param[in] address The address of the writer, as for dxfg_v4_qtp_writer_open(); must not be NULL.
+ * @param[in] scheme The scheme; must not be NULL. It must have a record at least, and each record with time two int
+ * fields of time at least (or one 64-bit field), as QD demands.
+ * @param[out] error The buffer for the message of an error of this call, or NULL. On error it gets the message,
+ * truncated to the buffer and NUL-terminated; it is not changed on success.
+ * @param[in] errorSize The size of the buffer `error` in bytes; 0 or less when `error` is NULL.
+ * @param[out] writer The writer; release it with dxfg_v4_qtp_writer_release(). It is written on success only.
+ * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on success or #DXFG_EXECUTE_FAIL (-1) on error: a NULL `address`, `scheme`
+ * or `writer`, a scheme without records or with a record of time without its time fields, `dxscheme.bat` in the
+ * address, or an error of dxfg_v4_qtp_writer_open(). Nothing of the writer is left open then.
+ * @experimental
+ * @since 3.21.0
+ */
+DXFG_EXPERIMENTAL
+int32_t dxfg_v4_qtp_writer_open_with_scheme(const char *address, const dxfg_v4_qtp_scheme_t *scheme, char *error,
+                                            int32_t errorSize, DXFG_OUT dxfg_v4_qtp_writer_t **writer);
+
+/**
  * @brief Closes a writer: ends the batch, writes what the tapes have not written yet and their ends, waits for their
  * threads and closes their files; then gives the network parts at most a second in all to send what they hold, and
  * stops their threads.
@@ -495,14 +636,98 @@ int32_t dxfg_v4_qtp_writer_get_error(dxfg_v4_qtp_writer_t *writer, char *message
                                      DXFG_OUT int32_t *code);
 
 /**
- * @brief Finds a field of a record by its name, as the setters of this writer number it.
+ * @brief Returns the number of the records of the scheme of a writer: those of the default dxFeed scheme
+ * (dxfg_v4_qtp_get_record_count()) for a writer of dxfg_v4_qtp_writer_open(), those of its scheme for a writer of
+ * dxfg_v4_qtp_writer_open_with_scheme().
  *
- * The fields of a writer are those of dxfg_v4_qtp_get_field_name() in their order, except when its tapes have
- * `time=field`: then `EventTime` (0, `TIME_SECONDS`) and `EventSequence` (1, `SEQUENCE`) come first and the other
- * fields follow from 2. They carry the time of the event; dxfg_v4_qtp_writer_begin_record() sets them from its time.
+ * This function and the next ones change nothing in the writer but the last error on failure, so they can be called
+ * with a record open or after dxfg_v4_qtp_writer_close(). The strings they return belong to the writer and stay valid
+ * until it is released.
  *
  * @param[in] writer The writer; must not be NULL.
- * @param[in] record The number of the record, from 0 to dxfg_v4_qtp_get_record_count() minus 1.
+ * @param[out] count The number of the records. It is written on success only.
+ * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on success or #DXFG_EXECUTE_FAIL (-1) on error
+ * (#DXFG_V4_QTP_ERROR_INVALID_ARGUMENT): a NULL `writer` or `count`.
+ * @experimental
+ * @since 3.21.0
+ */
+DXFG_EXPERIMENTAL
+int32_t dxfg_v4_qtp_writer_get_record_count(dxfg_v4_qtp_writer_t *writer, DXFG_OUT int32_t *count);
+
+/**
+ * @brief Returns the name of a record of the scheme of a writer.
+ *
+ * @param[in] writer The writer; must not be NULL.
+ * @param[in] record The number of the record, from 0 to dxfg_v4_qtp_writer_get_record_count() minus 1.
+ * @param[out] name The name, a NUL-terminated string of the writer, valid until the writer is released. It is written
+ * on success only.
+ * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on success or #DXFG_EXECUTE_FAIL (-1) on error
+ * (#DXFG_V4_QTP_ERROR_INVALID_ARGUMENT): a NULL `writer` or `name`, or a record out of range.
+ * @experimental
+ * @since 3.21.0
+ */
+DXFG_EXPERIMENTAL
+int32_t dxfg_v4_qtp_writer_get_record_name(dxfg_v4_qtp_writer_t *writer, int32_t record, DXFG_OUT const char **name);
+
+/**
+ * @brief Finds a record of the scheme of a writer by its name.
+ *
+ * @param[in] writer The writer; must not be NULL.
+ * @param[in] name The name of the record, e.g. `Quote`, a NUL-terminated string; must not be NULL.
+ * @param[out] record The number of the record for this writer. It is written on success only.
+ * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on success or #DXFG_EXECUTE_FAIL (-1) on error
+ * (#DXFG_V4_QTP_ERROR_INVALID_ARGUMENT): a NULL argument or no such record.
+ * @experimental
+ * @since 3.21.0
+ */
+DXFG_EXPERIMENTAL
+int32_t dxfg_v4_qtp_writer_find_record(dxfg_v4_qtp_writer_t *writer, const char *name, DXFG_OUT int32_t *record);
+
+/**
+ * @brief Returns the number of the fields of a record as the setters of this writer number them: the fields of its
+ * scheme and, when its tapes have `time=field`, `EventTime` and `EventSequence` in front of them
+ * (dxfg_v4_qtp_writer_find_field()).
+ *
+ * @param[in] writer The writer; must not be NULL.
+ * @param[in] record The number of the record, from 0 to dxfg_v4_qtp_writer_get_record_count() minus 1.
+ * @param[out] count The number of the fields for this writer. It is written on success only.
+ * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on success or #DXFG_EXECUTE_FAIL (-1) on error
+ * (#DXFG_V4_QTP_ERROR_INVALID_ARGUMENT): a NULL `writer` or `count`, or a record out of range.
+ * @experimental
+ * @since 3.21.0
+ */
+DXFG_EXPERIMENTAL
+int32_t dxfg_v4_qtp_writer_get_field_count(dxfg_v4_qtp_writer_t *writer, int32_t record, DXFG_OUT int32_t *count);
+
+/**
+ * @brief Returns the name of a field of a record as this writer numbers it (dxfg_v4_qtp_writer_find_field()).
+ *
+ * @param[in] writer The writer; must not be NULL.
+ * @param[in] record The number of the record, from 0 to dxfg_v4_qtp_writer_get_record_count() minus 1.
+ * @param[in] field The number of the field for this writer, from 0 to dxfg_v4_qtp_writer_get_field_count() minus 1.
+ * @param[out] name The name, a NUL-terminated string of the writer or the library, valid until the writer is released.
+ * It is written on success only.
+ * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on success or #DXFG_EXECUTE_FAIL (-1) on error
+ * (#DXFG_V4_QTP_ERROR_INVALID_ARGUMENT): a NULL `writer` or `name`, or a record or field out of range.
+ * @experimental
+ * @since 3.21.0
+ */
+DXFG_EXPERIMENTAL
+int32_t dxfg_v4_qtp_writer_get_field_name(dxfg_v4_qtp_writer_t *writer, int32_t record, int32_t field,
+                                          DXFG_OUT const char **name);
+
+/**
+ * @brief Finds a field of a record by its name, as the setters of this writer number it.
+ *
+ * The fields of a writer are those of the record in its scheme in their order (for the default scheme those of
+ * dxfg_v4_qtp_get_field_name(); dxfg_v4_qtp_writer_get_field_name() lists them for any writer), except when its
+ * tapes have `time=field`: then `EventTime` (0, `TIME_SECONDS`) and `EventSequence` (1, `SEQUENCE`) come first and the
+ * other fields follow from 2. They carry the time of the event; dxfg_v4_qtp_writer_begin_record() sets them from its
+ * time.
+ *
+ * @param[in] writer The writer; must not be NULL.
+ * @param[in] record The number of the record in the scheme of the writer, from 0 to
+ * dxfg_v4_qtp_writer_get_record_count() minus 1 (the default scheme numbers them as dxfg_v4_qtp_find_record()).
  * @param[in] name The name of the field, e.g. `BidPrice`, a NUL-terminated string; must not be NULL.
  * @param[out] field The number of the field for this writer. It is written on success only.
  * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on success or #DXFG_EXECUTE_FAIL (-1) on error
@@ -525,7 +750,8 @@ int32_t dxfg_v4_qtp_writer_find_field(dxfg_v4_qtp_writer_t *writer, int32_t reco
  * dxfg_v4_qtp_writer_close().
  *
  * @param[in] writer The writer; must not be NULL.
- * @param[in] record The number of the record, from 0 to dxfg_v4_qtp_get_record_count() minus 1.
+ * @param[in] record The number of the record in the scheme of the writer, from 0 to
+ * dxfg_v4_qtp_writer_get_record_count() minus 1 (the default scheme numbers them as dxfg_v4_qtp_find_record()).
  * @param[in] names The names of the fields, `count` NUL-terminated strings; may be NULL when `count` is 0.
  * @param[in] count The number of the names, 0 or more. With 0 the call succeeds and writes nothing.
  * @param[out] fields The numbers of the fields for this writer, `count` of them, -1 for a name that is not found; may
@@ -552,7 +778,8 @@ int32_t dxfg_v4_qtp_writer_find_fields(dxfg_v4_qtp_writer_t *writer, int32_t rec
  * dxfg_v4_qtp_writer_close().
  *
  * @param[in] writer The writer; must not be NULL.
- * @param[in] record The number of the record, from 0 to dxfg_v4_qtp_get_record_count() minus 1.
+ * @param[in] record The number of the record in the scheme of the writer, from 0 to
+ * dxfg_v4_qtp_writer_get_record_count() minus 1 (the default scheme numbers them as dxfg_v4_qtp_find_record()).
  * @param[in] field The number of the field for this writer.
  * @param[out] serialType The identifier of the serial type. It is written on success only.
  * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on success or #DXFG_EXECUTE_FAIL (-1) on error
@@ -568,7 +795,8 @@ int32_t dxfg_v4_qtp_writer_get_field_serial_type(dxfg_v4_qtp_writer_t *writer, i
  * @brief Opens a record: its fields start as 0 (null for the strings) until they are set.
  *
  * @param[in] writer The writer; must not be NULL.
- * @param[in] record The number of the record, from 0 to dxfg_v4_qtp_get_record_count() minus 1.
+ * @param[in] record The number of the record in the scheme of the writer, from 0 to
+ * dxfg_v4_qtp_writer_get_record_count() minus 1 (the default scheme numbers them as dxfg_v4_qtp_find_record()).
  * @param[in] symbol The symbol, UTF-8 of `symbolLength` bytes (no NUL needed); NULL with the length 0 is the empty
  * symbol. The bytes are copied.
  * @param[in] symbolLength The length of the symbol in bytes, 0 or more.
@@ -789,7 +1017,7 @@ typedef struct dxfg_v4_qtp_record_t {
      * the same in every record of a call (it is the stride of the array).
      */
     int32_t struct_size;
-    /** The number of the record, from 0 to dxfg_v4_qtp_get_record_count() minus 1. */
+    /** The number of the record for the writer, from 0 to dxfg_v4_qtp_writer_get_record_count() minus 1. */
     int32_t record;
     /** The symbol, UTF-8 of `symbol_length` bytes (no NUL needed); NULL with the length 0 is the empty symbol. */
     const char *symbol;

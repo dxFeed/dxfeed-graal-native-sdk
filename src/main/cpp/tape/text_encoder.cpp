@@ -128,7 +128,7 @@ bool TextEncoder::init(const Config &config, Error &error) {
     dataTypeName_ = config.saveAs->data ? config.saveAs->name : qd::RAW_DATA.name;
     loadTimeZone();
     timeFormat_ = text::TimeFormat(config.zoneOffset);
-    const auto recordCount = static_cast<std::size_t>(scheme::RECORD_COUNT);
+    const auto recordCount = static_cast<std::size_t>(config_.recordCount);
     std::size_t namesSize = NAME_COPY;
     std::size_t opCount = 1;
 
@@ -558,7 +558,7 @@ void TextEncoder::endBatch() {
 void TextEncoder::resetSession() {
     // TextQTPComposer.resetSession at a new period of a split tape: the records are described again and the line of
     // the data message type is written again, in the next file; the current file ends here (BinaryEncoder).
-    std::memset(described_, 0, static_cast<std::size_t>(scheme::RECORD_COUNT));
+    std::memset(described_, 0, static_cast<std::size_t>(config_.recordCount));
     dataTypeWritten_ = false;
     newLine_ = true;
     writeFooter(true);

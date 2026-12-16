@@ -1739,5 +1739,179 @@ TEST_CASE("The QTP functions of an address of several parts, and the tape ones g
     CHECK(readFile(directory.file("qtp.qds")) == readFile(directory.file("tape.qds")));
 }
 
+namespace {
+
+// Builds the scheme of the runtime scheme test: Trade (id 5, with time) with a 64-bit price and its VOID half, and
+// Plain (id 2, no time) whose time-like first field is left VOID, as QD lists their int fields.
+dxfg_v4_qtp_scheme_t *buildRuntimeScheme() {
+    dxfg_v4_qtp_scheme_t *scheme = nullptr;
+    REQUIRE(dxfg_v4_qtp_scheme_new(&scheme) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(scheme != nullptr);
+    char error[256] = "unchanged";
+    int32_t trade = -1;
+    REQUIRE(dxfg_v4_qtp_scheme_add_record(scheme, "Trade", 5, 1, error, sizeof(error), &trade) ==
+            DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(trade == 0);
+    const struct {
+        const char *name;
+        int32_t serialType;
+    } tradeFields[] = {{"Time", 56}, {"Sequence", 72}, {"Price", 120}, {"Price$VoidTail", 0}, {"Size", 8},
+                       {"Text", 10}};
+
+    for (const auto &field : tradeFields) {
+        REQUIRE(dxfg_v4_qtp_scheme_add_field(scheme, trade, field.name, field.serialType, error, sizeof(error)) ==
+                DXFG_EXECUTE_SUCCESSFULLY);
+    }
+
+    int32_t plain = -1;
+    REQUIRE(dxfg_v4_qtp_scheme_add_record(scheme, "Plain", 2, 0, error, sizeof(error), &plain) ==
+            DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(plain == 1);
+    REQUIRE(dxfg_v4_qtp_scheme_add_field(scheme, plain, "Plain.$Void", 0, error, sizeof(error)) ==
+            DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_qtp_scheme_add_field(scheme, plain, "Value", 24, error, sizeof(error)) ==
+            DXFG_EXECUTE_SUCCESSFULLY);
+
+    // Success leaves the buffer as it was.
+    CHECK(std::string(error) == "unchanged");
+    return scheme;
+}
+
+} // namespace
+
+TEST_CASE("The scheme functions build a scheme and report its errors through the buffer") {
+    char error[256] = "";
+    int32_t record = -1;
+    CHECK(dxfg_v4_qtp_scheme_new(nullptr) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_scheme_add_record(nullptr, "Trade", 0, 0, error, sizeof(error), &record) == DXFG_EXECUTE_FAIL);
+    CHECK(std::string(error).find("must not be NULL") != std::string::npos);
+    CHECK(dxfg_v4_qtp_scheme_add_field(nullptr, 0, "Price", 24, error, sizeof(error)) == DXFG_EXECUTE_FAIL);
+    CHECK(std::string(error).find("must not be NULL") != std::string::npos);
+    CHECK(dxfg_v4_qtp_scheme_release(nullptr) == DXFG_EXECUTE_SUCCESSFULLY);
+
+    dxfg_v4_qtp_scheme_t *scheme = buildRuntimeScheme();
+    CHECK(dxfg_v4_qtp_scheme_add_record(scheme, "Trade", 6, 0, error, sizeof(error), &record) == DXFG_EXECUTE_FAIL);
+    CHECK(std::string(error).find("has the record Trade already") != std::string::npos);
+    CHECK(dxfg_v4_qtp_scheme_add_record(scheme, "Quote", 5, 0, error, sizeof(error), &record) == DXFG_EXECUTE_FAIL);
+    CHECK(std::string(error).find("has the id 5 of the record Trade") != std::string::npos);
+    CHECK(dxfg_v4_qtp_scheme_add_record(scheme, "Quote", 3, 0, error, sizeof(error), nullptr) == DXFG_EXECUTE_FAIL);
+    CHECK(record == -1);
+    CHECK(dxfg_v4_qtp_scheme_add_field(scheme, 1, "Flag", 1, error, sizeof(error)) == DXFG_EXECUTE_FAIL);
+    CHECK(std::string(error).find("is not one that the writer writes: VOID (0)") != std::string::npos);
+    CHECK(dxfg_v4_qtp_scheme_add_field(scheme, 2, "Flag", 8, nullptr, 0) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_scheme_release(scheme) == DXFG_EXECUTE_SUCCESSFULLY);
+}
+
+TEST_CASE("A writer opened with a scheme numbers and names its records and fields, and writes them") {
+    const TempDirectory directory("dxfg-tape-writer-test-scheme");
+    const std::string binaryFile = directory.file("runtime.qds");
+    const std::string textFile = directory.file("runtime.txt");
+    dxfg_v4_qtp_scheme_t *scheme = buildRuntimeScheme();
+    char error[256] = "";
+    dxfg_v4_qtp_writer_t *writer = nullptr;
+    dxfg_v4_qtp_writer_t *text = nullptr;
+
+    CHECK(dxfg_v4_qtp_writer_open_with_scheme(nullptr, scheme, error, sizeof(error), &writer) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_open_with_scheme(binaryFile.c_str(), nullptr, error, sizeof(error), &writer) ==
+          DXFG_EXECUTE_FAIL);
+    CHECK(std::string(error).find("must not be NULL") != std::string::npos);
+    CHECK(dxfg_v4_qtp_writer_open_with_scheme(binaryFile.c_str(), scheme, error, sizeof(error), nullptr) ==
+          DXFG_EXECUTE_FAIL);
+    REQUIRE(dxfg_v4_qtp_writer_open_with_scheme(binaryFile.c_str(), scheme, error, sizeof(error), &writer) ==
+            DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_qtp_writer_open_with_scheme((textFile + "[format=text]").c_str(), scheme, error, sizeof(error),
+                                                &text) == DXFG_EXECUTE_SUCCESSFULLY);
+
+    // The writers have copies of the scheme: it may be released at once.
+    CHECK(dxfg_v4_qtp_scheme_release(scheme) == DXFG_EXECUTE_SUCCESSFULLY);
+
+    int32_t count = 0;
+    REQUIRE(dxfg_v4_qtp_writer_get_record_count(writer, &count) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(count == 2);
+    CHECK(dxfg_v4_qtp_writer_get_record_count(writer, nullptr) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_get_record_count(nullptr, &count) == DXFG_EXECUTE_FAIL);
+    const char *name = nullptr;
+    REQUIRE(dxfg_v4_qtp_writer_get_record_name(writer, 1, &name) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(std::string(name) == "Plain");
+    CHECK(dxfg_v4_qtp_writer_get_record_name(writer, 2, &name) == DXFG_EXECUTE_FAIL);
+    int32_t trade = -1;
+    REQUIRE(dxfg_v4_qtp_writer_find_record(writer, "Trade", &trade) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(trade == 0);
+    int32_t quote = -1;
+    CHECK(dxfg_v4_qtp_writer_find_record(writer, "Quote", &quote) == DXFG_EXECUTE_FAIL);
+    CHECK(quote == -1);
+
+    // The fields without the VOID ones; the binary tape has time=message, the text one time=field (EventTime and
+    // EventSequence first).
+    REQUIRE(dxfg_v4_qtp_writer_get_field_count(writer, trade, &count) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(count == 5);
+    REQUIRE(dxfg_v4_qtp_writer_get_field_count(text, trade, &count) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(count == 7);
+    REQUIRE(dxfg_v4_qtp_writer_get_field_name(writer, trade, 3, &name) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(std::string(name) == "Size");
+    REQUIRE(dxfg_v4_qtp_writer_get_field_name(text, trade, 1, &name) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(std::string(name) == "EventSequence");
+    CHECK(dxfg_v4_qtp_writer_get_field_name(writer, trade, 5, &name) == DXFG_EXECUTE_FAIL);
+    int32_t price = -1;
+    REQUIRE(dxfg_v4_qtp_writer_find_field(writer, trade, "Price", &price) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(price == 2);
+    int32_t serialType = 0;
+    REQUIRE(dxfg_v4_qtp_writer_get_field_serial_type(writer, trade, price, &serialType) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(serialType == 120);
+    REQUIRE(dxfg_v4_qtp_writer_get_field_count(writer, 1, &count) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(count == 1);
+
+    for (dxfg_v4_qtp_writer_t *each : {writer, text}) {
+        const int32_t first = each == text ? 2 : 0;
+        REQUIRE(dxfg_v4_qtp_writer_begin_record(each, trade, "AAPL", 4, 0, 1796040000000) ==
+                DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_qtp_writer_set_double(each, first + 2, 12.5) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_qtp_writer_set_int(each, first + 3, 100) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_qtp_writer_set_string(each, first + 4, "x", 1) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_qtp_writer_end_record(each) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_qtp_writer_close(each) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_qtp_writer_release(each) == DXFG_EXECUTE_SUCCESSFULLY);
+    }
+
+    const std::string binary = readFile(binaryFile);
+    CHECK(binary.find("Trade") != std::string::npos);
+    CHECK(binary.find("Price") != std::string::npos);
+    CHECK(binary.find("Void") == std::string::npos);
+    const std::string written = readFile(textFile);
+    CHECK(written.find("=Trade\tEventSymbol\tEventTime\tTime\tSequence\tPrice\tSize\tText") != std::string::npos);
+    CHECK(written.find("=Plain") == std::string::npos); // described when first written
+    CHECK(written.find("Trade\tAAPL\t") != std::string::npos);
+}
+
+TEST_CASE("A writer opened with a scheme rejects dxscheme options and an empty scheme, and creates no file") {
+    const TempDirectory directory("dxfg-tape-writer-test-scheme-errors");
+    dxfg_v4_qtp_scheme_t *scheme = buildRuntimeScheme();
+    dxfg_v4_qtp_scheme_t *empty = nullptr;
+    REQUIRE(dxfg_v4_qtp_scheme_new(&empty) == DXFG_EXECUTE_SUCCESSFULLY);
+    char error[512] = "";
+    dxfg_v4_qtp_writer_t *writer = nullptr;
+
+    const std::string bat = directory.file("bat.qds");
+    CHECK(dxfg_v4_qtp_writer_open_with_scheme((bat + "[dxscheme.bat=millis]").c_str(), scheme, error, sizeof(error),
+                                              &writer) == DXFG_EXECUTE_FAIL);
+    CHECK(std::string(error).find("dxscheme.bat") != std::string::npos);
+    CHECK_FALSE(std::filesystem::exists(toPath(bat)));
+
+    const std::string price = directory.file("price.qds");
+    CHECK(dxfg_v4_qtp_writer_open((price + "[dxscheme.price=int]").c_str(), error, sizeof(error), &writer) ==
+          DXFG_EXECUTE_FAIL);
+    CHECK(std::string(error).find("dxfg_v4_qtp_writer_open_with_scheme") != std::string::npos);
+    CHECK_FALSE(std::filesystem::exists(toPath(price)));
+
+    const std::string none = directory.file("empty.qds");
+    CHECK(dxfg_v4_qtp_writer_open_with_scheme(none.c_str(), empty, error, sizeof(error), &writer) ==
+          DXFG_EXECUTE_FAIL);
+    CHECK(std::string(error).find("no records") != std::string::npos);
+    CHECK_FALSE(std::filesystem::exists(toPath(none)));
+    CHECK(writer == nullptr);
+
+    CHECK(dxfg_v4_qtp_scheme_release(empty) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_qtp_scheme_release(scheme) == DXFG_EXECUTE_SUCCESSFULLY);
+}
 } // namespace test
 } // namespace dxfg

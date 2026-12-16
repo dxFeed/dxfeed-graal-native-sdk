@@ -9,7 +9,7 @@
 #ifndef DXFG_TAPE_BENCH_OPTIONS_GENERATOR_HPP
 #define DXFG_TAPE_BENCH_OPTIONS_GENERATOR_HPP
 
-#include <dxfg_v4_tape.h>
+#include <dxfg_v4_qtp_writer.h>
 
 #include <array>
 #include <cstdint>
@@ -19,7 +19,7 @@
 namespace dxfg {
 namespace tape_bench {
 
-// The identifiers of the serial types (dxfg_v4_tape_get_field_serial_type()).
+// The identifiers of the serial types (dxfg_v4_qtp_get_field_serial_type()).
 constexpr int32_t UTF_CHAR = 2;
 constexpr int32_t COMPACT_INT = 8;
 constexpr int32_t UTF_CHAR_ARRAY = 10;
@@ -114,9 +114,10 @@ class OptionsGenerator : public Random {
     std::array<int64_t, MAX_FIELDS> values{};
 
     // Check error after the construction: it is not empty when the scheme lacks a record or a record has too many
-    // fields. The serial types of the fields are those of the writer (its dxscheme.bat), of the default scheme without
-    // one; firstField is the number of the first field of a record for the writer (2 with time=field).
-    OptionsGenerator(uint64_t seed, int32_t symbolCount, dxfg_v4_tape_writer_t *writer = nullptr,
+    // fields. The records and the serial types of the fields are those of the writer (its dxscheme.bat or its scheme),
+    // of the default scheme without one; firstField is the number of the first field of a record for the writer (2
+    // with time=field).
+    OptionsGenerator(uint64_t seed, int32_t symbolCount, dxfg_v4_qtp_writer_t *writer = nullptr,
                      int32_t firstField = 0)
         : Random(seed) {
         std::vector<std::string> names{};
@@ -138,11 +139,19 @@ class OptionsGenerator : public Random {
 
             k.name = name;
 
-            if (dxfg_v4_tape_find_record(name.c_str(), &k.record) != 0 ||
-                dxfg_v4_tape_get_field_count(k.record, &k.fieldCount) != 0) {
+            const bool found = writer == nullptr
+                                   ? dxfg_v4_qtp_find_record(name.c_str(), &k.record) == 0 &&
+                                         dxfg_v4_qtp_get_field_count(k.record, &k.fieldCount) == 0
+                                   : dxfg_v4_qtp_writer_find_record(writer, name.c_str(), &k.record) == 0 &&
+                                         dxfg_v4_qtp_writer_get_field_count(writer, k.record, &k.fieldCount) == 0;
+
+            if (!found) {
                 error = "no record " + name;
                 return;
             }
+
+            // The fields of the record itself, after EventTime and EventSequence of time=field.
+            k.fieldCount -= writer == nullptr ? 0 : firstField;
 
             if (k.fieldCount > MAX_FIELDS) {
                 error = "too many fields in " + name;
@@ -153,9 +162,9 @@ class OptionsGenerator : public Random {
                 auto *type = &k.types[static_cast<size_t>(f)];
 
                 if (writer == nullptr) {
-                    dxfg_v4_tape_get_field_serial_type(k.record, f, type);
+                    dxfg_v4_qtp_get_field_serial_type(k.record, f, type);
                 } else {
-                    dxfg_v4_tape_writer_get_field_serial_type(writer, k.record, firstField + f, type);
+                    dxfg_v4_qtp_writer_get_field_serial_type(writer, k.record, firstField + f, type);
                 }
             }
 

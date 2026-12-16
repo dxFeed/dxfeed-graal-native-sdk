@@ -95,7 +95,7 @@ bool BinaryEncoder::init(const Config &config, Error &error) {
     slipMessageOnTime_ = config.time == TapeTime::MESSAGE || usesTimeFile(config.time);
     timeFile_ = usesTimeFile(config.time);
     nextSplitTime_ = config.split != 0 ? 0 : INT64_MAX;
-    described_ = static_cast<unsigned char *>(std::calloc(static_cast<std::size_t>(scheme::RECORD_COUNT), 1));
+    described_ = static_cast<unsigned char *>(std::calloc(static_cast<std::size_t>(config_.recordCount), 1));
 
     if (described_ == nullptr || !reserve(INITIAL_CAPACITY)) {
         error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the encoder");
@@ -468,7 +468,7 @@ void BinaryEncoder::resetSession() {
     // AbstractQTPComposer.resetSession at a new period of a split tape: the records are described again, in the next
     // file. The current file ends here: QD writes its footer at the next writeData (reopenFiles), but takes the bytes
     // composed after this point for the new file first, so the old file gets nothing more.
-    std::memset(described_, 0, static_cast<std::size_t>(scheme::RECORD_COUNT));
+    std::memset(described_, 0, static_cast<std::size_t>(config_.recordCount));
     writeFooter(true);
 }
 

@@ -136,13 +136,13 @@ public class Record extends AbstractTool {
         final String symbolList = cloneSubscription ? null : args[2];
         final DataRecord[] records = cloneSubscription ? allRecords(scheme) : Tools.parseRecords(recordList, scheme);
 
-        // The records and the scheme are checked before the tape is created.
+        // The records are checked before the tape is created: the writer is opened with a scheme of those it takes.
         final TapeRecordMap.Selection selection;
 
         try {
             selection = TapeRecordMap.select(records,
-                    cloneSubscription ? Collections.emptySet() : explicitNames(recordList), TapeWriterNative.scheme(),
-                    TapeRecordMap.isText(tape.getValue()));
+                    cloneSubscription ? Collections.emptySet() : explicitNames(recordList),
+                    TapeWriterNative::unsupported, TapeRecordMap.isText(tape.getValue()));
         } catch (final IllegalArgumentException e) {
             throw new BadToolParametersException(e.getMessage());
         }
@@ -272,13 +272,7 @@ public class Record extends AbstractTool {
     }
 
     private static DataRecord[] records(final TapeRecordMap.Selection selection) {
-        final DataRecord[] records = new DataRecord[selection.maps.size()];
-
-        for (int i = 0; i < records.length; i++) {
-            records[i] = selection.maps.get(i).record;
-        }
-
-        return records;
+        return selection.records.toArray(new DataRecord[0]);
     }
 
     /**

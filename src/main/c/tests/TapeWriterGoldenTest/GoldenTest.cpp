@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Devexperts LLC.
 // SPDX-License-Identifier: MPL-2.0
 
-// The tapes of the spec written through the dxfg_v4_tape_ functions are byte for byte the golden tapes that QD's own
+// The tapes of the spec written through the dxfg_v4_qtp_ functions are byte for byte the golden tapes that QD's own
 // writer wrote from the same spec in the Maven build (src/build/GenerateTapeGolden.java), and a compressed tape has
 // their container and decompressed bytes (TapeFiles.hpp). It needs no isolate.
 
@@ -9,7 +9,7 @@
 #include "TapeFiles.hpp"
 
 #include <doctest.h>
-#include <dxfg_v4_tape.h>
+#include <dxfg_v4_qtp_writer.h>
 
 #include <cstdlib>
 #include <set>
@@ -104,12 +104,12 @@ TEST_CASE("The tapes of the spec are the golden tapes of QD") {
     // Each record that the writer supports is in a tape.
     int32_t recordCount = 0;
 
-    REQUIRE(dxfg_v4_tape_get_record_count(&recordCount) == 0);
+    REQUIRE(dxfg_v4_qtp_get_record_count(&recordCount) == 0);
 
     for (int32_t record = 0; record < recordCount; record++) {
         const char *name = nullptr;
 
-        REQUIRE(dxfg_v4_tape_get_record_name(record, &name) == 0);
+        REQUIRE(dxfg_v4_qtp_get_record_name(record, &name) == 0);
         CHECK_MESSAGE(written.count(name) == 1, "No tape has the record ", name);
     }
 }

@@ -668,6 +668,7 @@ void NetPart::stream(NetSocket &socket, const char *opt) {
     encoderConfig.network = true;
     encoderConfig.opt = opt;
     encoderConfig.records = config_.records;
+    encoderConfig.recordCount = config_.recordCount;
     encoderConfig.output.context = &out;
     encoderConfig.output.write = &SendBuffer::write;
     Error error;

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // The spec of the golden tapes (golden-spec.txt, its format is at its top) and the writing of its tapes through the
-// dxfg_v4_tape_ functions, as src/build/GenerateTapeGolden.java writes them with QD. It needs no isolate.
+// dxfg_v4_qtp_writer_ functions, as src/build/GenerateTapeGolden.java writes them with QD. It needs no isolate.
 
 #ifndef DXFG_TEST_TAPE_GOLDEN_SPEC_HPP
 #define DXFG_TEST_TAPE_GOLDEN_SPEC_HPP
@@ -30,6 +30,10 @@ struct Spec {
     std::vector<SpecTape> tapes{};
 };
 
+// Whether the tape has a scheme of its own (a dxscheme. option other than dxscheme.bat alone, or scheme=): the writer
+// is opened with the scheme that the generator wrote for it into <name>.scheme.txt of the golden directory.
+bool hasOwnScheme(const SpecTape &tape);
+
 // The bytes of a file; false when it cannot be read.
 bool readFile(const std::string &path, std::string &content);
 
@@ -44,7 +48,7 @@ struct WriteResult {
 };
 
 // Writes a tape of the spec into the file (a path that the tape: address takes) with the options of the tape: with the
-// calls of a record, or with batch calls (dxfg_v4_tape_writer_write_batch()), a call for each batch of the spec.
+// calls of a record, or with batch calls (dxfg_v4_qtp_writer_write_batch()), a call for each batch of the spec.
 WriteResult writeSpecTape(const Spec &spec, const SpecTape &tape, const std::string &file, bool batch = false);
 
 } // namespace test

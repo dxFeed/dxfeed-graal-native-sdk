@@ -71,6 +71,14 @@
     through dxfg_v4_qtp_writer_set_bytes() or a batch; NULL is the null object. The tapes have the bytes that QD
     writes. A text tape rejects these records, as it cannot write an object. `Qds record -t` writes them into a binary
     tape, and a pattern such as `*` leaves them out of a text tape with a warning.
+  * The QTP writer writes the records of another scheme, built at run time: the experimental
+    `dxfg_v4_qtp_scheme_new`, `dxfg_v4_qtp_scheme_add_record`, `dxfg_v4_qtp_scheme_add_field` and
+    `dxfg_v4_qtp_scheme_release` describe the records (name, id, whether they have time) and their fields (name and
+    serial type, the `VOID` int fields of QD included), `dxfg_v4_qtp_writer_open_with_scheme` opens a writer with a copy
+    of it, and `dxfg_v4_qtp_writer_get_record_count`, `_get_record_name`, `_find_record`, `_get_field_count` and
+    `_get_field_name` list the records and fields of a writer. The tapes have the bytes that QD writes with that scheme.
+    `dxscheme.` options other than `dxscheme.bat` stay errors in the address. `Qds record` opens the writer with the
+    scheme of its endpoint, so `-Ddxscheme.bat=millis`, `-Ddxscheme.price=int` and the other properties work with it.
 * **\[MDAPI-754]\[GRAAL]** The description of `dxfg_v4_DXEndpoint_removeMessageConnectorListener` now says that the
   function does not wait: a state change whose delivery is in progress may still reach the removed listener after it
   returns; release the listener to wait. The behaviour is unchanged. The flaky JVM test of this case is fixed.

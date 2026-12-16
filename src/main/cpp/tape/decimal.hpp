@@ -21,6 +21,11 @@ std::int64_t composeWide(double value);
 /// 0xFFFFFFF0.
 std::int32_t composeDecimal(double value);
 
+/// Decimal.compose(Decimal.toDouble(decimal) / 1000.0): a DECIMAL field Shares of the record Profile as QD writes it
+/// in the binary format (the FLD_DECIMAL_TO_SHARES conversion of BinaryRecordDesc, which takes the field on the wire
+/// for thousands of shares).
+std::int32_t decimalToShares(std::int32_t decimal);
+
 } // namespace dxfg::tape::decimal
 
 #endif // DXFG_TAPE_DECIMAL_HPP

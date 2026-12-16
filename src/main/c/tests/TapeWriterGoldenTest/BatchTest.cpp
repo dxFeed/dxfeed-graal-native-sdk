@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Devexperts LLC.
 // SPDX-License-Identifier: MPL-2.0
 
-// A batch call (dxfg_v4_tape_writer_write_batch()) writes the same bytes as the calls of each record followed by
-// dxfg_v4_tape_writer_end_batch(): the tapes of the spec written by batches are the golden tapes of QD, and the
+// A batch call (dxfg_v4_qtp_writer_write_batch()) writes the same bytes as the calls of each record followed by
+// dxfg_v4_qtp_writer_end_batch(): the tapes of the spec written by batches are the golden tapes of QD, and the
 // option records of TapeBench give the same file written record by record, by batches and by both mixed, for the
 // batches of 1, 7 and 8000 records, binary and text, in each time mode. It needs no isolate.
 
@@ -11,7 +11,7 @@
 
 #include <TapeBench/OptionsGenerator.hpp>
 #include <doctest.h>
-#include <dxfg_v4_tape.h>
+#include <dxfg_v4_qtp_writer.h>
 
 #include <cstdio>
 #include <cstdlib>
@@ -43,42 +43,42 @@ const char *const OPTIONS[] = {"time=message", "time=none",  "time=field",      
 const int32_t BATCHES[] = {1, 7, 8000};
 
 struct WriterDeleter {
-    void operator()(dxfg_v4_tape_writer_t *writer) const {
-        dxfg_v4_tape_writer_release(writer);
+    void operator()(dxfg_v4_qtp_writer_t *writer) const {
+        dxfg_v4_qtp_writer_release(writer);
     }
 };
 
-using Writer = std::unique_ptr<dxfg_v4_tape_writer_t, WriterDeleter>;
+using Writer = std::unique_ptr<dxfg_v4_qtp_writer_t, WriterDeleter>;
 
 Writer openWriter(const std::string &file, const std::string &options) {
-    dxfg_v4_tape_writer_t *raw = nullptr;
+    dxfg_v4_qtp_writer_t *raw = nullptr;
     char error[512] = {};
     const std::string address = "tape:" + file + "[" + options + "]";
 
     std::remove(file.c_str());
 
-    const int32_t rc = dxfg_v4_tape_writer_open(address.c_str(), error, sizeof(error), &raw);
+    const int32_t rc = dxfg_v4_qtp_writer_open(address.c_str(), error, sizeof(error), &raw);
 
     CHECK_MESSAGE(rc == 0, address, ": ", error);
 
     return Writer(raw);
 }
 
-std::string errorOf(dxfg_v4_tape_writer_t *writer) {
+std::string errorOf(dxfg_v4_qtp_writer_t *writer) {
     char message[512] = {};
     int32_t code = 0;
 
-    dxfg_v4_tape_writer_get_error(writer, message, sizeof(message), &code);
+    dxfg_v4_qtp_writer_get_error(writer, message, sizeof(message), &code);
 
     return std::to_string(code) + ": " + message;
 }
 
 // The option record that gen made last, by the calls of a record.
-bool writeRecord(dxfg_v4_tape_writer_t *writer, const OptionsGenerator &gen, int32_t shift) {
+bool writeRecord(dxfg_v4_qtp_writer_t *writer, const OptionsGenerator &gen, int32_t shift) {
     const auto &kind = gen.kinds[static_cast<size_t>(gen.kind)];
     const std::string &symbol = gen.symbols[static_cast<size_t>(gen.symbol)];
 
-    if (dxfg_v4_tape_writer_begin_record(writer, kind.record, symbol.data(), static_cast<int32_t>(symbol.size()),
+    if (dxfg_v4_qtp_writer_begin_record(writer, kind.record, symbol.data(), static_cast<int32_t>(symbol.size()),
                                          gen.flags, gen.timeMillis) != 0) {
         return false;
     }
@@ -93,12 +93,12 @@ bool writeRecord(dxfg_v4_tape_writer_t *writer, const OptionsGenerator &gen, int
             if (value >= 0) {
                 const char *string = OptionsGenerator::string(value);
 
-                rc = dxfg_v4_tape_writer_set_string(writer, field, string, static_cast<int32_t>(std::strlen(string)));
+                rc = dxfg_v4_qtp_writer_set_string(writer, field, string, static_cast<int32_t>(std::strlen(string)));
             }
         } else if (isLong(type)) {
-            rc = dxfg_v4_tape_writer_set_long(writer, field, value);
+            rc = dxfg_v4_qtp_writer_set_long(writer, field, value);
         } else {
-            rc = dxfg_v4_tape_writer_set_int(writer, field, static_cast<int32_t>(value));
+            rc = dxfg_v4_qtp_writer_set_int(writer, field, static_cast<int32_t>(value));
         }
 
         if (rc != 0) {
@@ -106,21 +106,21 @@ bool writeRecord(dxfg_v4_tape_writer_t *writer, const OptionsGenerator &gen, int
         }
     }
 
-    return dxfg_v4_tape_writer_end_record(writer) == 0;
+    return dxfg_v4_qtp_writer_end_record(writer) == 0;
 }
 
 // The records of a batch call: the values of each are kept until the call.
 class Batch {
-    std::vector<dxfg_v4_tape_record_t> records_{};
-    std::vector<std::vector<dxfg_v4_tape_value_t>> values_{};
+    std::vector<dxfg_v4_qtp_record_t> records_{};
+    std::vector<std::vector<dxfg_v4_qtp_value_t>> values_{};
 
   public:
     // The option record that gen made last; EventTime and EventSequence (shift 2) stay 0, so they take its time.
     void add(const OptionsGenerator &gen, int32_t shift) {
         const auto &kind = gen.kinds[static_cast<size_t>(gen.kind)];
         const std::string &symbol = gen.symbols[static_cast<size_t>(gen.symbol)];
-        std::vector<dxfg_v4_tape_value_t> values(static_cast<size_t>(kind.fieldCount + shift),
-                                                 dxfg_v4_tape_value_t{0, nullptr});
+        std::vector<dxfg_v4_qtp_value_t> values(static_cast<size_t>(kind.fieldCount + shift),
+                                                 dxfg_v4_qtp_value_t{0, nullptr});
 
         for (int32_t f = 0; f < kind.fieldCount; f++) {
             const int32_t type = kind.types[static_cast<size_t>(f)];
@@ -135,9 +135,9 @@ class Batch {
             }
         }
 
-        dxfg_v4_tape_record_t record{};
+        dxfg_v4_qtp_record_t record{};
 
-        record.struct_size = sizeof(dxfg_v4_tape_record_t);
+        record.struct_size = sizeof(dxfg_v4_qtp_record_t);
         record.record = kind.record;
         record.symbol = symbol.data();
         record.symbol_length = static_cast<int32_t>(symbol.size());
@@ -148,7 +148,7 @@ class Batch {
         values_.push_back(std::move(values));
     }
 
-    bool write(dxfg_v4_tape_writer_t *writer) {
+    bool write(dxfg_v4_qtp_writer_t *writer) {
         for (size_t i = 0; i < records_.size(); i++) {
             records_[i].values = values_[i].data();
         }
@@ -156,7 +156,7 @@ class Batch {
         std::vector<int32_t> errors(records_.size(), -1);
         int32_t failed = -1;
         const int32_t rc =
-            dxfg_v4_tape_writer_write_batch(writer, records_.empty() ? nullptr : records_.data(),
+            dxfg_v4_qtp_writer_write_batch(writer, records_.empty() ? nullptr : records_.data(),
                                             static_cast<int32_t>(records_.size()), errors.data(), &failed);
 
 
@@ -170,7 +170,7 @@ class Batch {
 enum class Mode { RECORD, BATCH, MIXED };
 
 // Writes the option records into the file, a batch ended after each batchSize records and after the last one:
-// - RECORD: by the calls of a record and dxfg_v4_tape_writer_end_batch();
+// - RECORD: by the calls of a record and dxfg_v4_qtp_writer_end_batch();
 // - BATCH: by a batch call for each batch;
 // - MIXED: the even batches as RECORD, the odd ones by the calls of their first record and a batch call with the
 //   others (the record ended before the call belongs to its batch).
@@ -211,7 +211,7 @@ bool writeOptions(const std::string &file, const std::string &options, int32_t b
         }
 
         const bool ended = mode == Mode::RECORD || (mode == Mode::MIXED && number % 2 == 0)
-                               ? dxfg_v4_tape_writer_end_batch(writer.get()) == 0
+                               ? dxfg_v4_qtp_writer_end_batch(writer.get()) == 0
                                : batch.write(writer.get());
 
         if (!ended) {
@@ -220,7 +220,7 @@ bool writeOptions(const std::string &file, const std::string &options, int32_t b
         }
     }
 
-    const int32_t closed = dxfg_v4_tape_writer_close(writer.get());
+    const int32_t closed = dxfg_v4_qtp_writer_close(writer.get());
 
     CHECK_MESSAGE(closed == 0, "close: ", errorOf(writer.get()));
 

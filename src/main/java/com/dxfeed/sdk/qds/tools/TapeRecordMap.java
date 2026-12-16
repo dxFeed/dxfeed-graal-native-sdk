@@ -14,14 +14,16 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
 
 /**
  * The map of a QD record to the record of the tape writer: the writer's number of the record and, for each field of the
  * writer in its order, the field of the QD record cursor that gives its value.
  *
- * <p>The scheme of the endpoint must equal the writer's tables (generated from the default scheme of the QD of the
- * build): the same fields in the same order, with the same serial types. A difference (another scheme, or a QD bump that
- * the tables missed) fails at start, before the tape is created, with the record and the field named.
+ * <p>The writer is opened with a scheme built from the records of the endpoint (dxfg_v4_qtp_writer_open_with_scheme),
+ * so it writes the scheme of the endpoint, whatever its {@code dxscheme} properties or its {@code scheme}. The map
+ * checks the records against the opened writer: the same fields in the same order, with the same serial types. A
+ * difference is a bug of the tool or of the writer and fails at start, with the record and the field named.
  */
 final class TapeRecordMap {
 
@@ -40,7 +42,7 @@ final class TapeRecordMap {
      */
     static final byte BYTES = 3;
 
-    /** The scheme tables of the tape writer (the scheme functions of dxfg_v4_qtp_writer.h). */
+    /** The tables of an opened tape writer: the record and field functions of a writer of dxfg_v4_qtp_writer.h. */
     interface TapeScheme {
         /** The number of the record, or -1 when the writer has no record of that name. */
         int findRecord(String name);
@@ -55,11 +57,11 @@ final class TapeRecordMap {
 
     /** The records chosen for the tape and those that a pattern of the record list left out. */
     static final class Selection {
-        final List<TapeRecordMap> maps;
+        final List<DataRecord> records;
         final List<String> leftOut;
 
-        Selection(final List<TapeRecordMap> maps, final List<String> leftOut) {
-            this.maps = Collections.unmodifiableList(maps);
+        Selection(final List<DataRecord> records, final List<String> leftOut) {
+            this.records = Collections.unmodifiableList(records);
             this.leftOut = Collections.unmodifiableList(leftOut);
         }
     }
@@ -86,33 +88,32 @@ final class TapeRecordMap {
     }
 
     /**
-     * Chooses the records for the tape and maps them.
+     * Chooses the records for the tape.
      *
      * @param records       the records of the record list
      * @param explicitNames the names that the record list gives as they are (not through a pattern)
-     * @param scheme        the scheme tables of the writer
+     * @param unsupported   why the writer cannot write a record (a serial type or a name that it does not take), or
+     *                      {@code null} when it can
      * @param text          whether the tape is a text one, which does not take the records with a SERIAL_OBJECT field
      *                      (Message and Configuration)
-     * @return the maps of the records and the names of the records that a pattern matched but the writer does not
-     *         write into the tape
-     * @throws IllegalArgumentException when a record named explicitly is not in the writer or not written into the
-     *                                  tape, or a record differs from the writer's
+     * @return the records to write and the names of the records that a pattern matched but the writer does not write
+     *         into the tape
+     * @throws IllegalArgumentException when a record named explicitly is not written into the tape, or no record is
      */
-    static Selection select(final DataRecord[] records, final Set<String> explicitNames, final TapeScheme scheme,
-            final boolean text)
+    static Selection select(final DataRecord[] records, final Set<String> explicitNames,
+            final Function<DataRecord, String> unsupported, final boolean text)
     {
-        final List<TapeRecordMap> maps = new ArrayList<>();
+        final List<DataRecord> selected = new ArrayList<>();
         final List<String> leftOut = new ArrayList<>();
 
         for (final DataRecord record : records) {
-            final int tapeRecord = scheme.findRecord(record.getName());
             final DataField object = text ? objectField(record) : null;
+            final String reason = object != null ? null : unsupported.apply(record);
 
-            if (tapeRecord < 0 || object != null) {
+            if (reason != null || object != null) {
                 if (explicitNames.contains(record.getName())) {
                     throw new IllegalArgumentException("The tape writer does not support the record "
-                            + record.getName() + (tapeRecord < 0
-                            ? " (it is not a record of the default dxFeed scheme of the QD of the library)"
+                            + record.getName() + (reason != null ? ": " + reason
                             : " in a text tape: its field " + object.getPropertyName() + " is a serialized Java "
                             + "object (SERIAL_OBJECT), which only a binary tape takes"));
                 }
@@ -121,16 +122,16 @@ final class TapeRecordMap {
                 continue;
             }
 
-            maps.add(map(record, tapeRecord, scheme));
+            selected.add(record);
         }
 
-        if (maps.isEmpty()) {
+        if (selected.isEmpty()) {
             throw new IllegalArgumentException("No record to write: the record list matches "
                     + (records.length == 0 ? "no record" : "only records the tape writer does not support: "
                     + String.join(", ", leftOut)));
         }
 
-        return new Selection(maps, leftOut);
+        return new Selection(selected, leftOut);
     }
 
     /**
@@ -253,6 +254,6 @@ final class TapeRecordMap {
 
     private static IllegalArgumentException schemeError(final DataRecord record, final String what) {
         return new IllegalArgumentException("The scheme differs from the tape writer's: the record " + record.getName()
-                + " " + what + ". The writer writes the default dxFeed scheme of the QD of the library");
+                + " " + what);
     }
 }

@@ -28,10 +28,20 @@
 #    pragma comment(linker, "/EXPORT:dxfg_v4_qtp_get_field_name")
 #    pragma comment(linker, "/EXPORT:dxfg_v4_qtp_get_field_serial_type")
 #    pragma comment(linker, "/EXPORT:dxfg_v4_qtp_find_record")
+#    pragma comment(linker, "/EXPORT:dxfg_v4_qtp_scheme_new")
+#    pragma comment(linker, "/EXPORT:dxfg_v4_qtp_scheme_add_record")
+#    pragma comment(linker, "/EXPORT:dxfg_v4_qtp_scheme_add_field")
+#    pragma comment(linker, "/EXPORT:dxfg_v4_qtp_scheme_release")
 #    pragma comment(linker, "/EXPORT:dxfg_v4_qtp_writer_open")
+#    pragma comment(linker, "/EXPORT:dxfg_v4_qtp_writer_open_with_scheme")
 #    pragma comment(linker, "/EXPORT:dxfg_v4_qtp_writer_close")
 #    pragma comment(linker, "/EXPORT:dxfg_v4_qtp_writer_release")
 #    pragma comment(linker, "/EXPORT:dxfg_v4_qtp_writer_get_error")
+#    pragma comment(linker, "/EXPORT:dxfg_v4_qtp_writer_get_record_count")
+#    pragma comment(linker, "/EXPORT:dxfg_v4_qtp_writer_get_record_name")
+#    pragma comment(linker, "/EXPORT:dxfg_v4_qtp_writer_find_record")
+#    pragma comment(linker, "/EXPORT:dxfg_v4_qtp_writer_get_field_count")
+#    pragma comment(linker, "/EXPORT:dxfg_v4_qtp_writer_get_field_name")
 #    pragma comment(linker, "/EXPORT:dxfg_v4_qtp_writer_find_field")
 #    pragma comment(linker, "/EXPORT:dxfg_v4_qtp_writer_find_fields")
 #    pragma comment(linker, "/EXPORT:dxfg_v4_qtp_writer_get_field_serial_type")
@@ -80,6 +90,7 @@
 namespace {
 
 using dxfg::tape::Error;
+using dxfg::tape::SchemeBuilder;
 using dxfg::tape::Writer;
 namespace scheme = dxfg::tape::scheme;
 
@@ -111,6 +122,25 @@ constexpr int32_t AVAILABLE = 1;
 
 Writer *toWriter(dxfg_v4_qtp_writer_t *writer) {
     return reinterpret_cast<Writer *>(writer);
+}
+
+SchemeBuilder *toBuilder(dxfg_v4_qtp_scheme_t *scheme) {
+    return reinterpret_cast<SchemeBuilder *>(scheme);
+}
+
+// Opens a writer of the default scheme (scheme NULL) or of a scheme built at run time.
+int32_t openWriter(const char *address, const SchemeBuilder *scheme, char *error, int32_t errorSize,
+                   dxfg_v4_qtp_writer_t **writer) {
+    Error failure;
+    Writer *opened = Writer::open(address, failure, nullptr, scheme);
+
+    if (opened == nullptr) {
+        failure.copyMessage(error, errorSize);
+        return DXFG_EXECUTE_FAIL;
+    }
+
+    *writer = reinterpret_cast<dxfg_v4_qtp_writer_t *>(opened);
+    return DXFG_EXECUTE_SUCCESSFULLY;
 }
 
 dxfg_v4_qtp_writer_t *toQtp(dxfg_v4_tape_writer_t *writer) {
@@ -224,15 +254,121 @@ DXFG_TAPE_EXPORT int32_t dxfg_v4_qtp_writer_open(const char *address, char *erro
         return DXFG_EXECUTE_FAIL;
     }
 
-    Writer *opened = Writer::open(address, failure);
+    return openWriter(address, nullptr, error, errorSize, writer);
+}
 
-    if (opened == nullptr) {
+DXFG_TAPE_EXPORT int32_t dxfg_v4_qtp_scheme_new(dxfg_v4_qtp_scheme_t **scheme) {
+    if (scheme == nullptr) {
+        return DXFG_EXECUTE_FAIL;
+    }
+
+    SchemeBuilder *created = SchemeBuilder::create();
+
+    if (created == nullptr) {
+        return DXFG_EXECUTE_FAIL;
+    }
+
+    *scheme = reinterpret_cast<dxfg_v4_qtp_scheme_t *>(created);
+    return DXFG_EXECUTE_SUCCESSFULLY;
+}
+
+DXFG_TAPE_EXPORT int32_t dxfg_v4_qtp_scheme_add_record(dxfg_v4_qtp_scheme_t *scheme, const char *name, int32_t qdId,
+                                                       int32_t hasTime, char *error, int32_t errorSize,
+                                                       int32_t *record) {
+    Error failure;
+
+    if (scheme == nullptr || record == nullptr) {
+        failure.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The scheme and the result must not be NULL");
         failure.copyMessage(error, errorSize);
         return DXFG_EXECUTE_FAIL;
     }
 
-    *writer = reinterpret_cast<dxfg_v4_qtp_writer_t *>(opened);
+    if (!toBuilder(scheme)->addRecord(name, qdId, hasTime != 0, *record, failure)) {
+        failure.copyMessage(error, errorSize);
+        return DXFG_EXECUTE_FAIL;
+    }
+
     return DXFG_EXECUTE_SUCCESSFULLY;
+}
+
+DXFG_TAPE_EXPORT int32_t dxfg_v4_qtp_scheme_add_field(dxfg_v4_qtp_scheme_t *scheme, int32_t record, const char *name,
+                                                      int32_t serialType, char *error, int32_t errorSize) {
+    Error failure;
+
+    if (scheme == nullptr) {
+        failure.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The scheme must not be NULL");
+        failure.copyMessage(error, errorSize);
+        return DXFG_EXECUTE_FAIL;
+    }
+
+    if (!toBuilder(scheme)->addField(record, name, serialType, failure)) {
+        failure.copyMessage(error, errorSize);
+        return DXFG_EXECUTE_FAIL;
+    }
+
+    return DXFG_EXECUTE_SUCCESSFULLY;
+}
+
+DXFG_TAPE_EXPORT int32_t dxfg_v4_qtp_scheme_release(dxfg_v4_qtp_scheme_t *scheme) {
+    SchemeBuilder::release(toBuilder(scheme));
+    return DXFG_EXECUTE_SUCCESSFULLY;
+}
+
+DXFG_TAPE_EXPORT int32_t dxfg_v4_qtp_writer_open_with_scheme(const char *address, const dxfg_v4_qtp_scheme_t *scheme,
+                                                             char *error, int32_t errorSize,
+                                                             dxfg_v4_qtp_writer_t **writer) {
+    if (address == nullptr || scheme == nullptr || writer == nullptr) {
+        Error failure;
+        failure.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The address, the scheme and the writer must not be NULL");
+        failure.copyMessage(error, errorSize);
+        return DXFG_EXECUTE_FAIL;
+    }
+
+    return openWriter(address, reinterpret_cast<const SchemeBuilder *>(scheme), error, errorSize, writer);
+}
+
+DXFG_TAPE_EXPORT int32_t dxfg_v4_qtp_writer_get_record_count(dxfg_v4_qtp_writer_t *writer, int32_t *count) {
+    if (writer == nullptr) {
+        return DXFG_EXECUTE_FAIL;
+    }
+
+    return toWriter(writer)->getRecordCount(count);
+}
+
+DXFG_TAPE_EXPORT int32_t dxfg_v4_qtp_writer_get_record_name(dxfg_v4_qtp_writer_t *writer, int32_t record,
+                                                            const char **name) {
+    if (writer == nullptr) {
+        return DXFG_EXECUTE_FAIL;
+    }
+
+    return toWriter(writer)->getRecordName(record, name);
+}
+
+DXFG_TAPE_EXPORT int32_t dxfg_v4_qtp_writer_find_record(dxfg_v4_qtp_writer_t *writer, const char *name,
+                                                        int32_t *record) {
+    if (writer == nullptr) {
+        return DXFG_EXECUTE_FAIL;
+    }
+
+    return toWriter(writer)->findRecord(name, record);
+}
+
+DXFG_TAPE_EXPORT int32_t dxfg_v4_qtp_writer_get_field_count(dxfg_v4_qtp_writer_t *writer, int32_t record,
+                                                            int32_t *count) {
+    if (writer == nullptr) {
+        return DXFG_EXECUTE_FAIL;
+    }
+
+    return toWriter(writer)->getFieldCount(record, count);
+}
+
+DXFG_TAPE_EXPORT int32_t dxfg_v4_qtp_writer_get_field_name(dxfg_v4_qtp_writer_t *writer, int32_t record,
+                                                           int32_t field, const char **name) {
+    if (writer == nullptr) {
+        return DXFG_EXECUTE_FAIL;
+    }
+
+    return toWriter(writer)->getFieldName(record, field, name);
 }
 
 DXFG_TAPE_EXPORT int32_t dxfg_v4_qtp_writer_close(dxfg_v4_qtp_writer_t *writer) {

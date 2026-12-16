@@ -283,7 +283,9 @@ TEST_CASE("The QTP writer is experimental since 3.21.0, and each tape function i
                              "dxfg_v4_qtp_writer_get_part_count", "dxfg_v4_qtp_writer_get_part_status",
                              "dxfg_v4_qtp_writer_get_part_error", "dxfg_v4_qtp_is_available", "dxfg_v4_qtp_find_record",
                              "dxfg_v4_qtp_record_t", "dxfg_v4_qtp_part_status_t", "DXFG_V4_QTP_PART_LISTEN",
-                             "DXFG_V4_QTP_ERROR_INVALID_ARGUMENT"}) {
+                             "DXFG_V4_QTP_ERROR_INVALID_ARGUMENT", "dxfg_v4_qtp_scheme_t", "dxfg_v4_qtp_scheme_new",
+                             "dxfg_v4_qtp_scheme_add_field", "dxfg_v4_qtp_writer_open_with_scheme",
+                             "dxfg_v4_qtp_writer_find_record", "dxfg_v4_qtp_writer_get_field_name"}) {
         INFO(name);
         CHECK(entryOf(name).find("\"tier\": \"experimental\"") != std::string::npos);
         CHECK(entryOf(name).find("\"since\": \"3.21.0\"") != std::string::npos);

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Copyright (c) 2026 Devexperts LLC.
+  SPDX-License-Identifier: MPL-2.0
+
+  The scheme of the golden tapes with scheme=golden-scheme.xml (golden-spec.txt): a scheme of QD that is not a dxFeed
+  one, loaded by the XML scheme loader of QD (DXSchemeFactory). Tick has time in its first two int fields, Bar has only
+  the second time field (QD puts a VOID field first), and Level has none. The fields have the serial types that the
+  writer writes, the 64-bit ones too (QD adds a VOID second half after each).
+-->
+<dxfeed xmlns="https://www.dxfeed.com/datascheme">
+    <records>
+        <record name="Tick">
+            <index field0="Time" field1="Sequence"/>
+            <field name="Price" type="wide_decimal"/>
+            <field name="Size" type="compact_int"/>
+            <field name="Time" type="time_seconds"/>
+            <field name="Sequence" type="sequence"/>
+            <field name="Note" type="utf_char_array"/>
+        </record>
+        <record name="Level">
+            <field name="Venue" type="short_string"/>
+            <field name="Bid" type="tiny_decimal"/>
+            <field name="Day" type="date"/>
+            <field name="Volume" type="long"/>
+            <field name="Side" type="char"/>
+            <field name="Stamp" type="time_millis"/>
+        </record>
+        <record name="Bar">
+            <index field1="Sequence"/>
+            <field name="Sequence" type="compact_int"/>
+            <field name="Close" type="wide_decimal"/>
+        </record>
+    </records>
+</dxfeed>

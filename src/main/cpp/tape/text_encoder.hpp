@@ -56,8 +56,9 @@ class TextEncoder {
         const char *opt = "hs";
         /// The option saveAs, as in BinaryEncoder::Config.
         const qd::MessageType *saveAs = &qd::RAW_DATA;
-        /// The records of the scheme of the tape (scheme::recordsOf()), scheme::RECORD_COUNT of them.
+        /// The records of the scheme of the tape (scheme::recordsOf() or a scheme built at run time) and their count.
         const scheme::Record *records = scheme::RECORDS;
+        std::int32_t recordCount = scheme::RECORD_COUNT;
         Output output;
         /// The offset of the local time zone.
         text::ZoneOffset zoneOffset = &text::localZoneOffset;

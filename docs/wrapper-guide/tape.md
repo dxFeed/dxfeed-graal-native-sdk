@@ -46,7 +46,8 @@ language as the default.
 
 ## Records and fields {#wrapper_tape_fields}
 
-- Find a record by name with dxfg_v4_qtp_find_record() once; its number does not depend on the writer.
+- Find a record by name with dxfg_v4_qtp_find_record() once; its number does not depend on the writer of the default
+  scheme (a writer of another scheme numbers its records itself, see below).
 - The numbers of the fields depend on the writer: with `time=field` the fields `EventTime` and `EventSequence` come
   first. Look them up after dxfg_v4_qtp_writer_open(), with dxfg_v4_qtp_writer_find_fields() for all the fields of a
   record in one call, and keep them with the writer. A batch record gives its values in this order, from field 0.
@@ -64,6 +65,20 @@ language as the default.
   them with the property `dxscheme.bat=millis`; `seconds` (`TIME_SECONDS`) is the default. A wrapper that offers the
   option takes the types from dxfg_v4_qtp_writer_get_field_serial_type(), not from the default scheme. The numbers of
   the records and the fields are the same with either value.
+- Another scheme (the `dxscheme.` properties of an endpoint such as `dxscheme.price=int`, or a scheme of QD that is not
+  a dxFeed one) is built at run time: dxfg_v4_qtp_scheme_new(), then for each record dxfg_v4_qtp_scheme_add_record()
+  with its name, its id and whether it has time (`DataRecord.getName()`, `getId()` and `hasTime()` of QD) and
+  dxfg_v4_qtp_scheme_add_field() for each field, with its name and the id of its serial type: every int field as
+  `DataRecord.getIntField()` lists it, the `VOID` ones too (the second half of a 64-bit field, a missing time field),
+  then the object fields. A scheme may hold a part of the records of QD's scheme, with their ids. The scheme checks
+  what QD checks and rejects the serial types that the writer does not write; its error buffer tells why.
+  dxfg_v4_qtp_writer_open_with_scheme() opens a writer with a copy of the scheme, so the scheme can be released or
+  used again at once. The records of such a writer are numbered in the order they were added: look them up with
+  dxfg_v4_qtp_writer_find_record(), dxfg_v4_qtp_writer_get_record_count() and the other functions of the writer, not
+  with dxfg_v4_qtp_find_record() of the default scheme. Its address takes no `dxscheme.` option, since the scheme has
+  them already. As in QD, a `DECIMAL` field `Shares` of a record `Profile` (`dxscheme.wide=false`) goes into a
+  binary tape and a network part divided by 1000, and into a text tape as it is. `Qds record` builds such a scheme
+  from the scheme of its endpoint, so it records with the `dxscheme.` properties of the endpoint.
 - The option `saveAs` names a message type of QD, in any case, as QD's `saveAs` does: `raw_data` (the default),
   `ticker_data`, `stream_data` or `history_data` write the records as data messages of that type; another type (such
   as `history_add_subscription` or `heartbeat`) only goes into the header of the tape, and the records stay
@@ -205,9 +220,10 @@ language as the default.
 - The records `Message` and `Configuration` in a text tape: their `SERIAL_OBJECT` fields are serialized Java objects,
   which QD writes there as the text of the object; dxfg_v4_qtp_writer_begin_record() of a writer with a text tape
   rejects them, also for its other parts.
-- A scheme other than the default dxFeed scheme of the QD version of the library (dxfg_v4_qtp_get_qd_version()), and
-  the `dxscheme.` properties of QD other than `dxscheme.bat` (`dxscheme.price`, `dxscheme.size`, `dxscheme.wide`,
-  `dxscheme.fob` and the others): dxfg_v4_qtp_writer_open() rejects them.
+- The `dxscheme.` properties of QD other than `dxscheme.bat` (`dxscheme.price`, `dxscheme.size`, `dxscheme.wide`,
+  `dxscheme.fob` and the others) as options of the address: dxfg_v4_qtp_writer_open() rejects them. A scheme with them
+  is built at run time (@ref wrapper_tape_fields); the library has no function that builds such a scheme from the
+  properties, which only QD can apply.
 - Reading tapes: a tape is read and published with an endpoint, as any QD tape.
 - A tape writer that does not wait when its buffers are full.
 - On a network part: a snapshot of the last values when a peer subscribes, several peers on one listening part, the

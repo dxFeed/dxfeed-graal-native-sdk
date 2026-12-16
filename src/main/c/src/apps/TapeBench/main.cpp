@@ -1,13 +1,13 @@
 // Copyright (c) 2026 Devexperts LLC.
 // SPDX-License-Identifier: MPL-2.0
 
-// TapeBench: the rate of the tape writer of the SDK (dxfg_v4_tape_) on option records written a record at a time
-// (--api record) or a batch at a time (--api batch, dxfg_v4_tape_writer_write_batch()), with the file write. It reports
+// TapeBench: the rate of the tape writer of the SDK (dxfg_v4_qtp_) on option records written a record at a time
+// (--api record) or a batch at a time (--api batch, dxfg_v4_qtp_writer_write_batch()), with the file write. It reports
 // the records per second, the CPU time per record of the calling thread and of the process (with the file thread of the
 // writer), and the stalls of the calling thread (--help lists the options).
 
 #include <TapeBench/OptionsGenerator.hpp>
-#include <dxfg_v4_tape.h>
+#include <dxfg_v4_qtp_writer.h>
 
 #include <algorithm>
 #include <chrono>
@@ -62,8 +62,8 @@ void usage() {
         "  --records <n>    records to write (default 20000000)\n"
         "  --symbols <n>    option symbols (default 1200000)\n"
         "  --seed <n>       seed of the generator (default 1)\n"
-        "  --batch <n>      records per batch, dxfg_v4_tape_writer_end_batch() after each (default 1000)\n"
-        "  --api <api>      record: the calls of each record; batch: dxfg_v4_tape_writer_write_batch() for each batch\n"
+        "  --batch <n>      records per batch, dxfg_v4_qtp_writer_end_batch() after each (default 1000)\n"
+        "  --api <api>      record: the calls of each record; batch: dxfg_v4_qtp_writer_write_batch() for each batch\n"
         "                   (default record)\n"
         "  --tick-ms <n>    milliseconds of event time per tick (default 1)\n"
         "  --per-tick <n>   records per tick (default 1000)\n"
@@ -73,8 +73,8 @@ void usage() {
         "                   TapeBench.txt[format=text] (default TapeBench.qds)\n"
         "  --counts <path>  writes the number of the records of each record type into the file\n"
         "  --cpu <n>        pins the calling thread to the CPU n after the open (the file thread is not pinned)\n"
-        "  --decimals <how> raw: the decimal fields by dxfg_v4_tape_writer_set_long() with their raw WideDecimal;\n"
-        "                   double: by dxfg_v4_tape_writer_set_double() from doubles, as a wrapper with the prices\n"
+        "  --decimals <how> raw: the decimal fields by dxfg_v4_qtp_writer_set_long() with their raw WideDecimal;\n"
+        "                   double: by dxfg_v4_qtp_writer_set_double() from doubles, as a wrapper with the prices\n"
         "                   of events sets them (with --api record only; default raw)\n");
 }
 
@@ -202,11 +202,11 @@ bool pinCallingThread(int32_t cpu) {
 #endif
 }
 
-// How a field is set: by dxfg_v4_tape_writer_set_int, _set_long, _set_string or _set_double (--decimals double).
+// How a field is set: by dxfg_v4_qtp_writer_set_int, _set_long, _set_string or _set_double (--decimals double).
 enum class Setter : uint8_t { INT, LONG, STRING, DOUBLE };
 
 // The double of a raw WideDecimal of the generator (the rank 0 is NaN or an infinity, by the sign), whose
-// dxfg_v4_tape_writer_set_double() writes the same number.
+// dxfg_v4_qtp_writer_set_double() writes the same number.
 double wideToDouble(int64_t wide) {
     const int64_t significand = wide >= 0 ? wide >> 8 : ~(~wide >> 8);
     const int32_t scale = static_cast<int32_t>(wide & 0xFF) - 128;
@@ -255,16 +255,16 @@ struct PoolRecord {
 };
 
 struct WriterDeleter {
-    void operator()(dxfg_v4_tape_writer_t *writer) const {
-        dxfg_v4_tape_writer_release(writer);
+    void operator()(dxfg_v4_qtp_writer_t *writer) const {
+        dxfg_v4_qtp_writer_release(writer);
     }
 };
 
-std::string writerError(dxfg_v4_tape_writer_t *writer) {
+std::string writerError(dxfg_v4_qtp_writer_t *writer) {
     char message[512] = {};
     int32_t code = 0;
 
-    dxfg_v4_tape_writer_get_error(writer, message, sizeof(message), &code);
+    dxfg_v4_qtp_writer_get_error(writer, message, sizeof(message), &code);
 
     return std::to_string(code) + ": " + message;
 }
@@ -280,18 +280,18 @@ int main(int argc, char **argv) {
 
     const char *qdVersion = "?";
 
-    dxfg_v4_tape_get_qd_version(&qdVersion);
+    dxfg_v4_qtp_get_qd_version(&qdVersion);
 
     const std::string address = "tape:" + options.file + "[time=" + options.time + "]";
-    dxfg_v4_tape_writer_t *raw = nullptr;
+    dxfg_v4_qtp_writer_t *raw = nullptr;
     char error[512] = {};
 
-    if (dxfg_v4_tape_writer_open(address.c_str(), error, sizeof(error), &raw) != 0) {
+    if (dxfg_v4_qtp_writer_open(address.c_str(), error, sizeof(error), &raw) != 0) {
         std::fprintf(stderr, "Cannot open %s: %s\n", address.c_str(), error);
         return 1;
     }
 
-    std::unique_ptr<dxfg_v4_tape_writer_t, WriterDeleter> writer(raw);
+    std::unique_ptr<dxfg_v4_qtp_writer_t, WriterDeleter> writer(raw);
     const int32_t shift = options.time == "field" ? 2 : 0;
 
     // The pool of records, generated before the run, with the serial types of the writer (dxscheme.bat of --file).
@@ -371,9 +371,9 @@ int main(int argc, char **argv) {
     // --api batch: the records of a batch and the values of their fields, filled from the pool for each batch as a
     // wrapper fills them from its events. EventTime and EventSequence of time=field stay 0: they take the time.
     const int32_t slotStride = shift + OptionsGenerator::MAX_FIELDS;
-    std::vector<dxfg_v4_tape_record_t> batch(batchApi ? static_cast<size_t>(options.batch) : 0);
-    std::vector<dxfg_v4_tape_value_t> slots(batch.size() * static_cast<size_t>(slotStride),
-                                            dxfg_v4_tape_value_t{0, nullptr});
+    std::vector<dxfg_v4_qtp_record_t> batch(batchApi ? static_cast<size_t>(options.batch) : 0);
+    std::vector<dxfg_v4_qtp_value_t> slots(batch.size() * static_cast<size_t>(slotStride),
+                                            dxfg_v4_qtp_value_t{0, nullptr});
     int64_t lastChunk = 0;
 
     for (int64_t i = 0; batchApi && i < options.records;) {
@@ -384,14 +384,14 @@ int main(int argc, char **argv) {
             const auto kindIndex = static_cast<size_t>(record.kind);
             const auto &kind = kinds[kindIndex];
             const int64_t *fieldValues = values.data() + record.values;
-            dxfg_v4_tape_value_t *recordSlots = slots.data() + static_cast<size_t>(r) * slotStride + shift;
-            dxfg_v4_tape_record_t &out = batch[static_cast<size_t>(r)];
+            dxfg_v4_qtp_value_t *recordSlots = slots.data() + static_cast<size_t>(r) * slotStride + shift;
+            dxfg_v4_qtp_record_t &out = batch[static_cast<size_t>(r)];
 
             poolIndex = poolIndex + 1 == poolSize ? 0 : poolIndex + 1;
 
             for (int32_t f = 0; f < kind.fieldCount; f++) {
                 const int64_t value = fieldValues[f];
-                dxfg_v4_tape_value_t &slot = recordSlots[f];
+                dxfg_v4_qtp_value_t &slot = recordSlots[f];
 
                 switch (setters[kindIndex][static_cast<size_t>(f)]) {
                 case Setter::INT:
@@ -410,7 +410,7 @@ int main(int argc, char **argv) {
                 }
             }
 
-            out.struct_size = sizeof(dxfg_v4_tape_record_t);
+            out.struct_size = sizeof(dxfg_v4_qtp_record_t);
             out.record = kind.record;
             out.symbol = poolSymbols.data() + record.symbol;
             out.symbol_length = record.symbolSize;
@@ -427,7 +427,7 @@ int main(int argc, char **argv) {
 
         int32_t failedRecords = 0;
 
-        failed |= dxfg_v4_tape_writer_write_batch(raw, batch.data(), count, nullptr, &failedRecords);
+        failed |= dxfg_v4_qtp_writer_write_batch(raw, batch.data(), count, nullptr, &failedRecords);
         i += count;
 
         if (i - lastChunk >= CHUNK) {
@@ -457,7 +457,7 @@ int main(int argc, char **argv) {
 
         poolIndex = poolIndex + 1 == poolSize ? 0 : poolIndex + 1;
 
-        failed |= dxfg_v4_tape_writer_begin_record(raw, kind.record, poolSymbols.data() + record.symbol,
+        failed |= dxfg_v4_qtp_writer_begin_record(raw, kind.record, poolSymbols.data() + record.symbol,
                                                    record.symbolSize, record.flags, timeMillis);
 
         if (++tickRecords == options.perTick) {
@@ -470,30 +470,30 @@ int main(int argc, char **argv) {
 
             switch (setters[kindIndex][static_cast<size_t>(f)]) {
             case Setter::INT:
-                failed |= dxfg_v4_tape_writer_set_int(raw, f + shift, static_cast<int32_t>(value));
+                failed |= dxfg_v4_qtp_writer_set_int(raw, f + shift, static_cast<int32_t>(value));
                 break;
             case Setter::LONG:
-                failed |= dxfg_v4_tape_writer_set_long(raw, f + shift, value);
+                failed |= dxfg_v4_qtp_writer_set_long(raw, f + shift, value);
                 break;
             case Setter::DOUBLE:
-                failed |= dxfg_v4_tape_writer_set_double(raw, f + shift, bitsDouble(value));
+                failed |= dxfg_v4_qtp_writer_set_double(raw, f + shift, bitsDouble(value));
                 break;
             case Setter::STRING:
                 if (value >= 0) {
                     const char *text = OptionsGenerator::string(value);
 
-                    failed |= dxfg_v4_tape_writer_set_string(raw, f + shift, text,
+                    failed |= dxfg_v4_qtp_writer_set_string(raw, f + shift, text,
                                                              static_cast<int32_t>(std::strlen(text)));
                 }
                 break;
             }
         }
 
-        failed |= dxfg_v4_tape_writer_end_record(raw);
+        failed |= dxfg_v4_qtp_writer_end_record(raw);
 
         if (++batchRecords == options.batch) {
             batchRecords = 0;
-            failed |= dxfg_v4_tape_writer_end_batch(raw);
+            failed |= dxfg_v4_qtp_writer_end_batch(raw);
         }
 
         if ((i + 1) % CHUNK == 0) {
@@ -517,7 +517,7 @@ int main(int argc, char **argv) {
     const auto callsEnd = Clock::now();
     const int64_t cpu1 = threadCpuNanos();
 
-    if (failed != 0 || dxfg_v4_tape_writer_close(raw) != 0) {
+    if (failed != 0 || dxfg_v4_qtp_writer_close(raw) != 0) {
         std::fprintf(stderr, "The writer failed: %s\n", writerError(raw).c_str());
         return 1;
     }

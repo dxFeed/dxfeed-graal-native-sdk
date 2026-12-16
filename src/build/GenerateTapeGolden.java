@@ -22,6 +22,7 @@ import com.devexperts.util.WideDecimal;
 import com.dxfeed.api.impl.ConfigurableDataScheme;
 import com.dxfeed.api.impl.DXFeedScheme;
 import com.dxfeed.api.impl.SchemeProperties;
+import com.dxfeed.scheme.impl.DXSchemeFactory;
 
 import java.io.BufferedWriter;
 import java.io.ByteArrayOutputStream;
@@ -51,8 +52,8 @@ import java.util.stream.Stream;
  *
  * <p>Usage: {@code java -cp <QD jars> GenerateTapeGolden.java <spec.txt> <output directory>}. The output directory
  * gets a directory {@code <name>} for each tape of the spec with the files that QD writes for it ({@code <name>.qds}
- * or the file of the tape) and a copy of the spec ({@code spec.txt}), by which the test sees that the golden tapes are
- * older than the spec.
+ * or the file of the tape), the scheme {@code <name>.scheme.txt} of each tape with a scheme of its own, and a copy of
+ * the spec ({@code spec.txt}), by which the test sees that the golden tapes are older than the spec.
  *
  * <p>A text tape ({@code format=text}) has its times in the default time zone of the JVM ({@code TimeFormat.DEFAULT}
  * of QD): the build runs the generator with {@code -Duser.timezone=GMT-03:30}, a fixed zone with minutes, and the test
@@ -80,8 +81,12 @@ public final class GenerateTapeGolden {
     static final int WIDE_DECIMAL = 120;
     static final int TIME_MILLIS = 152;
 
-    // The option of the writer for the scheme property dxscheme.bat (Bid and Ask times in seconds or milliseconds).
-    static final String BAT_OPTION = "dxscheme.bat=";
+    // The options of a tape that are properties of the scheme in QD (of the endpoint): dxscheme.bat alone is an option
+    // of the writer too (Bid and Ask times in seconds or milliseconds), the others give the tape a scheme of its own.
+    static final String SCHEME_PROPERTY_PREFIX = "dxscheme.";
+    static final String BAT_PROPERTY = "dxscheme.bat";
+    // The option of a tape for a scheme of XML (scheme=<file>, the file next to the spec): the XML scheme loader of QD.
+    static final String SCHEME_OPTION = "scheme=";
     // The token after a tape of the spec that names its file.
     static final String FILE_TOKEN = "file=";
 
@@ -172,23 +177,43 @@ public final class GenerateTapeGolden {
                 }
 
                 final List<String> rest = new ArrayList<>();
-                DataScheme scheme = QDFactory.getDefaultScheme();
+                final Properties schemeProperties = new Properties();
+                Path xmlScheme = null;
 
-                // dxscheme.bat is a property of the scheme in QD (of the endpoint), not of the tape address.
+                // The dxscheme. options are properties of the scheme in QD (of the endpoint), not of the tape address.
                 for (final String option : tapeOptions.split(",")) {
-                    if (option.startsWith(BAT_OPTION)) {
-                        scheme = schemeWith("dxscheme.bat", option.substring(BAT_OPTION.length()));
+                    if (option.startsWith(SCHEME_PROPERTY_PREFIX) && option.indexOf('=') > 0) {
+                        final int eq = option.indexOf('=');
+                        schemeProperties.setProperty(option.substring(0, eq), option.substring(eq + 1));
+                    } else if (option.startsWith(SCHEME_OPTION)) {
+                        xmlScheme = spec.toAbsolutePath().resolveSibling(option.substring(SCHEME_OPTION.length()));
                     } else if (!option.isEmpty()) {
                         rest.add(option);
                     }
                 }
 
+                if (xmlScheme != null && !schemeProperties.isEmpty()) {
+                    throw new IllegalArgumentException(spec + ":" + (start + 1) + ": a scheme of XML takes no "
+                            + "dxscheme. option: " + tokens[i]);
+                }
+
+                // A scheme of its own: the test writes the tape with a writer of that scheme (scheme.txt).
+                final boolean ownScheme = xmlScheme != null || schemeProperties.stringPropertyNames().stream()
+                        .anyMatch(property -> !property.equals(BAT_PROPERTY));
+                final DataScheme scheme = xmlScheme != null ? xmlScheme(xmlScheme)
+                        : schemeProperties.isEmpty() ? QDFactory.getDefaultScheme() : schemeWith(schemeProperties);
                 final String options = String.join(",", rest);
                 // The directory of the tape holds exactly the files that QD writes for it.
                 final Path directory = output.resolve(name);
+                final Path schemeFile = output.resolve(name + ".scheme.txt");
 
                 deleteDirectory(directory);
                 Files.createDirectories(directory);
+                Files.deleteIfExists(schemeFile);
+
+                if (ownScheme) {
+                    writeScheme(schemeFile, scheme);
+                }
 
                 final String file = directory.resolve(fileName).toString();
                 // The tape: connector (TapeConnector) saves the data as RAW_DATA by default, which the header names.
@@ -459,11 +484,9 @@ public final class GenerateTapeGolden {
         return bytes.toString(StandardCharsets.UTF_8);
     }
 
-    // The scheme of an endpoint with a dxscheme. property, built as DXEndpointImpl.Builder.build() builds it, without
+    // The scheme of an endpoint with dxscheme. properties, built as DXEndpointImpl.Builder.build() builds it, without
     // an endpoint (as GenerateTapeScheme builds the scheme variants of the writer).
-    static DataScheme schemeWith(final String property, final String value) {
-        final Properties properties = new Properties();
-        properties.setProperty(property, value);
+    static DataScheme schemeWith(final Properties properties) {
         final DataScheme scheme = QDFactory.getDefaultScheme();
 
         if (scheme == DXFeedScheme.getInstance()) {
@@ -480,7 +503,57 @@ public final class GenerateTapeGolden {
             return ((ConfigurableDataScheme) scheme).withProperties(properties);
         }
 
-        throw new IllegalStateException("The default scheme " + scheme.getClass().getName() + " takes no " + property);
+        throw new IllegalStateException("The default scheme " + scheme.getClass().getName() + " takes no "
+                + properties.stringPropertyNames());
+    }
+
+    // A scheme of XML (scheme=<file>), loaded as QD loads the scheme of its system property scheme=ext:<file>.
+    static DataScheme xmlScheme(final Path file) {
+        if (!Files.isRegularFile(file)) {
+            throw new IllegalArgumentException("No scheme file " + file);
+        }
+
+        return new DXSchemeFactory().createDataScheme("ext:" + file.toUri());
+    }
+    // The scheme of a tape with a scheme of its own, from which the test (GoldenSpec.cpp) builds the scheme of the
+    // writer, the way Qds record builds it (TapeWriterNative.addRecord).
+    static void writeScheme(final Path file, final DataScheme scheme) throws IOException {
+        final List<String> lines = new ArrayList<>();
+
+        lines.add("# The scheme of a golden tape, written by GenerateTapeGolden.java from the scheme of QD. Lines:");
+        lines.add("#   R <record> <id> <hasTime>: a record (DataRecord.getName(), getId(), hasTime() as 1 or 0);");
+        lines.add("#   F <field> <serial type>: a field of the record of the R line above (getPropertyName(), the");
+        lines.add("#   id of its serial type): its int fields as the record has them (the VOID ones too), then its");
+        lines.add("#   object fields.");
+
+        for (int r = 0; r < scheme.getRecordCount(); r++) {
+            final DataRecord record = scheme.getRecord(r);
+
+            lines.add("R " + schemeToken(record.getName()) + " " + record.getId() + " " + (record.hasTime() ? 1 : 0));
+
+            for (int i = 0; i < record.getIntFieldCount(); i++) {
+                lines.add(fieldLine(record.getIntField(i)));
+            }
+
+            for (int i = 0; i < record.getObjFieldCount(); i++) {
+                lines.add(fieldLine(record.getObjField(i)));
+            }
+        }
+
+        Files.write(file, lines, StandardCharsets.UTF_8);
+    }
+
+    private static String fieldLine(final DataField field) {
+        return "F " + schemeToken(field.getPropertyName()) + " " + field.getSerialType().getId();
+    }
+
+    // A name of the scheme as a token of scheme.txt: one without spaces, which the test splits at the spaces.
+    private static String schemeToken(final String name) {
+        if (name.isEmpty() || name.chars().anyMatch(Character::isWhitespace)) {
+            throw new IllegalArgumentException("A name of the scheme that scheme.txt cannot hold: '" + name + "'");
+        }
+
+        return name;
     }
 
     private void writeTape(final String address, final DataScheme tapeScheme, final List<String> lines,

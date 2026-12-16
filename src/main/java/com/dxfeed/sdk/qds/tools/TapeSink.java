@@ -81,7 +81,8 @@ final class TapeSink {
     }
 
     /**
-     * Opens the tape: creates its file. The records were checked against the writer's tables before.
+     * Opens the tape: creates its file, with a writer of a scheme of the records to write, and maps the records to the
+     * records of the writer.
      *
      * @param address         the address of the tape
      * @param scheme          the scheme of the endpoint
@@ -89,30 +90,40 @@ final class TapeSink {
      * @param symbols         the symbols to write, or {@code null} for any symbol
      * @param failureListener told once, on the first error of the tape
      * @return the sink
-     * @throws IllegalArgumentException with the message of the writer when the tape cannot be opened
+     * @throws IllegalArgumentException with the message of the writer when the tape cannot be opened, or when a record
+     *                                  differs from the writer's
      */
     static TapeSink open(final String address, final DataScheme scheme, final TapeRecordMap.Selection selection,
             final QDFilter symbols, final Runnable failureListener)
     {
-        final PointerBase writer = TapeWriterNative.open(address);
-        final TapeRecordMap[] maps = new TapeRecordMap[scheme.getRecordCount()];
+        final PointerBase writer = TapeWriterNative.open(address, selection.records);
 
-        for (final TapeRecordMap map : selection.maps) {
-            maps[map.record.getId()] = map;
+        try {
+            final TapeRecordMap.TapeScheme tables = TapeWriterNative.scheme(writer);
+            final TapeRecordMap[] maps = new TapeRecordMap[scheme.getRecordCount()];
+            TapeRecordMap first = null;
+
+            for (final DataRecord record : selection.records) {
+                final TapeRecordMap map = TapeRecordMap.map(record, tables.findRecord(record.getName()), tables);
+                maps[record.getId()] = map;
+                first = first == null ? map : first;
+            }
+
+            // Where the fields of a record start in the writer's numbering: after EventTime and EventSequence with
+            // time=field, else at 0. Told by the number of the last field, which no option renames.
+            final int virtualFields = virtualFields(writer, first);
+
+            if (virtualFields != 0 && virtualFields != 2) {
+                throw new IllegalStateException("The tape writer numbers the fields of " + first.record.getName()
+                        + " from " + virtualFields);
+            }
+
+            return new TapeSink(address, writer, maps, symbols, virtualFields, failureListener,
+                    Long.getLong(TEST_BATCH_DELAY_PROPERTY, 0) * 1000, Long.getLong(TEST_FAIL_AFTER_PROPERTY, 0));
+        } catch (final RuntimeException | Error e) {
+            TapeWriterNative.release(writer); // closes the tape too
+            throw e;
         }
-
-        // Where the fields of a record start in the writer's numbering: after EventTime and EventSequence with
-        // time=field, else at 0. Told by the number of the last field, which no option renames.
-        final int virtualFields = virtualFields(writer, selection.maps.get(0));
-
-        if (virtualFields != 0 && virtualFields != 2) {
-            TapeWriterNative.release(writer);
-            throw new IllegalStateException("The tape writer numbers the fields of "
-                    + selection.maps.get(0).record.getName() + " from " + virtualFields);
-        }
-
-        return new TapeSink(address, writer, maps, symbols, virtualFields, failureListener,
-                Long.getLong(TEST_BATCH_DELAY_PROPERTY, 0) * 1000, Long.getLong(TEST_FAIL_AFTER_PROPERTY, 0));
     }
 
     private static int virtualFields(final PointerBase writer, final TapeRecordMap map) {

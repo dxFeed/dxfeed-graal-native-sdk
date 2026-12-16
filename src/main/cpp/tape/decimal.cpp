@@ -529,6 +529,22 @@ std::int32_t composeNonNegativeInternal(double value) {
     return canonicalizeRegularDecimal(mantissa, power);
 }
 
+// Decimal.toDouble(int). A divisor of 0 gives an infinity or NaN, as the int divided as a double does in Java.
+double decimalToDouble(std::int32_t decimal) {
+    const int power = decimal & STD_MASK;
+
+    if (power == 0) {
+        // The extra precision and the special values.
+        const std::int32_t divisor = EXTRA_DIVISORS[shiftRight(decimal, STD_SHIFT) & 0x07];
+
+        if (divisor >= 0) {
+            return static_cast<double>(shiftRight(decimal, EXTRA_SHIFT)) / divisor;
+        }
+    }
+
+    return toDoubleInternal(static_cast<std::int32_t>(shiftRight(decimal, STD_SHIFT)), power);
+}
+
 } // namespace
 
 std::int64_t composeWide(double value) {
@@ -548,6 +564,10 @@ std::int32_t composeDecimal(double value) {
     return value >= 0  ? composeNonNegativeInternal(value)
            : value < 0 ? decimalNeg(composeNonNegativeInternal(-value))
                        : DECIMAL_NAN;
+}
+
+std::int32_t decimalToShares(std::int32_t decimal) {
+    return composeDecimal(decimalToDouble(decimal) / 1000.0);
 }
 
 } // namespace dxfg::tape::decimal

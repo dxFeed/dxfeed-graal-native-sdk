@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Devexperts LLC.
 // SPDX-License-Identifier: MPL-2.0
 
-// The tapes written through the dxfg_v4_tape_ functions read back through the feed of the SDK (a file: address):
+// The tapes written through the dxfg_v4_qtp_ functions read back through the feed of the SDK (a file: address):
 // each record becomes an event. It reads the tapes of the spec whose records are all of the event types below, and
 // the tape of the TapeBench run of CTest (TAPE_BENCH_TAPE and TAPE_BENCH_COUNTS).
 

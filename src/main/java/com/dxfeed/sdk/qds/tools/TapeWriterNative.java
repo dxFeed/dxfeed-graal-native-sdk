@@ -3,7 +3,10 @@
 
 package com.dxfeed.sdk.qds.tools;
 
+import com.devexperts.qd.DataField;
+import com.devexperts.qd.DataRecord;
 import com.dxfeed.sdk.system.SdkFeatures;
+import java.util.List;
 import org.graalvm.nativeimage.StackValue;
 import org.graalvm.nativeimage.c.function.CFunction;
 import org.graalvm.nativeimage.c.function.CFunction.Transition;
@@ -76,110 +79,188 @@ final class TapeWriterNative {
         return null;
     }
 
-    /** The scheme tables of the writer, read through the scheme functions (no writer needed). */
-    static TapeRecordMap.TapeScheme scheme() {
-        return new TapeRecordMap.TapeScheme() {
-            @Override
-            public int findRecord(final String name) {
-                return TapeWriterNative.findRecord(name);
-            }
-
-            @Override
-            public int fieldCount(final int record) {
-                return TapeWriterNative.fieldCount(record);
-            }
-
-            @Override
-            public String fieldName(final int record, final int field) {
-                return TapeWriterNative.fieldName(record, field);
-            }
-
-            @Override
-            public int serialType(final int record, final int field) {
-                return TapeWriterNative.serialType(record, field);
-            }
-        };
-    }
-
-    static int findRecord(final String name) {
+    /**
+     * Tells whether the writer writes a record: adds it to a scheme of its own, as {@link #open} adds it.
+     *
+     * @return {@code null} when it does, else the message of the writer (a serial type or a name that it does not take)
+     */
+    static String unsupported(final DataRecord record) {
         if (!SdkFeatures.TAPE_WRITER_LINKED) {
-            return -1;
+            return unavailableReason();
         }
 
-        final CIntPointer record = StackValue.get(CIntPointer.class);
+        final WordPointer scheme = StackValue.get(WordPointer.class);
 
-        try (CTypeConversion.CCharPointerHolder holder = CTypeConversion.toCString(name)) {
-            return Calls.dxfg_v4_qtp_find_record(holder.get(), record) == 0 ? record.read() : -1;
-        }
-    }
-
-    static int fieldCount(final int record) {
-        if (!SdkFeatures.TAPE_WRITER_LINKED) {
-            return 0;
+        if (Calls.dxfg_v4_qtp_scheme_new(scheme) != 0) {
+            throw new OutOfMemoryError("No memory for a scheme of the tape writer");
         }
 
-        final CIntPointer count = StackValue.get(CIntPointer.class);
-
-        if (Calls.dxfg_v4_qtp_get_field_count(record, count) != 0) {
-            throw new IllegalStateException("The tape writer has no record " + record);
+        try {
+            return addRecord(scheme.read(), record);
+        } finally {
+            Calls.dxfg_v4_qtp_scheme_release(scheme.read());
         }
-
-        return count.read();
-    }
-
-    static String fieldName(final int record, final int field) {
-        if (!SdkFeatures.TAPE_WRITER_LINKED) {
-            return null;
-        }
-
-        final CCharPointerPointer name = StackValue.get(CCharPointerPointer.class);
-
-        if (Calls.dxfg_v4_qtp_get_field_name(record, field, name) != 0) {
-            throw new IllegalStateException("The tape writer has no field " + field + " in the record " + record);
-        }
-
-        return CTypeConversion.toJavaString(name.read());
-    }
-
-    static int serialType(final int record, final int field) {
-        if (!SdkFeatures.TAPE_WRITER_LINKED) {
-            return 0;
-        }
-
-        final CIntPointer type = StackValue.get(CIntPointer.class);
-
-        if (Calls.dxfg_v4_qtp_get_field_serial_type(record, field, type) != 0) {
-            throw new IllegalStateException("The tape writer has no field " + field + " in the record " + record);
-        }
-
-        return type.read();
     }
 
     /**
-     * Opens a writer.
+     * Opens a writer with a scheme of the records: the writer writes them as the scheme of the endpoint has them, and
+     * numbers them in this order.
      *
      * @param address the address of the tape
+     * @param records the records, each one that {@link #unsupported} takes
      * @return the writer
      * @throws IllegalArgumentException with the message of the writer when it cannot be opened
      */
-    static PointerBase open(final String address) {
+    static PointerBase open(final String address, final List<DataRecord> records) {
         if (!SdkFeatures.TAPE_WRITER_LINKED) {
             throw new IllegalArgumentException(unavailableReason());
         }
 
-        final WordPointer writer = StackValue.get(WordPointer.class);
+        final WordPointer scheme = StackValue.get(WordPointer.class);
+
+        if (Calls.dxfg_v4_qtp_scheme_new(scheme) != 0) {
+            throw new OutOfMemoryError("No memory for a scheme of the tape writer");
+        }
+
+        try {
+            for (final DataRecord record : records) {
+                final String error = addRecord(scheme.read(), record);
+
+                if (error != null) {
+                    throw new IllegalStateException("The tape writer does not take the record " + record.getName()
+                            + ": " + error);
+                }
+            }
+
+            final WordPointer writer = StackValue.get(WordPointer.class);
+            final CCharPointer error = StackValue.get(ERROR_BUFFER_SIZE);
+            error.write(0, (byte) 0);
+
+            try (CTypeConversion.CCharPointerHolder holder = CTypeConversion.toCString(address)) {
+                if (Calls.dxfg_v4_qtp_writer_open_with_scheme(holder.get(), scheme.read(), error, ERROR_BUFFER_SIZE,
+                        writer) != 0)
+                {
+                    throw new IllegalArgumentException(CTypeConversion.toJavaString(error));
+                }
+            }
+
+            return writer.read();
+        } finally {
+            // The writer has a copy of the scheme.
+            Calls.dxfg_v4_qtp_scheme_release(scheme.read());
+        }
+    }
+
+    /**
+     * Adds a record to a scheme: every int field as QD has it, the VOID ones included, then the object fields.
+     *
+     * @return {@code null} on success, else the message of the writer
+     */
+    private static String addRecord(final PointerBase scheme, final DataRecord record) {
         final CCharPointer error = StackValue.get(ERROR_BUFFER_SIZE);
+        final CIntPointer number = StackValue.get(CIntPointer.class);
         error.write(0, (byte) 0);
 
-        try (CTypeConversion.CCharPointerHolder holder = CTypeConversion.toCString(address)) {
-            if (Calls.dxfg_v4_qtp_writer_open(holder.get(), error, ERROR_BUFFER_SIZE, writer) != 0) {
-                throw new IllegalArgumentException(CTypeConversion.toJavaString(error));
+        try (CTypeConversion.CCharPointerHolder name = CTypeConversion.toCString(record.getName())) {
+            if (Calls.dxfg_v4_qtp_scheme_add_record(scheme, name.get(), record.getId(), record.hasTime() ? 1 : 0, error,
+                    ERROR_BUFFER_SIZE, number) != 0)
+            {
+                return CTypeConversion.toJavaString(error);
             }
         }
 
-        return writer.read();
+        final int intCount = record.getIntFieldCount();
+
+        for (int i = 0; i < intCount + record.getObjFieldCount(); i++) {
+            final DataField field = i < intCount ? record.getIntField(i) : record.getObjField(i - intCount);
+
+            try (CTypeConversion.CCharPointerHolder name = CTypeConversion.toCString(field.getPropertyName())) {
+                if (Calls.dxfg_v4_qtp_scheme_add_field(scheme, number.read(), name.get(),
+                        field.getSerialType().getId(), error, ERROR_BUFFER_SIZE) != 0)
+                {
+                    return CTypeConversion.toJavaString(error);
+                }
+            }
+        }
+
+        return null;
     }
 
+    /**
+     * The scheme tables of an opened writer, its fields numbered without the EventTime and EventSequence of
+     * {@code time=field}.
+     */
+    static TapeRecordMap.TapeScheme scheme(final PointerBase writer) {
+        return new TapeRecordMap.TapeScheme() {
+            @Override
+            public int findRecord(final String name) {
+                if (!SdkFeatures.TAPE_WRITER_LINKED) {
+                    return -1;
+                }
+
+                final CIntPointer record = StackValue.get(CIntPointer.class);
+
+                try (CTypeConversion.CCharPointerHolder holder = CTypeConversion.toCString(name)) {
+                    return Calls.dxfg_v4_qtp_writer_find_record(writer, holder.get(), record) == 0
+                            ? record.read() : -1;
+                }
+            }
+
+            @Override
+            public int fieldCount(final int record) {
+                if (!SdkFeatures.TAPE_WRITER_LINKED) {
+                    return 0;
+                }
+
+                final CIntPointer count = StackValue.get(CIntPointer.class);
+
+                if (Calls.dxfg_v4_qtp_writer_get_field_count(writer, record, count) != 0) {
+                    throw new IllegalStateException("The tape writer has no record " + record);
+                }
+
+                return count.read() - virtualFields(record);
+            }
+
+            @Override
+            public String fieldName(final int record, final int field) {
+                if (!SdkFeatures.TAPE_WRITER_LINKED) {
+                    return null;
+                }
+
+                final CCharPointerPointer name = StackValue.get(CCharPointerPointer.class);
+
+                if (Calls.dxfg_v4_qtp_writer_get_field_name(writer, record, virtualFields(record) + field, name) != 0) {
+                    throw new IllegalStateException("The tape writer has no field " + field + " in the record "
+                            + record);
+                }
+
+                return CTypeConversion.toJavaString(name.read());
+            }
+
+            @Override
+            public int serialType(final int record, final int field) {
+                if (!SdkFeatures.TAPE_WRITER_LINKED) {
+                    return 0;
+                }
+
+                final CIntPointer type = StackValue.get(CIntPointer.class);
+
+                if (Calls.dxfg_v4_qtp_writer_get_field_serial_type(writer, record, virtualFields(record) + field,
+                        type) != 0)
+                {
+                    throw new IllegalStateException("The tape writer has no field " + field + " in the record "
+                            + record);
+                }
+
+                return type.read();
+            }
+
+            // EventTime and EventSequence, the fields 0 and 1 of every record with time=field, else none.
+            private int virtualFields(final int record) {
+                return findField(writer, record, "EventSequence") == 1 ? 2 : 0;
+            }
+        };
+    }
     /**
      * Finds the number of a field for this writer.
      *
@@ -264,20 +345,36 @@ final class TapeWriterNative {
         static native int dxfg_v4_qtp_is_available(CIntPointer available);
 
         @CFunction(transition = Transition.TO_NATIVE)
-        static native int dxfg_v4_qtp_find_record(CCharPointer name, CIntPointer record);
+        static native int dxfg_v4_qtp_scheme_new(WordPointer scheme);
 
         @CFunction(transition = Transition.TO_NATIVE)
-        static native int dxfg_v4_qtp_get_field_count(int record, CIntPointer count);
+        static native int dxfg_v4_qtp_scheme_add_record(PointerBase scheme, CCharPointer name, int qdId, int hasTime,
+                CCharPointer error, int errorSize, CIntPointer record);
 
         @CFunction(transition = Transition.TO_NATIVE)
-        static native int dxfg_v4_qtp_get_field_name(int record, int field, CCharPointerPointer name);
+        static native int dxfg_v4_qtp_scheme_add_field(PointerBase scheme, int record, CCharPointer name,
+                int serialType, CCharPointer error, int errorSize);
 
         @CFunction(transition = Transition.TO_NATIVE)
-        static native int dxfg_v4_qtp_get_field_serial_type(int record, int field, CIntPointer serialType);
+        static native int dxfg_v4_qtp_scheme_release(PointerBase scheme);
 
         @CFunction(transition = Transition.TO_NATIVE)
-        static native int dxfg_v4_qtp_writer_open(CCharPointer address, CCharPointer error, int errorSize,
-                WordPointer writer);
+        static native int dxfg_v4_qtp_writer_open_with_scheme(CCharPointer address, PointerBase scheme,
+                CCharPointer error, int errorSize, WordPointer writer);
+
+        @CFunction(transition = Transition.TO_NATIVE)
+        static native int dxfg_v4_qtp_writer_find_record(PointerBase writer, CCharPointer name, CIntPointer record);
+
+        @CFunction(transition = Transition.TO_NATIVE)
+        static native int dxfg_v4_qtp_writer_get_field_count(PointerBase writer, int record, CIntPointer count);
+
+        @CFunction(transition = Transition.TO_NATIVE)
+        static native int dxfg_v4_qtp_writer_get_field_name(PointerBase writer, int record, int field,
+                CCharPointerPointer name);
+
+        @CFunction(transition = Transition.TO_NATIVE)
+        static native int dxfg_v4_qtp_writer_get_field_serial_type(PointerBase writer, int record, int field,
+                CIntPointer serialType);
 
         @CFunction(transition = Transition.TO_NATIVE)
         static native int dxfg_v4_qtp_writer_close(PointerBase writer);

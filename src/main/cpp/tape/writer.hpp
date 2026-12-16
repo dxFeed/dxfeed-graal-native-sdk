@@ -14,6 +14,7 @@
 #include "net_address.hpp"
 #include "net_part.hpp"
 #include "qd_constants.hpp"
+#include "scheme_builder.hpp"
 #include "text_encoder.hpp"
 
 #include <cstddef>
@@ -112,10 +113,21 @@ struct TapePart;
 /// end of a record encodes the binary form from the values for the binary tapes and the network parts.
 class Writer {
   public:
-    static Writer *open(const char *address, Error &error, const WriterConfig *config = nullptr);
+    /// Opens a writer of the address; with a scheme, the writer writes its records (a copy of it, frozen now) instead
+    /// of those of the default scheme.
+    static Writer *open(const char *address, Error &error, const WriterConfig *config = nullptr,
+                        const SchemeBuilder *scheme = nullptr);
     static void release(Writer *writer);
 
     int32_t close();
+
+    /// dxfg_v4_qtp_writer_get_record_count() and the next ones: the records of the scheme of the writer and their
+    /// fields, numbered as the setters of this writer number them (the virtual time fields of time=field first).
+    int32_t getRecordCount(int32_t *count);
+    int32_t getRecordName(int32_t record, const char **name);
+    int32_t findRecord(const char *name, int32_t *record);
+    int32_t getFieldCount(int32_t record, int32_t *count);
+    int32_t getFieldName(int32_t record, int32_t field, const char **name);
 
     int32_t findField(int32_t record, const char *name, int32_t *field);
 
@@ -149,9 +161,9 @@ class Writer {
             if (DXFG_TAPE_LIKELY((info.setters & SET_INT) != 0)) {
                 unsigned char *p = stage_ + stageSize_;
 
-                if (info.kind != Kind::UTF_CHAR) {
+                if (info.kind <= Kind::SHORT_STRING) {
                     p = encoding::putCompactWide(p, value);
-                } else if (static_cast<std::uint32_t>(value) <= 0x7F) {
+                } else if (info.kind == Kind::UTF_CHAR && static_cast<std::uint32_t>(value) <= 0x7F) {
                     *p++ = static_cast<unsigned char>(value); // an ASCII char; the others take the slow path
                 } else {
                     return setSlow(field, value, Setter::INT);
@@ -249,9 +261,11 @@ class Writer {
     enum class Setter : std::uint8_t { INT, LONG, WIDE_DECIMAL, STRING, DOUBLE, BYTES };
 
     // How a field is encoded: a compact number (a SHORT_STRING too, which a string can also set), a UTF char, a char
-    // array, a byte array (a SERIAL_OBJECT), or one of the virtual time fields of time=field (not encoded with the
-    // fields).
-    enum class Kind : std::uint8_t { NUMBER, SHORT_STRING, UTF_CHAR, CHAR_ARRAY, BYTE_ARRAY, VIRTUAL };
+    // array, a byte array (a SERIAL_OBJECT), one of the virtual time fields of time=field (not encoded with the
+    // fields), or the DECIMAL field Shares of the record Profile in the binary format, which QD writes converted
+    // (decimal::decimalToShares) and keeps as it is for the text format. NUMBER and SHORT_STRING come first: the
+    // inline setInt() takes them by one comparison.
+    enum class Kind : std::uint8_t { NUMBER, SHORT_STRING, UTF_CHAR, CHAR_ARRAY, BYTE_ARRAY, VIRTUAL, SHARES };
 
     // A char array or a byte array: the compact length (-1 for null) and the bytes, staged by the setter.
     static constexpr bool isArray(Kind kind) {
@@ -306,7 +320,7 @@ class Writer {
         NetPart *net;
     };
 
-    bool openParts(const RawArray<AddressPart> &list, const WriterConfig &config, Error &error);
+    bool openParts(const RawArray<AddressPart> &list, const WriterConfig &config, bool runtimeScheme, Error &error);
     void abandonOpen();
     bool init(const char *path, const Options &options, const WriterConfig &config, Error &error);
     int32_t writeParts(const EncodedRecord &record);
@@ -521,8 +535,11 @@ class Writer {
     // NULL_STRING for null.
     std::size_t *stringOffsets_ = nullptr;
     std::size_t *stringSizes_ = nullptr;
-    // The records of the scheme of the tape (dxscheme.bat), and the writer's tables of their fields.
+    // The records of the scheme of the writer (the default one by dxscheme.bat, or the frozen copy of a scheme built at
+    // run time, which ownedScheme_ holds), and the writer's tables of their fields.
     const scheme::Record *scheme_ = scheme::RECORDS;
+    int32_t schemeCount_ = scheme::RECORD_COUNT;
+    FrozenScheme ownedScheme_;
     const RecordInfo *records_ = nullptr;
     const FieldInfo *fieldInfo_ = nullptr;
     void *tables_ = nullptr;

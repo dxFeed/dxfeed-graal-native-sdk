@@ -158,8 +158,9 @@ class BinaryEncoder {
         /// The option saveAs: the message type that the header names to send, and the type of the data messages if it
         /// is a data type (FileWriterImpl.visitData), else they stay RAW_DATA.
         const qd::MessageType *saveAs = &qd::RAW_DATA;
-        /// The records of the scheme of the tape (scheme::recordsOf()), scheme::RECORD_COUNT of them.
+        /// The records of the scheme of the tape (scheme::recordsOf() or a scheme built at run time) and their count.
         const scheme::Record *records = scheme::RECORDS;
+        std::int32_t recordCount = scheme::RECORD_COUNT;
         Output output;
         /// The wall clock in milliseconds, read when a batch has no time (FileWriterImpl.updateCurTime).
         std::int64_t (*clock)() = nullptr;
