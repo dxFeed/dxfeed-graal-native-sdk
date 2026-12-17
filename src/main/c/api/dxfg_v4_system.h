@@ -255,8 +255,8 @@ int32_t dxfg_v4_system_shutdown(graal_isolatethread_t *thread);
  * dxfg_v4_qtp_writer_write_batch() and the other functions of the group @ref V4_Qtp, and the deprecated group
  * @ref V4_Tape) for dxfg_v4_system_is_feature_supported().
  *
- * The writer needs no isolate: dxfg_v4_qtp_is_available() gives the same answer without one. The iOS builds of the
- * library have no writer and do not report the feature.
+ * The writer needs no isolate: dxfg_v4_qtp_is_available() gives the same answer without one. Every build of the
+ * library has the writer, the iOS ones included.
  * @experimental
  * @since 3.20.0
  */

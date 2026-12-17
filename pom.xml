@@ -120,10 +120,14 @@
       the build (src/build/GenerateTapeScheme.java, generate-sources), it is built into a static library before the
       image (scripts/tape-writer/BuildTapeWriter.java, compile), the link of the image takes it (tape.writer.buildArg1
       and 2, set by the unix, windows and windowsStaticRuntime profiles) and the library must export it
-      (check-tape-exports, package). The iOS builds have no writer.
+      (check-tape-exports, package). The iOS builds link no image: their archives carry the writer archive next to the
+      image object (copy-ios-lib, copy-ios-simulator-lib), and check-tape-exports checks that archive.
+      tape.writer.platform is the platform of BuildTapeWriter (ios and ios-simulator in the iOS profiles) and
+      tape.writer.min.version the minimum macOS or iOS version of its objects.
     -->
     <tape.writer.dir>${project.build.directory}/tape-writer</tape.writer.dir>
-    <tape.writer.skip>false</tape.writer.skip>
+    <tape.writer.platform>${os.detected.name}</tape.writer.platform>
+    <tape.writer.min.version>${macos.min.version}</tape.writer.min.version>
     <tape.writer.buildArg1>-DDXFG1=0</tape.writer.buildArg1>
     <tape.writer.buildArg2>-DDXFG1=0</tape.writer.buildArg2>
     <!--
@@ -159,8 +163,8 @@
       cyclonedx-maven-plugin needs the network for the POMs of the dependencies, so an offline build (-o) makes
       archives without an SBOM. sbom.graalvm.source says where the GraalVM of the library is read from (see
       src/build/FinishSbom.java): the release file of the GraalVM of the build, or jre-ios/build-info.txt in the iOS
-      profiles. sbom.zlib is the zlib.h of the zlib that the tape writer compiles into the library, none in the iOS
-      profiles (no writer).
+      profiles. sbom.zlib is the zlib.h of the zlib that the tape writer compiles into the library (into the writer
+      archive on iOS).
     -->
     <sbom.skip>${settings.offline}</sbom.skip>
     <sbom.graalvm.source>release</sbom.graalvm.source>
@@ -993,7 +997,6 @@
                 <buildArg>-H:Name=${native.image.name}</buildArg>
                 <buildArg>-Dproject.path=${project.basedir}</buildArg>
                 <buildArg>-Ddxfg.sdk.version=${project.version}</buildArg>
-                <buildArg>-Ddxfg.sdk.tape.writer.skip=${tape.writer.skip}</buildArg>
                 <buildArg>-Ddxfg.sdk.qd.version=${qd.version}</buildArg>
                 <buildArg>-H:CLibraryPath=${project.basedir}/</buildArg>
                 <buildArg>-H:Path=${native.image.path}</buildArg>
@@ -1235,10 +1238,12 @@
         <macos.manifest.skip>true</macos.manifest.skip>
         <assembly.cmake.component>src/assembly/no-cmake.xml</assembly.cmake.component>
         <arch.name>ios-simulator</arch.name>
-        <tape.writer.skip>true</tape.writer.skip>
+        <!-- Both slices of the writer archive in one build (BuildTapeWriter cross-compiles them). -->
+        <tape.writer.platform>ios-simulator</tape.writer.platform>
+        <!-- The default minimum iOS version of jre-ios/build.py (its arm64 simulator slice raises it to 14.0). -->
+        <tape.writer.min.version>12.0</tape.writer.min.version>
         <!-- Both slices of the simulator libraries, each from its GraalVM. -->
         <sbom.graalvm.source>jre-ios:${project.basedir}/jre-ios/build-info.txt:simulator-</sbom.graalvm.source>
-        <sbom.zlib>none</sbom.zlib>
         <!-- The native image of this build is the x86_64 one (jdk-25.0.1), see the mac-x86_64 profile. -->
         <graal.isolate.headers.check.skip>true</graal.isolate.headers.check.skip>
         <notIosSimulator>false</notIosSimulator>
@@ -1293,7 +1298,6 @@
                 <buildArg>-H:Name=${native.image.name}</buildArg>
                 <buildArg>-Dproject.path=${project.basedir}</buildArg>
                 <buildArg>-Ddxfg.sdk.version=${project.version}</buildArg>
-                <buildArg>-Ddxfg.sdk.tape.writer.skip=${tape.writer.skip}</buildArg>
                 <buildArg>-Ddxfg.sdk.qd.version=${qd.version}</buildArg>
                 <buildArg>-H:CLibraryPath=${project.basedir}/</buildArg>
                 <buildArg>-H:Path=${native.image.path}</buildArg>
@@ -1337,9 +1341,10 @@
         <macos.manifest.skip>true</macos.manifest.skip>
         <assembly.cmake.component>src/assembly/no-cmake.xml</assembly.cmake.component>
         <arch.name>aarch64-ios</arch.name>
-        <tape.writer.skip>true</tape.writer.skip>
+        <tape.writer.platform>ios</tape.writer.platform>
+        <!-- The default minimum iOS version of jre-ios/build.py. -->
+        <tape.writer.min.version>12.0</tape.writer.min.version>
         <sbom.graalvm.source>jre-ios:${project.basedir}/jre-ios/build-info.txt:ios-</sbom.graalvm.source>
-        <sbom.zlib>none</sbom.zlib>
         <notMacIos>false</notMacIos>
         <qdMonitoring>false</qdMonitoring>
         <build.info.values.check>false</build.info.values.check>
@@ -1391,7 +1396,6 @@
                 <buildArg>-H:Name=${native.image.name}</buildArg>
                 <buildArg>-Dproject.path=${project.basedir}</buildArg>
                 <buildArg>-Ddxfg.sdk.version=${project.version}</buildArg>
-                <buildArg>-Ddxfg.sdk.tape.writer.skip=${tape.writer.skip}</buildArg>
                 <buildArg>-Ddxfg.sdk.qd.version=${qd.version}</buildArg>
                 <buildArg>-H:CLibraryPath=${project.basedir}/</buildArg>
                 <!--
@@ -1632,7 +1636,6 @@
             <buildArg>-H:Name=${native.image.name}</buildArg>
             <buildArg>-Dproject.path=${project.basedir}</buildArg>
             <buildArg>-Ddxfg.sdk.version=${project.version}</buildArg>
-            <buildArg>-Ddxfg.sdk.tape.writer.skip=${tape.writer.skip}</buildArg>
             <buildArg>-Ddxfg.sdk.qd.version=${qd.version}</buildArg>
             <buildArg>-H:CLibraryPath=${project.basedir}/</buildArg>
             <buildArg>-H:Path=${native.image.path}</buildArg>
@@ -1805,7 +1808,6 @@
               <goal>run</goal>
             </goals>
             <configuration>
-              <skip>${tape.writer.skip}</skip>
               <target>
                 <property name="tape.scheme.classpath" refid="maven.compile.classpath" />
                 <exec executable="${java.home}/bin/java" failonerror="true">
@@ -1829,7 +1831,6 @@
               <goal>run</goal>
             </goals>
             <configuration>
-              <skip>${tape.writer.skip}</skip>
               <target>
                 <property name="tape.golden.classpath" refid="maven.compile.classpath" />
                 <exec executable="${java.home}/bin/java" failonerror="true">
@@ -1856,7 +1857,6 @@
               <goal>run</goal>
             </goals>
             <configuration>
-              <skip>${tape.writer.skip}</skip>
               <target>
                 <exec executable="${java.home}/bin/java" failonerror="true">
                   <arg file="${project.basedir}/scripts/tape-writer/BuildTapeWriter.java" />
@@ -1865,11 +1865,11 @@
                 <exec executable="${java.home}/bin/java" failonerror="true">
                   <arg file="${project.basedir}/scripts/tape-writer/BuildTapeWriter.java" />
                   <arg value="build" />
-                  <arg value="${os.detected.name}" />
+                  <arg value="${tape.writer.platform}" />
                   <arg file="${project.basedir}" />
                   <arg file="${tape.writer.dir}/generated/tape_scheme.cpp" />
                   <arg file="${tape.writer.dir}" />
-                  <arg value="${macos.min.version}" />
+                  <arg value="${tape.writer.min.version}" />
                 </exec>
               </target>
             </configuration>
@@ -1901,6 +1901,8 @@
                   </fileset>
                   <mapper type="flatten" />
                 </copy>
+                <!-- The tape writer: the image object needs its functions (see build-tape-writer). -->
+                <copy file="${tape.writer.dir}/libdxfg_v4_tape.a" todir="${native.image.path}" overwrite="true" />
                 <delete failonerror="false">
                   <fileset dir="${project.build.directory}/tmp_IOS">
                     <include name="**/*.o" />
@@ -1988,6 +1990,8 @@
                     <include name="**/*-arm64-ios-r.a" />
                   </fileset>
                 </delete>
+                <!-- The fat writer archive of the simulator takes the place of the one of the device. -->
+                <copy file="${tape.writer.dir}/libdxfg_v4_tape.a" todir="${native.image.path}" overwrite="true" />
                 <exec executable="lipo" failonerror="true">
                   <arg value="-create" />
                   <arg value="${project.build.directory}/arm64/libDxFeedGraalNativeSdk.o" />
@@ -2309,7 +2313,9 @@
             <!--
               The library exports the tape writer functions and the entry points of the image, no internal symbol of the
               writer, and needs no C++ runtime library unless tape.writer.cxx.runtime allows it; on Linux, its exports
-              have no symbol versions (scripts/tape-writer/BuildTapeWriter.java).
+              have no symbol versions (scripts/tape-writer/BuildTapeWriter.java). The iOS builds have no library: the
+              writer archive of the iOS archive is checked instead (every architecture defines the writer functions,
+              zlib names prefixed, no C++ runtime), and jre-ios/build.py check links the image object with it.
             -->
             <id>check-tape-exports</id>
             <phase>package</phase>
@@ -2317,7 +2323,6 @@
               <goal>run</goal>
             </goals>
             <configuration>
-              <skip>${tape.writer.skip}</skip>
               <target>
                 <condition property="tape.library.suffix" value=".dll">
                   <os family="windows" />
@@ -2326,11 +2331,15 @@
                   <os family="mac" />
                 </condition>
                 <property name="tape.library.suffix" value=".so" />
+                <condition property="tape.check.library" value="${native.image.path}/libdxfg_v4_tape.a">
+                  <matches string="${tape.writer.platform}" pattern="^ios" />
+                </condition>
+                <property name="tape.check.library" value="${native.image.path}/${native.image.name}${tape.library.suffix}" />
                 <exec executable="${java.home}/bin/java" failonerror="true">
                   <arg file="${project.basedir}/scripts/tape-writer/BuildTapeWriter.java" />
                   <arg value="check" />
-                  <arg value="${os.detected.name}" />
-                  <arg file="${native.image.path}/${native.image.name}${tape.library.suffix}" />
+                  <arg value="${tape.writer.platform}" />
+                  <arg file="${tape.check.library}" />
                   <arg file="${native.image.path}/${native.image.name}.h" />
                   <arg file="${tape.writer.dir}/exports.txt" />
                   <arg value="${tape.writer.cxx.runtime}" />

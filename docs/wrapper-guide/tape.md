@@ -15,9 +15,9 @@ each function is in the group.
   Java code, so they need no attached thread (@ref wrapper_threads does not apply to them) and can be called before
   the isolate is created.
 - dxfg_v4_qtp_is_available() tells whether the library has the writer, without an isolate. With an isolate,
-  dxfg_v4_system_is_feature_supported() with #DXFG_V4_FEATURE_TAPE_WRITER tells the same. The iOS builds of the library
-  have no writer: none of its functions, dxfg_v4_qtp_is_available() included, and no feature. A wrapper reports the
-  writer as not available there instead of binding its functions.
+  dxfg_v4_system_is_feature_supported() with #DXFG_V4_FEATURE_TAPE_WRITER tells the same. Every build has the writer,
+  the iOS ones included: their archives carry it as `libdxfg_v4_tape.a` next to the image object (`link-flags.txt` and
+  the XCFramework include it), and there a network part fails to open.
 - Every function returns #DXFG_EXECUTE_SUCCESSFULLY (0), #DXFG_EXECUTE_FAIL (-1), or a documented positive code
   (#DXFG_V4_QTP_RECORD_DISCARDED from dxfg_v4_qtp_writer_close()). The writer keeps the code and the message of its
   last error: dxfg_v4_qtp_writer_get_error() copies them into the wrapper's buffer, which a wrapper turns into its

@@ -3,7 +3,6 @@
 
 package com.dxfeed.sdk.qds.tools;
 
-import com.dxfeed.sdk.system.SdkFeatures;
 import org.graalvm.nativeimage.c.function.CFunction;
 import org.graalvm.nativeimage.c.function.CFunction.Transition;
 
@@ -16,8 +15,7 @@ import org.graalvm.nativeimage.c.function.CFunction.Transition;
  * <p>The handler is installed while a run lasts and the handlers it replaced (of the application, or the default)
  * come back after it; runs at the same time in one process share it and the first signal: it stops them all, a run
  * that starts while one stops after a signal included. A signal that the process ignores stays ignored. The functions are internal to the library (not
- * exported) and linked with the writer, so like {@link TapeWriterNative} the calls are behind
- * {@link SdkFeatures#TAPE_WRITER_LINKED}.
+ * exported) and linked with the writer.
  */
 final class StopSignals {
 
@@ -29,13 +27,9 @@ final class StopSignals {
     /**
      * Installs the handler for one more run.
      *
-     * @return {@code true} if the handler is installed, {@code false} if the library has none or the system refused it
+     * @return {@code true} if the handler is installed, {@code false} if the system refused it
      */
     static synchronized boolean install() {
-        if (!SdkFeatures.TAPE_WRITER_LINKED) {
-            return false;
-        }
-
         if (runs == 0 && Calls.qds_record_stop_signals_install() != 0) {
             return false;
         }
@@ -58,7 +52,7 @@ final class StopSignals {
      * @return its number, or 0
      */
     static int received() {
-        return SdkFeatures.TAPE_WRITER_LINKED ? Calls.qds_record_stop_signals_received() : 0;
+        return Calls.qds_record_stop_signals_received();
     }
 
     /** The name of a signal for the log; the numbers are the same on Windows, Linux and macOS. */

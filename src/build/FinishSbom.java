@@ -37,8 +37,9 @@ import java.util.regex.Pattern;
  *     the graalvm.* values of build-info) or {@code jre-ios:<file>:<slice prefix>} (the iOS archives: the slices of
  *     jre-ios/build-info.txt whose names start with the prefix, since the slices of the simulator come from two
  *     GraalVM versions).</li>
- *     <li>The tape writer compiles zlib into the library (src/main/cpp/tape/zlib): a component for it, its version read
- *     from {@code ZLIB_VERSION} of that zlib.h. {@code none} for the archives without the writer (iOS).</li>
+ *     <li>The tape writer compiles zlib into the library (into the writer archive on iOS, src/main/cpp/tape/zlib): a
+ *     component for it, its version read from {@code ZLIB_VERSION} of that zlib.h. {@code none} for a build without
+ *     zlib.</li>
  *     <li>The external references come from the POMs of the dependencies and name the hosts where they were built;
  *     they are removed. The root component gets the public references of the SDK. The program fails if the result
  *     still names a host of the company network.</li>

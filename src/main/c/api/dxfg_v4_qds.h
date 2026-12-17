@@ -84,7 +84,7 @@ int32_t dxfg_v4_Tools_parseSymbols(graal_isolatethread_t *thread, const char* sy
  *   while it stops ends the process at once. The clone form `record <address> <subscription-address> -t <file>`
  *   takes the subscription from the peers that connect to the subscription address, as `connect` does: it records
  *   the union of their subscription, of the collectors of `-c`, follows its changes, and sends the peers no data. A
- *   library without the tape writer (iOS) refuses the tool at start.
+ *   library whose tape writer is not available refuses the tool at start.
  *
  *   While `record` runs, the library has its own handler of SIGINT, SIGTERM and, on Windows, SIGBREAK, for the whole
  *   process: it takes these signals over from the handlers of the application (of a Go or .NET host too) and gives

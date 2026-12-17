@@ -5,7 +5,6 @@ package com.dxfeed.sdk.qds.tools;
 
 import com.devexperts.qd.DataField;
 import com.devexperts.qd.DataRecord;
-import com.dxfeed.sdk.system.SdkFeatures;
 import java.util.List;
 import org.graalvm.nativeimage.StackValue;
 import org.graalvm.nativeimage.c.function.CFunction;
@@ -23,9 +22,8 @@ import org.graalvm.word.WordFactory;
  *
  * <p>The calls are the SDK's own {@code @CFunction} declarations, without a {@code @CContext} and a {@code @CLibrary},
  * as in {@code ReadySignalNative}: native-image uses its built-in directives and adds no C query, and the linker
- * resolves the symbols from the static library of the writer. Every call is behind
- * {@link SdkFeatures#TAPE_WRITER_LINKED}, a constant of the build, so a library built without the writer (iOS) does not
- * reference its symbols. The class is native only: the JUnit tests never load it.
+ * resolves the symbols from the static library of the writer (linked into the library, or on iOS the writer archive
+ * that the application links next to the image object). The class is native only: the JUnit tests never load it.
  */
 final class TapeWriterNative {
 
@@ -65,10 +63,6 @@ final class TapeWriterNative {
      * @return {@code null} when it has, else the reason it has not
      */
     static String unavailableReason() {
-        if (!SdkFeatures.TAPE_WRITER_LINKED) {
-            return "this library is built without the tape writer (as the iOS builds are)";
-        }
-
         final CIntPointer available = StackValue.get(CIntPointer.class);
         available.write(0);
 
@@ -85,10 +79,6 @@ final class TapeWriterNative {
      * @return {@code null} when it does, else the message of the writer (a serial type or a name that it does not take)
      */
     static String unsupported(final DataRecord record) {
-        if (!SdkFeatures.TAPE_WRITER_LINKED) {
-            return unavailableReason();
-        }
-
         final WordPointer scheme = StackValue.get(WordPointer.class);
 
         if (Calls.dxfg_v4_qtp_scheme_new(scheme) != 0) {
@@ -112,10 +102,6 @@ final class TapeWriterNative {
      * @throws IllegalArgumentException with the message of the writer when it cannot be opened
      */
     static PointerBase open(final String address, final List<DataRecord> records) {
-        if (!SdkFeatures.TAPE_WRITER_LINKED) {
-            throw new IllegalArgumentException(unavailableReason());
-        }
-
         final WordPointer scheme = StackValue.get(WordPointer.class);
 
         if (Calls.dxfg_v4_qtp_scheme_new(scheme) != 0) {
@@ -194,10 +180,6 @@ final class TapeWriterNative {
         return new TapeRecordMap.TapeScheme() {
             @Override
             public int findRecord(final String name) {
-                if (!SdkFeatures.TAPE_WRITER_LINKED) {
-                    return -1;
-                }
-
                 final CIntPointer record = StackValue.get(CIntPointer.class);
 
                 try (CTypeConversion.CCharPointerHolder holder = CTypeConversion.toCString(name)) {
@@ -208,10 +190,6 @@ final class TapeWriterNative {
 
             @Override
             public int fieldCount(final int record) {
-                if (!SdkFeatures.TAPE_WRITER_LINKED) {
-                    return 0;
-                }
-
                 final CIntPointer count = StackValue.get(CIntPointer.class);
 
                 if (Calls.dxfg_v4_qtp_writer_get_field_count(writer, record, count) != 0) {
@@ -223,10 +201,6 @@ final class TapeWriterNative {
 
             @Override
             public String fieldName(final int record, final int field) {
-                if (!SdkFeatures.TAPE_WRITER_LINKED) {
-                    return null;
-                }
-
                 final CCharPointerPointer name = StackValue.get(CCharPointerPointer.class);
 
                 if (Calls.dxfg_v4_qtp_writer_get_field_name(writer, record, virtualFields(record) + field, name) != 0) {
@@ -239,10 +213,6 @@ final class TapeWriterNative {
 
             @Override
             public int serialType(final int record, final int field) {
-                if (!SdkFeatures.TAPE_WRITER_LINKED) {
-                    return 0;
-                }
-
                 final CIntPointer type = StackValue.get(CIntPointer.class);
 
                 if (Calls.dxfg_v4_qtp_writer_get_field_serial_type(writer, record, virtualFields(record) + field,
@@ -267,10 +237,6 @@ final class TapeWriterNative {
      * @return the number, or -1 when there is no such field
      */
     static int findField(final PointerBase writer, final int record, final String name) {
-        if (!SdkFeatures.TAPE_WRITER_LINKED) {
-            return -1;
-        }
-
         final CIntPointer field = StackValue.get(CIntPointer.class);
 
         try (CTypeConversion.CCharPointerHolder holder = CTypeConversion.toCString(name)) {
@@ -284,10 +250,6 @@ final class TapeWriterNative {
      * @return {@code null} on success, else the error of the writer
      */
     static String writeBatch(final PointerBase writer, final PointerBase records, final int count) {
-        if (!SdkFeatures.TAPE_WRITER_LINKED) {
-            return unavailableReason();
-        }
-
         final CIntPointer failedCount = StackValue.get(CIntPointer.class);
 
         if (Calls.dxfg_v4_qtp_writer_write_batch(writer, records, count, WordFactory.nullPointer(), failedCount)
@@ -304,18 +266,12 @@ final class TapeWriterNative {
      * @return {@code null} on success, else the error of the writer
      */
     static String close(final PointerBase writer) {
-        if (!SdkFeatures.TAPE_WRITER_LINKED) {
-            return null;
-        }
-
         // DXFG_V4_TAPE_RECORD_DISCARDED (1) cannot happen: the sink never leaves a record open.
         return Calls.dxfg_v4_qtp_writer_close(writer) < 0 ? error(writer, "the close failed") : null;
     }
 
     static void release(final PointerBase writer) {
-        if (SdkFeatures.TAPE_WRITER_LINKED) {
-            Calls.dxfg_v4_qtp_writer_release(writer);
-        }
+        Calls.dxfg_v4_qtp_writer_release(writer);
     }
 
     private static String error(final PointerBase writer, final String fallback) {

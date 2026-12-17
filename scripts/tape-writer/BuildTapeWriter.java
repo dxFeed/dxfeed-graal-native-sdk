@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
@@ -41,6 +42,10 @@ import java.util.stream.Stream;
  *   {@code -arch} of the image first), except for the link of the image, where it adds the writer functions to the
  *   export list of native-image and the archive to the link. So the exports keep their form (on Linux one anonymous
  *   version script, no symbol versions);</li>
+ *   <li>iOS and the simulator: {@code libdxfg_v4_tape.a} (arm64 for iOS; arm64 and x86_64 for the simulator, one fat
+ *   archive), which the iOS archives of the SDK carry next to the image object: native-image links nothing there, the
+ *   application links the image object with the libraries (see jre-ios/build.py). Network parts are not supported on
+ *   iOS (DXFG_TAPE_NO_NETWORK, which net_socket.hpp defines there);</li>
  *   <li>{@code exports.txt}: the writer functions, one per line (the ones of src/main/c/api/dxfg_v4_qtp_writer.h and
  *   of the deprecated src/main/c/api/dxfg_v4_tape.h).</li>
  * </ul>
@@ -50,21 +55,26 @@ import java.util.stream.Stream;
  * its exports have no symbol versions either (an application linked against it would then need those versions from
  * every later SDK). With {@code allowed} as the C++ runtime argument, the library may need the C++ runtime: the image
  * itself needs it then (the G1 GC of Oracle GraalVM links libstdc++ on Linux and libc++ on macOS), and the writer still
- * adds none, since {@code build} checks its objects.
+ * adds none, since {@code build} checks its objects. On iOS and the simulator, where there is no linked library,
+ * {@code check} takes the writer archive instead: every architecture of it defines every writer function and no other
+ * dxfg_ function, its zlib objects define only names with the dxfg_z_ prefix, and it needs no C++ runtime symbol
+ * ({@code jre-ios/build.py check} then links the image object with it, as an application does).
  *
  * <p>Usage:
  * <pre>
  * java BuildTapeWriter.java build &lt;platform&gt; &lt;project directory&gt; &lt;generated scheme .cpp&gt; &lt;output directory&gt;
- *     [&lt;minimum macOS version&gt;]
+ *     [&lt;minimum macOS or iOS version&gt;]
  * java BuildTapeWriter.java check &lt;platform&gt; &lt;library&gt; &lt;generated header of the image&gt; &lt;exports.txt&gt;
  *     [forbidden|allowed (the C++ runtime, forbidden by default)]
  * java BuildTapeWriter.java --self-test
  * </pre>
  * {@code --self-test} runs the parsers of the tool output and the rules of {@code build} and {@code check} on samples
  * of every platform: each broken sample must fail, each clean one pass.
- * The platform is windows, linux, or macos (osx as os-maven-plugin names it). The compiler is cl.exe on Windows (from
- * PATH, else from the vcvars64.bat of the Visual Studio that vswhere finds), else {@code $TAPE_WRITER_CXX}, the newest
- * devtoolset g++ of Oracle Linux 7 (its system g++ 4.8 has no C++17), or {@code c++}.
+ * The platform is windows, linux, macos (osx as os-maven-plugin names it), ios or ios-simulator; the minimum iOS
+ * version is required for the last two. The compiler is cl.exe on Windows (from PATH, else from the vcvars64.bat of
+ * the Visual Studio that vswhere finds), the clang of the iOS SDK for iOS ({@code xcrun --sdk iphoneos|iphonesimulator
+ * clang -target ... -isysroot ...}), else {@code $TAPE_WRITER_CXX}, the newest devtoolset g++ of Oracle Linux 7 (its
+ * system g++ 4.8 has no C++17), or {@code c++}.
  */
 public final class BuildTapeWriter {
 
@@ -93,6 +103,11 @@ public final class BuildTapeWriter {
     private static final Pattern WINDOWS_EXPORT = Pattern.compile("^\\s+\\d+\\s+[0-9A-Fa-f]+\\s+[0-9A-Fa-f]{8}\\s+(\\S+)");
     // The C++ runtime libraries that the library must not need.
     private static final Pattern CXX_LIBRARY = Pattern.compile("(?i)(libstdc\\+\\+|libc\\+\\+|msvcp\\d+)");
+    // The member of an archive that nm names before its symbols: "path/libdxfg_v4_tape.a(writer.o):".
+    private static final Pattern ARCHIVE_MEMBER = Pattern.compile("\\(([^()]+\\.o)\\)[^()]*(\\([^()]*\\))?:$");
+    // The minimum iOS version of the arm64 simulator, the first one that has it (SIMULATOR_ARM64_MIN_VERSION of
+    // jre-ios/build.py).
+    private static final String SIMULATOR_ARM64_MIN_VERSION = "14.0";
 
     private BuildTapeWriter() {
     }
@@ -108,7 +123,7 @@ public final class BuildTapeWriter {
             selfTest();
         } else {
             System.err.println("Usage: java BuildTapeWriter.java build <platform> <project directory> "
-                    + "<generated scheme .cpp> <output directory> [<minimum macOS version>]");
+                    + "<generated scheme .cpp> <output directory> [<minimum macOS or iOS version>]");
             System.err.println("       java BuildTapeWriter.java check <platform> <library> "
                     + "<generated header of the image> <exports.txt> [forbidden|allowed]");
             System.err.println("       java BuildTapeWriter.java --self-test");
@@ -139,13 +154,45 @@ public final class BuildTapeWriter {
 
     private static String platform(final String name) {
         return switch (name) {
-            case "windows", "linux", "macos" -> name;
+            case "windows", "linux", "macos", "ios", "ios-simulator" -> name;
             case "osx" -> "macos";
             default -> {
-                fail("unknown platform " + name + ": windows, linux or macos");
+                fail("unknown platform " + name + ": windows, linux, macos, ios or ios-simulator");
                 yield name;
             }
         };
+    }
+
+    private static boolean ios(final String platform) {
+        return platform.equals("ios") || platform.equals("ios-simulator");
+    }
+
+    /**
+     * The slices of the writer archive for iOS or the simulator, as jre-ios/build.py builds its libraries (SLICES): the
+     * SDK, the architecture and the target of clang, which also declares the platform and the minimum version of the
+     * objects (LC_BUILD_VERSION), so the linker of the application checks them.
+     */
+    private record IosSlice(String sdk, String arch, String target) {
+    }
+
+    private static List<IosSlice> iosSlices(final String platform, final String minimum) {
+        if (!minimum.matches("\\d+\\.\\d+")) {
+            fail("the minimum iOS version of " + platform + " is '" + minimum + "', expected <major>.<minor>");
+        }
+
+        if (platform.equals("ios")) {
+            return List.of(new IosSlice("iphoneos", "arm64", "arm64-apple-ios" + minimum));
+        }
+
+        final String[] version = minimum.split("\\.");
+        final String arm64Minimum = Integer.parseInt(version[0]) < 14 ? SIMULATOR_ARM64_MIN_VERSION : minimum;
+
+        return List.of(new IosSlice("iphonesimulator", "arm64", "arm64-apple-ios" + arm64Minimum + "-simulator"),
+                new IosSlice("iphonesimulator", "x86_64", "x86_64-apple-ios" + minimum + "-simulator"));
+    }
+
+    private static List<String> iosArchitectures(final String platform) {
+        return platform.equals("ios") ? List.of("arm64") : List.of("arm64", "x86_64");
     }
 
     // The C++ runtime argument of check: forbidden (also empty, the default) or allowed.
@@ -165,7 +212,7 @@ public final class BuildTapeWriter {
             final Path project,
             final Path scheme,
             final Path output,
-            final String macosMinimum
+            final String minimum
     ) throws IOException, InterruptedException {
         final Path sourceDirectory = project.resolve("src/main/cpp/tape");
         final Path apiDirectory = project.resolve("src/main/c/api");
@@ -189,8 +236,8 @@ public final class BuildTapeWriter {
             // library, else the linker warns of them.
             extra.addAll(List.of("-arch", macosArch()));
 
-            if (!macosMinimum.isEmpty()) {
-                extra.add("-mmacosx-version-min=" + macosMinimum);
+            if (!minimum.isEmpty()) {
+                extra.add("-mmacosx-version-min=" + minimum);
             }
         }
 
@@ -200,6 +247,8 @@ public final class BuildTapeWriter {
                     extra);
             buildWindows(environment, "mt", "/MT", sources, zlibSources, sourceDirectory, apiDirectory, output, exports,
                     extra);
+        } else if (ios(platform)) {
+            buildIos(platform, minimum, sources, zlibSources, sourceDirectory, apiDirectory, output, exports);
         } else {
             final Path archive = buildUnix(platform, sources, zlibSources, sourceDirectory, apiDirectory, output,
                     exports, extra);
@@ -241,6 +290,11 @@ public final class BuildTapeWriter {
         // The C++ runtime rules write here; when the runtime is allowed, what they find is not a problem.
         final List<String> runtimeProblems = cxxRuntimeAllowed ? new ArrayList<>() : problems;
 
+        if (ios(platform)) {
+            checkIos(platform, library, writer, problems, runtimeProblems, cxxRuntimeAllowed);
+            return;
+        }
+
         switch (platform) {
             case "windows" -> {
                 final Map<String, String> environment = msvcEnvironment();
@@ -280,7 +334,112 @@ public final class BuildTapeWriter {
                 + (cxxRuntimeAllowed ? "may need the C++ runtime of the image" : "needs no C++ runtime library"));
     }
 
+    // The writer archive for iOS or the simulator: there is no linked library to check, so the rules of the build run
+    // on the archive itself, per architecture.
+    private static void checkIos(
+            final String platform,
+            final Path archive,
+            final Set<String> writer,
+            final List<String> problems,
+            final List<String> runtimeProblems,
+            final boolean cxxRuntimeAllowed
+    ) throws IOException, InterruptedException {
+        final Map<String, String> environment = System.getenv();
+        final List<String> architectures = iosArchitectures(platform);
+        final Set<String> found = new TreeSet<>(List.of(run(environment, List.of("xcrun", "lipo", "-archs",
+                archive.toString())).trim().split("\\s+")));
+
+        if (!found.equals(new TreeSet<>(architectures))) {
+            problems.add("has the architectures " + found + ", expected " + architectures);
+        } else {
+            for (final String arch : architectures) {
+                archiveProblems(arch, writer, run(environment, List.of("nm", "-arch", arch, "-g", archive.toString())),
+                        problems, runtimeProblems);
+            }
+        }
+
+        if (!problems.isEmpty()) {
+            problems.forEach(problem -> System.err.println("ERROR: " + archive.getFileName() + " " + problem));
+            System.exit(1);
+        }
+
+        if (cxxRuntimeAllowed) {
+            runtimeProblems.forEach(problem -> System.out.println("[INFO] " + archive.getFileName() + " " + problem
+                    + " (allowed)"));
+        }
+
+        System.out.println("[INFO] " + archive.getFileName() + " (" + platform + ": " + String.join(", ", architectures)
+                + ") defines the " + writer.size() + " writer functions and no other dxfg_ function, its zlib has the "
+                + "dxfg_z_ prefix, and it " + (cxxRuntimeAllowed ? "may need" : "needs no") + " C++ runtime symbol");
+    }
+
     // The parsers and rules below take the text of the tools, so that the self-test runs them on samples.
+
+    // nm -arch <arch> -g of the writer archive for iOS (Mach-O names have a leading underscore): the defined names by
+    // member, the undefined ones. Every writer function is defined and no other dxfg_ function is, the zlib objects
+    // (zlib-*.o) define only prefixed names, and no undefined symbol that the archive itself does not define belongs to
+    // the C++ runtime.
+    private static void archiveProblems(
+            final String arch,
+            final Set<String> writer,
+            final String text,
+            final List<String> problems,
+            final List<String> runtimeProblems
+    ) {
+        final Map<String, Set<String>> definedByMember = new TreeMap<>();
+        final Set<String> undefined = new TreeSet<>();
+        String member = "";
+
+        for (final String line : text.split("\\R")) {
+            final String trimmed = line.trim();
+            final Matcher header = ARCHIVE_MEMBER.matcher(trimmed);
+
+            if (trimmed.isEmpty()) {
+                continue;
+            } else if (header.find()) {
+                member = header.group(1);
+                continue;
+            }
+
+            final String[] parts = trimmed.split("\\s+");
+
+            if (parts.length == 3) {
+                definedByMember.computeIfAbsent(member, key -> new TreeSet<>()).add(parts[2]);
+            } else if (parts.length == 2 && parts[0].matches("[Uwv]")) {
+                undefined.add(parts[1]);
+            }
+        }
+
+        final Set<String> defined = new TreeSet<>();
+        definedByMember.values().forEach(defined::addAll);
+        final Set<String> names = new TreeSet<>();
+        defined.forEach(name -> names.add(name.replaceFirst("^_", "")));
+
+        for (final String name : writer) {
+            if (!names.contains(name)) {
+                problems.add(arch + ": does not define the writer function " + name);
+            }
+        }
+
+        for (final String name : names) {
+            if (name.startsWith("dxfg_") && !name.startsWith("dxfg_z_") && !writer.contains(name)) {
+                problems.add(arch + ": defines " + name + ", which the writer headers do not declare");
+            }
+        }
+
+        if (definedByMember.keySet().stream().noneMatch(name -> name.startsWith("zlib-"))) {
+            problems.add(arch + ": has no object of zlib (zlib-*.o)");
+        }
+
+        definedByMember.forEach((name, symbols) -> {
+            if (name.startsWith("zlib-")) {
+                unprefixedZlibNames(symbols, true).forEach(symbol -> problems.add(arch + ": " + name
+                        + " (zlib) defines the global name " + symbol + " without the dxfg_z_ prefix"));
+            }
+        });
+        runtimeSymbols(undefined, defined, UNIX_CXX_RUNTIME).forEach(symbol -> runtimeProblems.add(arch
+                + ": needs the C++ runtime symbol " + symbol));
+    }
 
     // The names that dumpbin /exports lists.
     private static Set<String> windowsExports(final String text) {
@@ -535,18 +694,84 @@ public final class BuildTapeWriter {
             final Set<String> exports,
             final List<String> extra
     ) throws IOException, InterruptedException {
-        final Map<String, String> environment = System.getenv();
         final String compiler = unixCompiler();
         System.out.println("The C++17 compiler of the tape writer: " + compiler + " (TAPE_WRITER_CXX sets another one;"
                 + " on Oracle Linux 7 it is g++ of devtoolset-10-gcc-c++, the system g++ 4.8 has no C++17)");
-        final Path objects = clean(output.resolve("obj"));
+        final List<Path> objectFiles = compileUnix(platform, List.of(compiler), sources, zlibSources, sourceDirectory,
+                apiDirectory, output.resolve("obj"), exports, extra, platform.equals("macos"));
+        final Path archive = output.resolve("libdxfg_v4_tape.a");
+        Files.deleteIfExists(archive);
+        final List<String> ar = new ArrayList<>(List.of("ar", "rcs", archive.toString()));
+        objectFiles.forEach(object -> ar.add(object.toString()));
+        run(System.getenv(), ar);
+        return archive;
+    }
+
+    // The writer archive for iOS or the simulator: one archive per slice (xcrun libtool, as jre-ios/build.py makes its
+    // libraries), then one fat archive of them for the simulator.
+    private static void buildIos(
+            final String platform,
+            final String minimum,
+            final List<Path> sources,
+            final List<Path> zlibSources,
+            final Path sourceDirectory,
+            final Path apiDirectory,
+            final Path output,
+            final Set<String> exports
+    ) throws IOException, InterruptedException {
+        final Map<String, String> environment = System.getenv();
+        final List<String> sliceArchives = new ArrayList<>();
+
+        for (final IosSlice slice : iosSlices(platform, minimum)) {
+            final String sysroot = run(environment, List.of("xcrun", "--sdk", slice.sdk(), "--show-sdk-path")).trim();
+            final List<String> compiler = List.of("xcrun", "--sdk", slice.sdk(), "clang");
+            System.out.println("The tape writer for " + platform + " " + slice.arch() + ": "
+                    + String.join(" ", compiler) + " -target " + slice.target() + " -isysroot " + sysroot);
+            final List<Path> objectFiles = compileUnix(platform + " " + slice.arch(), compiler, sources, zlibSources,
+                    sourceDirectory, apiDirectory, output.resolve("obj-" + slice.arch()), exports,
+                    List.of("-target", slice.target(), "-isysroot", sysroot), true);
+            final Path sliceArchive = output.resolve("libdxfg_v4_tape-" + slice.arch() + ".a");
+            Files.deleteIfExists(sliceArchive);
+            final List<String> libtool = new ArrayList<>(List.of("xcrun", "libtool", "-static",
+                    "-no_warning_for_no_symbols", "-o", sliceArchive.toString()));
+            objectFiles.forEach(object -> libtool.add(object.toString()));
+            run(environment, libtool);
+            sliceArchives.add(sliceArchive.toString());
+        }
+
+        final Path archive = output.resolve("libdxfg_v4_tape.a");
+        Files.deleteIfExists(archive);
+        final List<String> lipo = new ArrayList<>(List.of("xcrun", "lipo", "-create"));
+        lipo.addAll(sliceArchives);
+        lipo.addAll(List.of("-output", archive.toString()));
+        run(environment, lipo);
+        System.out.print(run(environment, List.of("xcrun", "lipo", "-info", archive.toString())));
+    }
+
+    // Compiles the writer and zlib into the objects directory and checks the objects: no C++ runtime symbol, every
+    // writer function defined and no other dxfg_ function, zlib names prefixed. Returns the objects.
+    private static List<Path> compileUnix(
+            final String what,
+            final List<String> compiler,
+            final List<Path> sources,
+            final List<Path> zlibSources,
+            final Path sourceDirectory,
+            final Path apiDirectory,
+            final Path objectDirectory,
+            final Set<String> exports,
+            final List<String> extra,
+            final boolean underscore
+    ) throws IOException, InterruptedException {
+        final Map<String, String> environment = System.getenv();
+        final Path objects = clean(objectDirectory);
         final List<Path> objectFiles = new ArrayList<>();
 
         for (final Path source : sources) {
             final Path object = objects.resolve(source.getFileName().toString().replaceAll("\\.cpp$", ".o"));
-            final List<String> compile = new ArrayList<>(List.of(compiler, "-c", "-std=c++17", "-O2", "-g", "-fPIC",
-                    "-fvisibility=hidden", "-fno-exceptions", "-fno-rtti", "-fno-threadsafe-statics", "-Wall",
-                    "-Wextra", "-Werror", "-I" + sourceDirectory, "-I" + apiDirectory, "-o", object.toString()));
+            final List<String> compile = new ArrayList<>(compiler);
+            compile.addAll(List.of("-c", "-std=c++17", "-O2", "-g", "-fPIC", "-fvisibility=hidden", "-fno-exceptions",
+                    "-fno-rtti", "-fno-threadsafe-statics", "-Wall", "-Wextra", "-Werror", "-I" + sourceDirectory,
+                    "-I" + apiDirectory, "-o", object.toString()));
             compile.addAll(extra);
             compile.add(source.toString());
             run(environment, compile);
@@ -559,8 +784,9 @@ public final class BuildTapeWriter {
 
         for (final Path source : zlibSources) {
             final Path object = objects.resolve("zlib-" + source.getFileName().toString().replaceAll("\\.c$", ".o"));
-            final List<String> compile = new ArrayList<>(List.of(compiler, "-c", "-x", "c", "-std=c99", "-O2", "-g",
-                    "-fPIC", "-fvisibility=hidden", "-DZ_PREFIX", "-o", object.toString()));
+            final List<String> compile = new ArrayList<>(compiler);
+            compile.addAll(List.of("-c", "-x", "c", "-std=c99", "-O2", "-g", "-fPIC", "-fvisibility=hidden",
+                    "-DZ_PREFIX", "-o", object.toString()));
             compile.addAll(extra);
             compile.add(source.toString());
             run(environment, compile);
@@ -570,7 +796,6 @@ public final class BuildTapeWriter {
         objectFiles.addAll(zlibObjectFiles);
         final Set<String> defined = new TreeSet<>();
         final Map<String, Path> undefined = new HashMap<>();
-        final boolean mac = platform.equals("macos");
 
         for (final Path object : objectFiles) {
             nmUndefined(run(environment, List.of("nm", "-u", object.toString())))
@@ -580,20 +805,15 @@ public final class BuildTapeWriter {
             defined.addAll(objectDefined);
 
             if (zlibObjectFiles.contains(object)) {
-                checkZlibNames(objectDefined, object, mac);
+                checkZlibNames(objectDefined, object, underscore);
             }
         }
 
-        checkRuntime(undefined, defined, UNIX_CXX_RUNTIME, platform);
+        checkRuntime(undefined, defined, UNIX_CXX_RUNTIME, what);
         final Set<String> names = new TreeSet<>();
-        defined.forEach(name -> names.add(mac ? name.replaceFirst("^_", "") : name));
-        checkDefined(exports, names, platform);
-        final Path archive = output.resolve("libdxfg_v4_tape.a");
-        Files.deleteIfExists(archive);
-        final List<String> ar = new ArrayList<>(List.of("ar", "rcs", archive.toString()));
-        objectFiles.forEach(object -> ar.add(object.toString()));
-        run(environment, ar);
-        return archive;
+        defined.forEach(name -> names.add(underscore ? name.replaceFirst("^_", "") : name));
+        checkDefined(exports, names, what);
+        return objectFiles;
     }
 
     // Every global name that an object of zlib defines has the prefix dxfg_z_: an unprefixed one could bind to
@@ -1002,6 +1222,50 @@ public final class BuildTapeWriter {
         expect(cases, failures, "check, macOS: libc++", true, problems -> dependencies(macosDependencies
                 + "\t/usr/lib/libc++.1.dylib (compatibility version 1.0.0, current version 1700.255.0)\n", problems));
 
+        // check, iOS: nm -arch <arch> -g of the writer archive. File's destructor is undefined in one member and
+        // defined in another.
+        final String iosArchive = lines(
+                "",
+                "/build/tape-writer/libdxfg_v4_tape.a(writer.o):",
+                "0000000000000000 T _dxfg_v4_tape_writer_open",
+                "                 U __ZN4dxfg4tape4FileD1Ev",
+                "                 U _memcpy",
+                "",
+                "/build/tape-writer/libdxfg_v4_tape.a(file.o):",
+                "0000000000000100 T __ZN4dxfg4tape4FileD1Ev",
+                "",
+                "/build/tape-writer/libdxfg_v4_tape.a(zlib-deflate.o) (for architecture arm64):",
+                "0000000000000200 T _dxfg_z_deflate",
+                "0000000000000300 S _dxfg_z_deflate_copyright");
+        expect(cases, failures, "check, iOS: a clean archive", false, problems ->
+                archiveProblems("arm64", writer, iosArchive, problems, problems));
+        expect(cases, failures, "check, iOS: a missing writer function", true, problems ->
+                archiveProblems("arm64", writer, iosArchive.replace("_dxfg_v4_tape_writer_open", "_other"), problems,
+                        problems));
+        expect(cases, failures, "check, iOS: an undeclared dxfg_ function", true, problems ->
+                archiveProblems("arm64", writer, iosArchive.replace("(file.o):", "(file.o):\n"
+                        + "0000000000000180 T _dxfg_v4_tape_internal"), problems, problems));
+        expect(cases, failures, "check, iOS: an unprefixed zlib name", true, problems ->
+                archiveProblems("arm64", writer, iosArchive + "0000000000000400 T _deflateInit2_\n", problems,
+                        problems));
+        expect(cases, failures, "check, iOS: no zlib", true, problems ->
+                archiveProblems("arm64", writer, iosArchive.replace("zlib-deflate.o", "deflate.o"), problems,
+                        problems));
+        expect(cases, failures, "check, iOS: a C++ runtime symbol", true, problems ->
+                archiveProblems("arm64", writer, iosArchive.replace("U _memcpy", "U __Znwm"), problems, problems));
+        // build, iOS: the slices and their minimum versions (the arm64 simulator one as in jre-ios/build.py).
+        expect(cases, failures, "build, iOS: the device slice", false, problems ->
+                expectSlices(iosSlices("ios", "12.0"), problems,
+                        new IosSlice("iphoneos", "arm64", "arm64-apple-ios12.0")));
+        expect(cases, failures, "build, iOS: the arm64 simulator slice raises an older minimum", false, problems ->
+                expectSlices(iosSlices("ios-simulator", "12.0"), problems,
+                        new IosSlice("iphonesimulator", "arm64", "arm64-apple-ios14.0-simulator"),
+                        new IosSlice("iphonesimulator", "x86_64", "x86_64-apple-ios12.0-simulator")));
+        expect(cases, failures, "build, iOS: the simulator slices keep a newer minimum", false, problems ->
+                expectSlices(iosSlices("ios-simulator", "15.2"), problems,
+                        new IosSlice("iphonesimulator", "arm64", "arm64-apple-ios15.2-simulator"),
+                        new IosSlice("iphonesimulator", "x86_64", "x86_64-apple-ios15.2-simulator")));
+
         // build, Windows: dumpbin /symbols and /directives of the objects. ??1File is undefined in this object and
         // defined in another one of the writer.
         final String windowsObject = lines(
@@ -1126,6 +1390,13 @@ public final class BuildTapeWriter {
 
         if (problems.isEmpty() == broken) {
             failures.add(name + (broken ? ": no problem found" : ": " + problems));
+        }
+    }
+
+    private static void expectSlices(final List<IosSlice> slices, final List<String> problems,
+            final IosSlice... expected) {
+        if (!slices.equals(List.of(expected))) {
+            problems.add(slices.toString());
         }
     }
 

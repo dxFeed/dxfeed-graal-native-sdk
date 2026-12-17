@@ -103,6 +103,11 @@
     `history_data`, and a blob tape of `Profile` cannot share a writer with a binary tape or a network part. The tapes
     have the bytes that QD writes.
     `Qds record -t` takes both formats.
+  * The iOS and iOS Simulator archives have the tape writer: `libdxfg_v4_tape.a` (arm64; arm64 and x86_64 for the
+    simulator) next to the image object, listed in `link-flags.txt` and part of the XCFramework.
+    dxfg_v4_qtp_is_available() and `DXFG_V4_FEATURE_TAPE_WRITER` report it there too, and `Qds record -t` writes tapes
+    on iOS. A network part fails to open on iOS. No test runs the writer on iOS yet: the build checks that the archive
+    has every function and that the image links with it.
 * **\[MDAPI-754]\[GRAAL]** The description of `dxfg_v4_DXEndpoint_removeMessageConnectorListener` now says that the
   function does not wait: a state change whose delivery is in progress may still reach the removed listener after it
   returns; release the listener to wait. The behaviour is unchanged. The flaky JVM test of this case is fixed.
@@ -204,6 +209,9 @@
   fails a build that treats warnings as errors. Move to the `dxfg_v4_qtp_` twins, which the wrapper guide lists
   (`docs/wrapper-guide/tape.md`), or define `DXFG_DEPRECATED(message)` empty before the headers until you do (MSVC:
   `/wd4996`). A wrapper that binds the functions by name keeps working until they are removed.
+* An iOS application that links the files of the `aarch64-ios` or `ios-simulator` archive itself, without
+  `link-flags.txt` or the XCFramework, links `libdxfg_v4_tape.a` too: the image object needs it now. A wrapper that
+  reported the tape writer as not available on iOS can bind its functions there.
 * A wrapper with a cancellable history request (a cancellation token, a context) maps its cancel to
   dxfg_v4_Promise_cancel() of the promise of `dxfg_v4_HistoryEndpoint_getTimeSeriesPromise()`. The synchronous
   `dxfg_v4_HistoryEndpoint_getTimeSeries()` cannot be aborted: only its connect and read timeouts bound it.
