@@ -76,7 +76,12 @@ extern "C" {
  *  and the threads of the part send it. What a network part cannot send it drops and counts:
  *  - the records written while it has no connection, or while its peer has not finished the handshake, are dropped
  *    (nothing is replayed when it connects);
- *  - the records that do not fit its buffer, because the peer reads slower than the calls write, are dropped;
+ *  - when its buffer is full, because the peer reads slower than the calls write, the part is under pressure until it
+ *    has caught up: it keeps only the latest record of each symbol of the records whose dxFeed events are published to
+ *    the ticker contract and that have no time (Quote, Trade, Summary, Profile and the like), and sends those once it
+ *    can (conflated); it drops the other records that do not fit its buffer (TimeAndSale, Order, Candle, Message and
+ *    the like). The latest record of each symbol reaches the peer in the end; the order of different symbols is not
+ *    kept under pressure;
  *  - the records of the (record, symbol) pairs that the peer has not subscribed to are not sent (filtered), and a new
  *    subscription gets no snapshot: the next record of the pair is the first one sent;
  *  - at the close the part has at most a second to send what its buffer holds while the connection is up; the rest is
@@ -1043,7 +1048,8 @@ typedef struct dxfg_v4_qtp_record_t {
 /**
  * @brief The state and the counters of a part of a writer (dxfg_v4_qtp_writer_get_part_status()).
  *
- * The counters belong to a network part, count records since the open and only grow; a tape part has them all 0. Each
+ * The counters belong to a network part, count records since the open and only grow (`conflation_table_size` is a
+ * size, not a counter); a tape part has them all 0. Each
  * counter is exact, but they are read one by one, so the set is not a snapshot of one instant: while records are
  * written, `sent`, `filtered` and the dropped ones may not add up to the records written yet. Once the part has
  * stopped (after dxfg_v4_qtp_writer_close()), every record written to it is in exactly one of `sent`, `filtered`,
@@ -1062,20 +1068,33 @@ typedef struct dxfg_v4_qtp_part_status_t {
     int32_t reserved;
     /** The records written to the connection. */
     int64_t sent;
-    /** The records that a newer record of the same record and symbol replaced before they were sent: 0 for now. */
+    /**
+     * The records that a newer record of the same record and symbol replaced in the conflation table before they were
+     * sent. Under pressure (the buffer of the part was full) the part keeps only the latest record of each symbol of the
+     * records whose dxFeed events are published to the ticker contract and that have no time, such as Quote, Trade,
+     * Summary and Profile.
+     */
     int64_t conflated;
     /**
      * The records dropped without a connection that streams: written while the part had none or waited for the
-     * handshake, held in the buffer when the connection ended or the close came, or taken for a write that failed.
+     * handshake, held in the buffer or the conflation table when the connection ended or the close came, or taken for a
+     * write that failed.
      */
     int64_t dropped_no_connection;
-    /** The records dropped because the buffer of the part was full, or because a record was larger than it takes. */
+    /**
+     * The records dropped for pressure: a record that is not conflated (a record with a time, such as TimeAndSale, Order
+     * or Candle, or one that streams only) when the buffer of the part was full, a record larger than the buffer takes,
+     * or a conflated one that found no memory.
+     */
     int64_t dropped_pressure;
     /** The records that the peer had not subscribed to, which were not sent. */
     int64_t filtered;
     /** The connections made after the first one. */
     int64_t reconnects;
-    /** The records that wait in the table of the conflation: 0 for now. */
+    /**
+     * The records (one for each record and symbol) that wait in the conflation table now; it returns to 0 once the part
+     * has sent them. The table has no cap: under a long pressure it holds the latest record of each symbol written.
+     */
     int64_t conflation_table_size;
 } dxfg_v4_qtp_part_status_t;
 

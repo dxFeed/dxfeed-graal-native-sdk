@@ -182,17 +182,46 @@ inline std::int32_t quoteIndex() {
     return -1;
 }
 
-// A Quote for the part whose fields are one byte each, zero but the last, which holds the sequence (0 to 63): the fake
-// peer reads the sequence back to tell the records apart.
+// The records of the scheme with none conflatable, as records built at run time are: a part with them drops every record
+// that does not fit its ring, as it did before the conflation.
+inline const scheme::Record *dropOnlyRecords() {
+    static const std::vector<scheme::Record> records = [] {
+        std::vector<scheme::Record> copy(scheme::RECORDS, scheme::RECORDS + scheme::RECORD_COUNT);
+
+        for (scheme::Record &record : copy) {
+            record.conflatable = false;
+        }
+
+        return copy;
+    }();
+
+    return records.data();
+}
+
+// The sequence that a Quote of the fake peer carries in its last SEQUENCE_FIELDS fields, 6 bits in each (a compact
+// number of one byte): from 0 to MAX_SEQUENCE.
+constexpr int SEQUENCE_FIELDS = 3;
+constexpr int MAX_SEQUENCE = (1 << (6 * SEQUENCE_FIELDS)) - 1;
+
+// A Quote for the part whose fields are one byte each, zero but the last ones, which hold the sequence: the fake peer
+// reads the sequence back to tell the records apart.
 struct QuoteSource {
     Bytes fields;
     EncodedRecord record;
 
     QuoteSource(const std::string &symbol, int sequence, std::int32_t eventFlags = 0, std::size_t extraBytes = 0) {
         const std::int32_t index = quoteIndex();
-        fields.assign(static_cast<std::size_t>(scheme::RECORDS[index].fieldCount) + extraBytes, 0);
-        fields[static_cast<std::size_t>(scheme::RECORDS[index].fieldCount) - 1] =
-            static_cast<unsigned char>(sequence & 0x3F);
+        const auto fieldCount = static_cast<std::size_t>(scheme::RECORDS[index].fieldCount);
+        REQUIRE(fieldCount >= static_cast<std::size_t>(SEQUENCE_FIELDS));
+        REQUIRE(sequence >= 0);
+        REQUIRE(sequence <= MAX_SEQUENCE);
+        fields.assign(fieldCount + extraBytes, 0);
+
+        for (int i = 0; i < SEQUENCE_FIELDS; i++) {
+            fields[fieldCount - 1 - static_cast<std::size_t>(i)] =
+                static_cast<unsigned char>((sequence >> (6 * i)) & 0x3F);
+        }
+
         record.record = index;
         record.eventFlags = eventFlags;
         record.cipher = enc::pentaCipher(symbol.data(), symbol.size());
@@ -399,7 +428,11 @@ struct Wire {
             }
 
             REQUIRE(end - p >= record.fieldCount);
-            item.sequence = p[record.fieldCount - 1];
+
+            for (int i = SEQUENCE_FIELDS; i > 0; i--) {
+                item.sequence = item.sequence << 6 | p[record.fieldCount - i];
+            }
+
             received.push_back(item);
             p += record.fieldCount;
         }
@@ -507,9 +540,11 @@ struct ListeningRig {
     }
 };
 
-// Every record that push() took is counted once: sent, filtered, or dropped for one reason or the other.
+// Every record that push() took is counted once: sent, filtered, conflated (replaced by a newer one of its key), or
+// dropped for one reason or the other.
 inline std::uint64_t countedRecords(const NetPartCounters &counters) {
-    return counters.sent + counters.filtered + counters.droppedNoConnection + counters.droppedPressure;
+    return counters.sent + counters.filtered + counters.conflated + counters.droppedNoConnection +
+           counters.droppedPressure;
 }
 
 // Subscribes the peer to every symbol of the Quote.

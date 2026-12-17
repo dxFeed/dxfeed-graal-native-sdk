@@ -117,6 +117,8 @@ class NetRing {
         head_ = 0;
         tail_ = 0;
         pending_ = 0;
+        pushed_ = 0;
+        popped_ = 0;
         return true;
     }
 
@@ -129,6 +131,8 @@ class NetRing {
         head_ = 0;
         tail_ = 0;
         pending_ = 0;
+        pushed_ = 0;
+        popped_ = 0;
     }
 
     /// The size of the memory, 0 before init().
@@ -181,7 +185,19 @@ class NetRing {
 
         const std::uint32_t next = at + need;
         ring_detail::storeRelease(&head_, next == capacity_ ? 0 : next);
+        pushed_++;
         return RingPush::OK;
+    }
+
+    /// The producer: the records that push() took since init(). A record numbered n by it (counting from 0) has left the
+    /// ring once the consumer's poppedCount() is past n.
+    std::uint64_t pushedCount() const {
+        return pushed_;
+    }
+
+    /// The consumer: the records that pop() and discard() released since init().
+    std::uint64_t poppedCount() const {
+        return popped_;
     }
 
     /// The consumer: the next record, or nullptr when the ring is empty. The bytes stay valid, and the producer does
@@ -215,6 +231,7 @@ class NetRing {
     void pop() {
         const std::uint32_t next = tail_ + pending_;
         pending_ = 0;
+        popped_++;
         ring_detail::storeRelease(&tail_, next == capacity_ ? 0 : next);
     }
 
@@ -242,6 +259,7 @@ class NetRing {
         }
 
         pending_ = 0;
+        popped_ += count;
         ring_detail::storeRelease(&tail_, tail);
         return count;
     }
@@ -291,6 +309,8 @@ class NetRing {
 #endif
     unsigned char padBefore_[CACHE_LINE] = {};
     std::uint32_t head_ = 0;
+    // The producer's count of the records it pushed: the producer's own, beside its position.
+    std::uint64_t pushed_ = 0;
 #if defined(__clang__)
     [[maybe_unused]]
 #endif
@@ -298,6 +318,8 @@ class NetRing {
     std::uint32_t tail_ = 0;
     // The bytes of the record that peek() returned.
     std::uint32_t pending_ = 0;
+    // The consumer's count of the records it released.
+    std::uint64_t popped_ = 0;
 #if defined(__clang__)
     [[maybe_unused]]
 #endif

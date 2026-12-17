@@ -477,6 +477,8 @@ TEST_CASE("part: single records with no batch end leave within the sleep bound")
 TEST_CASE("part: a full ring drops and counts without blocking, and close does not wait for a peer that stops reading") {
     NetPartConfig config;
     config.bufferSize = std::size_t{256} << 10;
+    // Records that are not conflatable: each one that does not fit the ring is dropped.
+    config.records = dropOnlyRecords();
     HubRig rig(config, false);
     Error error;
     // The part has a longer linger: the time that close() may take is the point.
@@ -616,7 +618,8 @@ TEST_CASE("part: a part that listens on a busy port fails to open") {
 namespace {
 
 // Pushes the record and ends batches until the sender is stuck in a write to a peer that reads nothing: the counter of
-// what it sent stays put while records are dropped for pressure. False when that did not happen in time.
+// what it sent stays put while the part is under pressure (it conflates or drops records). False when that did not
+// happen in time.
 bool pushUntilStuck(NetPart &part, const EncodedRecord &record) {
     std::uint64_t lastSent = 0;
     std::int64_t lastChange = nowMillis();
@@ -635,7 +638,7 @@ bool pushUntilStuck(NetPart &part, const EncodedRecord &record) {
             if (counters.sent != lastSent) {
                 lastSent = counters.sent;
                 lastChange = nowMillis();
-            } else if (nowMillis() - lastChange > 500 && counters.droppedPressure > 0) {
+            } else if (nowMillis() - lastChange > 500 && counters.droppedPressure + counters.conflated > 0) {
                 return true;
             }
         }

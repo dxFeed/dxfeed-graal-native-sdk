@@ -387,8 +387,9 @@ bool SchemeBuilder::freeze(FrozenScheme &frozen, Error &error) const {
             }
         }
 
+        // A record of a scheme built at run time is never conflatable: a network part drops it under pressure.
         records[r] = scheme::Record{copyInto(entry.name), entry.qdId, entry.hasTime, recordFields, entry.fieldCount,
-                                    eventFieldCount};
+                                    eventFieldCount, false};
     }
 
     frozen.block = block;

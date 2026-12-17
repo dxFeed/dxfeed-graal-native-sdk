@@ -6,6 +6,7 @@
 
 #include "binary_encoder.hpp"
 #include "error.hpp"
+#include "net_conflation.hpp"
 #include "net_ring.hpp"
 #include "net_socket.hpp"
 #include "platform.hpp"
@@ -104,18 +105,23 @@ struct NetPartConfig {
 struct NetPartCounters {
     /// The records that the part wrote to the connection.
     std::uint64_t sent = 0;
-    /// The records dropped while the part had no connection (not in the state STREAMING), those that the ring held when
-    /// the connection ended or the part closed, those that the sender took for a write that failed, and those that came
-    /// after close().
+    /// The records dropped while the part had no connection (not in the state STREAMING), those that the ring and the
+    /// conflation table held when the connection ended or the part closed, those that the sender took for a write that
+    /// failed, and those that came after close().
     std::uint64_t droppedNoConnection = 0;
-    /// The records dropped because the ring was full, or because one was larger than the ring takes.
+    /// The records dropped for pressure: a record that is not conflatable when the ring was full, a record larger than
+    /// the ring takes, and a conflatable one that found no memory in the conflation table.
     std::uint64_t droppedPressure = 0;
     /// The records that the peer is not subscribed to (they are counted here, not as dropped).
     std::uint64_t filtered = 0;
     /// The connections established after the first one.
     std::uint64_t reconnects = 0;
-    /// Zero until the conflation of pressure exists.
+    /// The conflatable records (scheme::Record::conflatable) that a newer one of the same record and symbol
+    /// replaced in the conflation table before they were sent. Once the part is closed, every record that push() was
+    /// given is counted once: as sent, filtered, conflated, dropped for no connection or dropped for pressure.
     std::uint64_t conflated = 0;
+    /// The keys (record and symbol) that the conflation table holds now: not a count that only grows, it returns to 0
+    /// once the sender has sent the table.
     std::uint64_t conflationTableSize = 0;
 };
 
@@ -126,16 +132,23 @@ struct NetPartCounters {
 /// The part starts a sender thread, a receiver thread for each connection, and for a listening part an acceptor
 /// thread; close() joins them, and none outlives the part.
 ///
-/// The caller never waits for the network: push() copies the record into the ring or counts it as dropped, and
-/// makes no system call (a wake-up of the sender, at the end of a batch or when the ring is more than half full, is
-/// the only one, and it never takes a lock that the sender may hold during I/O). The sender sleeps at most
-/// NetPartTiming::senderSleepMillis, so a record that no end of a batch follows leaves in time too.
+/// The caller never waits for the network: push() copies the record into the ring or the conflation table, or counts it
+/// as dropped, and makes no system call (a wake-up of the sender, at the end of a batch or when the ring is more than
+/// half full, is the only one, and it never takes a lock that the sender may hold during I/O). The sender sleeps at
+/// most NetPartTiming::senderSleepMillis, so a record that no end of a batch follows leaves in time too.
 ///
 /// The sender owns the table of the subscriptions of the peer, and filters the ring against it (the caller pays for the
 /// copy only). Every connection starts from scratch: the description of the part and of its records, the table and the
 /// parser of the peer's messages. The handshake: the sender waits for the DESCRIBE_PROTOCOL of the peer, which carries
 /// the options that the part answers with ("hs" lets the event flags through), and sends its own description with it; a
 /// peer that does not receive RAW_DATA is the state PEER_REJECTS.
+///
+/// Pressure. A record that finds the ring full starts the pressure of the part. Under pressure a conflatable record
+/// (scheme::Record::conflatable) goes to the conflation table, which keeps the latest value of each record and symbol,
+/// even when the ring has room again, so that a newer value never overtakes an older one; any other record goes to the
+/// ring when it has room and is dropped for pressure when it has not. The sender takes the table once it has taken the
+/// records that the ring held when the pressure started, and sends it; it ends the pressure once the table is empty and
+/// the ring is at most half full. The order of the records of different keys is not kept under pressure.
 class NetPart {
   public:
     NetPart() = default;
@@ -150,7 +163,8 @@ class NetPart {
     bool open(const NetPartConfig &config, Error &error);
 
     /// Hands a record to the sender, or counts it as dropped: for no connection when the state is not STREAMING (or
-    /// the part is closing or closed), for pressure when the ring is full or too small for the record. Never waits.
+    /// the part is closing or closed), for pressure when the ring is full (or too small for the record) and the record
+    /// is not conflatable. Under pressure a conflatable record goes to the conflation table. Never waits.
     void push(const EncodedRecord &record);
 
     /// The end of a batch of the caller: wakes a sleeping sender, so that the records leave without waiting for its
@@ -175,6 +189,9 @@ class NetPart {
 
     /// Reads the counters one by one: each is exact, the set is not a snapshot of one instant.
     NetPartCounters counters() const;
+
+    /// Whether the part is under pressure now (see the class), for a diagnosis.
+    bool underPressure() const;
 
     /// Whether the part listens, and the port it listens on (0 for a connecting part).
     bool isListening() const {
@@ -246,6 +263,8 @@ class NetPart {
     void setState(NetPartState state);
     void setError(const Error &error);
     std::size_t discardRing();
+    bool conflate(const EncodedRecord &record, const unsigned char *frame, std::size_t size, bool start);
+    void dropConflation();
     void stopThreads();
     bool stopping() const;
     void wake();
@@ -267,6 +286,15 @@ class NetPart {
     // The caller's scratch for a frame that does not fit the stack: the producer's alone.
     RawArray<unsigned char> frameScratch_;
 
+    // The pressure (see the class). Guarded by conflationMutex_: the table that the caller fills under pressure and the
+    // count of the ring's records (NetRing::pushedCount()) when the pressure started. The caller sets pressure_ and the
+    // sender clears it, both under the mutex; the caller reads it without the mutex first, so that a call without
+    // pressure takes no lock. The sender sends the table it took (draining_), its own, outside the mutex.
+    Mutex conflationMutex_;
+    NetConflation conflation_;
+    NetConflation draining_;
+    std::uint64_t pressureStart_ = 0;
+
     mutable Mutex mutex_;
     Condition condition_;
     // Guarded by mutex_: the socket that close() shuts down (the connection that exists or is being made), the
@@ -284,6 +312,7 @@ class NetPart {
     std::int32_t stopping_ = 0;
     std::int32_t accepting_ = 0;
     std::int32_t sleeping_ = 0;
+    std::int32_t pressure_ = 0;
 
     // The counters, read and added by the atomic helpers of net_part.cpp.
     alignas(8) std::uint64_t sent_ = 0;
@@ -291,6 +320,8 @@ class NetPart {
     alignas(8) std::uint64_t droppedPressure_ = 0;
     alignas(8) std::uint64_t filtered_ = 0;
     alignas(8) std::uint64_t reconnects_ = 0;
+    alignas(8) std::uint64_t conflated_ = 0;
+    alignas(8) std::uint64_t conflationTableSize_ = 0;
 };
 
 } // namespace dxfg::tape

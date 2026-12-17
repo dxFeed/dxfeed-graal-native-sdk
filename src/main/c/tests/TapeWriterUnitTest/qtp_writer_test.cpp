@@ -11,6 +11,7 @@
 #include "net_peer.hpp"
 #include "writer.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <cstring>
@@ -18,6 +19,7 @@
 #include <fstream>
 #include <functional>
 #include <iterator>
+#include <map>
 #include <memory>
 #include <string>
 #include <utility>
@@ -114,13 +116,16 @@ bool has(const std::string &text, const char *part) {
 }
 
 // The calls of a test, so that a writer of one part can take them again: Quotes whose last field holds the sequence
-// (the fake peer reads it back), with their event flags, and the ends of the batches.
+// (the fake peer reads it back), with their event flags, records of another kind with no field set, and the ends of the
+// batches.
 struct Script {
     struct Step {
         std::string symbol;
         int sequence = 0;
         std::int32_t eventFlags = 0;
         bool endBatch = false;
+        // The record of a step that is not a Quote, else -1.
+        std::int32_t record = -1;
     };
 
     std::vector<Step> steps;
@@ -128,6 +133,13 @@ struct Script {
     static void put(Writer *writer, const Step &step) {
         if (step.endBatch) {
             REQUIRE(writer->endBatch() == DXFG_EXECUTE_SUCCESSFULLY);
+            return;
+        }
+
+        if (step.record >= 0) {
+            REQUIRE(writer->beginRecord(step.record, step.symbol.data(), static_cast<int32_t>(step.symbol.size()),
+                                        step.eventFlags, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+            REQUIRE(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
             return;
         }
 
@@ -146,13 +158,29 @@ struct Script {
     }
 
     void quote(Writer *writer, const std::string &symbol, int sequence, std::int32_t eventFlags = 0) {
-        steps.push_back(Step{symbol, sequence & 0x3F, eventFlags, false});
+        steps.push_back(Step{symbol, sequence & 0x3F, eventFlags, false, -1});
         put(writer, steps.back());
     }
 
     void endBatch(Writer *writer) {
-        steps.push_back(Step{std::string(), 0, 0, true});
+        steps.push_back(Step{std::string(), 0, 0, true, -1});
         put(writer, steps.back());
+    }
+
+    void other(Writer *writer, std::int32_t record, const std::string &symbol) {
+        steps.push_back(Step{symbol, 0, 0, false, record});
+        put(writer, steps.back());
+    }
+
+    // The records written, the ends of the batches aside.
+    std::uint64_t records() const {
+        std::uint64_t count = 0;
+
+        for (const Step &step : steps) {
+            count += step.endBatch ? 0 : 1;
+        }
+
+        return count;
     }
 
     // The bytes of a tape of one part that takes the same calls.
@@ -428,6 +456,8 @@ void writeEveryFieldTo(const std::string &address, std::size_t bufferSize) {
     config.netTiming = &timing;
     config.clock = &fixedClock;
     config.bufferSize = bufferSize;
+    // No timed flush of a compressed tape: where one falls depends on how fast the test runs, and it changes the bytes.
+    config.syncFlushMillis = std::int64_t{24} * 3600 * 1000;
     Error error;
     Writer *writer = Writer::open(address.c_str(), error, &config);
     REQUIRE_MESSAGE(writer != nullptr, error.message);
@@ -831,11 +861,11 @@ TEST_CASE("qtp writer: the close of several parts whose peers stop reading takes
 
     waitStreaming(writer, 0, PARTS);
 
-    // The peers read nothing: the records fill the sockets and then the rings, which drop the rest.
+    // The peers read nothing: the records fill the sockets and then the rings, and the parts conflate the rest (Quotes).
     Script script;
     const auto allFull = [&] {
         for (int i = 0; i < PARTS; i++) {
-            if (writer.status(i).dropped_pressure == 0) {
+            if (writer.status(i).dropped_pressure + writer.status(i).conflated == 0) {
                 return false;
             }
         }
@@ -847,7 +877,7 @@ TEST_CASE("qtp writer: the close of several parts whose peers stop reading takes
 
     while (!allFull() && peer::nowMillis() < deadline) {
         for (int i = 0; i < 1000; i++) {
-            Script::put(writer.writer, Script::Step{"AAPL", i & 0x3F, 0, false});
+            Script::put(writer.writer, Script::Step{"AAPL", i & 0x3F, 0, false, -1});
         }
 
         REQUIRE(writer->endBatch() == DXFG_EXECUTE_SUCCESSFULLY);
@@ -859,6 +889,182 @@ TEST_CASE("qtp writer: the close of several parts whose peers stop reading takes
     const std::int64_t elapsed = peer::nowMillis() - start;
     MESSAGE("The close took " << elapsed << " ms");
     CHECK(elapsed < LINGER * PARTS * 3 / 4);
+}
+
+namespace {
+
+// Every record written to a network part, once it is counted: sent, filtered, conflated or dropped.
+std::uint64_t countedOf(const dxfg_v4_qtp_part_status_t &status) {
+    return static_cast<std::uint64_t>(status.sent + status.filtered + status.conflated + status.dropped_no_connection +
+                                      status.dropped_pressure);
+}
+
+// A tape and a part that connects to a fake peer, which subscribes to every Quote and reads nothing until it is told.
+struct PressureWriter {
+    NetSocket listener;
+    WriterDirectory directory{"pressure"};
+    std::string tape;
+    std::vector<std::unique_ptr<Consumer>> consumers;
+    Script script;
+    std::unique_ptr<Opened> writer;
+    std::int64_t slowest = 0;
+
+    PressureWriter() {
+        Error error;
+        REQUIRE(listener.listen("127.0.0.1:0", error));
+        tape = "tape:" + directory.file("a.qds[time=none]");
+        consumers.push_back(std::make_unique<Consumer>());
+        writer = std::make_unique<Opened>("(" + tape + ")(127.0.0.1:" + std::to_string(listener.port()) +
+                                          "[bufferSize=64Ki])");
+        REQUIRE(peer::waitUntil([&] {
+            return listener.accept(wire().socket, 50, error) == NetResult::OK;
+        }));
+        consumers[0]->greet();
+        waitStreaming(*writer, 1, 1);
+        // The subscription to every Quote goes first: it is applied once the records of subscribeAll() come through.
+        peer::subscribeToEverything(wire());
+        subscribeAll(script, writer->writer, consumers);
+    }
+
+    peer::Wire &wire() {
+        return consumers[0]->wire;
+    }
+
+    dxfg_v4_qtp_part_status_t status() const {
+        return writer->status(1);
+    }
+
+    // A Quote, and the longest time that one took.
+    void quote(const std::string &symbol, int sequence) {
+        const std::int64_t start = peer::nowMillis();
+        script.quote(writer->writer, symbol, sequence);
+        slowest = std::max(slowest, peer::nowMillis() - start);
+    }
+
+    // The peer reads until the part has counted every record written.
+    void drain() {
+        REQUIRE(wire().waitFor([&] { return countedOf(status()) == script.records(); }, 60000));
+    }
+
+    // The tape has the bytes of a tape that takes the same calls alone.
+    void checkTape() {
+        REQUIRE((*writer)->close() == DXFG_EXECUTE_SUCCESSFULLY);
+        writer.reset();
+        CHECK(script.replay("tape:" + directory.file("alone.qds[time=none]")) == fileBytes(pathOf(tape)));
+    }
+};
+
+} // namespace
+
+TEST_CASE("qtp writer: a peer that reads slowly: the part conflates the Quotes, the latest of each symbol arrives, no "
+          "call waits, and the tape next to it has every record") {
+    PressureWriter test;
+    constexpr int SYMBOLS = 500;
+    // Symbols of letters only, so that each is a cipher (the fake peer reads ciphers).
+    std::vector<std::string> symbols;
+    std::map<std::string, std::size_t> indexOf;
+
+    for (int s = 0; s < SYMBOLS; s++) {
+        symbols.push_back(std::string("S") + static_cast<char>('A' + s / 26) + static_cast<char>('A' + s % 26));
+        indexOf[symbols.back()] = static_cast<std::size_t>(s);
+    }
+
+    std::vector<int> latest(SYMBOLS, -1);
+    int i = 0;
+    const auto write = [&](int count) {
+        for (int j = 0; j < count; j++, i++) {
+            test.quote(symbols[static_cast<std::size_t>(i % SYMBOLS)], i);
+            latest[static_cast<std::size_t>(i % SYMBOLS)] = i & 0x3F;
+        }
+
+        test.script.endBatch(test.writer->writer);
+    };
+
+    // The peer reads nothing: the records fill the socket and then the ring, and the part conflates the rest. The table
+    // may empty while the socket buffers of the system still grow, so the writes go on until it holds keys.
+    const std::int64_t deadline = peer::nowMillis() + 30000;
+    const auto underPressure = [&] {
+        const dxfg_v4_qtp_part_status_t status = test.status();
+        return status.conflated > 0 && status.conflation_table_size > 0;
+    };
+
+    while (!underPressure() && peer::nowMillis() < deadline) {
+        write(1000);
+    }
+
+    REQUIRE(underPressure());
+    write(5000);
+
+    // The peer reads everything: the last Quote of each symbol is the last that it receives of that symbol (the part
+    // counts what it sent before the peer has read it).
+    test.drain();
+    std::vector<int> received(SYMBOLS, -1);
+    std::size_t seen = 0;
+    CHECK(test.wire().waitFor([&] {
+        const std::vector<peer::Received> &items = test.wire().received;
+
+        for (; seen < items.size(); seen++) {
+            const auto found = indexOf.find(items[seen].symbol);
+
+            if (found != indexOf.end()) {
+                received[found->second] = items[seen].sequence;
+            }
+        }
+
+        return received == latest;
+    }));
+    const dxfg_v4_qtp_part_status_t status = test.status();
+    CHECK(status.conflation_table_size == 0);
+    CHECK(status.dropped_pressure == 0);
+    // No call waited for the network (a call is a copy; this is the bound of a loaded machine).
+    CHECK(test.slowest < 500);
+    test.checkTape();
+}
+
+TEST_CASE("qtp writer: a peer that reads slowly: the part drops the TimeAndSale that do not fit and counts them, and "
+          "the tape next to it has every record") {
+    PressureWriter test;
+    std::int32_t timeAndSale = -1;
+
+    for (std::int32_t record = 0; record < scheme::RECORD_COUNT; record++) {
+        if (std::strcmp(scheme::RECORDS[record].name, "TimeAndSale") == 0) {
+            timeAndSale = record;
+        }
+    }
+
+    REQUIRE(timeAndSale >= 0);
+    int i = 0;
+    // The peer reads nothing: the Quotes fill the socket until the part is under pressure.
+    const std::int64_t deadline = peer::nowMillis() + 30000;
+
+    while (test.status().conflated == 0 && peer::nowMillis() < deadline) {
+        for (int j = 0; j < 1000; j++, i++) {
+            test.quote("AAPL", i);
+        }
+
+        test.script.endBatch(test.writer->writer);
+    }
+
+    REQUIRE(test.status().conflated > 0);
+
+    // Then TimeAndSale, which the ring takes while it has room: the rest is dropped. The writes go on until a drop,
+    // since the socket buffers of the system may still grow.
+    const std::int64_t dropDeadline = peer::nowMillis() + 30000;
+
+    while (test.status().dropped_pressure == 0 && peer::nowMillis() < dropDeadline) {
+        for (int j = 0; j < 1000; j++) {
+            test.script.other(test.writer->writer, timeAndSale, "AAPL");
+        }
+
+        test.script.endBatch(test.writer->writer);
+    }
+
+    REQUIRE(test.status().dropped_pressure > 0);
+    test.drain();
+    const dxfg_v4_qtp_part_status_t status = test.status();
+    CHECK(status.dropped_pressure > 0);
+    CHECK(status.conflation_table_size == 0);
+    test.checkTape();
 }
 
 TEST_CASE("qtp writer: text tapes next to binary tapes: each tape gets the bytes that a writer of that tape alone "

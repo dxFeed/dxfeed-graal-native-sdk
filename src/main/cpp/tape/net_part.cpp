@@ -144,7 +144,13 @@ NetPartCounters NetPart::counters() const {
     counters.droppedPressure = loadCounter(&droppedPressure_);
     counters.filtered = loadCounter(&filtered_);
     counters.reconnects = loadCounter(&reconnects_);
+    counters.conflated = loadCounter(&conflated_);
+    counters.conflationTableSize = loadCounter(&conflationTableSize_);
     return counters;
+}
+
+bool NetPart::underPressure() const {
+    return loadRelaxed(&pressure_) != 0;
 }
 
 bool NetPart::lastError(Error &error) const {
@@ -196,14 +202,73 @@ void NetPart::push(const EncodedRecord &record) {
 
     writeFrame(record, frame);
 
-    if (ring_.push(frame, size) != RingPush::OK) {
-        addCounter(&droppedPressure_, 1);
+    // Under pressure a conflatable record goes to the table even when the ring has room, so that it does not overtake
+    // an older value of its key in the table. The flag is read without the lock: only this thread sets it.
+    if (loadRelaxed(&pressure_) != 0 && config_.records[record.record].conflatable &&
+        conflate(record, frame, size, false)) {
         return;
     }
 
-    if (ring_.isPastHalf()) {
+    const RingPush pushed = ring_.push(frame, size);
+
+    if (pushed == RingPush::OK) {
+        if (ring_.isPastHalf()) {
+            wake();
+        }
+
+        return;
+    }
+
+    if (pushed == RingPush::FULL && config_.records[record.record].conflatable) {
+        conflate(record, frame, size, true);
+        return;
+    }
+
+    addCounter(&droppedPressure_, 1);
+}
+
+bool NetPart::conflate(const EncodedRecord &record, const unsigned char *frame, std::size_t size, bool start) {
+    NetConflation::Put put = NetConflation::Put::NO_MEMORY;
+
+    {
+        Lock lock(conflationMutex_);
+
+        // The sender ends a connection by the state first and the table then, under this lock: a record that sees the
+        // state STREAMING here is in the table before the sender drops it.
+        if (state() != NetPartState::STREAMING) {
+            addCounter(&droppedNoConnection_, 1);
+            return true;
+        }
+
+        if (!start && pressure_ == 0) {
+            // The sender has just ended the pressure: the record goes to the ring after all.
+            return false;
+        }
+
+        if (pressure_ == 0) {
+            // The table is sent after the records that the ring holds now, the older values of their keys.
+            pressureStart_ = ring_.pushedCount();
+            storeRelease(&pressure_, 1);
+        }
+
+        put = conflation_.put(record.record, record.cipher, record.symbol, record.symbolSize, frame, size);
+
+        // Counted under the lock: the sender takes the entry out and subtracts it only after this, so the size that a
+        // status reads never goes below zero.
+        if (put == NetConflation::Put::ADDED) {
+            addCounter(&conflationTableSize_, 1);
+        } else if (put == NetConflation::Put::REPLACED) {
+            addCounter(&conflated_, 1);
+        } else {
+            addCounter(&droppedPressure_, 1);
+        }
+    }
+
+    if (start) {
         wake();
     }
+
+    return true;
 }
 
 #ifdef DXFG_TAPE_NO_NETWORK
@@ -340,6 +405,10 @@ bool NetPart::open(const NetPartConfig &config, Error &error) {
     droppedPressure_ = 0;
     filtered_ = 0;
     reconnects_ = 0;
+    conflated_ = 0;
+    conflationTableSize_ = 0;
+    storeRelease(&pressure_, 0);
+    pressureStart_ = 0;
     opened_ = true;
 
     if (!sender_.start(&NetPart::senderEntry, this, error) ||
@@ -386,6 +455,27 @@ std::size_t NetPart::discardRing() {
     return count;
 }
 
+void NetPart::dropConflation() {
+    // The sender's table is empty between its rounds; this is the end of a connection or of the part. The caller's
+    // table is swapped out under the lock and cleared outside it, so that a large one does not hold up a caller.
+    std::size_t count = draining_.size();
+    draining_.clear();
+
+    {
+        Lock lock(conflationMutex_);
+        count += conflation_.size();
+        conflation_.swap(draining_);
+        storeRelease(&pressure_, 0);
+    }
+
+    draining_.clear();
+
+    if (count > 0) {
+        addCounter(&droppedNoConnection_, count);
+        addCounter(&conflationTableSize_, std::uint64_t{0} - count);
+    }
+}
+
 void NetPart::close() {
     if (opened_) {
         close(monotonicMillis() + config_.timing.lingerMillis);
@@ -421,7 +511,10 @@ void NetPart::close(std::int64_t lingerDeadline) {
     stopThreads();
     // The threads are gone: the caller takes the consumer's side of the ring for what is left.
     discardRing();
+    dropConflation();
     ring_.release();
+    conflation_.release();
+    draining_.release();
     listener_.close();
     slots_[0].close();
     slots_[1].close();
@@ -591,6 +684,7 @@ bool NetPart::serve(NetSocket &socket) {
     setState(NetPartState::HANDSHAKE);
     // A record that raced with the end of the last connection (the caller saw the state STREAMING) is not for this one.
     discardRing();
+    dropConflation();
     Error error;
 
     if (connection_.receiver.start(&NetPart::receiverEntry, this, error)) {
@@ -612,6 +706,7 @@ bool NetPart::serve(NetSocket &socket) {
     socket.shutdown();
     connection_.receiver.join();
     discardRing();
+    dropConflation();
     return outcome.streamed;
 }
 
@@ -835,6 +930,63 @@ void NetPart::stream(NetSocket &socket, const char *opt) {
             }
         }
 
+        // The table of the pressure: once the sender has taken the records that the ring held when the pressure started
+        // (the older values of the keys of the table), it takes the table and sends it after them. The ring takes only
+        // records that are not conflatable after that, so a ring that they keep busy does not hold the table back.
+        if (loadRelaxed(&pressure_) != 0) {
+            {
+                Lock lock(conflationMutex_);
+
+                if (pressure_ != 0 && ring_.poppedCount() >= pressureStart_) {
+                    if (!conflation_.empty()) {
+                        conflation_.swap(draining_);
+                    } else if (!ring_.isPastHalf()) {
+                        storeRelease(&pressure_, 0);
+                    }
+                }
+            }
+
+            const std::size_t total = draining_.size();
+            std::size_t taken = 0;
+            bool failed = false;
+            std::size_t cursor = 0;
+            NetConflation::Entry entry;
+
+            while (!failed && draining_.next(cursor, entry)) {
+                EncodedRecord record;
+
+                if (readFrame(entry.value, entry.valueSize, record)) {
+                    if (!table.isSubscribed(record.record, record.cipher, record.symbol, record.symbolSize)) {
+                        uncounted.filtered++;
+                    } else if (encoder.writeRecord(record)) {
+                        unflushedRecords++;
+                    } else {
+                        error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for a record of the network part");
+                        failed = true;
+                        break;
+                    }
+                }
+
+                taken++;
+                failed = out.bytes.size() >= SEND_THRESHOLD && !flush();
+            }
+
+            if (total > 0) {
+                draining_.clear();
+                addCounter(&conflationTableSize_, std::uint64_t{0} - total);
+            }
+
+            if (failed) {
+                // What the sender did not take is dropped with the connection; what it took is counted by `uncounted`.
+                if (total > taken) {
+                    addCounter(&droppedNoConnection_, total - taken);
+                }
+
+                fail();
+                return;
+            }
+        }
+
         uncounted.countFiltered();
         encoder.endBatch();
 
@@ -843,9 +995,11 @@ void NetPart::stream(NetSocket &socket, const char *opt) {
             return;
         }
 
+        // The sender has more to do while the ring holds records or the pressure lasts: it ends the pressure itself.
         const bool ringEmpty = ring_.usedBytes() == 0;
+        const bool idle = ringEmpty && loadRelaxed(&pressure_) == 0;
 
-        if (closing && ringEmpty) {
+        if (closing && idle) {
             Lock lock(mutex_);
             lingerDone_ = true;
             condition_.notifyAll();
@@ -868,7 +1022,7 @@ void NetPart::stream(NetSocket &socket, const char *opt) {
             period = lengthened;
         }
 
-        if (!ringEmpty) {
+        if (!idle) {
             continue;
         }
 
@@ -881,7 +1035,8 @@ void NetPart::stream(NetSocket &socket, const char *opt) {
 
         // The caller wakes a sleeper at the end of a batch. A wake-up that comes just before this check is not lost to
         // the sleep for more than the bound.
-        if (ring_.usedBytes() == 0 && !connection_.receiverDone && connection_.changes.empty() && !stopping()) {
+        if (ring_.usedBytes() == 0 && loadRelaxed(&pressure_) == 0 && !connection_.receiverDone &&
+            connection_.changes.empty() && !stopping()) {
             condition_.waitFor(mutex_, wait);
         }
 

@@ -15,6 +15,11 @@
     the same arguments: `dxfg_v4_tape_writer_` becomes `dxfg_v4_qtp_writer_`, the other `dxfg_v4_tape_` functions
     `dxfg_v4_qtp_`, and the types and codes change their names only. The tape functions call the same writer, so a
     tape has the same bytes either way.
+  * A network part whose peer reads slower than the writer writes keeps only the latest record of each symbol of the
+    records without a time whose events are published to the ticker contract (`Quote`, `Trade`, `Summary`, `Profile`
+    and the like) until the peer catches up, with no order kept between different symbols; the other records are
+    dropped when the buffer is full. The part status counts the replaced records in `conflated` and the
+    symbols kept in `conflation_table_size`. A call still never waits for the network.
 * **\[MDAPI-805]\[GRAAL]** `dxfg_v4_DXFeedSubscription_getSymbols()` and `getDecoratedSymbols()` (and their older
   twins) no longer corrupt the heap of the process when another thread changes the symbols of the subscription at the
   same time: the list could get more elements than were allocated, or a size that did not match its elements. Every

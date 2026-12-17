@@ -36,6 +36,10 @@ struct Record {
     /// The number of the leading fields named "Event..." (BinaryRecordDesc.countEventFields), the fields that a
     /// record with the REMOVE_EVENT flag keeps.
     std::int32_t eventFieldCount;
+    /// Whether a network part under pressure may keep only the latest value of each symbol of the record: its dxFeed
+    /// events are published to the ticker contract and it has no time. A network part drops the other records that do not
+    /// fit its buffer. A record built at run time, outside these tables, is not conflatable.
+    bool conflatable;
 };
 
 /// The version of QD as written into the header of a tape (QDFactory.getVersion()), e.g. "QDS-3.358": printable

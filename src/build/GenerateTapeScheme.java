@@ -5,10 +5,14 @@ import com.devexperts.qd.DataField;
 import com.devexperts.qd.DataIntField;
 import com.devexperts.qd.DataRecord;
 import com.devexperts.qd.DataScheme;
+import com.devexperts.qd.QDContract;
 import com.devexperts.qd.QDFactory;
 import com.devexperts.qd.SerialFieldType;
+import com.devexperts.services.Services;
 import com.dxfeed.api.impl.ConfigurableDataScheme;
 import com.dxfeed.api.impl.DXFeedScheme;
+import com.dxfeed.api.impl.EventDelegate;
+import com.dxfeed.api.impl.EventDelegateFactory;
 import com.dxfeed.api.impl.SchemeProperties;
 
 import java.io.IOException;
@@ -36,6 +40,10 @@ import java.util.TreeSet;
  * record of the scheme. A SERIAL_OBJECT field (a serialized Java object, of Message and Configuration) takes the bytes
  * of the object from the caller.
  *
+ * <p>Each record is marked conflatable when the dxFeed events of the record are published to the ticker contract and it
+ * has no time: a network part under pressure keeps only the latest value of each symbol of such a record, and drops
+ * the records of any other one.
+ *
  * <p>Usage: {@code java -cp <QD jars> GenerateTapeScheme.java <tape_scheme.cpp> <report.txt>}.
  */
 public final class GenerateTapeScheme {
@@ -59,6 +67,10 @@ public final class GenerateTapeScheme {
 
     // The longest version of QD that the header of a tape can name (binary_encoder.cpp).
     private static final int MAX_VERSION_LENGTH = 64;
+
+    // The factories of the dxFeed events, as DXFeedScheme and DXEndpointImpl find them.
+    private static final Iterable<? extends EventDelegateFactory> EVENT_DELEGATE_FACTORIES =
+            Services.createServices(EventDelegateFactory.class, null);
 
     private GenerateTapeScheme() {
     }
@@ -193,9 +205,12 @@ public final class GenerateTapeScheme {
                 + variants
                 + "const std::int32_t RECORD_COUNT = " + recordCount + ";\n\n"
                 + "} // namespace dxfg::tape::scheme\n";
+        final List<String> conflatable = new ArrayList<>();
+        tables.stream().filter(table -> table.conflatable).forEach(table -> conflatable.add(table.name));
         final String report = "The tape writer supports " + recordCount + " of the " + scheme.getRecordCount()
                 + " records of the default dxFeed scheme of " + version + " (" + scheme.getClass().getName() + ", "
-                + fieldCount + " fields).\n" + variantReport;
+                + fieldCount + " fields).\n" + variantReport + "A network part under pressure conflates "
+                + conflatable.size() + " of them: " + String.join(", ", conflatable) + ".\n";
 
         write(Path.of(args[0]), source);
         write(Path.of(args[1]), report);
@@ -207,6 +222,7 @@ public final class GenerateTapeScheme {
         final String name;
         final int id;
         final boolean hasTime;
+        final boolean conflatable;
         final List<String> rows = new ArrayList<>();
         final List<String> names = new ArrayList<>();
         final List<Boolean> objects = new ArrayList<>();
@@ -216,12 +232,13 @@ public final class GenerateTapeScheme {
             name = record.getName();
             id = record.getId();
             hasTime = record.hasTime();
+            conflatable = isConflatable(record);
         }
 
         // The same record with the same fields (names and kinds) in the same order; the serial types may differ.
         boolean sameRecordAs(final RecordRows other) {
-            return name.equals(other.name) && id == other.id && hasTime == other.hasTime && names.equals(other.names)
-                    && objects.equals(other.objects);
+            return name.equals(other.name) && id == other.id && hasTime == other.hasTime
+                    && conflatable == other.conflatable && names.equals(other.names) && objects.equals(other.objects);
         }
 
         // The names of the fields whose serial types differ from those of the same record in another variant.
@@ -274,7 +291,27 @@ public final class GenerateTapeScheme {
 
     private static String recordLine(final DataRecord record, final String table, final RecordRows rows) {
         return "    {" + literal(record.getName()) + ", " + record.getId() + ", " + record.hasTime() + ", " + table + ", "
-                + rows.rows.size() + ", " + countEventFields(rows.names) + "},\n";
+                + rows.rows.size() + ", " + countEventFields(rows.names) + ", " + rows.conflatable + "},\n";
+    }
+
+    // Whether a network part may conflate the record under pressure: a dxFeed event of the record is published to the
+    // ticker contract, where QD keeps the last value of each symbol, and the record has no time, so its symbol alone is
+    // the key. A record that only streams (with no time, as Message) or keeps a history is dropped instead: conflating
+    // it would lose events that its consumers expect one by one.
+    private static boolean isConflatable(final DataRecord record) {
+        if (record.hasTime()) {
+            return false;
+        }
+
+        for (final EventDelegateFactory factory : EVENT_DELEGATE_FACTORIES) {
+            for (final EventDelegate<?> delegate : factory.createDelegates(record)) {
+                if (delegate.isPub() && delegate.getContract() == QDContract.TICKER) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     // The scheme of an endpoint with a dxscheme. property, built as DXEndpointImpl.Builder.build() builds it, without

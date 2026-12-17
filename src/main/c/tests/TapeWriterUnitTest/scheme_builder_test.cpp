@@ -121,6 +121,8 @@ void checkSameTable(const FrozenScheme &frozen, const scheme::Record *records) {
         CHECK(built.qdId == generated.qdId);
         CHECK(built.hasTime == generated.hasTime);
         CHECK(built.eventFieldCount == generated.eventFieldCount);
+        // A record built at run time is never conflatable, whatever the generated one is.
+        CHECK_FALSE(built.conflatable);
         REQUIRE(built.fieldCount == generated.fieldCount);
 
         for (int32_t f = 0; f < generated.fieldCount; f++) {

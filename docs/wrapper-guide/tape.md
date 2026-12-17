@@ -185,6 +185,12 @@ language as the default.
 - A network part never makes a call wait and never fails one, so the result of a call says nothing about the network.
   What a part cannot send it drops and counts: the records written while it has no peer, those that do not fit its
   buffer, and those of the symbols its peer has not subscribed to (a new subscription gets no snapshot).
+- A peer that reads slower than the writer writes puts a network part under pressure once its buffer is full. Until
+  the peer catches up, the part keeps only the latest record of each symbol of the records without a time whose events
+  are published to the ticker contract (`Quote`, `Trade`, `Summary`, `Profile` and the like), and drops the other
+  records that do not fit. The peer gets the older records of a symbol before its kept one, and the latest record of
+  each such symbol in the end. The status counts the replaced records in `conflated` and the symbols kept in
+  `conflation_table_size`.
 - A wrapper exposes the state of the parts for the application to poll: dxfg_v4_qtp_writer_get_part_count(),
   dxfg_v4_qtp_writer_get_part_status() (the kind, the state, the port and the counters of a part, in a
   #dxfg_v4_qtp_part_status_t) and dxfg_v4_qtp_writer_get_part_error() (the last network error of a part, such as a

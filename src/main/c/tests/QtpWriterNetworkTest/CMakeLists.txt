@@ -46,6 +46,7 @@ set(tape_sources
         "${tape_source_path}/binary_encoder.cpp"
         "${tape_source_path}/qtp_session.cpp"
         "${tape_source_path}/qtp_subscription.cpp"
+        "${tape_source_path}/net_conflation.cpp"
         "${tape_source_path}/decimal.cpp"
         )
 
