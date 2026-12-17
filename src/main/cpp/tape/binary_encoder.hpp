@@ -176,6 +176,16 @@ class BinaryEncoder {
         /// serves one connection: take a new one, or init() again, for the next, so that the records are described
         /// again and the symbol state starts over. The property "opt" is left out of the header when it is empty.
         bool network = false;
+        /// The blob format (format=blob:<record>:<symbol>, BlobQTPComposer of QD): the number of the record in records,
+        /// -1 for the binary format, and the symbol (UTF-8, valid; the encoder keeps it encoded). A blob tape holds the
+        /// encoded fields of the records of that record and symbol and nothing else: no header, footer, heartbeats,
+        /// descriptions of the records or framing of the messages, and of each record no event flags, symbol, record
+        /// id or time fields (time=field adds none). The times still end messages and mark the time file (time=long,
+        /// time=text) as in the binary format. The records of other records or symbols are skipped (QD fails the
+        /// batch on them). The data type is RAW_DATA or HISTORY_DATA and the tape is not split (the writer checks).
+        std::int32_t blobRecord = -1;
+        const char *blobSymbol = nullptr;
+        std::size_t blobSymbolSize = 0;
     };
 
     BinaryEncoder() = default;
@@ -227,6 +237,7 @@ class BinaryEncoder {
     }
 
     bool grow(std::size_t capacity);
+    bool writeBlobRecord(const EncodedRecord &input);
     void placeRecord(std::int32_t record, std::int64_t eventTimeSequence);
     void beginMessage(int type);
     void endMessage();
@@ -239,6 +250,11 @@ class BinaryEncoder {
     void put(const unsigned char *data, std::size_t size);
 
     Config config_;
+    // The blob format, and its symbol as EncodedRecord has it: the cipher, else FD, the length and the CESU-8 bytes.
+    bool blob_ = false;
+    std::int32_t blobCipher_ = 0;
+    unsigned char *blobSymbol_ = nullptr;
+    std::size_t blobSymbolSize_ = 0;
     bool historySnapshot_ = true;
     bool heartbeats_ = true;
     bool embeddedTime_ = true;

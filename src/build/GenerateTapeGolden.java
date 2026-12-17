@@ -55,7 +55,7 @@ import java.util.stream.Stream;
  * or the file of the tape), the scheme {@code <name>.scheme.txt} of each tape with a scheme of its own, and a copy of
  * the spec ({@code spec.txt}), by which the test sees that the golden tapes are older than the spec.
  *
- * <p>A text tape ({@code format=text}) has its times in the default time zone of the JVM ({@code TimeFormat.DEFAULT}
+ * <p>A text or csv tape ({@code format=text}, {@code format=csv}) has its times in the default time zone of the JVM ({@code TimeFormat.DEFAULT}
  * of QD): the build runs the generator with {@code -Duser.timezone=GMT-03:30}, a fixed zone with minutes, and the test
  * writes with {@code TZ=XXX3:30}, the same zone for the C runtime.
  */

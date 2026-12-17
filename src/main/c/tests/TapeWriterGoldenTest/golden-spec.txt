@@ -4,8 +4,8 @@
 # files (their names and bytes; a compressed file by its container and its decompressed bytes, since the deflate stream
 # depends on when QD flushes it) and reads its tape back through the feed of the SDK. A change here regenerates the
 # golden tapes with the next Maven build.
-# A text tape (format=text) has its times in the local time zone: the generator runs in GMT-03:30 and the test with
-# TZ=XXX3:30, the same fixed zone.
+# A text or csv tape (format=text, format=csv) has its times in the local time zone: the generator runs in GMT-03:30
+# and the test with TZ=XXX3:30, the same fixed zone.
 #
 # Lines (tokens separated by spaces; '#' starts a comment line):
 #   tape <name>:<options> [file=<file>] [<name>:<options> [file=<file>]...]
@@ -47,7 +47,7 @@
 # The symbol forms, the fields of each kind, the event flags and a message split at 8000 bytes, in each time mode
 # and without the event flags (opt empty); compressed by the extension of the file in any case (the zip entry loses
 # ".zip" only in lower case) or by the option compression (which wins over the extension), at a level or not.
-tape basic-message: basic-field:time=field basic-none:time=none basic-noopt:opt= basic-text:format=text basic-text-message:format=text,time=message basic-text-none:format=text,time=none basic-text-noopt:format=text,opt= basic-gz: file=basic-gz.qds.gz basic-zip: file=basic-zip.qds.zip basic-upper-gz: file=basic-upper-gz.QDS.GZ basic-upper-zip: file=basic-upper-zip.QDS.ZIP basic-gzip-option:compression=gzip basic-zip-level:compression=zip[level=1] basic-gz-none:compression=none file=basic-gz-none.qds.gz basic-text-gz:format=text file=basic-text-gz.txt.gz basic-text-zip:format=text,compression=Zip[LEVEL=0] file=basic-text-zip.txt
+tape basic-message: basic-field:time=field basic-none:time=none basic-noopt:opt= basic-text:format=text basic-text-message:format=text,time=message basic-text-none:format=text,time=none basic-text-noopt:format=text,opt= basic-gz: file=basic-gz.qds.gz basic-zip: file=basic-zip.qds.zip basic-upper-gz: file=basic-upper-gz.QDS.GZ basic-upper-zip: file=basic-upper-zip.QDS.ZIP basic-gzip-option:compression=gzip basic-zip-level:compression=zip[level=1] basic-gz-none:compression=none file=basic-gz-none.qds.gz basic-text-gz:format=text file=basic-text-gz.txt.gz basic-text-zip:format=text,compression=Zip[LEVEL=0] file=basic-text-zip.txt basic-csv:format=csv basic-csv-message:format=csv,time=message basic-csv-none:format=csv,time=none basic-csv-gz:format=csv file=basic-csv-gz.csv.gz
 R Quote AAPL 0 1796040000123 BidTime=1796040000 BidExchangeCode=81 BidPrice=78187493530 BidSize=-1 AskTime=-2147483648 AskExchangeCode=233 AskPrice=-9223372036854775808 AskSize=128512
 R Quote AAPL 0 1796040000123 BidPrice=5
 R Quote IBM 1 1796040000124 AskPrice=7
@@ -76,7 +76,7 @@ R Quote IBM 0 1796040003123
 
 # Each record of the scheme but Message and Configuration: edge values of each serial type, with and without event
 # flags, REMOVE_EVENT, and flags that the tape does not carry (0x20, 0x80).
-tape records-message: records-field:time=field records-none:time=none records-noopt:opt= records-text:format=text records-text-message:format=text,time=message records-text-none:format=text,time=none records-text-noopt:format=text,opt=
+tape records-message: records-field:time=field records-none:time=none records-noopt:opt= records-text:format=text records-text-message:format=text,time=message records-text-none:format=text,time=none records-text-noopt:format=text,opt= records-csv:format=csv records-csv-none:format=csv,time=none
 records 0 0 1796040000000
 B
 records 1 0x45 1796040000001
@@ -91,7 +91,7 @@ records 6 0x08 1796040002501
 # The option records in depth: every kind with its fields, each symbol form, the event flags of the indexed and time
 # series records (REMOVE_EVENT, the snapshot flags, TX_PENDING, the flags the tape drops), records without a time
 # after a record with one, a time going back, and batches of one record.
-tape options-message: options-field:time=field options-none:time=none options-noopt:opt= options-text:format=text options-text-message:format=text,time=message options-text-none:format=text,time=none options-text-noopt:format=text,opt= options-gz: file=options-gz.qds.gz options-text-zip:format=text file=options-text-zip.txt.zip
+tape options-message: options-field:time=field options-none:time=none options-noopt:opt= options-text:format=text options-text-message:format=text,time=message options-text-none:format=text,time=none options-text-noopt:format=text,opt= options-gz: file=options-gz.qds.gz options-text-zip:format=text file=options-text-zip.txt.zip options-csv:format=csv
 R Quote F 0 1796040000000 BidTime=1796040000 BidExchangeCode=SQ BidPrice=0x5DC82 BidSize=0x6480 AskTime=1796040000 AskExchangeCode=SZ AskPrice=0x5DD82 AskSize=0x3280
 R Quote GE 0 1796040000000 BidPrice=0x5DC82
 R Quote IBM 0 1796040000000 BidPrice=0x5DC82
@@ -199,7 +199,7 @@ quotes 30000 5000 7 777 300
 # Strings in the text format: the escapes of TextCoding (tab, quote, backslash, CR, LF, FF, NUL, the other control
 # chars, and non-ASCII and supplementary chars as \uXXXX), the quotes around a token with a space and around an empty
 # one, and null; in symbols, char arrays, UTF chars (a lone surrogate, a code point above U+FFFF) and short strings.
-tape strings-text:format=text strings-text-message:format=text,time=message strings-binary:
+tape strings-text:format=text strings-text-message:format=text,time=message strings-binary: strings-csv:format=csv
 R Profile A%09B 0 1796040000123 Description=Sa%09b StatusReason=S%22quoted%22
 R Profile A%22B 0 1796040000123 Description=Sback%5Cslash StatusReason=S%5CNULL
 R Profile A%5CB 0 1796040000123 Description=S%20 StatusReason=Stwo%20%20spaces
@@ -269,7 +269,7 @@ B
 # gives RAW_DATA to every contract and TICKER_DATA, STREAM_DATA or HISTORY_DATA only to its own one
 # (AbstractQTPParser.processRecordsMessage), so the readback, a stream feed, reads the ticker and history tapes with
 # readAs=stream_data.
-tape saveas-read-ticker:saveAs=ticker_data saveas-read-stream:saveAs=stream_data saveas-read-stream-text:format=text,saveAs=stream_data saveas-read-history:saveAs=history_data saveas-read-history-none:saveAs=history_data,time=none saveas-read-history-add:saveAs=history_add_subscription saveas-read-ticker-gz:saveAs=ticker_data file=saveas-read-ticker-gz.qds.gz
+tape saveas-read-ticker:saveAs=ticker_data saveas-read-stream:saveAs=stream_data saveas-read-stream-text:format=text,saveAs=stream_data saveas-read-history:saveAs=history_data saveas-read-history-none:saveAs=history_data,time=none saveas-read-history-add:saveAs=history_add_subscription saveas-read-ticker-gz:saveAs=ticker_data file=saveas-read-ticker-gz.qds.gz saveas-read-history-csv:format=csv,saveAs=history_data
 R Quote AAPL 0 1796040000123 BidPrice=5 AskPrice=7
 R Trade AAPL 0 1796040000124 Time=1796040000 Sequence=6 Price=15025 Size=300
 B
@@ -284,7 +284,7 @@ B
 # counts in its case only (FileUtils.getTimeFilePath): name.time for name.qds and for name, name.time.gz for
 # name.qds.gz, name.QDS.time for name.QDS.GZ; it is compressed as the tape. The times repeat across batches (no new
 # line), go back, stay through a record without a time and through a message split at 8000 bytes.
-tape time-long:time=long time-text:time=text time-text-long:format=text,time=long time-text-text:format=text,time=text time-long-gz:time=long file=time-long-gz.qds.gz time-text-zip:format=text,time=text file=time-text-zip.txt.zip time-long-noext:time=long file=time-long-noext time-long-upper-gz:time=long file=time-long-upper-gz.QDS.GZ time-long-gzip-option:time=long,compression=gzip time-text-noopt:time=text,opt= time-long-ticker:time=long,saveAs=ticker_data
+tape time-long:time=long time-text:time=text time-text-long:format=text,time=long time-text-text:format=text,time=text time-long-gz:time=long file=time-long-gz.qds.gz time-text-zip:format=text,time=text file=time-text-zip.txt.zip time-long-noext:time=long file=time-long-noext time-long-upper-gz:time=long file=time-long-upper-gz.QDS.GZ time-long-gzip-option:time=long,compression=gzip time-text-noopt:time=text,opt= time-long-ticker:time=long,saveAs=ticker_data time-csv-long:format=csv,time=long time-csv-text:format=csv,time=text
 R Quote AAPL 0 1796040000123 BidPrice=5 AskPrice=7
 R Quote IBM 0 1796040000123 BidPrice=6
 R Trade AAPL 0 1796040000124 Time=1796040000 Sequence=6 Price=15025 Size=300
@@ -308,7 +308,7 @@ B
 # the epoch) ends the message, and the next data opens a new file named by that multiple: the footer ends the old file,
 # the new one gets the header, the records described again and the time again. Names are at least a second apart.
 # storageSize=1 keeps the newest file only (with its time file), deleting the older ones as each file closes.
-tape split-size:split=1h,time=long,storageSize=1 file=split-size-~.qds split-message:split=1h file=split-message-~.qds split-field:split=1h,time=field file=split-field-~.qds split-none:split=1h,time=none file=split-none-~.qds split-text:format=text,split=1h,time=text file=split-text-~.qds split-long-gz:split=1h,time=long file=split-long-gz-~.qds.gz split-text-field:format=text,split=1h file=split-text-field-~.txt split-message-zip:split=1h file=split-message-zip-~.qds.zip
+tape split-size:split=1h,time=long,storageSize=1 file=split-size-~.qds split-message:split=1h file=split-message-~.qds split-field:split=1h,time=field file=split-field-~.qds split-none:split=1h,time=none file=split-none-~.qds split-text:format=text,split=1h,time=text file=split-text-~.qds split-long-gz:split=1h,time=long file=split-long-gz-~.qds.gz split-text-field:format=text,split=1h file=split-text-field-~.txt split-message-zip:split=1h file=split-message-zip-~.qds.zip split-csv:format=csv,split=1h file=split-csv-~.csv
 R Quote AAPL 0 1796041800000 BidPrice=5
 R Trade AAPL 0 1796041800000 Time=1796041800 Price=15025 Size=300
 R Quote IBM 0 1796041801000 BidPrice=6
@@ -386,4 +386,48 @@ B
 records 0 0 1796040001000
 B
 records 1 0x45 1796040001001
+B
+
+# The csv format (TextDelimiters.COMMA_SEPARATED, a bare-bones format: no header, footer, heartbeats or line of the
+# data message type): the tokens separated by commas, a token with a comma quoted as one with a space or an empty one,
+# in symbols, char arrays, UTF chars, short strings and the event flags; the description lines start with "#=". The
+# text format writes the same tokens unquoted.
+tape commas-csv:format=csv commas-csv-message:format=csv,time=message commas-csv-none:format=csv,time=none commas-text:format=text
+R Profile A,B 0 1796040000123 Description=Sa,b StatusReason=S,
+R Profile %2C 0 1796040000123 Description=S%20,%20 StatusReason=S"a,b"
+R Quote A,B 0 1796040000124 BidExchangeCode=0x2C AskExchangeCode=S,
+R TimeAndSale A,B 5 1796040000125 Time=1796040000 Sequence=1 SaleConditions=S,A,B
+R Quote IBM 5 1796040000125
+R Quote IBM 2 1796040000125
+B
+R Quote IBM 1 1796040001125 BidPrice=5
+B
+
+# format=blob:<record>:<symbol> (BlobQTPComposer, a bare-bones format): the fields of the records of one record and
+# one symbol, encoded as in the binary format, and nothing else: no header, footer, heartbeats, descriptions or framing
+# of the messages, and of each record no event flags, symbol, record id or time (all the fields of a record with
+# REMOVE_EVENT); time=none by default, the time file of time=long and time=text, saveAs=history_data, compressed. QD
+# fails a batch with another record or symbol, which the writer skips, and a split blob tape at its first record,
+# which the writer rejects at the open (TapeWriterUnitTest checks both).
+tape blob-quote:format=blob:Quote:IBM blob-quote-message:format=blob:Quote:IBM,time=message blob-quote-field:format=blob:Quote:IBM,time=field blob-quote-long:format=blob:Quote:IBM,time=long blob-quote-text:format=blob:Quote:IBM,time=text blob-quote-history:format=blob:Quote:IBM,saveAs=history_data blob-quote-noopt:format=blob:Quote:IBM,opt= blob-quote-gz:format=blob:Quote:IBM file=blob-quote-gz.qds.gz
+R Quote IBM 0 1796040000123 BidTime=1796040000 BidExchangeCode=81 BidPrice=78187493530 BidSize=-1 AskTime=-2147483648 AskExchangeCode=233 AskPrice=-9223372036854775808 AskSize=128512
+R Quote IBM 5 1796040000123 BidPrice=5
+R Quote IBM 2 1796040000124 AskPrice=7
+B
+R Quote IBM 0 1796040001123 BidPrice=9
+repeat 700 R Quote IBM 0 1796040001124 BidPrice={i} AskPrice=12345678901
+B
+R Quote IBM 0 1796043600000 BidPrice=11
+B
+
+# A blob of a symbol without a cipher, of a record with strings (Profile: its Shares as it is, not divided by 1000 as
+# in the binary format), and of a record with a SERIAL_OBJECT field (Message).
+tape blob-profile:format=blob:Profile:ABCDEFGHIJ blob-profile-field:format=blob:Profile:ABCDEFGHIJ,time=field
+R Profile ABCDEFGHIJ 0 1796040000123 Description=Sa%C3%A9%F0%9F%98%80 StatusReason=N Shares=D1234567
+R Profile ABCDEFGHIJ 0 1796040000124 Description=S StatusReason=Sa,b Shares=D-1500.5 Flags=1
+B
+tape blob-message:format=blob:Message:/ES
+R Message /ES 0 1796040000123 Message=XACED00057400026869
+R Message /ES 2 1796040000123 Message=X
+R Message /ES 0 1796040000123
 B

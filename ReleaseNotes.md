@@ -95,6 +95,14 @@
     `_get_field_name` list the records and fields of a writer. The tapes have the bytes that QD writes with that scheme.
     `dxscheme.` options other than `dxscheme.bat` stay errors in the address. `Qds record` opens the writer with the
     scheme of its endpoint, so `-Ddxscheme.bat=millis`, `-Ddxscheme.price=int` and the other properties work with it.
+  * The tape writer writes the formats `csv` and `blob:<record>:<symbol>` of QD (the option `format`, its name in any
+    case). A csv tape has the tokens of the text format separated by commas and no header or footer; it takes no
+    `Message` and `Configuration`, as a text tape. A blob tape has the fields of the records of one record and symbol
+    only, in the binary form; the writer skips the other records, where QD fails the batch. A blob tape cannot be
+    split (QD fails a split blob tape at its first record), takes no `saveAs` of a data type other than `raw_data` and
+    `history_data`, and a blob tape of `Profile` cannot share a writer with a binary tape or a network part. The tapes
+    have the bytes that QD writes.
+    `Qds record -t` takes both formats.
 * **\[MDAPI-754]\[GRAAL]** The description of `dxfg_v4_DXEndpoint_removeMessageConnectorListener` now says that the
   function does not wait: a state change whose delivery is in progress may still reach the removed listener after it
   returns; release the listener to wait. The behaviour is unchanged. The flaky JVM test of this case is fixed.

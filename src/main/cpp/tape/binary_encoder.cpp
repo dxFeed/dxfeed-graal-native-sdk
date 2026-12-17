@@ -72,6 +72,7 @@ std::size_t utfStringBound(const char *text) {
 BinaryEncoder::~BinaryEncoder() {
     std::free(message_);
     std::free(described_);
+    std::free(blobSymbol_);
 }
 
 bool BinaryEncoder::init(const Config &config, Error &error) {
@@ -82,15 +83,47 @@ bool BinaryEncoder::init(const Config &config, Error &error) {
         config_.time = TapeTime::NONE;
         config_.saveAs = &qd::RAW_DATA;
         config_.split = 0;
+        config_.blobRecord = -1;
     }
 
+    // BlobQTPComposer: the symbol encoded as the writer encodes the symbols of its records (PentaCodec), to compare.
+    blob_ = config_.blobRecord >= 0;
+    std::free(blobSymbol_);
+    blobSymbol_ = nullptr;
+    blobSymbolSize_ = 0;
+    blobCipher_ = 0;
+
+    if (blob_) {
+        blobCipher_ = enc::pentaCipher(config_.blobSymbol, config_.blobSymbolSize);
+
+        if (blobCipher_ == 0) {
+            enc::Utf16Measure measure;
+            enc::measureUtf8(config_.blobSymbol, config_.blobSymbolSize, measure); // checked by the writer
+            blobSymbol_ = static_cast<unsigned char *>(std::malloc(1 + enc::MAX_COMPACT_INT + measure.bytes));
+
+            if (blobSymbol_ == nullptr) {
+                error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the encoder");
+                return false;
+            }
+
+            unsigned char *p = blobSymbol_;
+            *p++ = 0xFD;
+            p = enc::putCompactInt(p, static_cast<std::int32_t>(measure.units));
+            p = enc::putCesu8(p, config_.blobSymbol, config_.blobSymbolSize);
+            blobSymbolSize_ = static_cast<std::size_t>(p - blobSymbol_);
+        }
+    }
+
+    config_.blobSymbol = nullptr; // in the memory of the caller
+    config_.blobSymbolSize = 0;
     historySnapshot_ = std::strcmp(config.opt, "hs") == 0;
-    dataFlags_ = historySnapshot_ ? HISTORY_SNAPSHOT_FLAGS : 0;
+    // BlobQTPComposer.writeRecordHeader keeps no event flags: the records keep all their fields.
+    dataFlags_ = historySnapshot_ && !blob_ ? HISTORY_SNAPSHOT_FLAGS : 0;
     // FileWriterImpl.visitData: saveAs if it is a data type, else the type of the data (RAW_DATA here).
     dataType_ = config.saveAs->data ? config.saveAs->id : qd::RAW_DATA.id;
     // TimestampsType: usingTimeFile, usingEmbeddedTime and slipMessageOnTime; the composer writes heartbeats for
-    // MESSAGE only.
-    heartbeats_ = config.time == TapeTime::MESSAGE;
+    // MESSAGE only, and none in a blob.
+    heartbeats_ = config.time == TapeTime::MESSAGE && !blob_;
     embeddedTime_ = config.time == TapeTime::MESSAGE || config.time == TapeTime::FIELD;
     slipMessageOnTime_ = config.time == TapeTime::MESSAGE || usesTimeFile(config.time);
     timeFile_ = usesTimeFile(config.time);
@@ -123,7 +156,36 @@ bool BinaryEncoder::grow(std::size_t capacity) {
     return true;
 }
 
+bool BinaryEncoder::writeBlobRecord(const EncodedRecord &input) {
+    // BlobQTPComposer.writeRecordHeader: the record and the symbol of the blob only (the cipher, or the string without
+    // one), whose records keep nothing but their fields.
+    if (input.record != config_.blobRecord || input.cipher != blobCipher_ ||
+        (blobCipher_ == 0 &&
+         (input.symbolSize != blobSymbolSize_ || std::memcmp(input.symbol, blobSymbol_, blobSymbolSize_) != 0))) {
+        return true;
+    }
+
+    const std::size_t start = position_ > TYPE_START + 1 ? position_ : TYPE_START + 1;
+
+    if (!reserve(start + input.fieldsSize)) {
+        return false;
+    }
+
+    placeRecord(input.record, input.eventTimeSequence);
+
+    if (input.fieldsSize != 0) {
+        std::memcpy(message_ + position_, input.fields, input.fieldsSize);
+        position_ += input.fieldsSize;
+    }
+
+    return true;
+}
+
 bool BinaryEncoder::writeRecord(const EncodedRecord &input) {
+    if (blob_) {
+        return writeBlobRecord(input);
+    }
+
     if (input.removedFields != nullptr && (recordFlags(input.eventFlags) & qd::REMOVE_EVENT) != 0) {
         // BinaryRecordDesc.writeFields with REMOVE_EVENT: the form that keeps only the leading fields and the time.
         EncodedRecord removed = input;
@@ -253,8 +315,8 @@ void BinaryEncoder::placeRecord(std::int32_t record, std::int64_t eventTimeSeque
 
     first_ = false;
 
-    // AbstractQTPComposer.beginRecord and BinaryQTPComposer.describeRecord.
-    if (described_[record] == 0) {
+    // AbstractQTPComposer.beginRecord and BinaryQTPComposer.describeRecord (BlobQTPComposer describes none).
+    if (described_[record] == 0 && !blob_) {
         endMessage();
         beginMessage(DESCRIBE_RECORDS);
         putDescription(config_.records[record]);
@@ -313,6 +375,13 @@ void BinaryEncoder::endMessage() {
         writeHeader();
     }
 
+    if (blob_) {
+        // BlobQTPComposer frames nothing: the payload alone.
+        put(message_ + payloadStart_, position_ - payloadStart_);
+        composed_ = true;
+        return;
+    }
+
     const auto body = static_cast<std::int64_t>(position_ - TYPE_START);
     unsigned char length[enc::MAX_COMPACT_LONG];
     const auto lengthSize = static_cast<std::size_t>(enc::putCompactLong(length, body) - length);
@@ -367,6 +436,13 @@ void BinaryEncoder::writeHeader() {
     if (config_.split != 0) {
         config_.files.open(config_.files.context, splitNameTimeOf(curTime_, config_.split, !opened_), config_.clock());
         written_ = 0;
+    }
+
+    if (blob_) {
+        // FileWriterImpl.writeHeader writes nothing for a bare-bones format.
+        headerWritten_ = true;
+        dataStart_ = written_;
+        return;
     }
 
     unsigned char payload[1024];
@@ -478,8 +554,11 @@ void BinaryEncoder::writeFooter(bool closeFile) {
         return;
     }
 
-    const unsigned char footer = 0; // composeEmptyHeartbeat
-    put(&footer, 1);
+    // composeEmptyHeartbeat; FileWriterImpl.writeFooter writes nothing for a bare-bones format.
+    if (!blob_) {
+        const unsigned char footer = 0;
+        put(&footer, 1);
+    }
 
     if (closeFile) {
         headerWritten_ = false;

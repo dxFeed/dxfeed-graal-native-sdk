@@ -4,7 +4,7 @@
 // A batch call (dxfg_v4_qtp_writer_write_batch()) writes the same bytes as the calls of each record followed by
 // dxfg_v4_qtp_writer_end_batch(): the tapes of the spec written by batches are the golden tapes of QD, and the
 // option records of TapeBench give the same file written record by record, by batches and by both mixed, for the
-// batches of 1, 7 and 8000 records, binary and text, in each time mode. It needs no isolate.
+// batches of 1, 7 and 8000 records, binary and text, in each time mode, and csv. It needs no isolate.
 
 #include "GoldenSpec.hpp"
 #include "TapeFiles.hpp"
@@ -35,10 +35,18 @@ constexpr uint64_t SEED = 21;
 constexpr int32_t TICK_MILLIS = 1;
 constexpr int32_t PER_TICK = 7;
 
-// The options of a tape: binary and text, in each time mode (text has time=field by default).
-const char *const OPTIONS[] = {"time=message", "time=none",  "time=field",           "time=long",
-                               "time=text",    "format=text,time=message", "format=text,time=none",
-                               "format=text",  "format=text,time=long",    "format=text,time=text"};
+// The options of a tape: binary and text, in each time mode (text has time=field by default), and csv.
+const char *const OPTIONS[] = {"time=message",
+                               "time=none",
+                               "time=field",
+                               "time=long",
+                               "time=text",
+                               "format=text,time=message",
+                               "format=text,time=none",
+                               "format=text",
+                               "format=text,time=long",
+                               "format=text,time=text",
+                               "format=csv"};
 
 const int32_t BATCHES[] = {1, 7, 8000};
 
@@ -181,8 +189,10 @@ bool writeOptions(const std::string &file, const std::string &options, int32_t b
         return false;
     }
 
-    // time=field (the default of text) has the virtual fields EventTime and EventSequence before those of the scheme.
-    const bool text = options.find("format=text") != std::string::npos;
+    // time=field (the default of text and csv) has the virtual fields EventTime and EventSequence before those of the
+    // scheme.
+    const bool text =
+        options.find("format=text") != std::string::npos || options.find("format=csv") != std::string::npos;
     const int32_t shift =
         options.find("time=field") != std::string::npos || (text && options.find("time=") == std::string::npos) ? 2
                                                                                                                  : 0;

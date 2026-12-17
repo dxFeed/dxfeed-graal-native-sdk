@@ -1122,8 +1122,9 @@ WriteResult writeSpecTape(const Spec &spec, const SpecTape &tape, const std::str
     }
 
     std::unique_ptr<dxfg_v4_qtp_writer_t, WriterDeleter> writer(raw);
-    // The virtual time fields: time=field, the default of the text format too.
-    const bool text = tape.options.find("format=text") != std::string::npos;
+    // The virtual time fields: time=field, the default of the text and csv formats too.
+    const bool text =
+        tape.options.find("format=text") != std::string::npos || tape.options.find("format=csv") != std::string::npos;
     const bool timeFields = tape.options.find("time=field") != std::string::npos ||
                             (text && tape.options.find("time=") == std::string::npos);
     SpecWriter specWriter(raw, timeFields, result, batch);

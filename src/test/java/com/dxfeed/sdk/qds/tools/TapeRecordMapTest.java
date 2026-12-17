@@ -289,7 +289,7 @@ public class TapeRecordMapTest {
             TapeRecordMap.select(records, Set.of("Quote", "Message"), ALL, true);
             fail("Message is named explicitly");
         } catch (final IllegalArgumentException e) {
-            assertTrue(e.getMessage(), e.getMessage().contains("does not support the record Message in a text tape"));
+            assertTrue(e.getMessage(), e.getMessage().contains("does not support the record Message in a text or csv tape"));
         }
     }
 
@@ -342,6 +342,10 @@ public class TapeRecordMapTest {
         assertTrue(TapeRecordMap.isText("tape.txt[format=text]"));
         assertTrue(TapeRecordMap.isText("tape.txt[time=none,format=text]"));
         assertTrue(TapeRecordMap.isText("tape.txt[compression=zip[level=1]][format=text]"));
+        assertTrue(TapeRecordMap.isText("tape.csv[format=csv]"));
+        assertTrue(TapeRecordMap.isText("tape.csv[format=CSV,time=none]"));
+        assertTrue(TapeRecordMap.isText("tape.txt[format=Text]"));
+        assertFalse(TapeRecordMap.isText("tape.qds[format=blob:Quote:IBM]"));
         assertFalse(TapeRecordMap.isText("tape.txt"));
         assertFalse(TapeRecordMap.isText("tape.qds[format=binary,time=text]"));
         assertFalse(TapeRecordMap.isText("tape.qds[format=text"));

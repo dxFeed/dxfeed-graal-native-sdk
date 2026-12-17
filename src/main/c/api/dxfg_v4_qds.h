@@ -75,8 +75,8 @@ int32_t dxfg_v4_Tools_parseSymbols(graal_isolatethread_t *thread, const char* sy
  *   address. It has all the tape options of QDS (`.gz`, `.zip`, split files).
  * - `record <address> <records> <symbols> -t <file>`, a tool of the SDK (`Qds help record`), records the data of a
  *   subscription, with `-c ticker`, `-c stream` or `-c history` as `connect` has; use `-c stream` to record every
- *   event of a stream. It writes with the tape writer of the SDK (see @ref V4_Tape): binary or text, the options
- *   `time` and `saveAs`, `.gz`, `.zip` and split files, and the records of the default scheme that the writer
+ *   event of a stream. It writes with the tape writer of the SDK (see @ref V4_Tape): binary, text, csv or blob, the
+ *   options `time` and `saveAs`, `.gz`, `.zip` and split files, and the records of the default scheme that the writer
  *   has. A record pattern leaves out the records that the writer does not have (Message, Configuration)
  *   with a warning; an explicit one is an error. The run ends when the sources end (a `file:` source), after
  *   `--stop-after <period>`, on Ctrl+C or SIGTERM (Ctrl+Break too on Windows), or with the exit code 1 when the tape

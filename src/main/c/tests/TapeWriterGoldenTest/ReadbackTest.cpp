@@ -14,6 +14,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <mutex>
 #include <sstream>
@@ -99,7 +100,8 @@ void collectEvents(graal_isolatethread_t *, dxfg_event_type_list *events, void *
 
 // The options of the file connector for a tape of the spec: QD's reader gives TICKER_DATA and HISTORY_DATA to their
 // own contracts only (AbstractQTPParser.processRecordsMessage), so the stream feed of the readback reads them as
-// stream_data.
+// stream_data; so does a blob tape, which BlobQTPParser reads as HISTORY_DATA. The reader tells binary from text by the
+// first bytes, and takes csv and blob by the option format.
 std::string readOptions(const std::string &tapeOptions) {
     std::string options = tapeOptions;
 
@@ -108,9 +110,21 @@ std::string readOptions(const std::string &tapeOptions) {
     }
 
     const bool otherContract = options.find("saveas=ticker_data") != std::string::npos ||
-                               options.find("saveas=history_data") != std::string::npos;
+                               options.find("saveas=history_data") != std::string::npos ||
+                               options.find("format=blob:") != std::string::npos;
+    std::string result = otherContract ? "speed=max,readAs=stream_data" : "speed=max";
 
-    return otherContract ? "speed=max,readAs=stream_data" : "speed=max";
+    // The format option as given (the record and the symbol of a blob keep their case).
+    std::istringstream list(tapeOptions);
+    std::string option;
+
+    while (std::getline(list, option, ',')) {
+        if (option.rfind("format=csv", 0) == 0 || option.rfind("format=blob:", 0) == 0) {
+            result += "," + option;
+        }
+    }
+
+    return result;
 }
 
 // The number of the events of the tape (a relative path: the file connector of Windows needs one), by record.
@@ -189,8 +203,10 @@ TEST_CASE("The tapes of the spec read back through the feed") {
     REQUIRE_MESSAGE(readFile(TAPE_GOLDEN_SPEC, specText), "Cannot read ", TAPE_GOLDEN_SPEC);
     REQUIRE_MESSAGE(parseSpec(specText, spec, error), error);
 
-    int read = 0;
-    int readText = 0;
+    // The tapes read back by format: binary, text, csv and blob. Each format must be read back at least once, so that
+    // a format that stops reading back (a reader that takes no tape of it) fails the test instead of thinning it out.
+    constexpr const char *FORMATS[] = {"binary", "text", "csv", "blob"};
+    int read[std::size(FORMATS)] = {};
 
     for (const auto &tape : spec.tapes) {
         CAPTURE(tape.name);
@@ -237,12 +253,24 @@ TEST_CASE("The tapes of the spec read back through the feed") {
             removeDirectory(directory);
         }
 
-        read++;
-        readText += tape.options.find("format=text") != std::string::npos ? 1 : 0;
+        std::size_t format = 0;
+
+        for (std::size_t i = 1; i < std::size(FORMATS); i++) {
+            if (tape.options.find(std::string("format=") + FORMATS[i]) != std::string::npos) {
+                format = i;
+            }
+        }
+
+        read[format]++;
     }
 
-    MESSAGE("Read back ", read, " of ", spec.tapes.size(), " tapes, ", readText, " of them text");
-    CHECK(read > 0);
+    MESSAGE("Read back of ", spec.tapes.size(), " tapes: ", read[0], " binary, ", read[1], " text, ", read[2], " csv, ",
+            read[3], " blob");
+
+    for (std::size_t i = 0; i < std::size(FORMATS); i++) {
+        CAPTURE(FORMATS[i]);
+        CHECK(read[i] > 0);
+    }
 }
 
 TEST_CASE("The tape of TapeBench reads back through the feed") {

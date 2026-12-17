@@ -29,7 +29,14 @@
 
 namespace dxfg::tape {
 
-enum class Format : std::uint8_t { BINARY, TEXT };
+/// The format of a tape (QD's FileFormat): binary, text, csv (the text of TextDelimiters.COMMA_SEPARATED, without a
+/// header, footer, heartbeats or message types) or blob (the fields of one record of one symbol, BlobQTPComposer).
+enum class Format : std::uint8_t { BINARY, TEXT, CSV, BLOB };
+
+/// Whether the format is a text one, whose records the writer formats as text (text and csv).
+constexpr bool isTextFormat(Format format) {
+    return format == Format::TEXT || format == Format::CSV;
+}
 
 enum class TimeMode : std::uint8_t { DEFAULT, MESSAGE, NONE, FIELD, LONG, TEXT };
 
@@ -38,6 +45,12 @@ struct Options {
     static constexpr int OPT_SIZE = 8;
 
     Format format = Format::BINARY;
+    /// The record and the symbol of format=blob:<record>:<symbol>, in the address until the tape opens (it resolves
+    /// them and clears these).
+    const char *blobRecord = nullptr;
+    std::size_t blobRecordSize = 0;
+    const char *blobSymbol = nullptr;
+    std::size_t blobSymbolSize = 0;
     TimeMode time = TimeMode::DEFAULT;
     /// Whether "opt" is given, and its value: "hs" or empty.
     bool optGiven = false;
@@ -572,6 +585,10 @@ class Writer {
     // A writer of the text format with other parts: whether it has a binary tape or a network part (the end of a record
     // then encodes the binary form into binaryStage_ for them).
     bool binaryParts_ = false;
+    // Whether the binary form takes Profile.Shares as it is: the binary consumers of the writer are blob tapes only
+    // (BlobQTPComposer writes the field by its DataField), not binary tapes or network parts (BinaryRecordDesc divides
+    // it by 1000).
+    bool rawShares_ = false;
     unsigned char *binaryStage_ = nullptr;
     std::size_t binaryStageCapacity_ = 0;
     Part *parts_ = nullptr;

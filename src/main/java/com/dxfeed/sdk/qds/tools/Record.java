@@ -55,7 +55,7 @@ import java.util.Set;
         info = "Records the data of the specified address(es) into a tape without losses. Unlike connect -t, no "
                 + "buffer of the endpoint sits between the connection and the tape: the records are written as they "
                 + "are read, and when the tape cannot keep up, the reading waits (the source sees a slow consumer). "
-                + "The tape writer of the library writes the tape: binary or text, compressed (.gz, .zip or the "
+                + "The tape writer of the library writes the tape: binary, text, csv or blob, compressed (.gz, .zip or the "
                 + "option compression), in one file or split into files by time (the option split and the "
                 + "timestamp marker ~ in the file name). Use -c stream to record every event of a stream (the default ticker collector "
                 + "subscribes with the ticker contract, which the source conflates). With a subscription address "
@@ -72,7 +72,7 @@ import java.util.Set;
                         + "its peers, of the collectors of -c, for the records that the tape writer supports",
                 "<records>              -- record names pattern (see @link{filters}); a pattern leaves out the "
                         + "records that the tape writer does not support in the tape (Message and Configuration in "
-                        + "a text tape), with a warning",
+                        + "a text or csv tape), with a warning",
                 "<symbols>              -- comma-separated list of symbols, or \"all\" for a wildcard subscription",
                 "<date-time>            -- date and time for history subscription in standard format "
                         + "(see @link{time format})."
@@ -84,8 +84,9 @@ public class Record extends AbstractTool {
     private final OptionCollector collector = new OptionCollector("ticker");
     private final OptionStripe stripe = new OptionStripe();
     private final OptionString tape = new OptionString('t', "tape", "<file>[<opts>]",
-            "Tape file to write (required): its options are format (binary or text; only binary takes Message and "
-                    + "Configuration), time (message, none, "
+            "Tape file to write (required): its options are format (binary, text, csv or blob:<record>:<symbol>, "
+                    + "the fields of one record and symbol only; text and csv take no Message and Configuration), time "
+                    + "(message, none, "
                     + "field, long or text: the last two write a .time file), saveAs (a QD message type, raw_data by "
                     + "default), opt (hs or empty), compression (none, gzip or zip, optionally [level=N]; by "
                     + "default the extension .gz or .zip tells it), split (a time period: a file for each, named by "
@@ -154,7 +155,7 @@ public class Record extends AbstractTool {
                 log.info("The tape writer does not support in this tape, and the tape leaves out: " + leftOut);
             } else {
                 log.warn("The record list leaves out the records that the tape writer does not support in this tape "
-                        + "(a text tape takes no Message or Configuration): " + leftOut);
+                        + "(a text or csv tape takes no Message or Configuration): " + leftOut);
             }
         }
 

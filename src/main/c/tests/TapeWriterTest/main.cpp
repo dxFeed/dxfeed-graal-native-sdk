@@ -275,7 +275,8 @@ TEST_CASE("A writer released without close closes its file") {
 }
 
 TEST_CASE("A malformed address or an unsupported option is an error with a message") {
-    CHECK(openError("file.qds[format=csv]").find("format=csv") != std::string::npos);
+    CHECK(openError("file.qds[format=json]").find("format=json") != std::string::npos);
+    CHECK(openError("file.qds[format=blob:Quote]").find("blob:<record>:<symbol>") != std::string::npos);
     CHECK(openError("file.qds[time=sometimes]").find("time=sometimes") != std::string::npos);
     CHECK(openError("file.qds[saveAs=events]").find("saveAs=events") != std::string::npos);
     CHECK(openError("file.qds[opt=h1]").find("opt=h1") != std::string::npos);
@@ -1451,44 +1452,49 @@ TEST_CASE("A SERIAL_OBJECT field takes the bytes of an object in a binary tape, 
     CHECK(expected.find(std::string("\x09", 1) + std::string(OBJECT, sizeof(OBJECT) - 1)) != std::string::npos);
 }
 
-TEST_CASE("A text tape rejects the records with a SERIAL_OBJECT field, by calls and by batches") {
-    const TempDirectory directory("dxfg-tape-writer-test-bytes-text");
+TEST_CASE("A text or csv tape rejects the records with a SERIAL_OBJECT field, by calls and by batches") {
     const int32_t message = findRecord("Message");
     const int32_t configuration = findRecord("Configuration");
     const int32_t quote = findRecord("Quote");
-    const CWriter tape(directory.file("text.txt") + "[format=text,time=none]");
-    dxfg_v4_tape_writer_t *writer = tape.writer;
-    // A symbol that the fast path takes and one that it leaves to the slow path.
-    const std::string longSymbol(100, 'S');
 
-    for (const int32_t record : {message, configuration}) {
-        for (const std::string &symbol : {std::string("IBM"), longSymbol}) {
-            CAPTURE(record);
-            CAPTURE(symbol);
-            CHECK(dxfg_v4_tape_writer_begin_record(writer, record, symbol.data(),
-                                                   static_cast<int32_t>(symbol.size()), 0, 0) == DXFG_EXECUTE_FAIL);
-            CHECK(tape.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
-            CHECK(tape.message().find("SERIAL_OBJECT") != std::string::npos);
-            CHECK(tape.message().find("binary") != std::string::npos);
-            // No record is open.
-            CHECK(dxfg_v4_tape_writer_end_record(writer) == DXFG_EXECUTE_FAIL);
-            CHECK(tape.code() == DXFG_V4_TAPE_ERROR_INVALID_STATE);
+    for (const char *tapeName : {"text.txt[format=text,time=none]", "tape.csv[format=csv,time=none]"}) {
+        CAPTURE(tapeName);
+        const TempDirectory directory("dxfg-tape-writer-test-bytes-text");
+        const CWriter tape(directory.file(tapeName));
+        dxfg_v4_tape_writer_t *writer = tape.writer;
+        // A symbol that the fast path takes and one that it leaves to the slow path.
+        const std::string longSymbol(100, 'S');
+
+        for (const int32_t record : {message, configuration}) {
+            for (const std::string &symbol : {std::string("IBM"), longSymbol}) {
+                CAPTURE(record);
+                CAPTURE(symbol);
+                CHECK(dxfg_v4_tape_writer_begin_record(writer, record, symbol.data(),
+                                                       static_cast<int32_t>(symbol.size()), 0, 0) == DXFG_EXECUTE_FAIL);
+                CHECK(tape.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+                CHECK(tape.message().find("SERIAL_OBJECT") != std::string::npos);
+                CHECK(tape.message().find("binary") != std::string::npos);
+                CHECK(tape.message().find("text and csv formats") != std::string::npos);
+                // No record is open.
+                CHECK(dxfg_v4_tape_writer_end_record(writer) == DXFG_EXECUTE_FAIL);
+                CHECK(tape.code() == DXFG_V4_TAPE_ERROR_INVALID_STATE);
+            }
         }
+
+        const std::vector<dxfg_v4_tape_value_t> none = {};
+        const std::vector<dxfg_v4_tape_value_t> ibm = {number(1796040000), text("Q"), number(0x5DC82)};
+        const dxfg_v4_tape_record_t records[] = {batchRecord(message, "IBM", none), batchRecord(quote, "IBM", ibm)};
+        int32_t errors[2] = {-1, -1};
+        int32_t failed = -1;
+
+        CHECK(dxfg_v4_tape_writer_write_batch(writer, records, 2, errors, &failed) == DXFG_EXECUTE_FAIL);
+        const std::string batchError = tape.message();
+        CAPTURE(batchError);
+        CHECK(failed == 1);
+        CHECK(errors[0] == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+        CHECK(errors[1] == DXFG_V4_TAPE_ERROR_NONE);
+        CHECK(dxfg_v4_tape_writer_close(writer) == DXFG_EXECUTE_SUCCESSFULLY);
     }
-
-    const std::vector<dxfg_v4_tape_value_t> none = {};
-    const std::vector<dxfg_v4_tape_value_t> ibm = {number(1796040000), text("Q"), number(0x5DC82)};
-    const dxfg_v4_tape_record_t records[] = {batchRecord(message, "IBM", none), batchRecord(quote, "IBM", ibm)};
-    int32_t errors[2] = {-1, -1};
-    int32_t failed = -1;
-
-    CHECK(dxfg_v4_tape_writer_write_batch(writer, records, 2, errors, &failed) == DXFG_EXECUTE_FAIL);
-    const std::string batchError = tape.message();
-    CAPTURE(batchError);
-    CHECK(failed == 1);
-    CHECK(errors[0] == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
-    CHECK(errors[1] == DXFG_V4_TAPE_ERROR_NONE);
-    CHECK(dxfg_v4_tape_writer_close(writer) == DXFG_EXECUTE_SUCCESSFULLY);
 }
 
 namespace {

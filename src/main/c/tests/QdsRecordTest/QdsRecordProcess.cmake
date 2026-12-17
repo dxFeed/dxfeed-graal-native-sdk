@@ -28,10 +28,13 @@
 #    `record` avoids).
 # 6. A binary `.gz` tape and a text tape with `compression=zip[level=1]`: exit 0, a gzip and a zip file, and `dump`
 #    reads them back with the records of case 3; a binary tape with `time=long`: a time file of `<millis>:<position>`
-#    lines, and `dump` reads the tape back with these records too.
-# 7. The explicit record Message into a text tape: exit 1, the message names it, no tape file; into a binary tape:
-#    exit 0. The golden tape of QD with Message and Configuration (OBJECTS) through `record` into a binary tape: `dump`
-#    reads back the record lines that it reads from the golden tape.
+#    lines, and `dump` reads the tape back with these records too. A csv tape: the warning about Message and
+#    Configuration, and the record lines of `dump` into a csv tape of QD. A blob tape of Quote and a symbol of the
+#    input (`record` with the pattern `*` and the wildcard: the writer skips the other records and symbols): `dump`
+#    reads it back with the lines of case 3 of this record and symbol.
+# 7. The explicit record Message into a text or a csv tape: exit 1, the message names it, no tape file; into a binary
+#    tape: exit 0. The golden tape of QD with Message and Configuration (OBJECTS) through `record` into a binary tape:
+#    `dump` reads back the record lines that it reads from the golden tape.
 # 8. A tape in a missing directory: exit 1 with the message of the writer.
 # 9. A wrong address: exit 1, an existing file of the tape keeps its content.
 # 10. A second stop signal while the tool stops (a tape slowed down to 30 s a batch, so the first signal waits for the
@@ -324,10 +327,60 @@ if (NOT readback_time_text STREQUAL dump_text)
     message(FATAL_ERROR "the tape with time=long of record has other records than dump")
 endif ()
 
-# 7. An explicit record that a text tape does not take, and the same record into a binary tape.
+# A csv tape: the same lines as dump into a csv tape of QD (the description lines start with "#=").
+run_qds(record "${input}" "*" all -t "record.csv[format=csv,time=none]")
+expect_code(0 "record into a csv tape")
+expect_output("leaves out[^\n]*Message" "record into a csv tape")
+run_qds(dump "${input}" -t "dump.csv[format=csv,time=none,saveAs=raw_data]")
+expect_code(0 "dump into a csv tape")
+file(STRINGS "${WORK}/record.csv" record_csv REGEX "^[^#]")
+file(STRINGS "${WORK}/dump.csv" dump_csv REGEX "^[^#]")
+list(LENGTH record_csv record_csv_count)
+
+if (record_csv_count EQUAL 0 OR NOT record_csv STREQUAL dump_csv)
+    list(LENGTH dump_csv dump_csv_count)
+    message(FATAL_ERROR "record and dump wrote different csv lines (${record_csv_count} and ${dump_csv_count})")
+endif ()
+
+# A blob tape of Quote and the symbol of the first quote of the input: dump reads back the quotes of that symbol.
+set(first_quote "${dump_text}")
+list(FILTER first_quote INCLUDE REGEX "^Quote\t")
+list(GET first_quote 0 first_quote)
+string(REGEX MATCH "^Quote\t([^\t]+)" ignored "${first_quote}")
+set(blob_symbol "${CMAKE_MATCH_1}")
+run_qds(record "${input}" "*" all -t "record-blob.qds[format=blob:Quote:${blob_symbol}]")
+expect_code(0 "record into a blob tape")
+
+if (output MATCHES "leaves out")
+    message(FATAL_ERROR "record into a blob tape left out records")
+endif ()
+
+run_qds(dump "file:${WORK}/record-blob.qds[speed=max,format=blob:Quote:${blob_symbol}]"
+        -t "readback-blob.txt[${text_options},saveAs=raw_data]")
+expect_code(0 "dump of the blob tape of record")
+record_lines("${WORK}/readback-blob.txt" readback_blob_text)
+string(REPLACE "+" "\\+" blob_symbol_regex "${blob_symbol}")
+set(expected_blob_text "${dump_text}")
+list(FILTER expected_blob_text INCLUDE REGEX "^Quote\t${blob_symbol_regex}\t")
+list(LENGTH expected_blob_text expected_blob_count)
+
+if (expected_blob_count EQUAL 0 OR NOT readback_blob_text STREQUAL expected_blob_text)
+    list(LENGTH readback_blob_text readback_blob_count)
+    message(FATAL_ERROR "the blob tape of Quote ${blob_symbol} has ${readback_blob_count} other quotes than the "
+            "${expected_blob_count} of dump")
+endif ()
+
+# 7. An explicit record that a text or a csv tape does not take, and the same record into a binary tape.
 run_qds(record "${input}" Quote,Message all -t "message.txt[${text_options}]")
 expect_code(1 "record of Message")
-expect_output("does not support the record Message in a text tape" "record of Message")
+expect_output("does not support the record Message in a text or csv tape" "record of Message")
+run_qds(record "${input}" Quote,Message all -t "message.csv[format=csv]")
+expect_code(1 "record of Message into a csv tape")
+expect_output("does not support the record Message in a text or csv tape" "record of Message into a csv tape")
+
+if (EXISTS "${WORK}/message.csv")
+    message(FATAL_ERROR "record of Message into a csv tape created the tape")
+endif ()
 
 if (EXISTS "${WORK}/message.txt")
     message(FATAL_ERROR "record of Message left the file message.txt")

@@ -114,8 +114,8 @@ final class TapeRecordMap {
                 if (explicitNames.contains(record.getName())) {
                     throw new IllegalArgumentException("The tape writer does not support the record "
                             + record.getName() + (reason != null ? ": " + reason
-                            : " in a text tape: its field " + object.getPropertyName() + " is a serialized Java "
-                            + "object (SERIAL_OBJECT), which only a binary tape takes"));
+                            : " in a text or csv tape: its field " + object.getPropertyName() + " is a serialized "
+                            + "Java object (SERIAL_OBJECT), which only a binary or blob tape takes"));
                 }
 
                 leftOut.add(record.getName());
@@ -212,8 +212,9 @@ final class TapeRecordMap {
     }
 
     /**
-     * Whether the address of a tape names the text format (the option format=text), which does not take the records
-     * with a SERIAL_OBJECT field. A malformed address is not text here: the writer rejects it when it opens the tape.
+     * Whether the address of a tape names the text or the csv format (the option format=text or format=csv, the type
+     * in any case, as QD's FileFormat takes it), which does not take the records with a SERIAL_OBJECT field. A
+     * malformed address is not text here: the writer rejects it when it opens the tape.
      */
     static boolean isText(final String address) {
         final List<String> options = new ArrayList<>();
@@ -224,7 +225,13 @@ final class TapeRecordMap {
             return false;
         }
 
-        return options.contains("format=text");
+        for (final String option : options) {
+            if (option.equalsIgnoreCase("format=text") || option.equalsIgnoreCase("format=csv")) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

@@ -95,11 +95,15 @@ TEST_CASE("The tapes of the spec are the golden tapes of QD") {
         if (difference.empty()) {
             removeDirectory(directory);
             same++;
-            sameText += tape.options.find("format=text") != std::string::npos ? 1 : 0;
+            sameText += tape.options.find("format=text") != std::string::npos ||
+                                tape.options.find("format=csv") != std::string::npos
+                            ? 1
+                            : 0;
         }
     }
 
-    MESSAGE("Equal to the golden tapes: ", same, " of ", spec.tapes.size(), " tapes, ", sameText, " of them text");
+    MESSAGE("Equal to the golden tapes: ", same, " of ", spec.tapes.size(), " tapes, ", sameText,
+            " of them text or csv");
 
     // Each record that the writer supports is in a tape.
     int32_t recordCount = 0;

@@ -48,9 +48,13 @@ struct TextRecord {
 /// "=Record" before the first record of each record, one tab-separated line per record, heartbeat lines "==<tab>time="
 /// for time=message and the footer "==". The lines end with the line separator of the platform (CR LF on Windows); the
 /// times are in the local time zone. The messages, the batches and the times follow the same rules as BinaryEncoder.
+/// The csv format (TextDelimiters.COMMA_SEPARATED) has the same records with commas instead of tabs, a token with a
+/// comma quoted too, and the description lines "#=Record"; it has no header, footer, heartbeats or "==RAW_DATA".
 class TextEncoder {
   public:
     struct Config {
+        /// The csv format instead of the text one.
+        bool csv = false;
         TapeTime time = TapeTime::FIELD;
         /// The value of the property "opt" of the header ("hs" or empty).
         const char *opt = "hs";

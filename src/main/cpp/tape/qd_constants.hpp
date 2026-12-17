@@ -84,6 +84,11 @@ inline constexpr MessageType MESSAGE_TYPES[] = {
 /// MessageType.RAW_DATA: the type of the data messages unless saveAs names another data type.
 inline constexpr const MessageType &RAW_DATA = MESSAGE_TYPES[5];
 
+/// MessageType.HISTORY_DATA: the other data type of a blob tape (BlobQTPParser reads a blob tape as it).
+inline constexpr const MessageType &HISTORY_DATA = MESSAGE_TYPES[12];
+
+static_assert(RAW_DATA.id == 5 && HISTORY_DATA.id == 20, "MESSAGE_TYPES lost its order");
+
 } // namespace dxfg::tape::qd
 
 #endif // DXFG_TAPE_QD_CONSTANTS_HPP

@@ -1,7 +1,7 @@
 # QTP writer {#wrapper_tape}
 
 The QTP writer (@ref V4_Qtp, `dxfg_v4_qtp_writer.h`) writes QD records from data the application already has, without an
-isolate and without the QD pipeline: into QD tapes, binary or text, with the same bytes that QD writes for the same
+isolate and without the QD pipeline: into QD tapes of any format, with the same bytes that QD writes for the same
 records, and to QD peers over the network (@ref wrapper_tape_network). It replaces the tape writer of `dxfg_v4_tape.h`,
 whose functions are deprecated (@ref wrapper_tape_migration). It is experimental (@ref experimental). The revision check
 of @ref wrapper_versioning needs an isolate: a wrapper that creates one binds the writer under that check, as any
@@ -105,6 +105,25 @@ language as the default.
   the file reject it. Writing the end may fail (a full disk), so the close returns that error too.
 - The data of a compressed tape is the data that QD writes, and so are the fields of its gzip or zip file; the deflate
   stream depends on when its flushes come, so its bytes may differ from those of QD.
+
+## Csv and blob tapes {#wrapper_tape_csv_blob}
+
+- `format=csv` writes the tokens of the text format separated by commas, as QD writes it: a token with a comma, a
+  space or nothing is quoted, the description lines start with `#=`, and the tape has no header, footer, heartbeats or
+  line of the data message type. It is a text tape for all the rest: `time=field` by default, its times in the local
+  time zone, and no records `Message` and `Configuration`. A reader of QD takes it with the option `format=csv` of the
+  `file:` address only.
+- `format=blob:<record>:<symbol>` (e.g. `quotes.qds[format=blob:Quote:IBM]`) writes the fields of the records of that
+  record and symbol only, in the binary form, as QD writes it: no header, footer, descriptions or heartbeats, and of
+  each record neither its event flags, its symbol nor its time. `time=none` is the default; `long` and `text` still
+  write a time file, and the tape may be compressed. A blob tape cannot be split: QD fails a split blob tape at its
+  first record, and dxfg_v4_qtp_writer_open() rejects it. A reader of QD takes it with the same option of the
+  `file:` address.
+- The writer skips the records of the other records and symbols of a blob tape; QD fails the batch instead. A blob tape
+  takes `saveAs=raw_data` or `history_data` only. A blob tape of `Profile` writes the field `Shares` as it is, while a
+  binary tape and a network part divide it by 1000, so it cannot share a writer with them.
+- The name of the format is in any case, as QD takes it (`CSV`, `Blob:Quote:IBM`); the record and the symbol are as
+  written.
 
 ## The time file {#wrapper_tape_time_file}
 

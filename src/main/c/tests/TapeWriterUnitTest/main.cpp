@@ -1696,6 +1696,179 @@ TEST_CASE("The local time zone of the C runtime, also out of the times it conver
     CHECK(textFormat::localZoneOffset(40000000000) == -12600);
 }
 
+TEST_CASE("The option format: csv and blob, their errors as QD's FileFormat gives them") {
+    // A csv tape loads the local zone, as the text tapes of the other tests do in a zone of their own (the C runtime of
+    // Windows keeps a state of the zone of the system that the test of the daylight saving time does not expect).
+    ScopedTimeZone zone("XXX3:30");
+    TempDirectory directory("format");
+    const std::string file = directory.file("tape.qtp");
+    std::string message;
+
+    CHECK(openError(file + "[format=json]", message) == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(contains(message, "Unsupported format=json"));
+    CHECK(openError(file + "[format=text:x]", message) == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(contains(message, "Cannot have additional options"));
+    CHECK(openError(file + "[format=csv:x]", message) == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(contains(message, "Cannot have additional options"));
+
+    // blob takes exactly a record and a symbol; the trailing empty parts are dropped, as by String.split.
+    for (const char *wrong : {"blob", "blob:Quote", "blob:Quote:", "blob:Quote::", "blob:Quote:IBM:X"}) {
+        CAPTURE(wrong);
+        CHECK(openError(file + "[format=" + wrong + "]", message) == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+        CHECK(contains(message, "Must be \"blob:<record>:<symbol>\""));
+    }
+
+    CHECK(openError(file + "[format=blob::IBM]", message) == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(contains(message, "no record \"\""));
+    CHECK(openError(file + "[format=blob:Nothing:IBM]", message) == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(contains(message, "no record \"Nothing\""));
+    CHECK(openError(file + "[format=blob:quote:IBM]", message) == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(contains(message, "no record \"quote\""));
+    CHECK(openError(file + "[format=blob:Quote:IBM,saveAs=ticker_data]", message) ==
+          DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(contains(message, "RAW_DATA or HISTORY_DATA"));
+    CHECK(openError(directory.file("tape-~.qtp") + "[format=blob:Quote:IBM,split=1h]", message) ==
+          DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(contains(message, "cannot be split"));
+    CHECK(openError(file + "[format=blob:Quote:IBM,saveAs=stream_data]", message) ==
+          DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK_FALSE(std::filesystem::exists(directory.path / "tape.qtp"));
+
+    // The type in any case, as QD upper-cases it.
+    {
+        OpenWriter writer(directory.file("upper.csv") + "[format=CSV]");
+        CHECK(writer->close() == DXFG_EXECUTE_SUCCESSFULLY);
+    }
+    {
+        OpenWriter writer(directory.file("upper.blob") + "[format=Blob:Quote:IBM,saveAs=history_data]");
+        CHECK(writer->close() == DXFG_EXECUTE_SUCCESSFULLY);
+    }
+
+    // Neither format has a header or a footer: a tape without records is empty.
+    CHECK(readFile(directory.file("upper.csv")).empty());
+    CHECK(readFile(directory.file("upper.blob")).empty());
+}
+
+TEST_CASE("A blob tape skips the records of other records and symbols, where QD fails the batch") {
+    TempDirectory directory("blob-skip");
+    const int32_t quote = recordIndex("Quote");
+    const int32_t trade = recordIndex("Trade");
+    // A symbol that the cipher of PentaCodec encodes and a longer one that it does not, each among the symbols that it
+    // is a prefix of and that are a prefix of it.
+    const char *const symbols[] = {"IBM", "IB", "IBMX", "MSFT", "ABCDEFGHIJKL", "ABCDEFGHIJK", "ABCDEFGHIJKLM"};
+
+    // Three batches, each with a Quote of the symbol of the tape (the last one removed), after the Quotes of the other
+    // symbols and a Trade of that symbol when `others`; then a batch of a Trade only, which writes nothing.
+    const auto write = [&](const char *own, const std::string &address, bool others) {
+        OpenWriter writer(address);
+        const int32_t bidPrice = fieldOf(writer, quote, "BidPrice");
+        const auto put = [&](int32_t record, const char *symbol, int32_t eventFlags, int32_t price) {
+            CHECK(writer->beginRecord(record, symbol, static_cast<int32_t>(std::strlen(symbol)), eventFlags, 0) ==
+                  DXFG_EXECUTE_SUCCESSFULLY);
+
+            if (record == quote) {
+                CHECK(writer->setWideDecimal(bidPrice, price << 8 | 129) == DXFG_EXECUTE_SUCCESSFULLY);
+            }
+
+            CHECK(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+        };
+
+        for (int32_t i = 0; i < 3; i++) {
+            if (others) {
+                for (const char *symbol : symbols) {
+                    if (std::strcmp(symbol, own) != 0) {
+                        put(quote, symbol, 0, 7);
+                    }
+                }
+
+                put(trade, own, 0, 0);
+            }
+
+            put(quote, own, i == 2 ? qd::REMOVE_EVENT : 0, i + 1);
+            CHECK(writer->endBatch() == DXFG_EXECUTE_SUCCESSFULLY);
+        }
+
+        if (others) {
+            put(trade, own, 0, 0);
+            CHECK(writer->endBatch() == DXFG_EXECUTE_SUCCESSFULLY);
+        }
+
+        CHECK(writer->close() == DXFG_EXECUTE_SUCCESSFULLY);
+    };
+
+    // The same batches by writeBatch() (dxfg_v4_qtp_writer_write_batch()).
+    const auto writeBatches = [&](const char *own, const std::string &address, bool others) {
+        OpenWriter writer(address);
+        const auto prices = static_cast<std::size_t>(fieldOf(writer, quote, "BidPrice")) + 1;
+        std::vector<std::vector<dxfg_v4_qtp_value_t>> values;
+        std::vector<dxfg_v4_qtp_record_t> batch;
+        const auto add = [&](int32_t record, const char *symbol, int32_t eventFlags, int64_t price) {
+            dxfg_v4_qtp_record_t &added = batch.emplace_back();
+            added.struct_size = sizeof(added);
+            added.record = record;
+            added.symbol = symbol;
+            added.symbol_length = static_cast<int32_t>(std::strlen(symbol));
+            added.event_flags = eventFlags;
+
+            if (record == quote) {
+                values.emplace_back(prices).back().value = price;
+                added.value_count = static_cast<int32_t>(prices);
+                added.values = values.back().data();
+            }
+        };
+        const auto flush = [&] {
+            int32_t failedCount = -1;
+            CHECK(writer->writeBatch(batch.data(), static_cast<int32_t>(batch.size()), nullptr, &failedCount) ==
+                  DXFG_EXECUTE_SUCCESSFULLY);
+            CHECK(failedCount == 0);
+            batch.clear();
+        };
+
+        for (int32_t i = 0; i < 3; i++) {
+            if (others) {
+                for (const char *symbol : symbols) {
+                    if (std::strcmp(symbol, own) != 0) {
+                        add(quote, symbol, 0, 7);
+                    }
+                }
+
+                add(trade, own, 0, 0);
+            }
+
+            add(quote, own, i == 2 ? qd::REMOVE_EVENT : 0, i + 1);
+            flush();
+        }
+
+        if (others) {
+            add(trade, own, 0, 0);
+            flush();
+        }
+
+        CHECK(writer->close() == DXFG_EXECUTE_SUCCESSFULLY);
+    };
+
+    for (const char *own : {"IBM", "ABCDEFGHIJKL"}) {
+        CAPTURE(own);
+        const std::string format = std::string("[format=blob:Quote:") + own + "]";
+        const auto file = [&](const char *name) {
+            return directory.file((std::string(own) + "-" + name + ".qds").c_str());
+        };
+
+        write(own, file("mixed") + format, true);
+        write(own, file("only") + format, false);
+        writeBatches(own, file("batch-mixed") + format, true);
+        writeBatches(own, file("batch-only") + format, false);
+
+        // The fields of the three quotes of the symbol and nothing else, by calls and by batches.
+        const Bytes only = readFile(file("only"));
+        CHECK_FALSE(only.empty());
+        CHECK(readFile(file("mixed")) == only);
+        const Bytes batchOnly = readFile(file("batch-only"));
+        CHECK_FALSE(batchOnly.empty());
+        CHECK(readFile(file("batch-mixed")) == batchOnly);
+    }
+}
+
 TEST_CASE("A text tape with time=none: the description, the fields, the flags and the batches") {
     TempDirectory directory("text-none");
     const std::string file = directory.file("text.txt");

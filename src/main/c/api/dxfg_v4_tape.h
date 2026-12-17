@@ -277,7 +277,8 @@ int32_t dxfg_v4_tape_find_record(const char *name, DXFG_OUT int32_t *record);
  *  - `format`: `binary` (the default) or `text` (a line per record, its times in the local time zone and its lines
  *    ended as on the platform: CR LF on Windows, LF elsewhere, as QD writes them). A symbol or a string value that
  *    ends in a backslash (`\`) is written as QD writes it, but the text reader of QD then fails on its line, so such
- *    values need the binary format to be read back;
+ *    values need the binary format to be read back. Also `csv` and `blob:<record>:<symbol>`, as
+ *    dxfg_v4_qtp_writer_open() describes them;
  *  - `time`: how the times of the records go into the tape: `message` (heartbeat messages, the default of the binary
  *    format), `none`, `field` (the fields `EventTime` and `EventSequence` in front of the fields of each record, the
  *    default of the text format), `long` or `text` (a time file next to the tape, as QD writes it: a line

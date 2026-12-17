@@ -105,6 +105,69 @@ struct Span {
     }
 };
 
+// The value of "format" as FileFormat.valueOf of QD takes it: binary, text, csv or blob:<record>:<symbol>, the type in
+// any case (of ASCII letters), the parts split at the colons with the trailing empty ones dropped (String.split). The
+// record and the symbol of a blob stay in the address: the tape resolves them when it opens.
+bool parseFormat(Span value, Options &options, Error &error) {
+    std::size_t size = value.size;
+
+    while (size != 0 && value.begin[size - 1] == ':') {
+        size--;
+    }
+
+    const char *const colon = static_cast<const char *>(std::memchr(value.begin, ':', size));
+    const Span type{value.begin, colon != nullptr ? static_cast<std::size_t>(colon - value.begin) : size};
+    const char *const rest = type.begin + type.size + (colon != nullptr ? 1 : 0);
+    const std::size_t restSize = size - static_cast<std::size_t>(rest - value.begin);
+
+    if (type.isIgnoringCase("blob")) {
+        // Exactly three parts: the type, the record (empty is no record) and the symbol (never empty).
+        const char *const end = rest + restSize;
+        const auto *second = colon != nullptr ? static_cast<const char *>(std::memchr(rest, ':', restSize)) : nullptr;
+
+        if (second == nullptr || std::memchr(second + 1, ':', static_cast<std::size_t>(end - second - 1)) != nullptr) {
+            error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+                      "Wrong format specification for BLOB. Must be \"blob:<record>:<symbol>\": format=%.*s",
+                      static_cast<int>(value.size), value.begin);
+            return false;
+        }
+
+        options.format = Format::BLOB;
+        options.blobRecord = rest;
+        options.blobRecordSize = static_cast<std::size_t>(second - rest);
+        options.blobSymbol = second + 1;
+        options.blobSymbolSize = static_cast<std::size_t>(end - second - 1);
+        return true;
+    }
+
+    Format format = Format::BINARY;
+
+    if (type.isIgnoringCase("text")) {
+        format = Format::TEXT;
+    } else if (type.isIgnoringCase("csv")) {
+        format = Format::CSV;
+    } else if (!type.isIgnoringCase("binary")) {
+        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+                  "Unsupported format=%.*s: binary, text, csv or blob:<record>:<symbol>", static_cast<int>(value.size),
+                  value.begin);
+        return false;
+    }
+
+    if (colon != nullptr) {
+        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+                  "Wrong format specification for %.*s. Cannot have additional options: format=%.*s",
+                  static_cast<int>(type.size), type.begin, static_cast<int>(value.size), value.begin);
+        return false;
+    }
+
+    options.format = format;
+    options.blobRecord = nullptr;
+    options.blobRecordSize = 0;
+    options.blobSymbol = nullptr;
+    options.blobSymbolSize = 0;
+    return true;
+}
+
 // The value of "compression" as StreamCompression.valueOf of QD takes it: none, gzip or zip in any case, the last two
 // optionally followed by "[level=N]" (level= in any case, N an int of 0 to 9, e.g. +5 or 05). Integer.parseInt also
 // takes digits of other scripts and equalsIgnoreCase a few letters out of ASCII; the writer takes only ASCII.
@@ -221,13 +284,7 @@ bool applyOption(Span item, Options &options, unsigned &seen, Error &error, bool
     } else if (key.is("format")) {
         bit = 1;
 
-        if (value.is("binary")) {
-            options.format = Format::BINARY;
-        } else if (value.is("text")) {
-            options.format = Format::TEXT;
-        } else {
-            error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "Unsupported format=%.*s: binary or text",
-                      static_cast<int>(value.size), value.begin);
+        if (!parseFormat(value, options, error)) {
             return false;
         }
     } else if (key.is("time")) {
@@ -644,7 +701,10 @@ TapeTime tapeTimeOf(const Options &options) {
         break;
     }
 
-    return options.format == Format::BINARY ? TapeTime::MESSAGE : TapeTime::FIELD;
+    // FileFormat.getDefaultTimestampsType.
+    return options.format == Format::BINARY ? TapeTime::MESSAGE
+           : options.format == Format::BLOB ? TapeTime::NONE
+                                            : TapeTime::FIELD;
 }
 
 // The idle close of a split binary tape, on the file thread, while the caller waits in FileSink::enterBatch() (or has
@@ -713,6 +773,56 @@ bool sinkConfigOf(const char *path, Options &options, TapeTime time, const Write
     return true;
 }
 
+// The blob of format=blob:<record>:<symbol> in the config of the encoder: the record found by its name (BlobQTPComposer
+// fails on a record that the scheme does not have), the symbol (UTF-8) and the data type, which BlobQTPComposer takes
+// only as RAW_DATA or HISTORY_DATA (it fails every batch of another one).
+bool blobConfigOf(const Options &options, const scheme::Record *records, std::int32_t recordCount,
+                  BinaryEncoder::Config &encoderConfig, Error &error) {
+    const Span name{options.blobRecord, options.blobRecordSize};
+    encoderConfig.blobRecord = -1;
+
+    for (std::int32_t i = 0; i < recordCount; i++) {
+        if (name.is(records[i].name)) {
+            encoderConfig.blobRecord = i;
+            break;
+        }
+    }
+
+    if (encoderConfig.blobRecord < 0) {
+        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The scheme has no record \"%.*s\" of format=blob:%.*s:%.*s",
+                  static_cast<int>(utf8Prefix(name.begin, name.size, MAX_SHOWN_VALUE)), name.begin,
+                  static_cast<int>(utf8Prefix(name.begin, name.size, MAX_SHOWN_VALUE)), name.begin,
+                  static_cast<int>(utf8Prefix(options.blobSymbol, options.blobSymbolSize, MAX_SHOWN_VALUE)),
+                  options.blobSymbol);
+        return false;
+    }
+
+    encoding::Utf16Measure measure;
+
+    if (!encoding::measureUtf8(options.blobSymbol, options.blobSymbolSize, measure)) {
+        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The symbol of format=blob is not valid UTF-8");
+        return false;
+    }
+
+    if (options.saveAs->data && options.saveAs->id != qd::RAW_DATA.id && options.saveAs->id != qd::HISTORY_DATA.id) {
+        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+                  "A blob tape takes the data as RAW_DATA or HISTORY_DATA, not saveAs=%s", options.saveAs->name);
+        return false;
+    }
+
+    // FileWriterImpl.updateCurTime resets the session of the composer for each new file of a split tape, from the
+    // first one on, and BlobQTPComposer has no session to reset: QD fails a split blob tape at its first record.
+    if (options.split != 0) {
+        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+                  "A blob tape cannot be split: QD fails it at its first record (BlobQTPComposer.resetSession)");
+        return false;
+    }
+
+    encoderConfig.blobSymbol = options.blobSymbol;
+    encoderConfig.blobSymbolSize = options.blobSymbolSize;
+    return true;
+}
+
 // Opens a binary tape: its encoder and its sink. The options must live as long as the encoder (it keeps opt).
 bool openBinaryTape(const char *path, Options &options, TapeTime time, const scheme::Record *records,
                     std::int32_t recordCount, const WriterConfig &config, std::int64_t (*clock)(), FileSink &sink,
@@ -743,6 +853,17 @@ bool openBinaryTape(const char *path, Options &options, TapeTime time, const sch
         sinkConfig.idleClose = &idleCloseEncoder;
     }
 
+    // The record and the symbol of a blob point into the address: the encoder keeps the record by its number and the
+    // symbol encoded, in memory of its own.
+    if (options.format == Format::BLOB && !blobConfigOf(options, records, recordCount, encoderConfig, error)) {
+        return false;
+    }
+
+    options.blobRecord = nullptr;
+    options.blobRecordSize = 0;
+    options.blobSymbol = nullptr;
+    options.blobSymbolSize = 0;
+
     if (!encoder.init(encoderConfig, error)) {
         return false;
     }
@@ -765,6 +886,7 @@ bool openTextTape(const char *path, Options &options, TapeTime time, const schem
 
     // TapeConnector: opt is the supported set of QD ("hs") unless given.
     TextEncoder::Config encoderConfig;
+    encoderConfig.csv = options.format == Format::CSV;
     encoderConfig.time = time;
     encoderConfig.opt = options.optGiven ? options.opt : "hs";
     encoderConfig.saveAs = options.saveAs;
@@ -897,7 +1019,7 @@ bool Writer::openParts(const RawArray<AddressPart> &list, const WriterConfig &co
         } else {
             parts_[i].kind = DXFG_V4_QTP_PART_TAPE;
 
-            if (firstText == count && part.options.format == Format::TEXT) {
+            if (firstText == count && isTextFormat(part.options.format)) {
                 firstText = i;
             }
 
@@ -940,6 +1062,37 @@ bool Writer::openParts(const RawArray<AddressPart> &list, const WriterConfig &co
     for (std::size_t i = 0; i < count; i++) {
         parsed.parts[i].options.bidAskTime = bidAskTime;
     }
+
+    // The binary form of Profile.Shares, which the writer stages once for all its binary consumers: divided by 1000 for
+    // binary tapes and network parts (BinaryRecordDesc), as it is for blob tapes (BlobQTPComposer), so a blob tape of
+    // Profile cannot share a writer with them.
+    const ParsedPart *profileBlob = nullptr;
+    bool sharesDivided = false;
+    bool anyBlob = false;
+
+    for (std::size_t i = 0; i < count; i++) {
+        const Options &options = parsed.parts[i].options;
+
+        if (parts_[i].kind != DXFG_V4_QTP_PART_TAPE || options.format == Format::BINARY) {
+            sharesDivided = true;
+        } else if (options.format == Format::BLOB) {
+            anyBlob = true;
+
+            if (Span{options.blobRecord, options.blobRecordSize}.is("Profile")) {
+                profileBlob = &parsed.parts[i];
+            }
+        }
+    }
+
+    if (profileBlob != nullptr && sharesDivided) {
+        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+                  "A blob tape of Profile writes the field Shares as it is, and a binary tape or a network part divides "
+                  "it by 1000: write them with different writers: %s",
+                  profileBlob->text);
+        return false;
+    }
+
+    rawShares_ = anyBlob && !sharesDivided;
 
     // The scheme of the writer: the one built at run time (frozen by open()), else the default one.
     if (runtimeScheme) {
@@ -1019,7 +1172,7 @@ bool Writer::openParts(const RawArray<AddressPart> &list, const WriterConfig &co
         parts_[i].tape = tape;
         tape->options = parsed.parts[i].options;
         tape->time = tapeTimeOf(tape->options);
-        tape->text = tape->options.format == Format::TEXT;
+        tape->text = isTextFormat(tape->options.format);
 
         if (tape->text) {
             if (!openTextTape(parsed.parts[i].path, tape->options, tape->time, scheme_, schemeCount_, config, clock_,
@@ -1064,7 +1217,7 @@ void Writer::abandonOpen() {
 
 bool Writer::init(const char *path, const Options &options, const WriterConfig &config, Error &error) {
     options_ = options;
-    binary_ = options.format == Format::BINARY;
+    binary_ = !isTextFormat(options.format);
     // A writer without a tape has no time fields.
     time_ = path != nullptr ? tapeTimeOf(options) : TapeTime::NONE;
 
@@ -1135,8 +1288,8 @@ bool Writer::init(const char *path, const Options &options, const WriterConfig &
             case qd::DECIMAL:
                 // BinaryRecordDesc of QD: the field Shares of the record Profile, by these names, goes into the
                 // binary form divided by 1000 (that of a binary tape, also of the binary parts of a writer with a
-                // text tape); a text tape takes the value as it is.
-                fields[next++] = FieldInfo{std::strcmp(found.name, "Profile") == 0 &&
+                // text tape); a text tape and a blob tape take the value as it is.
+                fields[next++] = FieldInfo{!rawShares_ && std::strcmp(found.name, "Profile") == 0 &&
                                                    std::strcmp(found.fields[i].name, "Shares") == 0
                                                ? Kind::SHARES
                                                : Kind::NUMBER,
@@ -1706,8 +1859,8 @@ int32_t Writer::beginRecordSlow(int32_t record, const char *symbol, int32_t symb
 
     if (!binary_ && (textRecords_[record] & TEXT_HAS_BYTES) != 0) {
         return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
-                    "The record %s has a SERIAL_OBJECT field, which the text format cannot write: write it with a "
-                    "writer of binary tapes and network parts only",
+                    "The record %s has a SERIAL_OBJECT field, which the text and csv formats cannot write: write it "
+                    "with a writer of binary and blob tapes and network parts only",
                     scheme_[record].name);
     }
 

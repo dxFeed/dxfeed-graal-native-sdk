@@ -59,6 +59,66 @@ std::size_t tokenBound(const char *text) {
     return tokenBound(std::strlen(text));
 }
 
+// A line of the text format in the csv one (TextDelimiters.COMMA_SEPARATED, TextQTPComposer.write): the tokens
+// separated by commas, and quoted when they have a comma too (the text format quotes a token with a space and an empty
+// one, and escapes a tab, so the tabs separate its tokens). The line grows by the quotes: two for each such token,
+// within the room of its token (tokenBound() has the quotes, a field up to MAX_FIELD_TEXT less).
+char *toCsvLine(char *begin, char *end) {
+    std::size_t quotes = 0;
+
+    for (char *token = begin; token < end;) {
+        auto *tab = static_cast<char *>(std::memchr(token, '\t', static_cast<std::size_t>(end - token)));
+        char *const tokenEnd = tab != nullptr ? tab : end;
+
+        if (*token != '"' && std::memchr(token, ',', static_cast<std::size_t>(tokenEnd - token)) != nullptr) {
+            quotes += 2;
+        }
+
+        token = tokenEnd + 1;
+    }
+
+    // From the end on, each token moves by the quotes before it, up to the first token quoted.
+    char *const newEnd = end + quotes;
+    char *out = newEnd;
+    char *tokenEnd = end;
+
+    while (quotes != 0) {
+        char *tokenStart = tokenEnd;
+
+        while (tokenStart > begin && tokenStart[-1] != '\t') {
+            tokenStart--;
+        }
+
+        const auto size = static_cast<std::size_t>(tokenEnd - tokenStart);
+        const bool quote = size != 0 && *tokenStart != '"' && std::memchr(tokenStart, ',', size) != nullptr;
+
+        if (quote) {
+            *--out = '"';
+        }
+
+        out -= size;
+        std::memmove(out, tokenStart, size);
+
+        if (quote) {
+            *--out = '"';
+            quotes -= 2;
+
+            if (quotes == 0) {
+                break; // the rest stays in place
+            }
+        }
+
+        *--out = ','; // the tab before the token (there is one: a token before it is quoted)
+        tokenEnd = tokenStart - 1;
+    }
+
+    for (char *c = begin; c < out; c++) {
+        *c = *c == '\t' ? ',' : *c;
+    }
+
+    return newEnd;
+}
+
 // The chars that writeRecord() copies of the token of a name whatever its size, when it is not longer.
 constexpr std::size_t NAME_COPY = 32;
 
@@ -118,8 +178,8 @@ TextEncoder::~TextEncoder() {
 bool TextEncoder::init(const Config &config, Error &error) {
     config_ = config;
     // TimestampsType: usingTimeFile, usingEmbeddedTime and slipMessageOnTime; the composer writes heartbeats for
-    // MESSAGE only.
-    heartbeats_ = config.time == TapeTime::MESSAGE;
+    // MESSAGE only, and none in csv (no message type prefix).
+    heartbeats_ = config.time == TapeTime::MESSAGE && !config.csv;
     embeddedTime_ = config.time == TapeTime::MESSAGE || config.time == TapeTime::FIELD;
     slipMessageOnTime_ = config.time == TapeTime::MESSAGE || usesTimeFile(config.time);
     timeFile_ = usesTimeFile(config.time);
@@ -165,7 +225,7 @@ bool TextEncoder::init(const Config &config, Error &error) {
         text.nameSize = static_cast<std::uint32_t>(end - name);
         text.opsOffset = static_cast<std::uint32_t>(opsOffset);
         text.fieldCount = static_cast<std::uint32_t>(record.fieldCount);
-        text.bound = 2 * EOL_SIZE + text.nameSize + 1 + 1 + text::MAX_FIELD_TEXT + MAX_FLAGS_TEXT;
+        text.bound = 2 * EOL_SIZE + text.nameSize + text::TOKEN_QUOTES + 1 + 1 + text::MAX_FIELD_TEXT + MAX_FLAGS_TEXT;
         text.strings = false;
 
         for (std::int32_t i = 0; i < record.fieldCount; i++) {
@@ -266,7 +326,7 @@ bool TextEncoder::writeRecord(const TextRecord &input) {
     }
 
     if (described_[input.record] == 0) {
-        bound += 2 * EOL_SIZE + 1 + tokenBound(record.name) + 1 + tokenBound(qd::EVENT_SYMBOL) + 1 +
+        bound += 2 * EOL_SIZE + 2 + tokenBound(record.name) + 1 + tokenBound(qd::EVENT_SYMBOL) + 1 +
                  tokenBound(qd::EVENT_TIME);
 
         for (std::int32_t i = 0; i < record.fieldCount; i++) {
@@ -285,7 +345,8 @@ bool TextEncoder::writeRecord(const TextRecord &input) {
     // TextQTPComposer.writeRecordHeader and writeRecordPayload: the name, the symbol, EventTime with time=field, the
     // fields (all of them, REMOVE_EVENT too) and the event flags.
     writeln();
-    char *p = message_ + position_;
+    char *const line = message_ + position_;
+    char *p = line;
     const char *const name = names_ + recordText.nameOffset;
 
     if (recordText.nameSize <= NAME_COPY) {
@@ -325,6 +386,10 @@ bool TextEncoder::writeRecord(const TextRecord &input) {
                 any = true;
             }
         }
+    }
+
+    if (config_.csv) {
+        p = toCsvLine(line, p);
     }
 
     position_ = static_cast<std::size_t>(p - message_);
@@ -379,10 +444,10 @@ void TextEncoder::placeRecord(std::int32_t record, std::int64_t eventTimeSequenc
 }
 
 void TextEncoder::putDescription(const scheme::Record &record) {
-    // TextQTPComposer.writeDescribeRecordLine: "=" and the name, EventSymbol, EventTime with time=field and the
-    // property names of the fields (the int fields, then the object ones, without the VOID halves).
-    char *p = message_ + position_;
-    p = text::putToken(p, "=", record.name, std::strlen(record.name));
+    // TextQTPComposer.writeDescribeRecordLine: "=" ("#=" in csv) and the name, EventSymbol, EventTime with time=field
+    // and the property names of the fields (the int fields, then the object ones, without the VOID halves).
+    char *const line = message_ + position_;
+    char *p = text::putToken(line, config_.csv ? "#=" : "=", record.name, std::strlen(record.name));
     *p++ = '\t';
     p = text::putToken(p, qd::EVENT_SYMBOL, std::strlen(qd::EVENT_SYMBOL));
 
@@ -394,6 +459,10 @@ void TextEncoder::putDescription(const scheme::Record &record) {
     for (std::int32_t i = 0; i < record.fieldCount; i++) {
         *p++ = '\t';
         p = text::putToken(p, record.fields[i].name, std::strlen(record.fields[i].name));
+    }
+
+    if (config_.csv) {
+        p = toCsvLine(line, p);
     }
 
     position_ = static_cast<std::size_t>(p - message_);
@@ -410,13 +479,13 @@ void TextEncoder::writeln() {
 
 void TextEncoder::beginMessage() {
     // TextQTPComposer.writeMessageHeader: "==RAW_DATA" (or the data type of saveAs) unless it is the current message
-    // type already.
+    // type already; nothing in csv (no message type prefix).
     position_ = 0;
     inMessage_ = true;
     newLine_ = true;
     prevDataTypeWritten_ = dataTypeWritten_;
 
-    if (!dataTypeWritten_) {
+    if (!dataTypeWritten_ && !config_.csv) {
         dataTypeWritten_ = true;
         char *p = putText(putText(message_, "=="), dataTypeName_);
         position_ = static_cast<std::size_t>(p - message_);
@@ -497,6 +566,13 @@ void TextEncoder::writeHeader() {
         written_ = 0;
     }
 
+    if (config_.csv) {
+        // FileWriterImpl.writeHeader writes nothing for a bare-bones format.
+        headerWritten_ = true;
+        dataStart_ = written_;
+        return;
+    }
+
     char line[512];
     char *p = putText(line, "==DXP3\ttype=tape\t");
     p = text::putToken(p, "version=", scheme::QD_VERSION, std::strlen(scheme::QD_VERSION));
@@ -569,11 +645,14 @@ void TextEncoder::writeFooter(bool closeFile) {
         return;
     }
 
-    // composeEmptyHeartbeat: TextQTPComposer.writeEmptyHeartbeatMessage.
-    char footer[8];
-    char *p = putText(footer, "==");
-    p = putText(p, EOL);
-    put(footer, static_cast<std::size_t>(p - footer));
+    // composeEmptyHeartbeat: TextQTPComposer.writeEmptyHeartbeatMessage; FileWriterImpl.writeFooter writes nothing for
+    // a bare-bones format.
+    if (!config_.csv) {
+        char footer[8];
+        char *p = putText(footer, "==");
+        p = putText(p, EOL);
+        put(footer, static_cast<std::size_t>(p - footer));
+    }
 
     if (closeFile) {
         headerWritten_ = false;

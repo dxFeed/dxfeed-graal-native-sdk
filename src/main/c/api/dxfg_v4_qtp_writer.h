@@ -39,7 +39,7 @@ extern "C" {
  *  record, the `dxfg_v4_qtp_writer_set_` functions set its fields (a field that is not set is 0, or null for a string),
  *  dxfg_v4_qtp_writer_end_record() writes it, and dxfg_v4_qtp_writer_end_batch() ends a batch of records. Or it writes
  *  a batch of records in one call: dxfg_v4_qtp_writer_write_batch() takes an array of #dxfg_v4_qtp_record_t filled in
- *  the memory of the caller. The bytes of a tape, binary or text, are those that QD writes for the same records and
+ *  the memory of the caller. The bytes of a tape, in each format, are those that QD writes for the same records and
  *  batches (the `FileWriterImpl` of QD with a `tape:` address and the same options), whichever way the records were
  *  written; the two ways can be mixed on a writer. The records and fields are found by name with
  *  dxfg_v4_qtp_find_record() and dxfg_v4_qtp_writer_find_field(), or dxfg_v4_qtp_writer_find_fields() for several
@@ -466,7 +466,17 @@ int32_t dxfg_v4_qtp_scheme_release(dxfg_v4_qtp_scheme_t *scheme);
  *    values need the binary format to be read back. A writer with a text tape fails
  *    dxfg_v4_qtp_writer_begin_record() of the records with a `SERIAL_OBJECT` field (dxfg_v4_qtp_writer_set_bytes()),
  *    which the text format cannot write, for all its parts. A text tape writes `time=field` by default,
- *    so next to a binary tape give `time` to the text tape (or `time=field` to every tape);
+ *    so next to a binary tape give `time` to the text tape (or `time=field` to every tape). Also `csv`: the tokens of
+ *    the text format separated by commas, a token with a comma, a space or nothing quoted, the description lines
+ *    starting with `#=`, and no header, footer or heartbeats, as QD writes it; it is a text tape for all the rest
+ *    (`time=field` by default, no `SERIAL_OBJECT`). And `blob:<record>:<symbol>` (e.g. `format=blob:Quote:IBM`): the
+ *    fields of the records of that record and symbol only, in the binary form, with no header, footer, descriptions,
+ *    event flags, symbols or times (`time=none` by default; `long` and `text` still write a time file), as QD writes
+ *    it. The writer skips the records of the other records and symbols, where QD fails the batch. A blob tape takes
+ *    `saveAs` `raw_data` or `history_data` only and no `split` (QD fails a split blob tape at its first record). A
+ *    blob tape of `Profile` writes its field `Shares` as it is, so it cannot share a writer with a binary tape or a
+ *    network part, which divide it by 1000. The name of the format is in any case, as QD takes it; the record and the
+ *    symbol of a blob are as written;
  *  - `time`: how the times of the records go into the tape: `message` (heartbeat messages, the default of the binary
  *    format), `none`, `field` (the fields `EventTime` and `EventSequence` in front of the fields of each record, the
  *    default of the text format), `long` or `text` (a time file next to the tape, as QD writes it: a line

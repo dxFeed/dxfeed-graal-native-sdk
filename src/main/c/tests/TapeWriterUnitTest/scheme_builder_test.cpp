@@ -21,6 +21,7 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace dxfg::tape::test {
@@ -516,16 +517,21 @@ TEST_CASE("A writer of a scheme rejects dxscheme.bat, and an address rejects the
     CHECK_FALSE(std::filesystem::exists(directory.file("empty.qds")));
 }
 
-TEST_CASE("A DECIMAL Profile.Shares goes divided by 1000 into a binary tape next to a text tape, as it is into the "
-          "text tape") {
-    const TestDirectory directory;
-    Built built;
-    const int32_t profile = built.record("Profile", false);
-    built.field(profile, "Shares", qd::DECIMAL);
-    built.field(profile, "Flags", qd::COMPACT_INT);
-    built.field(profile, "Description", qd::UTF_CHAR_ARRAY);
+namespace {
 
-    const auto write = [&built](const std::string &address) {
+// A scheme of the record Profile whose field Shares is DECIMAL, with two other fields.
+struct ProfileScheme {
+    Built built;
+
+    ProfileScheme() {
+        const int32_t profile = built.record("Profile", false);
+        built.field(profile, "Shares", qd::DECIMAL);
+        built.field(profile, "Flags", qd::COMPACT_INT);
+        built.field(profile, "Description", qd::UTF_CHAR_ARRAY);
+    }
+
+    // Three Profiles of IBM and MSFT, Shares among their fields, to the address.
+    void write(const std::string &address) const {
         WriterConfig config;
         config.clock = &fixedClock;
         Error error;
@@ -554,16 +560,24 @@ TEST_CASE("A DECIMAL Profile.Shares goes divided by 1000 into a binary tape next
         REQUIRE(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
         REQUIRE(writer->close() == DXFG_EXECUTE_SUCCESSFULLY);
         Writer::release(writer);
-    };
+    }
+};
+
+} // namespace
+
+TEST_CASE("A DECIMAL Profile.Shares goes divided by 1000 into a binary tape next to a text tape, as it is into the "
+          "text tape") {
+    const TestDirectory directory;
+    const ProfileScheme scheme;
 
     const std::string binary = directory.file("alone.qds");
     const std::string text = directory.file("alone.txt");
-    write(binary + "[time=none]");
-    write(text + "[format=text,time=none]");
+    scheme.write(binary + "[time=none]");
+    scheme.write(text + "[format=text,time=none]");
     const std::string mixedBinary = directory.file("mixed.qds");
     const std::string mixedText = directory.file("mixed.txt");
     // The text tape is the writer's own: the binary tape takes the binary form that the writer builds from the values.
-    write("(tape:" + mixedText + "[format=text,time=none])(tape:" + mixedBinary + "[time=none])");
+    scheme.write("(tape:" + mixedText + "[format=text,time=none])(tape:" + mixedBinary + "[time=none])");
 
     const Bytes binaryBytes = fileBytes(binary);
     CHECK(binaryBytes.size() > 20);
@@ -574,6 +588,68 @@ TEST_CASE("A DECIMAL Profile.Shares goes divided by 1000 into a binary tape next
     CHECK(written.find("\t1234567\t") != std::string::npos);
     CHECK(written.find("\t2500\t") != std::string::npos);
     CHECK(written.find("\t-1500.5\t") != std::string::npos);
+}
+
+TEST_CASE("A blob tape of Profile takes Shares as it is, as a text and a csv tape do: they share a writer") {
+    const TestDirectory directory;
+    const ProfileScheme scheme;
+
+    const std::string blob = directory.file("alone-blob.qds");
+    const std::string text = directory.file("alone.txt");
+    const std::string csv = directory.file("alone.csv");
+    scheme.write(blob + "[format=blob:Profile:IBM]");
+    scheme.write(text + "[format=text,time=none]");
+    scheme.write(csv + "[format=csv,time=none]");
+    const std::string mixedBlob = directory.file("mixed-blob.qds");
+    const std::string mixedText = directory.file("mixed.txt");
+    const std::string mixedCsv = directory.file("mixed.csv");
+    // The blob tape is the only binary form of the writer: no part divides Shares.
+    scheme.write("(tape:" + mixedText + "[format=text,time=none])(tape:" + mixedBlob +
+                 "[format=blob:Profile:IBM])(tape:" + mixedCsv + "[format=csv,time=none])");
+
+    const Bytes blobBytes = fileBytes(blob);
+    CHECK_FALSE(blobBytes.empty());
+    CHECK(fileBytes(mixedBlob) == blobBytes);
+    CHECK(fileBytes(mixedText) == fileBytes(text));
+    CHECK(fileBytes(mixedCsv) == fileBytes(csv));
+    const Bytes csvBytes = fileBytes(csv);
+    const std::string written(csvBytes.begin(), csvBytes.end());
+    CHECK(written.find(",1234567,") != std::string::npos);
+}
+
+TEST_CASE("A csv tape quotes the names of a record and a field that have commas, up to the longest names") {
+    const TestDirectory directory;
+    const std::string longest(256, ',');
+
+    for (const auto &[recordName, fieldName] :
+         {std::pair<std::string, std::string>{"Odd,Record", "Odd,Field"}, {longest, longest}}) {
+        CAPTURE(recordName.size());
+        Built built;
+        const int32_t record = built.record(recordName.c_str(), false);
+        built.field(record, fieldName.c_str(), qd::COMPACT_INT);
+        const std::string file = directory.file("names.csv");
+
+        {
+            WriterConfig config;
+            config.clock = &fixedClock;
+            Error error;
+            Writer *writer = Writer::open((file + "[format=csv,time=none]").c_str(), error, &config, built.builder);
+            REQUIRE_MESSAGE(writer != nullptr, error.message);
+            int32_t field = -1;
+            REQUIRE(writer->findField(0, fieldName.c_str(), &field) == DXFG_EXECUTE_SUCCESSFULLY);
+            REQUIRE(writer->beginRecord(0, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+            REQUIRE(writer->setInt(field, 5) == DXFG_EXECUTE_SUCCESSFULLY);
+            REQUIRE(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
+            REQUIRE(writer->close() == DXFG_EXECUTE_SUCCESSFULLY);
+            Writer::release(writer);
+        }
+
+        // TextQTPComposer.write quotes a token with a comma: "#=" goes into the token of the name of the record.
+        const Bytes bytes = fileBytes(file);
+        const std::string written(bytes.begin(), bytes.end());
+        CHECK(written.find("\"#=" + recordName + "\",EventSymbol,\"" + fieldName + "\"") == 0);
+        CHECK(written.find("\n\"" + recordName + "\",IBM,5") != std::string::npos);
+    }
 }
 
 } // namespace dxfg::tape::test

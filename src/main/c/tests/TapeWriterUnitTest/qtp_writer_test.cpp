@@ -526,6 +526,53 @@ TEST_CASE("qtp writer: each tape of an address gets the bytes that a writer of t
     }
 }
 
+TEST_CASE("qtp writer: csv and blob tapes next to binary and text ones: each tape gets the bytes that a writer of that "
+          "tape alone writes") {
+    // With a binary tape (the writer's own tape is the text one) and without (the own tape is the csv one, the blob
+    // tapes are the only binary form).
+    for (const char *options : {"time=none", "time=field"}) {
+        for (const bool withBinary : {true, false}) {
+            INFO(options);
+            INFO(withBinary);
+            WriterDirectory directory("csv-blob");
+            const auto tape = [&directory, options](const char *name, const char *format) {
+                return "tape:" + directory.file(name) + "[" + format + options + "]";
+            };
+            const char *const parts[][3] = {{"binary.qds", "binary-alone.qds", ""},
+                                            {"text.txt", "text-alone.txt", "format=text,"},
+                                            {"csv.csv", "csv-alone.csv", "format=csv,"},
+                                            {"ibm.qds", "ibm-alone.qds", "format=blob:Quote:IBM,"},
+                                            {"aapl.qds.gz", "aapl-alone.qds.gz", "format=blob:Quote:AAPL,"}};
+            // Without the binary tape, the text one goes too, so that the csv tape is the writer's own.
+            const auto included = [withBinary](const char *format) {
+                return withBinary || (format[0] != '\0' && std::strcmp(format, "format=text,") != 0);
+            };
+            std::string all;
+
+            for (const auto &part : parts) {
+                if (included(part[2])) {
+                    all += "(" + tape(part[0], part[2]) + ")";
+                }
+            }
+
+            Script script;
+
+            {
+                Opened writer(all);
+                writeSample(script, writer.writer);
+                CHECK(writer->close() == DXFG_EXECUTE_SUCCESSFULLY);
+            }
+
+            for (const auto &part : parts) {
+                if (included(part[2])) {
+                    INFO(part[0]);
+                    CHECK(script.replay(tape(part[1], part[2])) == fileBytes(directory.file(part[0])));
+                }
+            }
+        }
+    }
+}
+
 TEST_CASE("qtp writer: the errors of an address of several parts, and no file is made before they are found") {
     WriterDirectory directory("errors");
     const std::string tape = "tape:" + directory.file("a.qds");
@@ -535,6 +582,13 @@ TEST_CASE("qtp writer: the errors of an address of several parts, and no file is
     CHECK(has(openFailure("(" + tape + "[time=field])(tape:" + directory.file("b.qds") + ")"),
               "time=field must be given to all the tapes"));
     CHECK(has(openFailure("(" + tape + "[dxscheme.bat=seconds])(:0[dxscheme.bat=millis])"), "different dxscheme.bat"));
+    // Profile.Shares: as it is in a blob tape, divided by 1000 in a binary tape and a network part.
+    const std::string profileBlob = "(tape:" + directory.file("profile.qds") + "[format=blob:Profile:IBM])";
+    CHECK(has(openFailure(profileBlob + "(" + tape + ")"), "A blob tape of Profile"));
+    CHECK(has(openFailure("(" + tape + ")" + profileBlob), "A blob tape of Profile"));
+    CHECK(has(openFailure(profileBlob + "(:0)"), "A blob tape of Profile"));
+    CHECK(has(openFailure("(tape:" + directory.file("blob.qds") + "[format=blob:Quote:IBM:X])"),
+              "Must be \"blob:<record>:<symbol>\""));
     CHECK(has(openFailure("(" + tape + ")(:0[time=none])"), "is an option of a tape, not of a network part"));
     CHECK(has(openFailure("(:0[compression=gzip])"), "is an option of a tape, not of a network part"));
     CHECK(has(openFailure("(:0[color=red])"), "Unsupported option \"color\" of a network part"));
@@ -1155,7 +1209,7 @@ TEST_CASE("qtp writer: a text tape next to a binary one and a listening part: th
         REQUIRE(message >= 0);
         CHECK(writer->beginRecord(message, "AAPL", 4, 0, 0) == DXFG_EXECUTE_FAIL);
         CHECK(writer->error().code == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
-        CHECK(has(writer->error().message, "write it with a writer of binary tapes and network parts only"));
+        CHECK(has(writer->error().message, "write it with a writer of binary and blob tapes and network parts only"));
         script.quote(writer.writer, "IBM", 2, qd::REMOVE_EVENT);
         script.endBatch(writer.writer);
         CHECK(peer::waitUntil([&] {
