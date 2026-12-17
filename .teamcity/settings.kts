@@ -525,7 +525,8 @@ object BuildAndDeployForMacOsAndIOS : BuildType({
     }
 
     requirements {
-        macAgent()
+        // Builds x86_64 under Rosetta (Util.ARCH_X86_64).
+        stableMacAgent()
     }
 })
 
@@ -1843,7 +1844,8 @@ object BuildForMacOSAndIOS : BuildType({
     }
 
     requirements {
-        macAgent()
+        // Builds x86_64 under Rosetta (Util.ARCH_X86_64).
+        stableMacAgent()
     }
 })
 
@@ -1922,7 +1924,8 @@ object BuildJreLibrariesForIOS : BuildType({
     }
 
     requirements {
-        macAgent()
+        // Builds x86_64 under Rosetta (Util.ARCH_X86_64).
+        stableMacAgent()
     }
 })
 

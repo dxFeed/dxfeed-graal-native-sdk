@@ -499,6 +499,18 @@ fun Requirements.macAgent() {
     equals("teamcity.agent.jvm.os.name", "Mac OS X")
 }
 
+/**
+ * A stable mac agent (env.builder_status of the agent) for the builds that run x86_64 under Rosetta
+ * ([Util.ARCH_X86_64]). RM gives the next macOS and Xcode to the alpha agents first, and on macOS 27 with Xcode 27 the
+ * x86_64 toolchain breaks there: the Command Line Tools have no x86_64 slice of libxcrun.dylib, their SDK has .tbd
+ * files that the linker cannot read, and the linker crashed. RM pins a build that fails only on the alpha agents to
+ * the stable ones, see Building on macOS in .teamcity/README.MD.
+ */
+fun Requirements.stableMacAgent() {
+    macAgent()
+    equals("env.builder_status", "stable")
+}
+
 fun Requirements.windowsAgent() {
     startsWith("teamcity.agent.jvm.os.name", "Windows")
 }
@@ -1014,8 +1026,9 @@ object Util {
     const val ARCH_X86_64 = "$XCODE_26_DEVELOPER_DIR arch -x86_64"
 
     /**
-     * Fails the step with a clear message when the agent has env.XCODE_26_HOME but no Xcode there (removed or renamed):
-     * without it, xcrun would fail somewhere deep in native-image or CMake.
+     * Fails the step with a clear message when the agent has env.XCODE_26_HOME but no Xcode there (removed or renamed),
+     * or when xcrun under [ARCH_X86_64] fails or finds an SDK other than macOS 26 (an agent moved to Xcode 27, see
+     * [stableMacAgent]): without it, xcrun, clang or the linker would fail somewhere deep in native-image or CMake.
      */
     fun checkXcode26(): String {
         return "\n" + """
@@ -1023,6 +1036,17 @@ object Util {
                 echo "No Xcode at %env.XCODE_26_HOME% (env.XCODE_26_HOME of the agent): the x86_64 builds take the compilers of Xcode 26, see Building on macOS in .teamcity/README.MD" >&2
                 exit 1
             fi
+            x86_64_sdk_version=${'$'}($ARCH_X86_64 xcrun --sdk macosx --show-sdk-version) || {
+                echo "xcrun fails under arch -x86_64 with the Xcode at %env.XCODE_26_HOME% (its error is above). See Building on macOS in .teamcity/README.MD" >&2
+                exit 1
+            }
+            case "${'$'}{x86_64_sdk_version}" in
+                26.*) ;;
+                *)
+                    echo "The x86_64 builds need the macOS 26 SDK of Xcode 26, xcrun under arch -x86_64 finds ${'$'}{x86_64_sdk_version}. See Building on macOS in .teamcity/README.MD" >&2
+                    exit 1
+                    ;;
+            esac
         """.trimIndent() + "\n"
     }
 
@@ -1307,7 +1331,7 @@ fun BuildType.testForMacOS(kind: TestKind, platform: VariantPlatform = VariantPl
     }
 
     requirements {
-        macAgent()
+        if (x64) stableMacAgent() else macAgent()
     }
 }
 
@@ -1467,7 +1491,8 @@ fun BuildType.variantBuild(variant: Variant, platform: VariantPlatform) {
         when (platform) {
             VariantPlatform.LINUX_X64 -> linuxAgent()
             VariantPlatform.LINUX_AARCH64 -> macAgentForLinuxAarch64()
-            VariantPlatform.MACOS_ARM64, VariantPlatform.MACOS_X64 -> macAgent()
+            VariantPlatform.MACOS_ARM64 -> macAgent()
+            VariantPlatform.MACOS_X64 -> stableMacAgent()
             VariantPlatform.WINDOWS_X64 -> windowsAgent()
         }
     }

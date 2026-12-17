@@ -261,7 +261,14 @@ The project is built directly on the macOS host system.
   (`sudo xcodes select 27.0`), and with the compilers of Xcode 27 native-image finds an arm64 toolchain under
   `arch -x86_64` and refuses to build for x64. The arm64 builds and the JRE libraries for iOS (`jre-ios/build.py`)
   use the selected Xcode. An agent without `env.XCODE_26_HOME` does not get these builds; on an agent whose
-  `env.XCODE_26_HOME` points at no Xcode, they fail at the start with "No Xcode at ..." (`Util.checkXcode26()`).
+  `env.XCODE_26_HOME` points at no Xcode, or where `xcrun` under `arch -x86_64` fails or finds an SDK other than
+  macOS 26, they fail at the start with a message saying so (`Util.checkXcode26()`).
+* The builds that run x86_64 under Rosetta (`Test [macOS, x64]` and its variants, `Build [macOS, x64][compact]`,
+  `Build [macOS, iOS]`, `Build & Deploy [macOS, iOS]`, `Build JRE Libraries [iOS]`) run only on the stable agents
+  (`env.builder_status = stable`, `stableMacAgent()` in `Common.kt`). RM gives the next macOS and Xcode to the alpha
+  agents first (the hosts ending in 0 or 5), and with macOS 27 and Xcode 27 there the x86_64 toolchain breaks: the
+  Command Line Tools have no x86_64 slice of `libxcrun.dylib`, the linker cannot read the `.tbd` files of their SDK
+  (`unknown architecture`), and it crashed with `Segmentation fault: 11`.
   `DEVELOPER_DIR` alone did not always help: an agent once ran the compiler as arm64 under `arch -x86_64` for hours.
   So the compiler of native-image (the `cc` that `scripts/tape-writer/BuildTapeWriter.java` writes) passes
   `-arch` of the image to every call, whatever slice of the universal compiler runs; the iOS Simulator library has
