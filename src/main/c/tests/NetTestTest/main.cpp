@@ -467,10 +467,37 @@ TEST_CASE("U1: the usage text names the modes and the flags") {
 
     CHECK(usage.find("Usage: NetTest p") != std::string::npos);
 
-    for (const auto *flag : {"-S", "-C", "-r", "-s", "-n", "--batch", "--event", "--reuse", "--legacy", "--duration",
-                             "-D<key>=<value>", "-Xmx<size>", "-Xss<size>", "-XX:<option>"}) {
+    for (const auto *flag : {"-S", "-C", "-r", "-s", "-n", "--batch", "--event", "--reuse", "--legacy", "--native",
+                             "--duration", "-D<key>=<value>", "-Xmx<size>", "-Xss<size>", "-XX:<option>"}) {
         CHECK(usage.find(flag) != std::string::npos);
     }
+}
+
+TEST_CASE("U7: --native is an option of p that takes any address of the writer and no endpoint option") {
+    const auto result = parse({"p", "(127.0.0.1:7001)(127.0.0.1:7002)", "-S", "10", "--native", "-C", "2"});
+
+    REQUIRE(result.ok);
+    CHECK(result.options.native);
+    CHECK_FALSE(parse({"p", ":7000", "-S", "10"}).options.native);
+
+    requireRejected({"c", "127.0.0.1:7000", "-S", "10", "--native"}, "--native is an option of the mode p");
+    requireRejected({"p", ":7000", "-S", "10", "--native", "--legacy"}, "--legacy cannot be used with --native");
+    requireRejected({"p", ":7000", "-S", "10", "--native", "--role", "PUBLISHER"},
+                    "--role cannot be used with --native");
+
+    // A listening part binds its port in every instance.
+    for (const auto *address : {":7000", "(127.0.0.1:7001)(:7002)", "(tape:out.qds)(:7002)"}) {
+        INFO("the address " << address);
+        requireRejected({"p", address, "-S", "10", "--native", "-C", "2"}, "cannot be used with the server address");
+    }
+
+    CHECK(parse({"p", "(tape:out.qds)(127.0.0.1:7002)", "-S", "10", "--native", "-C", "2"}).ok);
+    CHECK(hasListeningPart("(127.0.0.1:7001)(:7002)"));
+    CHECK_FALSE(hasListeningPart("(127.0.0.1:7001)(tape:a:b.qds)"));
+
+    // The tape of the native writer waits instead of dropping, so there is no warning about the role PUBLISHER.
+    CHECK(tapeWarning(parse({"p", "tape:out.qds", "-S", "10", "--native"}).options).empty());
+    CHECK_FALSE(tapeWarning(parse({"p", "tape:out.qds", "-S", "10"}).options).empty());
 }
 
 TEST_CASE("U1: the isolate takes the -X and -XX: arguments and rejects an unknown one") {
@@ -2691,6 +2718,92 @@ TEST_CASE("Consumer: the tool on c receives Quote and polls an event queue with 
         CHECK(*report.e2eLag->p50Ns >= delayNanos);
         CHECK(*report.e2eLag->p50Ns < delayNanos + 400'000'000);
         CHECK(*report.e2eLag->maxNs < delayNanos + 1'000'000'000);
+    }
+}
+
+TEST_CASE("Native: the tool on c receives the events of p --native with their time and the e2e lag of the delay") {
+    constexpr std::int64_t DELAY_MICROS = 50'000;
+    const struct {
+        const char *name;
+        std::vector<std::string> flags;
+        // With the nanosecond part the lag keeps the injected delay to the microsecond; without it the milliseconds.
+        bool nanoTime;
+    } cases[] = {
+        {"Trade", {}, true},
+        {"Quote", {"--event", "Quote"}, true},
+        {"TimeAndSale", {"--event", "TimeAndSale"}, true},
+        // Not Quote: without Sequence its time keeps the seconds alone, with an endpoint too.
+        {"Trade without the nanosecond part", {"-Ddxscheme.nanoTime=false"}, false},
+        {"TimeAndSale without the nanosecond part", {"--event", "TimeAndSale", "-Ddxscheme.nanoTime=false"}, false},
+    };
+
+    for (const auto &each : cases) {
+        INFO("the case " << each.name);
+
+        const auto port = freePort();
+        RunHooks hooks;
+        StopControl producerStop;
+        Outcome producer;
+        std::vector<std::string> producerArgs{":" + port, "-S", "100", "-r", "*/1k", "-s", "1s", "--duration", "6s",
+                                              "--native"};
+        std::vector<std::string> consumerArgs{"127.0.0.1:" + port, "-S", "100", "-s", "1s", "--duration", "4s"};
+
+        producerArgs.insert(producerArgs.end(), each.flags.begin(), each.flags.end());
+        consumerArgs.insert(consumerArgs.end(), each.flags.begin(), each.flags.end());
+        hooks.publishDelay = std::chrono::microseconds(DELAY_MICROS);
+
+        test::Attached producerThread(graal_get_isolate(isolateThread()), [&](graal_isolatethread_t *thread) {
+            producer = runMode(thread, "p", producerArgs, producerStop, hooks);
+
+            return std::int32_t{0};
+        });
+
+        std::this_thread::sleep_for(std::chrono::milliseconds(700));
+
+        StopControl consumerStop;
+        const auto consumer = runMode(isolateThread(), "c", consumerArgs, consumerStop);
+
+        CHECK(producerThread.join() == 0);
+        INFO("the producer: " << producer.result.error << "\n" << producer.output);
+        INFO("the consumer: " << consumer.result.error << "\n" << consumer.output);
+        REQUIRE(producer.result.exitCode == 0);
+        REQUIRE(consumer.result.exitCode == 0);
+        CHECK(consumer.result.status == RunStatus::OK);
+        CHECK(consumer.result.records >= 1000);
+        CHECK(consumer.result.records <= producer.result.records);
+
+        const auto &report = consumer.result.report;
+        const auto delayNanos = DELAY_MICROS * 1000;
+
+        REQUIRE(report.symbolsSeen.has_value());
+        CHECK(*report.symbolsSeen == 100);
+        REQUIRE(report.e2eLag.has_value());
+        CHECK(report.e2eLag->negative == 0);
+        REQUIRE(report.e2eLag->p50Ns.has_value());
+        // A time of the seconds alone (the milliseconds of the sequence lost) would add about 500 ms to the median.
+        CHECK(*report.e2eLag->p50Ns >= (each.nanoTime ? delayNanos : delayNanos - 1'000'000));
+        CHECK(*report.e2eLag->p50Ns < delayNanos + 400'000'000);
+        CHECK(*report.e2eLag->maxNs < delayNanos + 1'000'000'000);
+
+        // The producer has no connector of an endpoint, but the one listening part of the writer, which sent the
+        // records to the one consumer.
+        const auto &producerReport = producer.result.report;
+
+        CHECK(producerReport.connectors.empty());
+        REQUIRE(producerReport.parts.has_value());
+        REQUIRE(producerReport.parts->size() == 1);
+
+        const auto &part = producerReport.parts->front();
+
+        CHECK(part.kind == "listen");
+        // The port that the part had before the close, which leaves it without one.
+        CHECK(part.port == std::stoi(port));
+        CHECK(part.sent >= consumer.result.records);
+        CHECK(part.droppedPressure == 0);
+        CHECK(part.error.empty());
+        REQUIRE(producerReport.publish.has_value());
+        CHECK(producerReport.publish->events == producer.result.records);
+        CHECK(producer.output.find(", connections 1") != std::string::npos);
     }
 }
 

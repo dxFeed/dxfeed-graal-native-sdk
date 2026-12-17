@@ -75,6 +75,23 @@ std::string configOf(const Options &options) {
         .add("nano_time", boolean(isNanoTimeOn(options)))
         .add("isolate_arguments", stringArray(options.isolateArguments))
         .add("delivery", producer ? "null" : jsonString(deliveryName(options.delivery)))
+        .add("publisher", producer ? jsonString(options.native ? "native" : "endpoint") : "null")
+        .text();
+}
+
+std::string partOf(const PartSummary &part) {
+    return Object()
+        .add("kind", jsonString(part.kind))
+        .add("state", jsonString(part.state))
+        .add("port", std::to_string(part.port))
+        .add("sent", std::to_string(part.sent))
+        .add("conflated", std::to_string(part.conflated))
+        .add("dropped_no_connection", std::to_string(part.droppedNoConnection))
+        .add("dropped_pressure", std::to_string(part.droppedPressure))
+        .add("filtered", std::to_string(part.filtered))
+        .add("reconnects", std::to_string(part.reconnects))
+        .add("conflation_table_size", std::to_string(part.conflationTableSize))
+        .add("error", stringOrNull(part.error))
         .text();
 }
 
@@ -283,7 +300,8 @@ std::string formatSummary(const Options &options, const RunReport &report, const
     line("schedule_slip", slipOf(report.slip));
     line("symbols_seen", number(report.symbolsSeen));
     line("runtime", runtimeOf(report.runtime));
-    line("connectors", arrayOf(report.connectors, connectorOf, "    "), true);
+    line("connectors", arrayOf(report.connectors, connectorOf, "    "));
+    line("parts", report.parts.has_value() ? arrayOf(*report.parts, partOf, "    ") : "null", true);
 
     return text + "}\n";
 }

@@ -260,6 +260,10 @@ std::string settingOf(const Options &options, const std::string &key) {
         return producer ? "null" : quoted(deliveryName(options.delivery));
     }
 
+    if (key == "publisher") {
+        return producer ? quoted(options.native ? "native" : "endpoint") : "null";
+    }
+
     if (key == "isolate_arguments") {
         std::string text = "[";
 

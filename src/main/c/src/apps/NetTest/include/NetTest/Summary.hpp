@@ -91,6 +91,25 @@ struct ConnectorSummary {
     std::optional<ConnectorSummaryV2> v2{};
 };
 
+// The state and the counters of one part of a native writer at the end of the run (--native,
+// dxfg_v4_qtp_writer_get_part_status()).
+struct PartSummary {
+    // `tape`, `connect` or `listen`.
+    std::string kind{};
+    // `open`, `no_connection`, `handshake`, `streaming` or `peer_rejects`.
+    std::string state{};
+    std::int32_t port = 0;
+    std::int64_t sent = 0;
+    std::int64_t conflated = 0;
+    std::int64_t droppedNoConnection = 0;
+    std::int64_t droppedPressure = 0;
+    std::int64_t filtered = 0;
+    std::int64_t reconnects = 0;
+    std::int64_t conflationTableSize = 0;
+    // The last network error of the part; empty is null.
+    std::string error{};
+};
+
 // The runtime of the run: the heap at the end, the collections and the CPU time between the first and the last sample.
 struct RuntimeSummary {
     std::optional<std::int64_t> heapUsedMb{};
@@ -113,6 +132,8 @@ struct RunReport {
     std::optional<std::int64_t> symbolsSeen{};
     RuntimeSummary runtime{};
     std::vector<ConnectorSummary> connectors{};
+    // The parts of the native writers (--native), empty otherwise.
+    std::optional<std::vector<PartSummary>> parts{};
 };
 
 // How the run ended, as the summary writes it.

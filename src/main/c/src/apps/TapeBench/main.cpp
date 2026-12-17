@@ -4,7 +4,8 @@
 // TapeBench: the rate of the tape writer of the SDK (dxfg_v4_qtp_) on option records written a record at a time
 // (--api record) or a batch at a time (--api batch, dxfg_v4_qtp_writer_write_batch()), with the file write. It reports
 // the records per second, the CPU time per record of the calling thread and of the process (with the file thread of the
-// writer), and the stalls of the calling thread (--help lists the options).
+// writer), and the stalls of the calling thread (--help lists the options). --address writes to any address of the
+// writer instead, network parts included.
 
 #include <TapeBench/OptionsGenerator.hpp>
 #include <dxfg_v4_qtp_writer.h>
@@ -51,6 +52,11 @@ struct Options {
     std::string api = "record";
     int64_t pool = 1000000;
     std::string file = "TapeBench.qds";
+    // The whole address of the writer instead of the tape of --file (--address); empty without it.
+    std::string address{};
+    int32_t waitSeconds = 30;
+    // The records per second at most, 0 for as fast as the calls go (--rate).
+    int64_t rate = 0;
     std::string counts{};
     int32_t cpu = -1;
     std::string decimals = "raw";
@@ -71,6 +77,13 @@ void usage() {
         "  --pool <n>       records generated before the run and written in a cycle (default 1000000)\n"
         "  --file <path>    the tape, with the options of the address in brackets after it, e.g.\n"
         "                   TapeBench.txt[format=text] (default TapeBench.qds)\n"
+        "  --address <a>    the whole address of the writer instead of --file, as it is, e.g.\n"
+        "                   (127.0.0.1:7001)(127.0.0.1:7002)(tape:out.qds); --time only tells whether its tapes have\n"
+        "                   time=field (the fields then start at 2). The run starts when every network part\n"
+        "                   streams to its peer, and the counters of every part are printed at the end\n"
+        "  --wait <s>       --address: the most seconds to wait for the network parts to stream (default 30)\n"
+        "  --rate <n>       records per second at most: the calling thread sleeps after a batch that is ahead of\n"
+        "                   the schedule (default 0, as fast as the calls go); the stalls are not counted with it\n"
         "  --counts <path>  writes the number of the records of each record type into the file\n"
         "  --cpu <n>        pins the calling thread to the CPU n after the open (the file thread is not pinned)\n"
         "  --decimals <how> raw: the decimal fields by dxfg_v4_qtp_writer_set_long() with their raw WideDecimal;\n"
@@ -122,6 +135,12 @@ bool parse(int argc, char **argv, Options &options) {
             options.pool = std::stoll(value);
         } else if (name == "--file") {
             options.file = value;
+        } else if (name == "--address") {
+            options.address = value;
+        } else if (name == "--wait") {
+            options.waitSeconds = std::stoi(value);
+        } else if (name == "--rate") {
+            options.rate = std::stoll(value);
         } else if (name == "--counts") {
             options.counts = value;
         } else if (name == "--cpu") {
@@ -135,7 +154,7 @@ bool parse(int argc, char **argv, Options &options) {
     }
 
     if (options.records <= 0 || options.symbols <= 0 || options.batch <= 0 || options.tickMillis < 0 ||
-        options.perTick <= 0 || options.pool <= 0 ||
+        options.perTick <= 0 || options.pool <= 0 || options.waitSeconds < 0 || options.rate < 0 ||
         (options.time != "message" && options.time != "field" && options.time != "none") ||
         (options.api != "record" && options.api != "batch") ||
         (options.decimals != "raw" && (options.decimals != "double" || options.api != "record"))) {
@@ -167,6 +186,19 @@ int64_t threadCpuNanos() {
     clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
 
     return static_cast<int64_t>(ts.tv_sec) * 1000000000 + ts.tv_nsec;
+#endif
+}
+
+// The CPU cycles of the calling thread, or -1 where they are not counted. On Windows the CPU time of a thread
+// is charged by the clock tick, so a thread that wakes from a sleep at each tick (--rate) gets too much of it;
+// the cycles count only what runs.
+int64_t threadCycles() {
+#ifdef _WIN32
+    ULONG64 cycles = 0;
+
+    return QueryThreadCycleTime(GetCurrentThread(), &cycles) ? static_cast<int64_t>(cycles) : -1;
+#else
+    return -1;
 #endif
 }
 
@@ -269,6 +301,104 @@ std::string writerError(dxfg_v4_qtp_writer_t *writer) {
     return std::to_string(code) + ": " + message;
 }
 
+bool isNetworkPart(const dxfg_v4_qtp_part_status_t &status) {
+    return status.kind == DXFG_V4_QTP_PART_CONNECT || status.kind == DXFG_V4_QTP_PART_LISTEN;
+}
+
+// Waits until every network part of the writer streams to its peer, then a second more for the subscriptions of the
+// peers to arrive; returns false after the timeout.
+const char *stateName(int32_t state) {
+    switch (state) {
+    case DXFG_V4_QTP_PART_STATE_NO_CONNECTION:
+        return "no connection";
+    case DXFG_V4_QTP_PART_STATE_HANDSHAKE:
+        return "handshake";
+    case DXFG_V4_QTP_PART_STATE_STREAMING:
+        return "streaming";
+    case DXFG_V4_QTP_PART_STATE_PEER_REJECTS:
+        return "the peer rejects";
+    case DXFG_V4_QTP_PART_STATE_OPEN:
+        return "open";
+    default:
+        return "unknown";
+    }
+}
+
+// A part whose peer rejects the protocol does not stream however long it waits, so the wait ends at once.
+bool awaitStreaming(dxfg_v4_qtp_writer_t *writer, int32_t timeoutSeconds) {
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(timeoutSeconds);
+    int32_t count = 0;
+
+    if (dxfg_v4_qtp_writer_get_part_count(writer, &count) != 0) {
+        return false;
+    }
+
+    for (;;) {
+        bool streaming = true;
+
+        for (int32_t part = 0; part < count; part++) {
+            dxfg_v4_qtp_part_status_t status{};
+
+            if (dxfg_v4_qtp_writer_get_part_status(writer, part, &status) != 0 ||
+                status.state == DXFG_V4_QTP_PART_STATE_PEER_REJECTS) {
+                return false;
+            }
+
+            streaming = streaming && (!isNetworkPart(status) || status.state == DXFG_V4_QTP_PART_STATE_STREAMING);
+        }
+
+        if (streaming) {
+            std::this_thread::sleep_for(std::chrono::seconds(1));
+
+            return true;
+        }
+
+        if (std::chrono::steady_clock::now() >= deadline) {
+            return false;
+        }
+
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+}
+
+// The state and the counters of every network part: what was sent, what was not, and the last network error.
+void printParts(dxfg_v4_qtp_writer_t *writer) {
+    int32_t count = 0;
+
+    dxfg_v4_qtp_writer_get_part_count(writer, &count);
+
+    for (int32_t part = 0; part < count; part++) {
+        dxfg_v4_qtp_part_status_t status{};
+
+        if (dxfg_v4_qtp_writer_get_part_status(writer, part, &status) != 0 || !isNetworkPart(status)) {
+            continue;
+        }
+
+        // A closed part has no port any more: the address names it.
+        if (status.port != 0) {
+            std::printf("  part %d (port %d):", part, status.port);
+        } else {
+            std::printf("  part %d:", part);
+        }
+
+        std::printf(" %s, sent %lld, filtered %lld, conflated %lld, dropped %lld under pressure and "
+                    "%lld without a connection, %lld reconnects",
+                    stateName(status.state), static_cast<long long>(status.sent),
+                    static_cast<long long>(status.filtered), static_cast<long long>(status.conflated),
+                    static_cast<long long>(status.dropped_pressure),
+                    static_cast<long long>(status.dropped_no_connection), static_cast<long long>(status.reconnects));
+
+        char message[512] = {};
+
+        if (dxfg_v4_qtp_writer_get_part_error(writer, part, message, static_cast<int32_t>(sizeof(message))) == 0 &&
+            message[0] != '\0') {
+            std::printf(", error: %s", message);
+        }
+
+        std::printf("\n");
+    }
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -282,7 +412,9 @@ int main(int argc, char **argv) {
 
     dxfg_v4_qtp_get_qd_version(&qdVersion);
 
-    const std::string address = "tape:" + options.file + "[time=" + options.time + "]";
+    const bool ownAddress = !options.address.empty();
+    const std::string address =
+        ownAddress ? options.address : "tape:" + options.file + "[time=" + options.time + "]";
     dxfg_v4_qtp_writer_t *raw = nullptr;
     char error[512] = {};
 
@@ -349,6 +481,14 @@ int main(int argc, char **argv) {
         return 1;
     }
 
+    // A record written before its peer streams would be counted as dropped instead of sent.
+    if (ownAddress && !awaitStreaming(raw, options.waitSeconds)) {
+        std::fprintf(stderr, "The network parts of %s do not stream within %d s\n", address.c_str(),
+                     options.waitSeconds);
+        printParts(raw);
+        return 1;
+    }
+
     // The run: the calls of each record, or a batch call for each batch, the stalls measured on chunks of 1024 records
     // (with --api batch, at the first end of a batch after 1024 records).
     constexpr int64_t CHUNK = 1024;
@@ -359,6 +499,7 @@ int main(int argc, char **argv) {
     int64_t maxChunkNanos = 0;
     int32_t failed = 0;
     const int64_t cpu0 = threadCpuNanos();
+    const int64_t cycles0 = threadCycles();
     const int64_t processCpu0 = processCpuNanos();
     const auto start = Clock::now();
     auto chunkStart = start;
@@ -375,6 +516,13 @@ int main(int argc, char **argv) {
     std::vector<dxfg_v4_qtp_value_t> slots(batch.size() * static_cast<size_t>(slotStride),
                                             dxfg_v4_qtp_value_t{0, nullptr});
     int64_t lastChunk = 0;
+    // --rate: after the record count, the calling thread sleeps until the time of the schedule that the count reaches.
+    const auto pace = [&](int64_t count) {
+        if (options.rate > 0) {
+            std::this_thread::sleep_until(start + std::chrono::nanoseconds(count * 1000000000 / options.rate));
+        }
+    };
+    const bool countStalls = options.rate == 0;
 
     for (int64_t i = 0; batchApi && i < options.records;) {
         const auto count = static_cast<int32_t>(std::min<int64_t>(options.batch, options.records - i));
@@ -429,8 +577,9 @@ int main(int argc, char **argv) {
 
         failed |= dxfg_v4_qtp_writer_write_batch(raw, batch.data(), count, nullptr, &failedRecords);
         i += count;
+        pace(i);
 
-        if (i - lastChunk >= CHUNK) {
+        if (countStalls && i - lastChunk >= CHUNK) {
             const auto now = Clock::now();
             const int64_t nanos = std::chrono::duration_cast<std::chrono::nanoseconds>(now - chunkStart).count();
 
@@ -494,17 +643,20 @@ int main(int argc, char **argv) {
         if (++batchRecords == options.batch) {
             batchRecords = 0;
             failed |= dxfg_v4_qtp_writer_end_batch(raw);
+            pace(i + 1);
         }
 
         if ((i + 1) % CHUNK == 0) {
-            const auto now = Clock::now();
-            const int64_t nanos = std::chrono::duration_cast<std::chrono::nanoseconds>(now - chunkStart).count();
+            if (countStalls) {
+                const auto now = Clock::now();
+                const int64_t nanos = std::chrono::duration_cast<std::chrono::nanoseconds>(now - chunkStart).count();
 
-            stalls1 += nanos > 1000000;
-            stalls10 += nanos > 10000000;
-            stalls100 += nanos > 100000000;
-            maxChunkNanos = std::max(maxChunkNanos, nanos);
-            chunkStart = now;
+                stalls1 += nanos > 1000000;
+                stalls10 += nanos > 10000000;
+                stalls100 += nanos > 100000000;
+                maxChunkNanos = std::max(maxChunkNanos, nanos);
+                chunkStart = now;
+            }
 
             if (failed != 0) {
                 std::fprintf(stderr, "The record %lld failed: %s\n", static_cast<long long>(i),
@@ -516,6 +668,7 @@ int main(int argc, char **argv) {
 
     const auto callsEnd = Clock::now();
     const int64_t cpu1 = threadCpuNanos();
+    const int64_t cycles1 = threadCycles();
 
     if (failed != 0 || dxfg_v4_qtp_writer_close(raw) != 0) {
         std::fprintf(stderr, "The writer failed: %s\n", writerError(raw).c_str());
@@ -527,8 +680,13 @@ int main(int argc, char **argv) {
     const double callSeconds = std::chrono::duration<double>(callsEnd - start).count();
     const double seconds = std::chrono::duration<double>(end - start).count();
     const auto records = static_cast<double>(options.records);
-    std::ifstream tape(tapePath(options.file), std::ios::binary | std::ios::ate);
-    const auto bytes = static_cast<double>(tape.tellg());
+    std::ifstream tape;
+
+    if (!ownAddress) {
+        tape.open(tapePath(options.file), std::ios::binary | std::ios::ate);
+    }
+
+    const auto bytes = ownAddress ? 0.0 : static_cast<double>(tape.tellg());
 
     // The records of each record type.
     std::vector<int64_t> perKind(kinds.size());
@@ -552,11 +710,24 @@ int main(int argc, char **argv) {
                 seconds * 1e9 / records, static_cast<double>(cpu1 - cpu0) / records,
                 static_cast<double>(processCpu1 - processCpu0) / records,
                 static_cast<double>((processCpu1 - processCpu0) - (cpu1 - cpu0)) / records);
-    std::printf("  file: %.0f bytes, %.1f bytes/record, %.1f MiB/s\n", bytes, bytes / records,
-                bytes / seconds / 1048576.0);
-    std::printf("  stalls (chunks of %lld records): %lld over 1 ms, %lld over 10 ms, %lld over 100 ms, max %.3f ms\n",
-                static_cast<long long>(CHUNK), static_cast<long long>(stalls1), static_cast<long long>(stalls10),
-                static_cast<long long>(stalls100), static_cast<double>(maxChunkNanos) / 1e6);
+    if (cycles0 >= 0 && cycles1 >= 0) {
+        std::printf("  cycles: %.0f/record of the calling thread\n", static_cast<double>(cycles1 - cycles0) / records);
+    }
+    if (ownAddress) {
+        std::printf("  address: %s\n", address.c_str());
+        printParts(raw);
+    } else {
+        std::printf("  file: %.0f bytes, %.1f bytes/record, %.1f MiB/s\n", bytes, bytes / records,
+                    bytes / seconds / 1048576.0);
+    }
+    if (options.rate > 0) {
+        std::printf("  paced at %lld records/s: the stalls are not counted\n", static_cast<long long>(options.rate));
+    } else {
+        std::printf("  stalls (chunks of %lld records): %lld over 1 ms, %lld over 10 ms, %lld over 100 ms, "
+                    "max %.3f ms\n",
+                    static_cast<long long>(CHUNK), static_cast<long long>(stalls1), static_cast<long long>(stalls10),
+                    static_cast<long long>(stalls100), static_cast<double>(maxChunkNanos) / 1e6);
+    }
 
     std::map<std::string, int64_t> mix{};
 

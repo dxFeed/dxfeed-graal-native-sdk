@@ -69,6 +69,7 @@ enum class Option {
     SUMMARY,
     METRICS_PORT,
     LEGACY,
+    NATIVE,
     DELIVERY,
     HELP,
     WILDCARD,
@@ -96,6 +97,7 @@ constexpr OptionSpec OPTIONS[] = {
     {"--duration", Option::DURATION, true, false}, {"--legacy", Option::LEGACY, false, true},
     {"--warmup", Option::WARMUP, true, false},     {"--summary", Option::SUMMARY, true, false},
     {"--metrics-port", Option::METRICS_PORT, true, false},
+    {"--native", Option::NATIVE, false, true},
     {"--delivery", Option::DELIVERY, true, false, true},
     {"--help", Option::HELP, false, false},       {"-h", Option::HELP, false, false},
     {"-help", Option::HELP, false, false},        {"-w", Option::WILDCARD, false, false},
@@ -402,6 +404,10 @@ struct Parser {
             options.legacy = true;
 
             return true;
+        case Option::NATIVE:
+            options.native = true;
+
+            return true;
         case Option::DELIVERY:
             if (value == "listener") {
                 options.delivery = Delivery::LISTENER;
@@ -433,9 +439,19 @@ struct Parser {
             return fail("-S is missing");
         }
 
-        if (options.instances > 1 && isServerAddress(options.address)) {
+        if (options.instances > 1 &&
+            (options.native ? hasListeningPart(options.address) : isServerAddress(options.address))) {
             return fail("-C " + std::to_string(options.instances) + " cannot be used with the server address '" +
                         options.address + "': every instance would bind the same port");
+        }
+
+        // The native writer has no endpoint: no role and no publishing function of one.
+        if (options.native && options.legacy) {
+            return fail("--legacy cannot be used with --native: the native writer has no endpoint");
+        }
+
+        if (options.native && options.role.has_value()) {
+            return fail("--role cannot be used with --native: the native writer has no endpoint");
         }
 
         const auto event = eventName(options.event);
@@ -683,6 +699,20 @@ bool isServerAddress(const std::string &address) {
     return !address.empty() && address.front() == ':';
 }
 
+bool hasListeningPart(const std::string &address) {
+    if (isServerAddress(address)) {
+        return true;
+    }
+
+    for (auto open = address.find('('); open != std::string::npos; open = address.find('(', open + 1)) {
+        if (open + 1 < address.size() && address[open + 1] == ':') {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 dxfg_v4_endpoint_role_t endpointRole(const Options &options) {
     if (options.role.has_value()) {
         return *options.role;
@@ -781,6 +811,9 @@ std::string usageText() {
                        "  --batch <n>          p: the events per publishing call, default 100\n"
                        "  --reuse              p: republish the pre-built events in place instead of copying them\n"
                        "  --legacy             p: publish through the deprecated dxfg_DXPublisher_publishEvents\n"
+                       "  --native             p: publish through the QTP writer of the SDK (dxfg_v4_qtp_writer),\n"
+                       "                       without an endpoint; the address may have several parts:\n"
+                       "                       (127.0.0.1:7001)(:7002)(tape:out.qds)\n"
                        "  --delivery <how>     c: listener (default) or poll: take the events from a listener or poll\n"
                        "                       them from an event queue of the subscription\n"
                        "  --duration <time>    end the run after the time (ms, s or m); Ctrl+C ends it at once\n"
@@ -880,7 +913,8 @@ bool hasTapeAddress(const std::string &address) {
 }
 
 std::string tapeWarning(const Options &options) {
-    if (options.mode != Mode::PRODUCER || endpointRole(options) != DXFG_ENDPOINT_ROLE_PUBLISHER ||
+    // The tape of the native writer keeps every record: a call waits for its file thread.
+    if (options.mode != Mode::PRODUCER || options.native || endpointRole(options) != DXFG_ENDPOINT_ROLE_PUBLISHER ||
         !hasTapeAddress(options.address)) {
         return {};
     }

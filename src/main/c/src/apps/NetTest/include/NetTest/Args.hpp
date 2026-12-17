@@ -75,6 +75,9 @@ struct Options {
     bool reuse = false;
     // Publish through the deprecated function (--legacy).
     bool legacy = false;
+    // Publish through the QTP writer of the SDK instead of an endpoint (--native): the address goes to the writer as it
+    // is, so it may have several parts.
+    bool native = false;
     // How the consumer takes the events (--delivery).
     Delivery delivery = Delivery::LISTENER;
     // The length of the run in milliseconds (--duration), unset when it ends on a signal only.
@@ -119,6 +122,10 @@ bool isWritableDirectoryOf(const std::string &file);
 
 // Returns true when the address makes an endpoint listen (it starts with `:`).
 bool isServerAddress(const std::string &address);
+
+// Returns true when a part of an address of the native writer listens: the address, or a part in parentheses of an
+// address of several parts, starts with `:`.
+bool hasListeningPart(const std::string &address);
 
 // The role of the endpoints: --role when given, else the role that -c selects for the mode (PUBLISHER or
 // STREAM_PUBLISHER on `p`, FEED or STREAM_FEED on `c`).

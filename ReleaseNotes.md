@@ -31,6 +31,11 @@
     and the like) until the peer catches up, with no order kept between different symbols; the other records are
     dropped when the buffer is full. The part status counts the replaced records in `conflated` and the
     symbols kept in `conflation_table_size`. A call still never waits for the network.
+  * `NetTest p --native` publishes through the QTP writer instead of an endpoint, to any address of the writer, so that
+    it can be compared with the publisher of an endpoint against the same consumer; its summary file names the
+    publisher (`config.publisher`) and gives the counters of each part (`parts`). `TapeBench --address` writes to any
+    address of the writer, network parts included, and prints the state, the counters and the last error of each part;
+    `TapeBench --rate` paces the calls.
 * **\[MDAPI-805]\[GRAAL]** `dxfg_v4_DXFeedSubscription_getSymbols()` and `getDecoratedSymbols()` (and their older
   twins) no longer corrupt the heap of the process when another thread changes the symbols of the subscription at the
   same time: the list could get more elements than were allocated, or a size that did not match its elements. Every

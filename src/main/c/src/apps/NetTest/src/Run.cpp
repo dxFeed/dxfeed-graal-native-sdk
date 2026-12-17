@@ -3,6 +3,7 @@
 
 #include <NetTest/Run.hpp>
 #include <NetTest/Histogram.hpp>
+#include <NetTest/NativePublisher.hpp>
 #include <NetTest/RateLimiter.hpp>
 #include <NetTest/Sdk.hpp>
 
@@ -182,7 +183,7 @@ class Endpoint {
     // Waits until the connectors of the endpoint have processed what it published: a tape connector writes the rest of
     // its buffer, which the close drops (QD TapeConnector); the other connectors return at once. Returns an empty
     // string, or the error.
-    std::string awaitProcessed(graal_isolatethread_t *waitingThread) const {
+    virtual std::string awaitProcessed(graal_isolatethread_t *waitingThread) const {
         if (dxfg_v4_DXEndpoint_awaitProcessed(waitingThread, endpoint_) != DXFG_EXECUTE_SUCCESSFULLY) {
             return takeThreadException(waitingThread);
         }
@@ -191,7 +192,7 @@ class Endpoint {
     }
 
     // The open connections of all connectors of the endpoint.
-    std::int64_t connections(graal_isolatethread_t *readingThread) const {
+    virtual std::int64_t connections(graal_isolatethread_t *readingThread) const {
         std::int64_t total = 0;
         const ConnectorList connectors(readingThread, endpoint_);
 
@@ -214,6 +215,12 @@ class Endpoint {
     std::vector<ConnectorSummary> connectorStatistics(graal_isolatethread_t *readingThread, bool v2,
                                                       bool withAddress) const {
         std::vector<ConnectorSummary> summaries;
+
+        // A native instance has no endpoint (--native): its parts are in the report instead.
+        if (endpoint_ == nullptr) {
+            return summaries;
+        }
+
         const ConnectorList connectors(readingThread, endpoint_);
 
         for (std::int32_t index = 0; index < connectors.size(); ++index) {
@@ -276,12 +283,14 @@ class Endpoint {
     }
 };
 
-// One publisher endpoint with its event pool.
+// One publisher endpoint with its event pool, or with --native a writer of the SDK in place of the endpoint.
 class Instance final : public Endpoint {
     dxfg_v4_publisher_t *publisher_ = nullptr;
 
   public:
     EventPool pool;
+    // The writer of --native, null otherwise.
+    std::unique_ptr<NativePublisher> native{};
 
     Instance(graal_isolatethread_t *thread, InstanceCounters &counters, EventKind kind, const Symbols &symbols,
              std::uint64_t seed)
@@ -313,6 +322,23 @@ class Instance final : public Endpoint {
         }
 
         return true;
+    }
+
+    // Opens the writer of --native on the address for the events of the pool; returns false and fills the error on a
+    // failure.
+    bool createNative(const std::string &address, EventKind kind, bool nanoTime, std::string &error) {
+        native = std::make_unique<NativePublisher>();
+
+        return native->open(address, kind, nanoTime, error);
+    }
+
+    // The native writer sends what its parts hold at its close (at most a second), so the wait closes it.
+    std::string awaitProcessed(graal_isolatethread_t *waitingThread) const override {
+        return native != nullptr ? native->close() : Endpoint::awaitProcessed(waitingThread);
+    }
+
+    std::int64_t connections(graal_isolatethread_t *readingThread) const override {
+        return native != nullptr ? native->connections() : Endpoint::connections(readingThread);
     }
 };
 
@@ -965,8 +991,12 @@ RunResult runNetTest(graal_isolatethread_t *thread, const Options &options, cons
         if (producer) {
             auto instance = std::make_unique<Instance>(thread, instanceCounters, options.event, symbols,
                                                        0x9E3779B97F4A7C15ULL * static_cast<std::uint64_t>(index));
+            // With --native the writer takes the address as it is, and no endpoint is created.
             const bool started =
-                instance->create(role, name, properties, error) && instance->connect(name, options.address, error);
+                options.native
+                    ? instance->createNative(options.address, options.event, isNanoTimeOn(options), error)
+                    : instance->create(role, name, properties, error) &&
+                          instance->connect(name, options.address, error);
 
             endpoints.push_back(instance.get());
             instances.push_back(std::move(instance));
@@ -1189,8 +1219,9 @@ RunResult runNetTest(graal_isolatethread_t *thread, const Options &options, cons
                 return;
             }
 
-            const auto generated = runGenerator(generatorThread, current->publisher(), current->pool, settings,
-                                                limiter.get(), stop, current->counters, counters.publish);
+            const auto generated =
+                runGenerator(generatorThread, current->publisher(), current->native.get(), current->pool, settings,
+                             limiter.get(), stop, current->counters, counters.publish);
 
             if (!generated.ok) {
                 fail("publishing failed: " + generated.error);
@@ -1270,7 +1301,8 @@ RunResult runNetTest(graal_isolatethread_t *thread, const Options &options, cons
     }
 
     // A tape keeps what it has not written yet in the buffer of its connector, so the publisher waits for it before
-    // the close; after the end of the run, so the wait is outside its time and its rates.
+    // the close; after the end of the run, so the wait is outside its time and its rates. With --native the wait is the
+    // close of the writer, so the parts read below have their final counters.
     if (producer) {
         for (const auto *endpoint : endpoints) {
             if (const auto waitError = endpoint->awaitProcessed(thread); !waitError.empty() && failure.empty()) {
@@ -1282,6 +1314,17 @@ RunResult runNetTest(graal_isolatethread_t *thread, const Options &options, cons
     for (const auto *endpoint : endpoints) {
         for (auto &connector : endpoint->connectorStatistics(thread, connectorStatisticsV2, true)) {
             report.connectors.push_back(std::move(connector));
+        }
+    }
+
+    // The parts of the native writers, with their final counters after the close.
+    if (options.native) {
+        report.parts.emplace();
+
+        for (const auto &instance : instances) {
+            for (auto &part : instance->native->parts()) {
+                report.parts->push_back(std::move(part));
+            }
         }
     }
 

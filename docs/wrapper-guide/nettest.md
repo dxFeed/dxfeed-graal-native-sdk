@@ -54,6 +54,7 @@ or after `<address>`.
 | `--help`, `-h`, `-help` | common | | | print the usage with the line `spec_version nettest/1` to stdout and exit with 0 |
 | `-X<option>`, `-XX:<option>` | optional | p, c | | an option of the runtime of a native tool, for example of a Graal isolate |
 | `--legacy` | optional | p | off | publish through a deprecated entry point of the API |
+| `--native` | optional | p | off | publish through a native writer of the QD protocol instead of an endpoint; the address may have several parts |
 | `--delivery <how>` | optional | c | `listener` | `listener` or `poll`: how the consumer takes the events (@ref wrapper_nettest_consumer) |
 | `-w`, `--wildcard` | rejected | | | |
 
@@ -84,6 +85,11 @@ each one for its command line, and the rest of stderr is free. The first error f
 - an event that the tool does not take: `--event is Trade or TimeAndSale: '<value>'`, and in a tool with the feature
   `quote`, `--event is Trade, TimeAndSale or Quote: '<value>'`;
 - a value of `--delivery` other than `listener` and `poll`: `--delivery is listener or poll: '<value>'`;
+- in a tool with the feature `native`, `--native` with `--legacy` or `--role`:
+  `<option> cannot be used with --native: the native writer has no endpoint`; with `--native`, the check of `-C` above
+  1 applies when a part of the address listens (`-C <n> cannot be used with the server address '<address>': every
+  instance would bind the same port`), and a tool without the feature rejects `--native` with exit code 2, the text of
+  its error its own;
 - `-w`, `--wildcard`: `unsupported QD flag: <option> (the wildcard subscription)`.
 
 An option that a native runtime rejects (a wrong `-X` value) also exits with 2, after the runtime's own message, with
@@ -377,7 +383,9 @@ directory that does not exist or cannot be written exits with 2. All keys are al
 ```
 
 - `config.event` is `Trade`, `TimeAndSale` or `Quote`. A tool with the feature `delivery` adds `config.delivery`,
-  `listener` or `poll` on a consumer and `null` on a publisher; a tool without it leaves the key out.
+  `listener` or `poll` on a consumer and `null` on a publisher; a tool without it leaves the key out. A tool with
+  the feature `native` adds `config.publisher`, `endpoint` or `native` on a publisher and `null` on a consumer, and
+  `parts`: with `--native` the state and the counters of every part of the writers at the end, else `null`.
 - A publisher differs in `side: "producer"`, `e2e_lag: null`, `symbols_seen: null`,
   `publish_call: {"calls": n, "events": n, "ns_total": n, "ns_per_event_mean": n}` (steps 3 and 4 of
   @ref wrapper_nettest_rate, the span of the publisher's lag) and
@@ -598,7 +606,8 @@ from there:
 | `monitoring/` | the Prometheus configuration and the Grafana dashboard of @ref wrapper_nettest_monitoring |
 
 An entry of `cli-vectors.json` may list `requires`: the optional features it needs (`isolate` for `-X`, `legacy`,
-`quote` for `--event Quote`, `delivery` for `--delivery`), or their absence (`!isolate`); a tool skips the entries
+`quote` for `--event Quote`, `delivery` for `--delivery`, `native` for `--native`), or their absence (`!isolate`); a
+tool skips the entries
 whose features it does not match, and a feature that a tool does not know is one it does not have. Each entry also
 names its section, so that a tool which does not implement a section yet can skip it by name and list what it skips.
 
@@ -614,7 +623,7 @@ names its section, so that a tool which does not implement a section yet can ski
 - The publisher's `lag` is the fill and the publishing call without the limiter's wait; QD's includes the wait. The
   consumer's `lag` is in real microseconds from the nanosecond time; QD's is milliseconds times 1000.
 - Added: `--event`, `--batch`, `--reuse`, `--role`, `--duration`, `--warmup`, `--summary`, `--metrics-port`, `-X`,
-  `--legacy`, `--delivery`; the runtime and the metrics lines; the last block at the stop.
+  `--legacy`, `--delivery`, `--native`; the runtime and the metrics lines; the last block at the stop.
 
 ## The SDK tools {#wrapper_nettest_sdk_tools}
 
@@ -633,4 +642,4 @@ README of each tool lists how it differs from this page until then.
 | @ref wrapper_nettest_summary | 3.18.0; `qd_version` and the values of `build` since 3.19.0; `runtime.cpu_ns` since 3.19.1 | 3.18.0; `runtime.cpu_ns` since 3.19.1 |
 | @ref wrapper_nettest_metrics | 3.18.0 | 3.18.0 |
 | @ref wrapper_nettest_exit | 3.18.0 | 3.18.0 |
-| optional features | `isolate`, `legacy`; `quote` and `delivery` since 3.19.1 | `quote` since 3.19.1 |
+| optional features | `isolate`, `legacy`; `quote` and `delivery` since 3.19.1; `native` since 3.21.0 | `quote` since 3.19.1 |

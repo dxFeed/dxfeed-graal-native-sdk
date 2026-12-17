@@ -132,9 +132,10 @@ target_link_options(${target}
 # The cases of one process: the unit cases, the end to end cases ("E2E: ...") in a process of their own, because the
 # system property dxscheme.nanoTime must be set before the first endpoint of the process, and the cases of the builder
 # property ("StreamFeed: ...") in a process that never sets the system property, and the consumer cases ("Consumer: ...")
-# in a process of their own for their length. Each entry has its own timeout.
+# and those of the native publisher ("Native: ...") in processes of their own for their length. Each entry has its own
+# timeout.
 add_test(NAME ${target} COMMAND $<TARGET_FILE:${target}>
-        "--test-case-exclude=E2E*,StreamFeed*,Consumer*,*isolate takes*")
+        "--test-case-exclude=E2E*,StreamFeed*,Consumer*,Native*,*isolate takes*")
 set_tests_properties(${target} PROPERTIES TIMEOUT 60)
 
 # The case that creates and tears down an isolate of its own: not run with the G1 GC (one isolate per process).
@@ -148,7 +149,9 @@ add_test(NAME ${target}.StreamFeed COMMAND $<TARGET_FILE:${target}> "--test-case
 set_tests_properties(${target}.StreamFeed PROPERTIES TIMEOUT 60)
 
 add_test(NAME ${target}.Consumer COMMAND $<TARGET_FILE:${target}> "--test-case=Consumer*")
+add_test(NAME ${target}.Native COMMAND $<TARGET_FILE:${target}> "--test-case=Native*")
 set_tests_properties(${target}.Consumer PROPERTIES TIMEOUT 120)
+set_tests_properties(${target}.Native PROPERTIES TIMEOUT 120)
 
 # GraalVM CE 25.0.1, which builds the macOS x64 library (the svm-core profile of pom.xml), prints the summary of
 # -XX:+PrintGCSummary in a shutdown hook that only the end of the main of an executable runs: the tear-down of the

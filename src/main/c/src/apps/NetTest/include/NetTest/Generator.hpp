@@ -66,13 +66,16 @@ struct GeneratorResult {
     std::string error{};
 };
 
+class NativePublisher;
+
 // Runs the loop on the calling thread, which must be attached to the isolate, until the stop is requested or a
 // publishing call fails. Each batch: (1) the wait for its time of the schedule, (2) one read of the clock, whose time
 // stamps the events of the batch and gives the slip, (3) the fill, (4) the publishing call, (5) the elapsed time of (3)
-// and (4). The limiter is shared by all generators; null means flat out, without a schedule.
-GeneratorResult runGenerator(graal_isolatethread_t *thread, dxfg_v4_publisher_t *publisher, EventPool &pool,
-                             const GeneratorSettings &settings, RateLimiter *limiter, const StopControl &stop,
-                             InstanceCounters &counters, PublishCounters &publish);
+// and (4). The publishing call goes to the native writer when it is not null (--native), else to the publisher. The
+// limiter is shared by all generators; null means flat out, without a schedule.
+GeneratorResult runGenerator(graal_isolatethread_t *thread, dxfg_v4_publisher_t *publisher, NativePublisher *native,
+                             EventPool &pool, const GeneratorSettings &settings, RateLimiter *limiter,
+                             const StopControl &stop, InstanceCounters &counters, PublishCounters &publish);
 
 } // namespace nettest
 } // namespace dxfg

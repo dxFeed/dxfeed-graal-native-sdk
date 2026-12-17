@@ -47,8 +47,8 @@ when `target/` has no archive of the platform, so run `mvn package` before the C
 
 ```text
 NetTest p <address> -S <symbols> [-C <n>] [-r */<rate>] [-s <period>] [-n <name>] [-c stream|ticker]
-        [--event Trade|TimeAndSale|Quote] [--role <role>] [--batch <n>] [--reuse] [--legacy] [--duration <time>]
-        [--warmup <time>] [--summary <file>] [--metrics-port [<host>:]<port>]
+        [--event Trade|TimeAndSale|Quote] [--role <role>] [--batch <n>] [--reuse] [--legacy] [--native]
+        [--duration <time>] [--warmup <time>] [--summary <file>] [--metrics-port [<host>:]<port>]
         [-D<key>=<value>...] [-Xmx<size>] [-Xms<size>] [-Xmn<size>] [-Xss<size>] [-XX:<option>...]
 NetTest c <address> -S <symbols> [-C <n>] [-s <period>] [-n <name>] [-c stream|ticker]
         [--event Trade|TimeAndSale|Quote] [--role <role>] [--delivery listener|poll] [--duration <time>]
@@ -73,6 +73,7 @@ NetTest --help
 | `--batch <n>`            | `p`: events per publishing call, default 100                                                  |
 | `--reuse`                | `p`: republish the pre-built events in place; without it every batch is copied into new events, as an application that creates its events would do |
 | `--legacy`               | `p`: publish through the deprecated `dxfg_DXPublisher_publishEvents()`                        |
+| `--native`               | `p`: publish through the native QTP writer of the SDK instead of an endpoint (see [The native publisher](#the-native-publisher)) |
 | `--delivery <how>`       | `c`: `listener` (default) takes the events in a listener, `poll` polls an event queue of the subscription (see [The consumer](#the-consumer)) |
 | `--duration <time>`      | end the run after this time; Ctrl+C (SIGINT, SIGTERM) ends it at once                         |
 | `--warmup <time>`        | the statistics intervals that start within this time are `warmup` in the summary and stay out of its e2e lag totals; the time counts from the first record on `c` and from the first batch on `p` |
@@ -83,7 +84,7 @@ NetTest --help
 | `--help`, `-h`, `-help`  | print the usage text with the line `spec_version nettest/1` and exit with 0                   |
 
 A long option also takes its value after `=`: `--stat=1s`. The options of `p` (`-r`, `--batch`, `--reuse`,
-`--legacy`) are an error on `c`, and `--delivery` is an error on `p`.
+`--legacy`, `--native`) are an error on `c`, and `--delivery` is an error on `p`.
 
 Every event of `p` carries the current time: Trade in `time_sequence`, TimeAndSale in `index` (seconds, milliseconds
 and a 22-bit sequence per instance), the rest of the nanoseconds in `time_nano_part`. The consumer computes the e2e lag
@@ -126,6 +127,29 @@ records: its buffer drops the oldest ones when the tape falls behind the publish
 start. With `--role STREAM_PUBLISHER` (or `-c stream`) the publisher waits for the tape instead, and the tape has every
 published record. The buffer holds up to 1,000,000 records (`-Dcom.devexperts.qd.impl.matrix.Agent.MaxBufferSize`),
 which the tape writes before the endpoint closes.
+
+### The native publisher
+
+`--native` on `p` publishes through the QTP writer of the SDK (`dxfg_v4_qtp_writer.h`) instead of an endpoint: each
+instance opens a writer on the address and writes each event of a batch as a QD record, one batch per publishing call.
+The address goes to the writer as it is, so it may have several parts, for example two consumers and a tape:
+
+```
+NetTest p "(127.0.0.1:7001)(127.0.0.1:7002)(tape:out.qds)" -S 1000 -r */100k --native --duration 60s
+NetTest c :7001 -S 1000 --duration 60s
+```
+
+- The records carry the same time fields as those of an endpoint. With `dxscheme.nanoTime=true` (the default) the
+  writer gets a scheme built at run time with `Sequence` and `TimeNanoPart`, as QD builds it with that property; with
+  `-Ddxscheme.nanoTime=false` it uses the scheme of the SDK, without the nanosecond part.
+- A listening part (`:port`) serves one peer at a time, so a consumer of it runs with `-C 1`, and `p` rejects `-C`
+  above 1 when a part listens. `--role` and `--legacy` are endpoint options and an error with `--native`.
+- `-r`, `--batch`, `-S`, `--event`, `--duration` and the statistics work as without `--native`; the `lag` of `p` is the
+  fill and the writing of the batch.
+- A network part conflates or drops records when its peer falls behind (see the
+  [tape writer guide](../../../../../../docs/wrapper-guide/tape.md)); the records of a scheme built at run time are
+  never conflated, so with the nanosecond part a slow peer loses records instead. `parts` of the summary counts them.
+- At the end `p` closes the writers, which gives the network parts at most a second to send what they hold.
 
 ### The schedule
 
@@ -225,6 +249,10 @@ records and e2e lag percentiles, and the totals of the run:
 - `p`: `publish_call` (the calls, the events and the time of the fill and the publishing call) and, with `-r`,
   `schedule_slip` (the maximum, the slip at the end and its growth per second).
 - Both: the runtime of the isolate and the statistics of every connector.
+- `config.publisher` is `endpoint` or `native` on `p` and `null` on `c`; `parts` lists, with `--native`, the state
+  and the counters of every part of the writers at the end (`kind`, `state`, `port`, `sent`, `conflated`,
+  `dropped_no_connection`, `dropped_pressure`, `filtered`, `reconnects`, `conflation_table_size`, `error`), and is
+  `null` without it.
 
 A failure before the run (an endpoint, an IPF file) still writes a summary with the status `error`.
 
@@ -349,7 +377,8 @@ missing (see [Build variants](../../../../../../README.md#build-variants)).
 ## Differences from the specification
 
 None: since 3.19.0 the tool follows the whole [NetTest specification](../../../../../../docs/wrapper-guide/nettest.md).
-The summary takes `qd_version` and `build` from `dxfg_v4_system_get_build_info()`.
+The summary takes `qd_version` and `build` from `dxfg_v4_system_get_build_info()`. Since 3.21.0 it has the optional
+feature `native` (`--native`, `config.publisher` and `parts`).
 
 ## Differences from QD NetTest
 

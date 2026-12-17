@@ -674,6 +674,54 @@ TEST_CASE("Kit: the summary of a producer has every key that nettest-summary.sch
     CHECK(joined(unnamedErrors).find(".name: shorter than the minLength") != std::string::npos);
 }
 
+TEST_CASE("Kit: the summary of p --native names the publisher and has the parts of the writer") {
+    const auto native = parsedOptions({"p", "(127.0.0.1:7001)(tape:out.qds)", "-S", "100", "--native"});
+    auto report = producerReport();
+    SummaryStatus status;
+
+    report.connectors.clear();
+    report.parts = std::vector<PartSummary>{
+        {"connect", "streaming", 7001, 1000, 2, 3, 4, 5, 6, 7, "a network error"},
+        {"tape", "open", 0, 1000, 0, 0, 0, 0, 0, 0, ""},
+    };
+
+    const auto text = formatSummary(native, report, status);
+    const auto errors = schemaErrors(text);
+
+    INFO(text);
+    INFO(joined(errors));
+    CHECK(errors.empty());
+
+    const auto value = kit::JsonReader(text).read();
+    const auto &parts = value["parts"].array;
+
+    CHECK(value["config"]["publisher"].asString() == "native");
+    REQUIRE(parts.size() == 2);
+    CHECK(parts.at(0)["kind"].asString() == "connect");
+    CHECK(parts.at(0)["state"].asString() == "streaming");
+    CHECK(parts.at(0)["port"].asInteger() == 7001);
+    CHECK(parts.at(0)["sent"].asInteger() == 1000);
+    CHECK(parts.at(0)["conflated"].asInteger() == 2);
+    CHECK(parts.at(0)["dropped_no_connection"].asInteger() == 3);
+    CHECK(parts.at(0)["dropped_pressure"].asInteger() == 4);
+    CHECK(parts.at(0)["filtered"].asInteger() == 5);
+    CHECK(parts.at(0)["reconnects"].asInteger() == 6);
+    CHECK(parts.at(0)["conflation_table_size"].asInteger() == 7);
+    CHECK(parts.at(0)["error"].asString() == "a network error");
+    CHECK(parts.at(1)["error"].isNull());
+
+    // Without --native: the publisher of an endpoint and no parts; a consumer has no publisher.
+    const auto endpoint = kit::JsonReader(formatSummary(parsedOptions({"p", ":7001", "-S", "100"}), producerReport(),
+                                                        status))
+                              .read();
+
+    CHECK(endpoint["config"]["publisher"].asString() == "endpoint");
+    CHECK(endpoint["parts"].isNull());
+    CHECK(kit::JsonReader(formatSummary(parsedOptions({"c", "127.0.0.1:7001", "-S", "100"}), RunReport{}, status))
+              .read()["config"]["publisher"]
+              .isNull());
+}
+
 TEST_CASE("Kit: the summary of a consumer stopped by a signal is valid against nettest-summary.schema.json") {
     const auto options = parsedOptions({"c", "127.0.0.1:7001", "-S", "100", "-c", "stream"});
     SummaryStatus status;
