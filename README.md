@@ -976,10 +976,13 @@ What `dxfg_v4_system_shutdown` guarantees and what it does not (`dxfg_v4_system.
 
 - A second call is allowed. The listeners stay deactivated; the call closes what was created since the previous one
   (event queues, endpoints, instrument profile connections) and returns at once when nothing is left.
-- Only the listeners of the `dxfg_*Listener_new` functions stop. The handlers of `dxfg_v4_Promise_whenDone` and
-  `dxfg_v4_Promise_whenDoneAsync`, the functions of `dxfg_v4_Object_finalize` and the schedule filters of
-  `dxfg_v4_DayFilter_new`/`dxfg_v4_SessionFilter_new` (and their `WithUserData` variants) are still called afterwards,
-  so their user data lives until they have run or the isolate is torn down (a filter: until it is released).
+- Only the listeners of the `dxfg_*Listener_new` functions and `dxfg_v4_PromiseHandler_new` stop. The handlers of
+  `dxfg_v4_Promise_whenDone` and `dxfg_v4_Promise_whenDoneAsync`, the functions of `dxfg_v4_Object_finalize` and the
+  schedule filters of `dxfg_v4_DayFilter_new`/`dxfg_v4_SessionFilter_new` (and their `WithUserData` variants) are
+  still called afterwards, so their user data lives until they have run or the isolate is torn down (a filter: until
+  it is released). Their stoppable twins take a listener handle and stop with the other listeners:
+  `dxfg_v4_Promise_whenDoneWithHandler`/`dxfg_v4_Promise_whenDoneAsyncWithHandler`,
+  `dxfg_v4_Object_finalizeWithListener` and `dxfg_v4_DayFilter_newWithListener`/`dxfg_v4_SessionFilter_newWithListener`.
 - It acts on its own isolate. A new isolate created after it works, also after `graal_tear_down_isolate` of the old
   one, except in `oracle-g1`, which allows one isolate per process: there a process does not get a new isolate after
   the shutdown.

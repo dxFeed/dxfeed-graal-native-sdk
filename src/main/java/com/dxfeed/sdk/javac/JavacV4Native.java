@@ -3,11 +3,13 @@
 
 package com.dxfeed.sdk.javac;
 
+import com.dxfeed.sdk.NativeUtils;
 import com.dxfeed.sdk.common.CInt32Pointer;
 import com.dxfeed.sdk.common.DxfgOut;
 import com.dxfeed.sdk.exception.ExceptionHandlerReturnMinusOne;
 import com.dxfeed.sdk.exception.OlderEntryPoint;
 import com.dxfeed.sdk.subscription.EventQueue;
+import org.graalvm.nativeimage.CurrentIsolate;
 import org.graalvm.nativeimage.IsolateThread;
 import org.graalvm.nativeimage.UnmanagedMemory;
 import org.graalvm.nativeimage.c.CContext;
@@ -48,6 +50,106 @@ public final class JavacV4Native {
         return OlderEntryPoint.failed(stored, result == ExceptionHandlerReturnMinusOne.EXECUTE_FAIL)
                 ? ExceptionHandlerReturnMinusOne.EXECUTE_FAIL
                 : result;
+    }
+
+    @CEntryPoint(
+            name = "dxfg_v4_FinalizeListener_new",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_FinalizeListener_new(
+            final IsolateThread ignoredThread,
+            final DxfgFinalizeFunction userFunc,
+            final VoidPointer userData,
+            @DxfgOut final WordPointer listener
+    ) {
+        if (listener.isNull()) {
+            throw new IllegalArgumentException("The `listener` pointer is null");
+        }
+
+        if (userFunc.isNull()) {
+            throw new IllegalArgumentException("The `user_func` function is null");
+        }
+
+        final FinalizeListener finalizeListener = new FinalizeListener(NativeUtils.FINALIZER) {
+            @Override
+            protected void call() {
+                userFunc.invoke(CurrentIsolate.getCurrentThread(), userData);
+            }
+        };
+
+        listener.write(newListenerHandle(finalizeListener));
+
+        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
+    }
+
+    /**
+     * The handle of a new listener, for the {@code *_new} functions of the listeners.
+     *
+     * @param listener The new listener; it is deactivated if no handle is made, since no release would do it.
+     * @return The handle.
+     */
+    public static JavaObjectHandler<Object> newListenerHandle(final NativeListener listener) {
+        try {
+            return NativeUtils.MAPPER_JAVA_OBJECT_HANDLER.toNative(listener);
+        } catch (final RuntimeException | Error e) {
+            listener.deactivate();
+            throw e;
+        }
+    }
+
+    @CEntryPoint(
+            name = "dxfg_v4_Object_finalizeWithListener",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_Object_finalizeWithListener(
+            final IsolateThread ignoredThread,
+            final JavaObjectHandler<Object> object,
+            final JavaObjectHandler<Object> listener
+    ) {
+        if (object.isNull()) {
+            throw new IllegalArgumentException("The `handler` handle is null");
+        }
+
+        final Object javaObject = NativeUtils.MAPPER_JAVA_OBJECT_HANDLER.toJava(object);
+
+        if (javaObject == null) {
+            throw new IllegalArgumentException("The `handler` handle refers to no object");
+        }
+
+        listenerOf(listener, "listener", FinalizeListener.class, "dxfg_v4_FinalizeListener_new").add(javaObject);
+
+        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
+    }
+
+    /**
+     * The listener that a handle refers to, for the functions that attach a listener made by a {@code *_new}
+     * function.
+     *
+     * @param listener The handle; NULL is an error.
+     * @param parameter The name of the parameter, for the message of the error.
+     * @param type The class of the listener.
+     * @param function The name of the function that creates such listeners, for the message of the error.
+     * @return The listener.
+     * @throws IllegalArgumentException If the handle is NULL or refers to another object.
+     */
+    public static <T extends NativeListener> T listenerOf(
+            final JavaObjectHandler<Object> listener,
+            final String parameter,
+            final Class<T> type,
+            final String function
+    ) {
+        if (listener.isNull()) {
+            throw new IllegalArgumentException("The `" + parameter + "` handle is null");
+        }
+
+        final Object object = NativeUtils.MAPPER_JAVA_OBJECT_HANDLER.toJava(listener);
+
+        if (!type.isInstance(object)) {
+            throw new IllegalArgumentException("The `" + parameter + "` handle is not a listener created by " + function
+                    + ": " + (object == null ? null : object.getClass().getName()));
+        }
+
+        return type.cast(object);
     }
 
     @CEntryPoint(

@@ -5,6 +5,7 @@
 // dxfg_v4_SessionFilter_newWithUserData()): the function gets the user data, the conditions of the Java constructor
 // gate the result before the function is called, -1 means "any", the other invalid values fail the call, the filters
 // work in the search functions of a day and a schedule, and dxfg_v4_NativeListener_deactivateAll() does not stop them.
+// The filters made with a listener, which can be stopped, are tested in CallbackHandleTest.
 
 #include <doctest.h>
 #include <dxfg_api.h>

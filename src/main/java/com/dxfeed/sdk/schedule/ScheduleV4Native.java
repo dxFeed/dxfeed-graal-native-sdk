@@ -17,6 +17,8 @@ import com.dxfeed.sdk.ipf.DxfgInstrumentProfile2Pointer;
 import com.dxfeed.sdk.ipf.DxfgInstrumentProfile;
 import com.dxfeed.sdk.javac.DxfgCStringListPointer;
 import com.dxfeed.sdk.javac.DxfgCStringListPointerPointer;
+import com.dxfeed.sdk.javac.JavaObjectHandler;
+import com.dxfeed.sdk.javac.JavacV4Native;
 import java.io.IOException;
 import org.graalvm.nativeimage.CurrentIsolate;
 import org.graalvm.nativeimage.IsolateThread;
@@ -230,6 +232,154 @@ public final class ScheduleV4Native {
                 } finally {
                     NativeUtils.MAPPER_SESSION.release(nativeSession);
                 }
+            }
+        };
+
+        sessionFilter.write(NativeUtils.MAPPER_SESSION_FILTER.toNative(javaFilter));
+
+        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
+    }
+
+    @CEntryPoint(
+            name = "dxfg_v4_DayFilterListener_new",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_DayFilterListener_new(
+            final IsolateThread ignoredThread,
+            final DxfgDayFilterUserDataFunction filter,
+            final VoidPointer userData,
+            @DxfgOut final WordPointer listener
+    ) {
+        if (listener.isNull()) {
+            throw new IllegalArgumentException("The `listener` pointer is null");
+        }
+
+        if (filter.isNull()) {
+            throw new IllegalArgumentException("The `filter` function is null");
+        }
+
+        final DayFilterListener dayFilterListener = new DayFilterListener() {
+            @Override
+            protected boolean call(final Day day) {
+                final DxfgDay nativeDay = NativeUtils.MAPPER_DAY.toNative(day);
+
+                try {
+                    return filter.invoke(CurrentIsolate.getCurrentThread(), nativeDay, userData) == 1;
+                } finally {
+                    NativeUtils.MAPPER_DAY.release(nativeDay);
+                }
+            }
+        };
+
+        listener.write(JavacV4Native.newListenerHandle(dayFilterListener));
+
+        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
+    }
+
+    @CEntryPoint(
+            name = "dxfg_v4_SessionFilterListener_new",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_SessionFilterListener_new(
+            final IsolateThread ignoredThread,
+            final DxfgSessionFilterUserDataFunction filter,
+            final VoidPointer userData,
+            @DxfgOut final WordPointer listener
+    ) {
+        if (listener.isNull()) {
+            throw new IllegalArgumentException("The `listener` pointer is null");
+        }
+
+        if (filter.isNull()) {
+            throw new IllegalArgumentException("The `filter` function is null");
+        }
+
+        final SessionFilterListener sessionFilterListener = new SessionFilterListener() {
+            @Override
+            protected boolean call(final Session session) {
+                final DxfgSession nativeSession = NativeUtils.MAPPER_SESSION.toNative(session);
+
+                try {
+                    return filter.invoke(CurrentIsolate.getCurrentThread(), nativeSession, userData) == 1;
+                } finally {
+                    NativeUtils.MAPPER_SESSION.release(nativeSession);
+                }
+            }
+        };
+
+        listener.write(JavacV4Native.newListenerHandle(sessionFilterListener));
+
+        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
+    }
+
+    @CEntryPoint(
+            name = "dxfg_v4_DayFilter_newWithListener",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_DayFilter_newWithListener(
+            final IsolateThread ignoredThread,
+            final int dayOfWeekMask,
+            final int holiday,
+            final int shortDay,
+            final int trading,
+            final JavaObjectHandler<Object> listener,
+            @DxfgOut final WordPointer dayFilter
+    ) {
+        if (dayFilter.isNull()) {
+            throw new IllegalArgumentException("The `dayFilter` pointer is null");
+        }
+
+        final DayFilterListener filterListener = JavacV4Native.listenerOf(listener, "listener",
+                DayFilterListener.class, "dxfg_v4_DayFilterListener_new");
+
+        // The filter holds the listener: deactivating the listener stops the filter, the release of the filter does
+        // not deactivate the listener.
+        final DayFilter javaFilter = new DayFilter(
+                dayOfWeekMask,
+                NullableBoolean.fromC(holiday, "holiday"),
+                NullableBoolean.fromC(shortDay, "shortDay"),
+                NullableBoolean.fromC(trading, "trading")
+        ) {
+            @Override
+            public boolean accept(final Day day) {
+                // The conditions of the constructor first: the function is not called for a day they reject.
+                return super.accept(day) && filterListener.test(day);
+            }
+        };
+
+        dayFilter.write(NativeUtils.MAPPER_DAY_FILTER.toNative(javaFilter));
+
+        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
+    }
+
+    @CEntryPoint(
+            name = "dxfg_v4_SessionFilter_newWithListener",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_SessionFilter_newWithListener(
+            final IsolateThread ignoredThread,
+            final int type,
+            final int trading,
+            final JavaObjectHandler<Object> listener,
+            @DxfgOut final WordPointer sessionFilter
+    ) {
+        if (sessionFilter.isNull()) {
+            throw new IllegalArgumentException("The `sessionFilter` pointer is null");
+        }
+
+        final SessionFilterListener filterListener = JavacV4Native.listenerOf(listener, "listener",
+                SessionFilterListener.class, "dxfg_v4_SessionFilterListener_new");
+
+        // The filter holds the listener: deactivating the listener stops the filter, the release of the filter does
+        // not deactivate the listener.
+        final SessionFilter javaFilter = new SessionFilter(
+                sessionTypeFromC(type),
+                NullableBoolean.fromC(trading, "trading")
+        ) {
+            @Override
+            public boolean accept(final Session session) {
+                // The conditions of the constructor first: the function is not called for a session they reject.
+                return super.accept(session) && filterListener.test(session);
             }
         };
 

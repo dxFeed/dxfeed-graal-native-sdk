@@ -1,3 +1,14 @@
+* **\[MDAPI-811]\[GRAAL]** Promise handlers, finalizers and schedule filters can be stopped: each gets a listener
+  handle, and `dxfg_v4_NativeListener_deactivate()`, the release of its last handle,
+  `dxfg_v4_NativeListener_deactivateAll()` and `dxfg_v4_system_shutdown()` stop it as any other listener. The call waits
+  for the function running on other threads, and after it returns the function is never called again, also for a promise
+  completed later, a call already queued on an executor or an object collected later, so the user data can be freed
+  (e.g. before an application domain is unloaded). The new functions: `dxfg_v4_PromiseHandler_new()` with
+  `dxfg_v4_Promise_whenDoneWithHandler()` and `dxfg_v4_Promise_whenDoneAsyncWithHandler()`,
+  `dxfg_v4_FinalizeListener_new()` with `dxfg_v4_Object_finalizeWithListener()`, `dxfg_v4_DayFilterListener_new()` and
+  `dxfg_v4_SessionFilterListener_new()` with `dxfg_v4_DayFilter_newWithListener()` and
+  `dxfg_v4_SessionFilter_newWithListener()`. A search with a filter whose listener is deactivated fails with an
+  `IllegalStateException` instead of skipping days. The older functions work as before and cannot be stopped.
 * **\[MDAPI-803]\[GRAAL]** The QTP writer (`dxfg_v4_qtp_writer.h`, experimental) replaces the tape writer: it writes
   QD records into tapes, as before, and publishes them to QD peers over the network, without an isolate. An address of
   several parts, each in parentheses, encodes each record once and writes it to every part:

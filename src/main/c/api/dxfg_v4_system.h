@@ -115,13 +115,15 @@ int32_t dxfg_v4_system_close_all_and_await_termination(graal_isolatethread_t *th
  * the instrument profile connections created since the previous one and waits for those endpoints; with nothing to
  * close, it returns #DXFG_EXECUTE_SUCCESSFULLY at once.
  *
- * Only the listeners of the `dxfg_*Listener_new` functions are stopped. These callbacks are not listeners and are still
- * called after the function returns: the handlers of dxfg_v4_Promise_whenDone() and dxfg_v4_Promise_whenDoneAsync()
- * when a promise completes, the functions of dxfg_v4_Object_finalize() when an object is collected, and the filters of
- * dxfg_v4_DayFilter_new(), dxfg_v4_DayFilter_newWithUserData(), dxfg_v4_SessionFilter_new() and
- * dxfg_v4_SessionFilter_newWithUserData() when a search uses them. Keep their user data until they cannot be called
- * anymore: a promise handler or a finalizer until it has run (it runs once) or the isolate is torn down, a filter until
- * its last handle is released.
+ * Only the listeners of the `dxfg_*Listener_new` functions and dxfg_v4_PromiseHandler_new() are stopped, including the
+ * stoppable promise handlers, finalizers and filters of dxfg_v4_PromiseHandler_new(), dxfg_v4_FinalizeListener_new(),
+ * dxfg_v4_DayFilterListener_new() and dxfg_v4_SessionFilterListener_new(). These callbacks are not listeners and are
+ * still called after the function returns: the handlers of dxfg_v4_Promise_whenDone() and
+ * dxfg_v4_Promise_whenDoneAsync() when a promise completes, the functions of dxfg_v4_Object_finalize() when an object
+ * is collected, and the filters of dxfg_v4_DayFilter_new(), dxfg_v4_DayFilter_newWithUserData(),
+ * dxfg_v4_SessionFilter_new() and dxfg_v4_SessionFilter_newWithUserData() when a search uses them. Keep their user
+ * data until they cannot be called anymore: a promise handler or a finalizer until it has run (it runs once) or the
+ * isolate is torn down, a filter until its last handle is released.
  *
  * The function acts on the isolate of `thread` only. Another isolate of the process keeps its listeners and endpoints,
  * and a new isolate created afterwards works from the start, also after graal_tear_down_isolate() of this one. The

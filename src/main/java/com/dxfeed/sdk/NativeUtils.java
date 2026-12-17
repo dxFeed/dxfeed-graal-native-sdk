@@ -436,20 +436,48 @@ public final class NativeUtils {
         MAPPER_TX_MODEL_LISTENER = new TxModelListenerMapper();
     }
 
+    /**
+     * Runs a task after an object is garbage collected: the collected objects are checked by
+     * {@link #finalizeResources()}, which the SDK calls about once a second on a daemon thread.
+     */
     public static class Finalizer {
 
         private final Set<Reference<Object>> holder = ConcurrentHashMap.newKeySet();
         private final ReferenceQueue<Object> queue = new ReferenceQueue<>();
 
         public void createFinalizer(final Object object, final Runnable finalizer) {
-            holder.add(new FinalizerReference(object, queue, finalizer));
+            register(object, finalizer);
         }
 
-        private void finalizeResources() {
+        /**
+         * Registers a task that runs once after the object is garbage collected. The task must not refer to the object.
+         *
+         * @return The registration, which {@link #remove(Reference)} cancels.
+         */
+        public Reference<Object> register(final Object object, final Runnable finalizer) {
+            final FinalizerReference reference = new FinalizerReference(object, queue, finalizer);
+            holder.add(reference);
+            return reference;
+        }
+
+        /**
+         * Cancels a registration: its task does not start afterwards (a task that has already started keeps running).
+         * Removing a registration that is already removed or done does nothing.
+         */
+        public void remove(final Reference<Object> registration) {
+            holder.remove(registration);
+        }
+
+        /**
+         * Runs the tasks of the registrations whose objects have been collected and that are not removed.
+         */
+        public void finalizeResources() {
             Reference<?> reference;
             while ((reference = queue.poll()) != null) {
-                ((FinalizerReference) reference).finalizeResources();
-                holder.remove(reference);
+                // A removed registration may already be in the queue: it was collected before the removal.
+                if (holder.remove(reference)) {
+                    ((FinalizerReference) reference).finalizeResources();
+                }
             }
         }
 

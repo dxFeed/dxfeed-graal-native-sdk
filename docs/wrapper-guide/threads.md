@@ -56,7 +56,40 @@ Python `__del__`, a Go finalizer) releases them on a thread it does not choose:
 - Releasing a listener waits for its calls that are in progress (see dxfg_v4_NativeListener_deactivate()): do not
   release a listener in a finalizer that holds a lock the listener's function takes.
 - dxfg_v4_Object_finalize() is the other direction: the SDK calls a function after a Java object is collected, on a
-  thread of the SDK (@ref V4_Javac).
+  thread of the SDK (@ref V4_Javac). Its registration cannot be cancelled; the registrations of
+  dxfg_v4_Object_finalizeWithListener() belong to a listener of dxfg_v4_FinalizeListener_new() and stop with it
+  (@ref wrapper_threads_stoppable).
+
+## Stoppable callbacks {#wrapper_threads_stoppable}
+
+A wrapper that must know when the SDK can no longer call into it (an unloading plugin or application domain, a test
+that frees its user data) registers each callback through a listener handle and deactivates the listener at the end:
+
+| Callback | Create the listener | Register with it |
+|----------|---------------------|------------------|
+| A promise handler | dxfg_v4_PromiseHandler_new() | dxfg_v4_Promise_whenDoneWithHandler(), dxfg_v4_Promise_whenDoneAsyncWithHandler() |
+| A function after a collection | dxfg_v4_FinalizeListener_new() | dxfg_v4_Object_finalizeWithListener() |
+| A day or a session filter | dxfg_v4_DayFilterListener_new(), dxfg_v4_SessionFilterListener_new() | dxfg_v4_DayFilter_newWithListener(), dxfg_v4_SessionFilter_newWithListener() |
+
+dxfg_v4_NativeListener_deactivate(), the release of the listener's last handle, dxfg_v4_NativeListener_deactivateAll()
+and dxfg_v4_system_shutdown() stop such a listener as any other: the call waits for the listener's function on the
+other threads, and after it returns the function is never called again, also for a promise completed later, a call
+already queued on an executor or an object collected later, so the user data can be freed. The rules:
+
+- The deactivation does not wait for a call on its own thread: deactivating a listener from its own function is
+  allowed. It must not hold a lock that the function takes, or it may deadlock.
+- The registrations live while the listener is active: keep its handle as long as the calls are wanted.
+- Registering with a listener that is already deactivated succeeds, and the function is never called.
+- The pointer to a promise given to dxfg_v4_Promise_whenDoneWithHandler() must stay valid until the function has run
+  or the listener is deactivated.
+- A filter whose listener is deactivated does not answer "no": a search that uses it fails with an
+  `IllegalStateException`. The release of the filter does not deactivate its listener.
+- The finalizer thread is one for the isolate: a function of a finalize listener that blocks delays the others, and a
+  deactivation that waits for it.
+
+The older functions (dxfg_v4_Promise_whenDone(), dxfg_v4_Promise_whenDoneAsync(), dxfg_v4_Object_finalize(),
+dxfg_v4_DayFilter_newWithUserData(), dxfg_v4_SessionFilter_newWithUserData() and their siblings) keep working as
+before and cannot be stopped.
 
 ## Shutdown {#wrapper_threads_shutdown}
 
@@ -76,7 +109,8 @@ What a wrapper may rely on after the call, and what it may not:
   is collected (@ref wrapper_threads_finalizers), and the filters of dxfg_v4_DayFilter_new(),
   dxfg_v4_DayFilter_newWithUserData(), dxfg_v4_SessionFilter_new() and dxfg_v4_SessionFilter_newWithUserData() when a
   search uses them. Their user data lives until they have run or the isolate is torn down; a filter's until it is
-  released. A wrapper that promises "no callback after shutdown" has to gate these itself.
+  released. A wrapper that promises "no callback after shutdown" registers them through listeners
+  (@ref wrapper_threads_stoppable), which stop with the others, or gates them itself.
 - A second call is allowed: it closes what was created since the previous one and returns at once when nothing is
   left, so a wrapper need not track whether it has shut down already.
 - The call acts on its own isolate. A new isolate created afterwards works, also after graal_tear_down_isolate() of the

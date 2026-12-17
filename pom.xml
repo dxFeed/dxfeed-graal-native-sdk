@@ -1570,10 +1570,12 @@
           <!-- Only the tests: the other classes in src/test are programs with main(), not tests. -->
           <includes>
             <include>com/devexperts/logging/**/*Test.java</include>
+            <include>com/dxfeed/sdk/*Test.java</include>
             <include>com/dxfeed/sdk/build/**/*Test.java</include>
             <include>com/dxfeed/sdk/candlewebservice/**/*Test.java</include>
             <include>com/dxfeed/sdk/model/**/*Test.java</include>
             <include>com/dxfeed/sdk/connector/**/*Test.java</include>
+            <include>com/dxfeed/sdk/feed/**/*Test.java</include>
             <include>com/dxfeed/sdk/feedfilter/**/*Test.java</include>
             <include>com/dxfeed/sdk/ipf/**/*Test.java</include>
             <include>com/dxfeed/sdk/javac/**/*Test.java</include>

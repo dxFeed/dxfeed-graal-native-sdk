@@ -4,10 +4,12 @@
 // dxfg_v4_NativeListener_deactivateAll() and dxfg_v4_system_shutdown(): they wait for a callback in progress on another
 // thread, no listener is called after they return, a listener created afterwards is never called. A second
 // dxfg_v4_system_shutdown() succeeds and closes what was created after the first; a new isolate created after the
-// shutdown of another delivers events, also after graal_tear_down_isolate() of the other one; the promise handlers,
-// the finalizers and the schedule filters are still called after the shutdown. The deactivation cannot be undone for
-// an isolate, so every test case creates its own isolate. The case that tears an isolate down runs in a process of its
-// own (the test suite "TearDown", see CMakeLists.txt).
+// shutdown of another delivers events, also after graal_tear_down_isolate() of the other one; the promise handlers, the
+// finalizers and the schedule filters are still called after the shutdown, but not the stoppable ones
+// (dxfg_v4_PromiseHandler_new(), dxfg_v4_FinalizeListener_new(), dxfg_v4_DayFilterListener_new(),
+// dxfg_v4_SessionFilterListener_new()): they are listeners. The deactivation cannot be undone for an isolate, so every
+// test case creates its own isolate. The case that tears an isolate down runs in a process of its own (the test suite
+// "TearDown", see CMakeLists.txt).
 
 #include <doctest.h>
 #include <dxfg_api.h>
@@ -507,6 +509,107 @@ TEST_CASE("After dxfg_v4_system_shutdown the promise handlers, the finalizers an
     dxfg_v4_JavaObjectHandler_release(thread, &dayFilter->handler);
     dxfg_v4_JavaObjectHandler_release(thread, &executor->handler);
     dxfg_v4_JavaObjectHandler_release(thread, &promise->handler);
+}
+
+TEST_CASE("After dxfg_v4_system_shutdown the stoppable promise handlers, finalizers and filters are not called") {
+    Isolate isolate{};
+    auto *thread = isolate.thread;
+    REQUIRE(thread != nullptr);
+
+    // Registered before the shutdown.
+    std::atomic<int> handlerCalls{0};
+    std::atomic<int> finalizeCalls{0};
+    std::atomic<int> dayCalls{0};
+    std::atomic<int> sessionCalls{0};
+    dxfg_v4_promise_handler_t *handler = nullptr;
+    dxfg_v4_promise_t *promise = nullptr;
+    dxfg_v4_executor_t *executor = nullptr;
+
+    REQUIRE(dxfg_v4_PromiseHandler_new(thread, &onPromiseDone, &handlerCalls, &handler) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_Promise_new(thread, &promise) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_Promise_whenDoneWithHandler(thread, promise, handler) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_ExecutorBaseOnConcurrentLinkedQueue_new(thread, &executor) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_Promise_whenDoneAsyncWithHandler(thread, promise, handler, executor) == DXFG_EXECUTE_SUCCESSFULLY);
+
+    dxfg_v4_finalize_listener_t *finalizeListener = nullptr;
+    dxfg_v4_java_object_handler *object = nullptr;
+
+    REQUIRE(dxfg_v4_FinalizeListener_new(thread, &onFinalized, &finalizeCalls, &finalizeListener) ==
+            DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_Object_new(thread, &object) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_Object_finalizeWithListener(thread, object, finalizeListener) == DXFG_EXECUTE_SUCCESSFULLY);
+
+    dxfg_v4_day_filter_listener_t *dayListener = nullptr;
+    dxfg_v4_day_filter_t *dayFilter = nullptr;
+
+    REQUIRE(dxfg_v4_DayFilterListener_new(thread, &acceptDayWithUserData, &dayCalls, &dayListener) ==
+            DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_DayFilter_newWithListener(thread, 0, DXFG_V4_FILTER_ANY, DXFG_V4_FILTER_ANY, DXFG_V4_FILTER_ANY,
+                                              dayListener, &dayFilter) == DXFG_EXECUTE_SUCCESSFULLY);
+
+    dxfg_v4_session_filter_listener_t *sessionListener = nullptr;
+    dxfg_v4_session_filter_t *sessionFilter = nullptr;
+
+    REQUIRE(dxfg_v4_SessionFilterListener_new(thread, &acceptSessionWithUserData, &sessionCalls, &sessionListener) ==
+            DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_SessionFilter_newWithListener(thread, DXFG_V4_FILTER_ANY, DXFG_V4_FILTER_ANY, sessionListener,
+                                                  &sessionFilter) == DXFG_EXECUTE_SUCCESSFULLY);
+
+    REQUIRE(dxfg_v4_system_shutdown(thread) == DXFG_EXECUTE_SUCCESSFULLY);
+
+    // A handler created after the shutdown is deactivated from the start.
+    std::atomic<int> laterHandlerCalls{0};
+    dxfg_v4_promise_handler_t *laterHandler = nullptr;
+
+    REQUIRE(dxfg_v4_PromiseHandler_new(thread, &onPromiseDone, &laterHandlerCalls, &laterHandler) ==
+            DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_Promise_whenDoneWithHandler(thread, promise, laterHandler) == DXFG_EXECUTE_SUCCESSFULLY);
+
+    REQUIRE(dxfg_v4_Promise_complete(thread, promise, nullptr) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_ExecutorBaseOnConcurrentLinkedQueue_processAllPendingTasks(thread, executor) ==
+            DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(handlerCalls == 0);
+    CHECK(laterHandlerCalls == 0);
+
+    // A search with a filter whose listener is deactivated fails.
+    dxfg_v4_schedule_t *schedule = nullptr;
+    dxfg_v4_day_t *wednesday = nullptr;
+    dxfg_v4_day_t *next = nullptr;
+    dxfg_v4_session_t *session = nullptr;
+
+    REQUIRE(dxfg_v4_Schedule_getInstanceByDefinition(thread, "(tz=America/New_York;0=p04000930r09301600a16002000)",
+                                                     &schedule) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_Schedule_getDayByYearMonthDay(thread, schedule, 20240703, &wednesday) ==
+            DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_Day_findNextDay(thread, wednesday, dayFilter, &next) == DXFG_EXECUTE_FAIL);
+    CHECK(takeExceptionClassName(thread) == "java.lang.IllegalStateException");
+    CHECK(dayCalls == 0);
+    CHECK(dxfg_v4_Day_findFirstSession(thread, wednesday, sessionFilter, &session) == DXFG_EXECUTE_FAIL);
+    CHECK(takeExceptionClassName(thread) == "java.lang.IllegalStateException");
+    CHECK(sessionCalls == 0);
+
+    // An object collected after the shutdown does not call the function of its finalize listener; the finalizer
+    // thread checks the collected objects about once a second.
+    REQUIRE(dxfg_v4_JavaObjectHandler_release(thread, object) == DXFG_EXECUTE_SUCCESSFULLY);
+
+    for (int i = 0; i < 10; ++i) {
+        REQUIRE(dxfg_v4_gc(thread) == DXFG_EXECUTE_SUCCESSFULLY);
+        std::this_thread::sleep_for(std::chrono::milliseconds(250));
+    }
+
+    CHECK(finalizeCalls == 0);
+
+    dxfg_v4_Day_release(thread, wednesday);
+    dxfg_v4_JavaObjectHandler_release(thread, &schedule->handler);
+    dxfg_v4_JavaObjectHandler_release(thread, &sessionFilter->handler);
+    dxfg_v4_JavaObjectHandler_release(thread, &sessionListener->handler);
+    dxfg_v4_JavaObjectHandler_release(thread, &dayFilter->handler);
+    dxfg_v4_JavaObjectHandler_release(thread, &dayListener->handler);
+    dxfg_v4_JavaObjectHandler_release(thread, &finalizeListener->handler);
+    dxfg_v4_JavaObjectHandler_release(thread, &laterHandler->handler);
+    dxfg_v4_JavaObjectHandler_release(thread, &executor->handler);
+    dxfg_v4_JavaObjectHandler_release(thread, &promise->handler);
+    dxfg_v4_JavaObjectHandler_release(thread, &handler->handler);
 }
 
 } // namespace test

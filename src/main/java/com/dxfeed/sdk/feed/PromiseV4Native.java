@@ -15,10 +15,13 @@ import com.dxfeed.sdk.exception.ExceptionHandlerReturnMinusOne;
 import com.dxfeed.sdk.exception.OlderEntryPoint;
 import com.dxfeed.sdk.javac.DxfgExecutorHandle;
 import com.dxfeed.sdk.javac.JavaObjectHandler;
+import com.dxfeed.sdk.javac.JavacV4Native;
 import com.dxfeed.sdk.mappers.ExceptionFactory;
 import com.dxfeed.sdk.source.DxfgIndexedEventSourcePointer;
 import com.dxfeed.sdk.symbol.DxfgSymbol;
 import com.dxfeed.sdk.symbol.DxfgSymbolList;
+import java.util.concurrent.Executor;
+import org.graalvm.nativeimage.CurrentIsolate;
 import org.graalvm.nativeimage.IsolateThread;
 import org.graalvm.nativeimage.c.CContext;
 import org.graalvm.nativeimage.c.function.CEntryPoint;
@@ -498,6 +501,90 @@ public final class PromiseV4Native {
         return OlderEntryPoint.failed(stored, result == ExceptionHandlerReturnMinusOne.EXECUTE_FAIL)
                 ? ExceptionHandlerReturnMinusOne.EXECUTE_FAIL
                 : result;
+    }
+
+    @CEntryPoint(
+            name = "dxfg_v4_PromiseHandler_new",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_PromiseHandler_new(
+            final IsolateThread ignoredThread,
+            final DxfgPromiseHandlerFunction userFunc,
+            final VoidPointer userData,
+            @DxfgOut final WordPointer handler
+    ) {
+        if (handler.isNull()) {
+            throw new IllegalArgumentException("The `handler` pointer is null");
+        }
+
+        if (userFunc.isNull()) {
+            throw new IllegalArgumentException("The `user_func` function is null");
+        }
+
+        final PromiseHandlerListener listener = new PromiseHandlerListener() {
+            @Override
+            protected void call(final DxfgPromise promise) {
+                userFunc.invoke(CurrentIsolate.getCurrentThread(), promise, userData);
+            }
+        };
+
+        handler.write(JavacV4Native.newListenerHandle(listener));
+
+        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
+    }
+
+    @CEntryPoint(
+            name = "dxfg_v4_Promise_whenDoneWithHandler",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_Promise_whenDoneWithHandler(
+            final IsolateThread ignoredThread,
+            final DxfgPromise dxfgPromise,
+            final JavaObjectHandler<Object> handler
+    ) {
+        final Promise<?> promise = promiseOf(dxfgPromise);
+        final PromiseHandlerListener listener = handlerOf(handler);
+
+        promise.whenDone(listener.handlerFor(dxfgPromise));
+
+        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
+    }
+
+    @CEntryPoint(
+            name = "dxfg_v4_Promise_whenDoneAsyncWithHandler",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_Promise_whenDoneAsyncWithHandler(
+            final IsolateThread ignoredThread,
+            final DxfgPromise dxfgPromise,
+            final JavaObjectHandler<Object> handler,
+            final DxfgExecutorHandle executor
+    ) {
+        final Promise<?> promise = promiseOf(dxfgPromise);
+        final PromiseHandlerListener listener = handlerOf(handler);
+        final Executor javaExecutor = NativeUtils.MAPPER_EXECUTOR.toJava(executor);
+
+        if (javaExecutor == null) {
+            throw new IllegalArgumentException("The `executor` handle is null");
+        }
+
+        promise.whenDoneAsync(listener.handlerFor(dxfgPromise), javaExecutor);
+
+        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
+    }
+
+    private static Promise<?> promiseOf(final DxfgPromise dxfgPromise) {
+        final Promise<?> promise = NativeUtils.MAPPER_PROMISE.toJava(dxfgPromise);
+
+        if (promise == null) {
+            throw new IllegalArgumentException("The `promise` handle is null");
+        }
+
+        return promise;
+    }
+
+    private static PromiseHandlerListener handlerOf(final JavaObjectHandler<Object> handler) {
+        return JavacV4Native.listenerOf(handler, "handler", PromiseHandlerListener.class, "dxfg_v4_PromiseHandler_new");
     }
 
     @CEntryPoint(
