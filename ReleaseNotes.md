@@ -1,3 +1,6 @@
+* **\[MDAPI-815]\[GRAAL]** A network part of the QTP writer no longer misses the end of a batch now and then: the
+  records of such a batch waited for the sender's sleep to end, 1 ms by design and up to a timer tick of the system
+  (about 15 ms on Windows). A writer whose sender is busy still makes no lock and no system call at the end of a batch.
 * **\[MDAPI-811]\[GRAAL]** Promise handlers, finalizers and schedule filters can be stopped: each gets a listener
   handle, and `dxfg_v4_NativeListener_deactivate()`, the release of its last handle,
   `dxfg_v4_NativeListener_deactivateAll()` and `dxfg_v4_system_shutdown()` stop it as any other listener. The call waits

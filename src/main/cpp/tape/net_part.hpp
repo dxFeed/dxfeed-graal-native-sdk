@@ -133,8 +133,9 @@ struct NetPartCounters {
 /// thread; close() joins them, and none outlives the part.
 ///
 /// The caller never waits for the network: push() copies the record into the ring or the conflation table, or counts it
-/// as dropped, and makes no system call (a wake-up of the sender, at the end of a batch or when the ring is more than
-/// half full, is the only one, and it never takes a lock that the sender may hold during I/O). The sender sleeps at
+/// as dropped, and makes no system call. The wake-up of a sleeping sender, at the end of a batch or when the ring is
+/// more than half full, is the only one: it takes the mutex of the part, which no thread holds while it waits for the
+/// network, and a sender that does not sleep costs a memory barrier only. A wake-up is never lost; the sender sleeps at
 /// most NetPartTiming::senderSleepMillis, so a record that no end of a batch follows leaves in time too.
 ///
 /// The sender owns the table of the subscriptions of the peer, and filters the ring against it (the caller pays for the

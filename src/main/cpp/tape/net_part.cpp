@@ -170,9 +170,14 @@ void NetPart::setError(const Error &error) {
 }
 
 void NetPart::wake() {
-    // No lock: the sender sleeps at most senderSleepMillis, so a wake-up that this one misses costs a little time, while
-    // a lock that the sender holds would cost the caller.
+    // Either the sender sees the records before it sleeps or this sees the sender asleep: each side has a full barrier
+    // between its store and its load (the sender's after it sets sleeping_). A sender that does not sleep costs no lock
+    // and no system call. A sleeping one is woken under mutex_, which it holds from its check of the ring to its wait,
+    // so that the wake-up cannot fall between the two; no thread holds the mutex while it waits for the network.
+    fullFence();
+
     if (loadRelaxed(&sleeping_) != 0) {
+        Lock lock(mutex_);
         condition_.notifyAll();
     }
 }
@@ -1032,11 +1037,13 @@ void NetPart::stream(NetSocket &socket, const char *opt) {
                                                                                          : timing.senderSleepMillis);
         Lock lock(mutex_);
         storeRelease(&sleeping_, 1);
+        fullFence();
 
-        // The caller wakes a sleeper at the end of a batch. A wake-up that comes just before this check is not lost to
-        // the sleep for more than the bound.
+        // The caller wakes a sleeper at the end of a batch (wake()): the records written before it are seen by this
+        // check, or the caller sees sleeping_ and wakes the wait under the mutex. A close() that came after the read of
+        // closing_ above is seen here too: its linger is answered first.
         if (ring_.usedBytes() == 0 && loadRelaxed(&pressure_) == 0 && !connection_.receiverDone &&
-            connection_.changes.empty() && !stopping()) {
+            connection_.changes.empty() && !(closing_ && !lingerDone_) && !stopping()) {
             condition_.waitFor(mutex_, wait);
         }
 

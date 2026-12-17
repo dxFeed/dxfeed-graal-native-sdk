@@ -571,15 +571,6 @@ std::intptr_t loadHandle(const std::intptr_t *handle) {
 #    endif
 }
 
-void fullFence() {
-#    ifdef _MSC_VER
-    volatile long ignored = 0;
-    _InterlockedExchange(&ignored, 1);
-#    else
-    __atomic_thread_fence(__ATOMIC_SEQ_CST);
-#    endif
-}
-
 void publishHandle(std::intptr_t *handle, std::intptr_t value) {
 #    ifdef _MSC_VER
     _InterlockedExchangePointer(reinterpret_cast<void *volatile *>(handle), reinterpret_cast<void *>(value));

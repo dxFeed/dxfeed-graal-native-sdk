@@ -215,6 +215,35 @@ TEST_CASE("part: a connecting part sends the subscribed records and filters the 
     }));
 }
 
+TEST_CASE("part: the end of a batch always wakes the sender") {
+    // The sender's sleep is longer than the test, so a record leaves only when the end of its batch wakes the sender.
+    // The next record is written just as the sender goes to sleep after the last one, where a wake-up that came between
+    // the sender's check of the ring and its wait used to be lost.
+    NetPartTiming timing = fastTiming();
+    timing.heartbeatFirstMillis = 600000;
+    timing.heartbeatMaxMillis = 600000;
+    timing.silenceTimeoutMillis = 600000;
+    timing.senderSleepMillis = 600000;
+    HubRig rig(NetPartConfig(), true, timing);
+    REQUIRE(rig.accept());
+    rig.greet();
+    rig.subscribe({"AAPL"});
+
+    for (int i = 0; i < 20000; i++) {
+        // A pause of 0 to 63 microseconds, so that the writes meet the sender at different points of its way to sleep.
+        const auto pause = std::chrono::steady_clock::now() + std::chrono::microseconds((i * 37) & 0x3F);
+
+        while (std::chrono::steady_clock::now() < pause) {
+        }
+
+        CAPTURE(i);
+        const std::size_t before = rig.wire.received.size();
+        rig.push("AAPL", i & 0x3F);
+        rig.part.endBatch();
+        REQUIRE(rig.wire.waitFor([&] { return rig.wire.received.size() > before; }, 5000));
+    }
+}
+
 TEST_CASE("part: a wildcard subscription passes every symbol") {
     HubRig rig;
     REQUIRE(rig.accept());

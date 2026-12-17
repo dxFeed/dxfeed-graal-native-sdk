@@ -224,6 +224,19 @@ inline void storeRelease(std::int32_t *value, std::int32_t newValue) {
 #endif
 }
 
+/// A full barrier: the stores before it are seen by the other threads before the loads after it read, the order of a
+/// store and a later load that release and acquire do not give.
+inline void fullFence() {
+#ifdef _MSC_VER
+    // An interlocked operation is a full barrier on every target of MSVC, on a local so that no shared line is taken
+    // (as the STL's atomic_thread_fence does).
+    volatile long guard = 0;
+    _InterlockedExchange(&guard, 0);
+#else
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
+#endif
+}
+
 } // namespace dxfg::tape
 
 #endif // DXFG_TAPE_PLATFORM_HPP
