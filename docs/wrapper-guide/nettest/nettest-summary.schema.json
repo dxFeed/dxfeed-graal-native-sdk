@@ -141,7 +141,8 @@
       "properties": {
         "max_ns": {"type": "integer", "minimum": 0},
         "end_ns": {"type": "integer", "minimum": 0},
-        "growth_ns_per_s": {"type": ["integer", "null"]}
+        "growth_ns_per_s": {"type": ["integer", "null"]},
+        "timer_ns": {"type": ["integer", "null"], "minimum": 1}
       }
     },
     "symbols_seen": {"type": ["integer", "null"], "minimum": 0},

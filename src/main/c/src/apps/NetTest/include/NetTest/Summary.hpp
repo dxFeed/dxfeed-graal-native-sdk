@@ -150,6 +150,9 @@ struct SummaryStatus {
     std::string vendor{};
     std::string march{};
     std::string gc{};
+    // The period of the system timer that the tool set for a paced run (`schedule_slip.timer_ns`), in nanoseconds;
+    // empty is null.
+    std::optional<std::int64_t> timerNs{};
 };
 
 // The JSON text of the summary file, with a line break at the end.

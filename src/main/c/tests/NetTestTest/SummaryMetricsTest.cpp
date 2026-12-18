@@ -24,6 +24,7 @@
 #include <NetTest/Histogram.hpp>
 #include <NetTest/Metrics.hpp>
 #include <NetTest/Summary.hpp>
+#include <NetTest/TimerResolution.hpp>
 
 #include "KitJson.hpp"
 #include "KitSchema.hpp"
@@ -637,6 +638,7 @@ TEST_CASE("Kit: the summary of a producer has every key that nettest-summary.sch
     CHECK(value["symbols_seen"].isNull());
     CHECK(value["schedule_slip"]["max_ns"].asInteger() == 30'000);
     CHECK(value["schedule_slip"]["growth_ns_per_s"].isNull());
+    CHECK(value["schedule_slip"]["timer_ns"].isNull());
     CHECK(value["runtime"]["cpu_percent_mean"].asInteger() == 37);
     CHECK(value["runtime"]["cpu_ns"].asInteger() == 1'480'000'000);
     CHECK(value["intervals"].array.at(0)["phase"].asString() == "warmup");
@@ -672,6 +674,38 @@ TEST_CASE("Kit: the summary of a producer has every key that nettest-summary.sch
 
     INFO(joined(unnamedErrors));
     CHECK(joined(unnamedErrors).find(".name: shorter than the minLength") != std::string::npos);
+}
+
+TEST_CASE("Kit: the summary of a paced producer reports the period of the timer it set") {
+    const auto options = parsedOptions({"p", ":7001", "-S", "100", "-r", "*/5k", "--summary", "summary.json"});
+    SummaryStatus status;
+
+    status.timerNs = 1'000'000;
+
+    const auto text = formatSummary(options, producerReport(), status);
+    const auto errors = schemaErrors(text);
+
+    INFO(text);
+    INFO(joined(errors));
+    CHECK(errors.empty());
+    CHECK(kit::JsonReader(text).read()["schedule_slip"]["timer_ns"].asInteger() == 1'000'000);
+}
+
+TEST_CASE("TimerResolution: 1 ms on Windows when wanted, none elsewhere or when not wanted") {
+    {
+        const TimerResolution timer(false);
+
+        CHECK_FALSE(timer.periodNs().has_value());
+    }
+
+    const TimerResolution timer(true);
+
+#ifdef _WIN32
+    REQUIRE(timer.periodNs().has_value());
+    CHECK(*timer.periodNs() == 1'000'000);
+#else
+    CHECK_FALSE(timer.periodNs().has_value());
+#endif
 }
 
 TEST_CASE("Kit: the summary of p --native names the publisher and has the parts of the writer") {

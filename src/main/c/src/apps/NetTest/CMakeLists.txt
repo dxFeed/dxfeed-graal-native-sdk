@@ -93,9 +93,9 @@ target_link_libraries(${core}
         DxFeedGraalNativeSdk
         )
 
-# The /metrics responder uses the sockets of Winsock on Windows.
+# The /metrics responder uses the sockets of Winsock on Windows; the paced producer sets the timer with winmm.
 if (WIN32)
-    target_link_libraries(${core} PUBLIC ws2_32)
+    target_link_libraries(${core} PUBLIC ws2_32 winmm)
 endif ()
 
 target_compile_definitions(${core}

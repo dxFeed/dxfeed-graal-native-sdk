@@ -8,6 +8,7 @@
 #include <NetTest/StopControl.hpp>
 #include <NetTest/Summary.hpp>
 #include <NetTest/SymbolPool.hpp>
+#include <NetTest/TimerResolution.hpp>
 
 #include <dxfg_api.h>
 
@@ -202,6 +203,12 @@ int runInIsolate(graal_isolatethread_t *thread, const dxfg::nettest::Options &op
 
         return finish(options, failedReport, status);
     }
+
+    // A paced producer sleeps until each batch is due: the timer must not be coarser than that (Windows). The object
+    // lives until the summary is written.
+    const TimerResolution timer(producer && options.recordsPerSecond.has_value());
+
+    status.timerNs = timer.periodNs();
 
     const auto result = runNetTest(thread, options, pool.symbols, stop, std::cout, runHooks(), &live);
 

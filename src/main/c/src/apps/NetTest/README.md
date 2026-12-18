@@ -160,6 +160,18 @@ dropped. The clock read after the wait stamps the events of the batch, and the s
 `T(k)`, 0 when on time. The summary and `/metrics` report the slip; the statistics lines do not. Without `-r` there is
 no schedule and no slip.
 
+On Windows a sleeping thread wakes on a tick of the system timer, 15.6 ms by default: the generator would publish the
+batches of a tick back to back and stay silent until the next one, and these bursts, not the publisher, would set the
+tail of the consumer's lag. So `p` with `-r` raises the resolution of the timer to 1 ms for the run (`timeBeginPeriod`;
+since Windows 10 2004 it applies to this process only) and writes the period to `schedule_slip.timer_ns` of the
+summary, `null` on other platforms, whose sleep is fine enough.
+
+Give `p` at least two CPUs, of different cores where possible: one for the generator, one for the sender of the native
+writer or the writer thread of the endpoint. On one CPU the sender waits until the generator gives the CPU up, and the
+consumer's lag measures the scheduler. Keep `p` and `c` on disjoint CPUs, for example on Windows
+`start /affinity 14 NetTest p ...` with `start /affinity EB NetTest c ...` (hexadecimal masks: CPUs 2 and 4
+against the other six of eight), or `taskset -c 2,4` with `taskset -c 0,1,3,5-7` on Linux.
+
 ### The consumer
 
 Each instance of `c` creates its subscription and its listener, adds the listener, then its symbols, and connects
@@ -247,7 +259,8 @@ records and e2e lag percentiles, and the totals of the run:
 - `c`: `e2e_lag` with the percentiles of an HdrHistogram (1 ns to 3600 s, 3 significant digits) over the measured
   intervals, the count of negative lags, and `symbols_seen`, the distinct symbols received.
 - `p`: `publish_call` (the calls, the events and the time of the fill and the publishing call) and, with `-r`,
-  `schedule_slip` (the maximum, the slip at the end and its growth per second).
+  `schedule_slip` (the maximum, the slip at the end, its growth per second and `timer_ns`, the period of the system
+  timer set for the run, see [The schedule](#the-schedule)).
 - Both: the runtime of the isolate and the statistics of every connector.
 - `config.publisher` is `endpoint` or `native` on `p` and `null` on `c`; `parts` lists, with `--native`, the state
   and the counters of every part of the writers at the end (`kind`, `state`, `port`, `sent`, `conflated`,
@@ -378,7 +391,7 @@ missing (see [Build variants](../../../../../../README.md#build-variants)).
 
 None: since 3.19.0 the tool follows the whole [NetTest specification](../../../../../../docs/wrapper-guide/nettest.md).
 The summary takes `qd_version` and `build` from `dxfg_v4_system_get_build_info()`. Since 3.21.0 it has the optional
-feature `native` (`--native`, `config.publisher` and `parts`).
+features `native` (`--native`, `config.publisher` and `parts`) and `timer` (`schedule_slip.timer_ns`).
 
 ## Differences from QD NetTest
 

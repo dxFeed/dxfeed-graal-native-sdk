@@ -152,7 +152,7 @@ std::string publishOf(const std::optional<PublishSummary> &publish) {
         .text();
 }
 
-std::string slipOf(const std::optional<SlipSummary> &slip) {
+std::string slipOf(const std::optional<SlipSummary> &slip, const std::optional<std::int64_t> &timerNs) {
     if (!slip.has_value()) {
         return "null";
     }
@@ -161,6 +161,7 @@ std::string slipOf(const std::optional<SlipSummary> &slip) {
         .add("max_ns", std::to_string(slip->maxNs))
         .add("end_ns", std::to_string(slip->endNs))
         .add("growth_ns_per_s", number(slip->growthNsPerSecond))
+        .add("timer_ns", number(timerNs))
         .text();
 }
 
@@ -297,7 +298,7 @@ std::string formatSummary(const Options &options, const RunReport &report, const
     line("intervals", arrayOf(report.intervals, intervalOf, "    "));
     line("e2e_lag", lagOf(report.e2eLag));
     line("publish_call", publishOf(report.publish));
-    line("schedule_slip", slipOf(report.slip));
+    line("schedule_slip", slipOf(report.slip, status.timerNs));
     line("symbols_seen", number(report.symbolsSeen));
     line("runtime", runtimeOf(report.runtime));
     line("connectors", arrayOf(report.connectors, connectorOf, "    "));

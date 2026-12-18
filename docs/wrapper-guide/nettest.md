@@ -169,6 +169,11 @@ records that were still in its buffer. The roles differ when the tape falls behi
   measured value includes the wait of the limiter. Without `-r`, step (1) is skipped.
 - `schedule_slip = publish_start - T(k)` for each batch, 0 when on time. The tool reports the maximum and the slip at
   the end of each interval. A sustainable run has a slip that does not grow.
+- The platform's sleep may be coarse: on Windows a sleeping thread wakes on a tick of the system timer, 15.6 ms by
+  default, so a tool that leaves the timer alone publishes the batches of a tick back to back, and the bursts, not the
+  publisher, set the tail of the consumer's lag. A tool with the optional feature `timer` raises the resolution of the
+  timer to 1 ms for a run with `-r` where the platform's default is coarser, and reports it in
+  `schedule_slip.timer_ns`.
 - Without `-r` there is no schedule and no slip.
 
 ## Events and pools {#wrapper_nettest_events}
@@ -389,7 +394,9 @@ directory that does not exist or cannot be written exits with 2. All keys are al
 - A publisher differs in `side: "producer"`, `e2e_lag: null`, `symbols_seen: null`,
   `publish_call: {"calls": n, "events": n, "ns_total": n, "ns_per_event_mean": n}` (steps 3 and 4 of
   @ref wrapper_nettest_rate, the span of the publisher's lag) and
-  `schedule_slip: {"max_ns": n, "end_ns": n, "growth_ns_per_s": n}`, which is `null` without `-r`.
+  `schedule_slip: {"max_ns": n, "end_ns": n, "growth_ns_per_s": n}`, which is `null` without `-r`. A tool with the
+  feature `timer` adds `schedule_slip.timer_ns`: the period of the system timer it set for the run, `null` when it set
+  none (the platform's default is fine enough, or the request failed); a tool without it leaves the key out.
 - `phase` is `warmup` or `measure`. The totals of `e2e_lag` leave out the warm-up intervals; each interval keeps its
   own percentiles. The records of the intervals add up to `records`: the intervals cover the whole run, the first from
   the start to the first tick and the last from the last tick to the end, whatever their length.
@@ -642,4 +649,4 @@ README of each tool lists how it differs from this page until then.
 | @ref wrapper_nettest_summary | 3.18.0; `qd_version` and the values of `build` since 3.19.0; `runtime.cpu_ns` since 3.19.1 | 3.18.0; `runtime.cpu_ns` since 3.19.1 |
 | @ref wrapper_nettest_metrics | 3.18.0 | 3.18.0 |
 | @ref wrapper_nettest_exit | 3.18.0 | 3.18.0 |
-| optional features | `isolate`, `legacy`; `quote` and `delivery` since 3.19.1; `native` since 3.21.0 | `quote` since 3.19.1 |
+| optional features | `isolate`, `legacy`; `quote` and `delivery` since 3.19.1; `native` and `timer` since 3.21.0 | `quote` since 3.19.1 |

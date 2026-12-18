@@ -1,3 +1,8 @@
+* **\[MDAPI-816]\[GRAAL]** NetTest `p` with `-r` raises the resolution of the system timer to 1 ms for the run on
+  Windows: the generator no longer publishes the batches of a 15.6 ms timer tick back to back, which set the tail of the
+  consumer's lag (p99 at 100k records/s fell from about 2.6 ms to 0.7 ms). The summary reports the period in
+  `schedule_slip.timer_ns`, the optional feature `timer` of the NetTest specification; the README asks for two CPUs for
+  `p`.
 * **\[MDAPI-815]\[GRAAL]** A network part of the QTP writer no longer misses the end of a batch now and then: the
   records of such a batch waited for the sender's sleep to end, 1 ms by design and up to a timer tick of the system
   (about 15 ms on Windows). A writer whose sender is busy still makes no lock and no system call at the end of a batch.
