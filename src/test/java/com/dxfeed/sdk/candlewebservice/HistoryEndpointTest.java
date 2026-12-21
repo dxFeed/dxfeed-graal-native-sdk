@@ -37,6 +37,7 @@ import java.util.Set;
 import java.util.TimeZone;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -311,6 +312,7 @@ public class HistoryEndpointTest {
         private final BlockingQueue<Long> clientCloses = new LinkedBlockingQueue<>();
         private final AtomicInteger connections = new AtomicInteger();
         private final List<Socket> sockets = new ArrayList<>();
+        private volatile CountDownLatch answerGate = new CountDownLatch(0); // see holdingAnswers()
 
         static TestServer answering(final String body) throws IOException {
             return answeringAfter(body, 0);
@@ -359,6 +361,16 @@ public class HistoryEndpointTest {
             this.location = location;
             serverSocket = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
             startDaemon(this::acceptLoop, "HistoryEndpointTest-server");
+        }
+
+        /** Holds every answer until {@link #releaseAnswers()} (5 s at most); call it before the first request. */
+        TestServer holdingAnswers() {
+            answerGate = new CountDownLatch(1);
+            return this;
+        }
+
+        void releaseAnswers() {
+            answerGate.countDown();
         }
 
         String address() {
@@ -444,6 +456,7 @@ public class HistoryEndpointTest {
                     return;
                 }
 
+                answerGate.await(5, TimeUnit.SECONDS);
                 Thread.sleep(delayMillis);
 
                 final OutputStream out = socket.getOutputStream();

@@ -74,8 +74,10 @@ public class HistoryEndpointPromiseTest {
 
     @Test
     public void defaultPoolRunsRequestAndHandlers() throws Exception {
-        final HistoryEndpoint endpoint = textEndpoint(server(TestServer.answering(TWO_CANDLES))).withExecutor(null)
-                .build();
+        // The server answers only after whenDone: a handler added to a promise that is already done runs in the thread
+        // that adds it, not in the pool.
+        final TestServer server = server(TestServer.answering(TWO_CANDLES).holdingAnswers());
+        final HistoryEndpoint endpoint = textEndpoint(server).withExecutor(null).build();
         final AtomicReference<String> handlerThread = new AtomicReference<>();
         final CountDownLatch handled = new CountDownLatch(1);
 
@@ -84,6 +86,7 @@ public class HistoryEndpointPromiseTest {
             handlerThread.set(Thread.currentThread().getName());
             handled.countDown();
         });
+        server.releaseAnswers();
 
         assertTrue(handled.await(5, TimeUnit.SECONDS));
         assertTrue(promise.hasResult());
