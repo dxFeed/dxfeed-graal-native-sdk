@@ -1,3 +1,6 @@
+* **\[MDAPI-818]\[GRAAL]** **Deprecated:** macOS x64 and the x86_64 iOS Simulator; 3.22.0 removes them. macOS 26
+  is the last macOS for Intel Macs, Xcode 27 runs on Apple silicon only, and no GraalVM newer than GraalVM for JDK
+  25.0.1 is released for macOS x64. The libraries of 3.21.0 are built and published as before.
 * **\[MDAPI-816]\[GRAAL]** NetTest `p` with `-r` raises the resolution of the system timer to 1 ms for the run on
   Windows: the generator no longer publishes the batches of a 15.6 ms timer tick back to back, which set the tail of the
   consumer's lag (p99 at 100k records/s fell from about 2.6 ms to 0.7 ms). The summary reports the period in
@@ -228,6 +231,10 @@
 * A wrapper with a cancellable history request (a cancellation token, a context) maps its cancel to
   dxfg_v4_Promise_cancel() of the promise of `dxfg_v4_HistoryEndpoint_getTimeSeriesPromise()`. The synchronous
   `dxfg_v4_HistoryEndpoint_getTimeSeries()` cannot be aborted: only its connect and read timeouts bound it.
+* 3.22.0 removes macOS x64: the `x86_64-osx` archive and its `-compact` variant, the x86_64 slice of the macOS framework
+  of the XCFramework and `osx-x64` in the NuGet packages. The iOS Simulator becomes arm64-only: the `ios-simulator`
+  archive and the iOS Simulator framework of the XCFramework lose x86_64. An application that runs on Intel Macs or in
+  an x86_64 iOS Simulator stays on 3.21; a wrapper that ships these files announces the same in its next release.
 
 ## v3.20.0
 

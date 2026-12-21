@@ -13,7 +13,7 @@ into your projects.
 ![MDD](https://img.shields.io/badge/MDD-v549-red)
 ![GraalVM](https://img.shields.io/badge/GraalVM-25.6-orange)
 [![NuGet](https://img.shields.io/nuget/v/DxFeed.Graal.Native)](https://www.nuget.org/packages/DxFeed.Graal.Native)
-![Platform](https://img.shields.io/badge/platform-win--x64%20%7C%20linux--x64%20%7C%20linux--arm64%20%7C%20osx--x64%20%7C%20osx--arm64%20%7C%20ios%20%7C%20ios--simulator-lightgrey)
+![Platform](https://img.shields.io/badge/platform-win--x64%20%7C%20linux--x64%20%7C%20linux--arm64%20%7C%20osx--x64%20%28deprecated%29%20%7C%20osx--arm64%20%7C%20ios%20%7C%20ios--simulator-lightgrey)
 [![License](https://img.shields.io/badge/license-MPL--2.0-orange)](./LICENSE)
 
 ## Table of Contents
@@ -90,10 +90,10 @@ The archives of every version are attached to its
 | `graal-native-sdk-<version>-amd64-windows.zip`            | Windows x64, needs the Visual C++ Redistributable (VCRUNTIME140.dll)          |
 | `graal-native-sdk-<version>-amd64-windows-static-crt.zip` | Windows x64, linked with the static C runtime: no Visual C++ Redistributable  |
 | `graal-native-sdk-<version>-amd64-windows-static-lib.zip` | Windows x64, the static library: the SDK inside the executable, any C runtime |
-| `graal-native-sdk-<version>-x86_64-osx.zip`               | macOS x64, 11.0+                                                              |
+| `graal-native-sdk-<version>-x86_64-osx.zip`               | macOS x64, 11.0+; deprecated, removed in 3.22.0                               |
 | `graal-native-sdk-<version>-aarch64-osx.zip`              | macOS arm64, 14.0+                                                            |
 | `graal-native-sdk-<version>-aarch64-ios.zip`              | iOS arm64, 12.0+                                                              |
-| `graal-native-sdk-<version>-ios-simulator.zip`            | iOS Simulator x64 (12.0+) and arm64 (14.0+)                                   |
+| `graal-native-sdk-<version>-ios-simulator.zip`            | iOS Simulator arm64 (14.0+) and x64 (12.0+; deprecated, removed in 3.22.0)    |
 | `graal-native-sdk-<version>-xcframework.zip`              | `DxFeedGraalNativeSdk.xcframework` for iOS, the iOS Simulator and macOS       |
 | `graal-native-sdk-<version>-c-api-docs-html.zip`          | The C API documentation (HTML)                                                |
 
@@ -180,7 +180,8 @@ image object; `link-flags.txt` lists it.
 `graal-native-sdk-<version>-xcframework.zip` (in the GitHub release and in the Maven repository, classifier
 `xcframework`) contains `DxFeedGraalNativeSdk.xcframework` made from these archives: static frameworks for iOS (arm64)
 and the iOS Simulator (arm64, x86_64), a dynamic framework for macOS (arm64, x86_64), with the headers and the Clang
-module `DxFeedGraalNativeSdk`. With Swift Package Manager:
+module `DxFeedGraalNativeSdk`. The x86_64 slices are deprecated: 3.22.0 removes them, and the XCFramework becomes
+arm64-only. With Swift Package Manager:
 
 ```swift
 .binaryTarget(
@@ -234,7 +235,8 @@ For example, `graal-native-sdk-<version>-amd64-linux-compact.zip`, `graal-native
 and `graal-native-sdk-<version>-aarch64-osx-oracle-g1.zip`; the classifier in the Maven repository is the platform and
 the variant (`amd64-linux-oracle`). The debug, static C runtime, static library and iOS archives have no variants, and
 no variant has an XCFramework. `compact` is built for macOS x64 with the GraalVM CE of the regular macOS x64 library
-(GraalVM for JDK 25.0.1, see below); Oracle GraalVM has no macOS x64 build, so there is no Oracle variant for macOS x64.
+(GraalVM for JDK 25.0.1, see below) and is deprecated with it; Oracle GraalVM has no macOS x64 build, so there is no
+Oracle variant for macOS x64.
 
 The `compact` library is about 55 MB instead of 94 MB on Linux, Windows and macOS arm64, and spends more CPU per event:
 against it, the regular library publishes 7-32% more events per second in the C NetTest and spends 14-21% less CPU per
@@ -313,7 +315,8 @@ days, and at once when a fixed vulnerability is known to affect the libraries (s
 **macOS x64 and the iOS Simulator x64.** No GraalVM newer than GraalVM for JDK 25.0.1 is released for macOS x64, so the
 `x86_64-osx` library, the x64 library of `ios-simulator` and the macOS x64 and iOS Simulator x64 parts of the
 XCFramework are built with it. They get no security fixes of the JDK or of GraalVM made after JDK 25.0.1 (October 2025);
-only their trust store (`cacerts`, `blocked.certs`) comes from the GraalVM of the other platforms. They stay supported.
+only their trust store (`cacerts`, `blocked.certs`) comes from the GraalVM of the other platforms. They are deprecated
+in 3.21.0 and removed in 3.22.0: macOS 26 is the last macOS for Intel Macs, and Xcode 27 runs on Apple silicon only.
 On Apple silicon, use the arm64 libraries; on an Intel Mac, take this into account when the application connects to
 servers that you do not control.
 

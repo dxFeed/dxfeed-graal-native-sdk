@@ -28,6 +28,8 @@ is expected there.
 | `osx-x64`          | `libDxFeedGraalNativeSdk.dylib`   |
 | `osx-arm64`        | `libDxFeedGraalNativeSdk.dylib`   |
 
+`osx-x64` is deprecated: 3.22.0 removes it (macOS 26 is the last macOS for Intel Macs).
+
 The libraries are in `runtimes/<runtime identifier>/native`. The Linux libraries need glibc 2.17 or later. They are the
 libraries of the regular archives of the [release](https://github.com/dxFeed/dxfeed-graal-native-sdk/releases)
 (`graal-native-sdk-<version>-<platform>.zip`); the exact build configuration is in their
