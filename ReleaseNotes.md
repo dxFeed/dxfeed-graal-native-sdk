@@ -1,3 +1,13 @@
+* **\[MDAPI-786]\[GRAAL]** The login handler (`dxfg_v4_LoginHandler_new()`, `dxfg_v4_LoginHandler_setToken()`,
+  `dxfg_v4_LoginRequest_complete()`, `dxfg_v4_LoginRequest_fail()` and their types) is stable: the names and the
+  behaviour of 3.20.0 stay. A message connector can be controlled through its handle:
+  `dxfg_v4_MessageConnector_start()`, `dxfg_v4_MessageConnector_stop()`, `dxfg_v4_MessageConnector_stopAndWait()`,
+  `dxfg_v4_MessageConnector_restart()`, `dxfg_v4_MessageConnector_reconnect()`,
+  `dxfg_v4_MessageConnector_getReconnectDelay()` and `dxfg_v4_MessageConnector_setReconnectDelay()`, stable, reported
+  by the feature `DXFG_V4_FEATURE_MESSAGE_CONNECTOR_CONTROL`. A stopped connector stays in the list of its endpoint and
+  starts again only through its handle (a start, a restart or a reconnect): `dxfg_v4_DXEndpoint_reconnect()` and a
+  connect to the same address leave it stopped. The control of a connector that its endpoint closed succeeds and
+  changes nothing but the reconnect delay.
 * **\[MDAPI-818]\[GRAAL]** **Deprecated:** macOS x64 and the x86_64 iOS Simulator; 3.22.0 removes them. macOS 26
   is the last macOS for Intel Macs, Xcode 27 runs on Apple silicon only, and no GraalVM newer than GraalVM for JDK
   25.0.1 is released for macOS x64. The libraries of 3.21.0 are built and published as before.
@@ -231,6 +241,8 @@
 * A wrapper with a cancellable history request (a cancellation token, a context) maps its cancel to
   dxfg_v4_Promise_cancel() of the promise of `dxfg_v4_HistoryEndpoint_getTimeSeriesPromise()`. The synchronous
   `dxfg_v4_HistoryEndpoint_getTimeSeries()` cannot be aborted: only its connect and read timeouts bound it.
+* A wrapper that bound the login handler only under the check of the advanced revision may bind it always: its
+  functions are stable since 3.21.0, with the names and the signatures of 3.20.0.
 * 3.22.0 removes macOS x64: the `x86_64-osx` archive and its `-compact` variant, the x86_64 slice of the macOS framework
   of the XCFramework and `osx-x64` in the NuGet packages. The iOS Simulator becomes arm64-only: the `ios-simulator`
   archive and the iOS Simulator framework of the XCFramework lose x86_64. An application that runs on Intel Macs or in

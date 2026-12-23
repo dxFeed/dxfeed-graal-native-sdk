@@ -263,6 +263,16 @@ int32_t dxfg_v4_system_shutdown(graal_isolatethread_t *thread);
 #define DXFG_V4_FEATURE_TAPE_WRITER "tape_writer"
 
 /**
+ * @brief The name of the feature "message connector control" (dxfg_v4_message_connector.h:
+ * dxfg_v4_MessageConnector_start(), dxfg_v4_MessageConnector_stop(), dxfg_v4_MessageConnector_stopAndWait(),
+ * dxfg_v4_MessageConnector_restart(), dxfg_v4_MessageConnector_reconnect(),
+ * dxfg_v4_MessageConnector_getReconnectDelay(), dxfg_v4_MessageConnector_setReconnectDelay()) for
+ * dxfg_v4_system_is_feature_supported().
+ * @since 3.21.0
+ */
+#define DXFG_V4_FEATURE_MESSAGE_CONNECTOR_CONTROL "message_connector_control"
+
+/**
  * @brief The key of dxfg_v4_system_get_build_info() for the version of QDS that the library is built with, e.g.
  * `3.358`.
  * @since 3.19.0

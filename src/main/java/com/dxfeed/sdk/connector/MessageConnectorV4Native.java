@@ -24,8 +24,8 @@ import org.graalvm.word.PointerBase;
 import org.graalvm.word.WordFactory;
 
 /**
- * The functions of dxfg_v4_message_connector.h: the message connectors of an endpoint and the listeners of their
- * state changes (experimental).
+ * The functions of dxfg_v4_message_connector.h: the message connectors of an endpoint, their control and the listeners
+ * of their state changes (experimental).
  */
 @CContext(MessageConnectorDirectives.class)
 public final class MessageConnectorV4Native {
@@ -164,6 +164,115 @@ public final class MessageConnectorV4Native {
         checkPointer(active, "active");
 
         active.write(toJava(connector).isActive() ? 1 : 0);
+
+        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
+    }
+
+    @CEntryPoint(
+            name = "dxfg_v4_MessageConnector_start",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_MessageConnector_start(
+            final IsolateThread ignoredThread,
+            final DxfgMessageConnectorHandle connector
+    ) {
+        toJava(connector).start();
+
+        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
+    }
+
+    @CEntryPoint(
+            name = "dxfg_v4_MessageConnector_stop",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_MessageConnector_stop(
+            final IsolateThread ignoredThread,
+            final DxfgMessageConnectorHandle connector
+    ) {
+        toJava(connector).stop();
+
+        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
+    }
+
+    @CEntryPoint(
+            name = "dxfg_v4_MessageConnector_stopAndWait",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_MessageConnector_stopAndWait(
+            final IsolateThread ignoredThread,
+            final DxfgMessageConnectorHandle connector
+    ) throws InterruptedException {
+        final MessageConnector messageConnector = toJava(connector);
+
+        try {
+            messageConnector.stopAndWait();
+        } catch (final InterruptedException e) {
+            Thread.currentThread().interrupt(); // The caller's thread keeps its interrupt status.
+
+            throw e;
+        }
+
+        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
+    }
+
+    @CEntryPoint(
+            name = "dxfg_v4_MessageConnector_restart",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_MessageConnector_restart(
+            final IsolateThread ignoredThread,
+            final DxfgMessageConnectorHandle connector
+    ) {
+        toJava(connector).restart();
+
+        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
+    }
+
+    @CEntryPoint(
+            name = "dxfg_v4_MessageConnector_reconnect",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_MessageConnector_reconnect(
+            final IsolateThread ignoredThread,
+            final DxfgMessageConnectorHandle connector
+    ) {
+        toJava(connector).reconnect();
+
+        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
+    }
+
+    @CEntryPoint(
+            name = "dxfg_v4_MessageConnector_getReconnectDelay",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_MessageConnector_getReconnectDelay(
+            final IsolateThread ignoredThread,
+            final DxfgMessageConnectorHandle connector,
+            @DxfgOut final CLongPointer delay
+    ) {
+        checkPointer(delay, "delay");
+
+        delay.write(toJava(connector).getReconnectDelay());
+
+        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
+    }
+
+    @CEntryPoint(
+            name = "dxfg_v4_MessageConnector_setReconnectDelay",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_MessageConnector_setReconnectDelay(
+            final IsolateThread ignoredThread,
+            final DxfgMessageConnectorHandle connector,
+            final long delay
+    ) {
+        final MessageConnector messageConnector = toJava(connector);
+
+        if (delay < 0) {
+            throw new IllegalArgumentException("The reconnect delay is negative: " + delay);
+        }
+
+        messageConnector.setReconnectDelay(delay);
 
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }

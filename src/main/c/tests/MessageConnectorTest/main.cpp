@@ -7,7 +7,10 @@
 // lists and the handles outlive the endpoint and are released in any order. A listener gets the state changes on a
 // thread of the SDK and is silent once released; dxfg_v4_system_shutdown() waits for its call in progress. A failed
 // connect and a connection closed by the server are recorded as the last connection errors of the connector and of
-// the endpoint before the listener call; a healthy connection has none and clears none.
+// the endpoint before the listener call; a healthy connection has none and clears none. A connector is stopped,
+// started, restarted and reconnected through its handle, and its reconnect delay is read and set: an endpoint
+// reconnect leaves a stopped connector stopped, a connector of a closed endpoint ignores the control, and a stop with
+// a wait returns when a connector listener calls it.
 
 #ifdef _WIN32
 #    ifndef WIN32_LEAN_AND_MEAN
@@ -261,10 +264,10 @@ dxfg_v4_message_connector_io_stats_t ioStatisticsOf(graal_isolatethread_t *threa
     return stats;
 }
 
-// Publishes a quote of the symbol until the feed endpoint has read data records, so that the subscription reaches
-// the publisher before the quote does.
+// Publishes a quote of the symbol until the feed endpoint has read more data records than `minimum`, so that the
+// subscription reaches the publisher before the quote does.
 bool publishUntilRead(graal_isolatethread_t *thread, dxfg_v4_endpoint_t *publisherEndpoint,
-                      dxfg_v4_message_connector_t *client, const char *symbol) {
+                      dxfg_v4_message_connector_t *client, const char *symbol, int64_t minimum = 0) {
     dxfg_v4_publisher_t *publisher = nullptr;
 
     if (dxfg_v4_DXEndpoint_getPublisher(thread, publisherEndpoint, &publisher) != DXFG_EXECUTE_SUCCESSFULLY) {
@@ -282,7 +285,7 @@ bool publishUntilRead(graal_isolatethread_t *thread, dxfg_v4_endpoint_t *publish
     const bool read = waitFor([&] {
         dxfg_v4_DXPublisher_publishEvents(thread, publisher, &list);
 
-        return statisticsOf(thread, client).read_data_records > 0;
+        return statisticsOf(thread, client).read_data_records > minimum;
     });
 
     dxfg_v4_JavaObjectHandler_release(thread, &publisher->handler);
@@ -860,6 +863,14 @@ TEST_CASE("The functions refuse NULL handles and NULL out pointers") {
     std::memset(&ioStats, 0xFE, sizeof(ioStats));
     CHECK(fails(dxfg_v4_MessageConnector_getIoStatistics(thread, nullptr, &ioStats)));
     CHECK(fails(dxfg_v4_MessageConnector_getIoStatistics(thread, connector, nullptr)));
+    CHECK(fails(dxfg_v4_MessageConnector_start(thread, nullptr)));
+    CHECK(fails(dxfg_v4_MessageConnector_stop(thread, nullptr)));
+    CHECK(fails(dxfg_v4_MessageConnector_stopAndWait(thread, nullptr)));
+    CHECK(fails(dxfg_v4_MessageConnector_restart(thread, nullptr)));
+    CHECK(fails(dxfg_v4_MessageConnector_reconnect(thread, nullptr)));
+    CHECK(fails(dxfg_v4_MessageConnector_getReconnectDelay(thread, nullptr, &count)));
+    CHECK(fails(dxfg_v4_MessageConnector_getReconnectDelay(thread, connector, nullptr)));
+    CHECK(fails(dxfg_v4_MessageConnector_setReconnectDelay(thread, nullptr, 1000)));
     CHECK(ioStats.read_data_records < 0); // not written on failure
     CHECK(string == nullptr);
     CHECK(strings == nullptr);
@@ -1271,6 +1282,325 @@ TEST_CASE("A connector of a closed endpoint keeps its last connection error") {
     CHECK(after.count >= before.count);
     CHECK(after.time >= before.time);
     CHECK(takeExceptionClassName(thread).empty());
+}
+
+namespace {
+
+// The state of an endpoint.
+dxfg_v4_endpoint_state_t endpointStateOf(graal_isolatethread_t *thread, dxfg_v4_endpoint_t *endpoint) {
+    dxfg_v4_endpoint_state_t state = DXFG_ENDPOINT_STATE_CLOSED;
+
+    REQUIRE(dxfg_v4_DXEndpoint_getState(thread, endpoint, &state) == DXFG_EXECUTE_SUCCESSFULLY);
+
+    return state;
+}
+
+int64_t closedCountOf(graal_isolatethread_t *thread, dxfg_v4_message_connector_t *connector) {
+    int64_t count = -1;
+
+    REQUIRE(dxfg_v4_MessageConnector_getClosedConnectionCount(thread, connector, &count) == DXFG_EXECUTE_SUCCESSFULLY);
+
+    return count;
+}
+
+int64_t reconnectDelayOf(graal_isolatethread_t *thread, dxfg_v4_message_connector_t *connector) {
+    int64_t delay = -1;
+
+    REQUIRE(dxfg_v4_MessageConnector_getReconnectDelay(thread, connector, &delay) == DXFG_EXECUTE_SUCCESSFULLY);
+
+    return delay;
+}
+
+// A quote subscription of a feed endpoint, closed and released at the end.
+struct QuoteSubscription {
+    graal_isolatethread_t *thread;
+    dxfg_v4_feed_t *feed = nullptr;
+    dxfg_v4_subscription_t *subscription = nullptr;
+    dxfg_v4_string_symbol_t symbol{{STRING}, "CONNECTOR-CONTROL-TEST"};
+
+    QuoteSubscription(graal_isolatethread_t *thread, dxfg_v4_endpoint_t *endpoint) : thread(thread) {
+        REQUIRE(dxfg_v4_DXEndpoint_getFeed(thread, endpoint, &feed) == DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(dxfg_v4_DXFeed_createSubscription(thread, feed, DXFG_EVENT_QUOTE, &subscription) ==
+                DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(dxfg_v4_DXFeedSubscription_addSymbol(thread, subscription, &symbol.supper) ==
+                DXFG_EXECUTE_SUCCESSFULLY);
+    }
+
+    QuoteSubscription(const QuoteSubscription &) = delete;
+    QuoteSubscription &operator=(const QuoteSubscription &) = delete;
+
+    ~QuoteSubscription() {
+        dxfg_v4_DXFeedSubscription_close(thread, subscription);
+        dxfg_v4_JavaObjectHandler_release(thread, &subscription->handler);
+        dxfg_v4_JavaObjectHandler_release(thread, &feed->handler);
+    }
+};
+
+// A connector listener that stops its connector with a wait at the first call that reads it connected.
+struct StopInListener {
+    std::atomic<int> stops{0};
+    std::atomic<bool> done{false};
+    std::atomic<int32_t> result{1};
+
+    static void call(graal_isolatethread_t *thread, dxfg_v4_message_connector_t *connector, void *userData) {
+        auto *self = static_cast<StopInListener *>(userData);
+        int32_t state = -1;
+
+        dxfg_v4_MessageConnector_getState(thread, connector, &state);
+
+        if (state != DXFG_V4_MESSAGE_CONNECTOR_STATE_CONNECTED || self->stops++ != 0) {
+            return;
+        }
+
+        self->result = dxfg_v4_MessageConnector_stopAndWait(thread, connector);
+        self->done = true;
+    }
+};
+
+} // namespace
+
+TEST_CASE("A stopped connector stays stopped after an endpoint reconnect; a start connects it and data flows again") {
+    const auto thread = isolate().thread;
+    REQUIRE(thread != nullptr);
+
+    const auto port = std::to_string(findFreeLoopbackPort());
+    Endpoint publisher(thread, DXFG_ENDPOINT_ROLE_PUBLISHER);
+    REQUIRE(publisher.ready);
+    REQUIRE(publisher.connect(":" + port));
+
+    Endpoint feed(thread, DXFG_ENDPOINT_ROLE_FEED);
+    REQUIRE(feed.ready);
+    REQUIRE(feed.connect("127.0.0.1:" + port));
+
+    Connectors connectors(thread, feed.endpoint);
+    REQUIRE(connectors.size() == 1);
+    const auto client = connectors[0];
+    REQUIRE(waitFor([&] { return stateOf(thread, client) == DXFG_V4_MESSAGE_CONNECTOR_STATE_CONNECTED; }));
+
+    const QuoteSubscription subscription(thread, feed.endpoint);
+    REQUIRE(publishUntilRead(thread, publisher.endpoint, client, subscription.symbol.symbol));
+
+    REQUIRE(dxfg_v4_MessageConnector_stop(thread, client) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(intValue(thread, client, &dxfg_v4_MessageConnector_isActive) == 0);
+    CHECK(waitFor([&] { return stateOf(thread, client) == DXFG_V4_MESSAGE_CONNECTOR_STATE_DISCONNECTED; }));
+    CHECK(waitFor([&] { return intValue(thread, client, &dxfg_v4_MessageConnector_getConnectionCount) == 0; }));
+    CHECK(currentAddressesOf(thread, client).empty());
+    CHECK(waitFor([&] { return endpointStateOf(thread, feed.endpoint) == DXFG_ENDPOINT_STATE_NOT_CONNECTED; }));
+
+    // A second stop changes nothing.
+    CHECK(dxfg_v4_MessageConnector_stop(thread, client) == DXFG_EXECUTE_SUCCESSFULLY);
+
+    // The endpoint keeps its connector, and its reconnect leaves the stopped connector stopped.
+    REQUIRE(dxfg_v4_DXEndpoint_reconnect(thread, feed.endpoint) == DXFG_EXECUTE_SUCCESSFULLY);
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    CHECK(intValue(thread, client, &dxfg_v4_MessageConnector_isActive) == 0);
+    CHECK(stateOf(thread, client) == DXFG_V4_MESSAGE_CONNECTOR_STATE_DISCONNECTED);
+
+    Connectors same(thread, feed.endpoint);
+    REQUIRE(same.size() == 1);
+    CHECK(addressOf(thread, same[0]) == "127.0.0.1:" + port);
+
+    const auto readBefore = statisticsOf(thread, client).read_data_records;
+
+    REQUIRE(dxfg_v4_MessageConnector_start(thread, client) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(intValue(thread, client, &dxfg_v4_MessageConnector_isActive) == 1);
+    REQUIRE(waitFor([&] { return stateOf(thread, client) == DXFG_V4_MESSAGE_CONNECTOR_STATE_CONNECTED; }));
+    CHECK(waitFor([&] { return endpointStateOf(thread, feed.endpoint) == DXFG_ENDPOINT_STATE_CONNECTED; }));
+    CHECK(publishUntilRead(thread, publisher.endpoint, client, subscription.symbol.symbol, readBefore));
+
+    // A start of a started connector changes nothing: no connection is closed.
+    const auto closed = closedCountOf(thread, client);
+    CHECK(dxfg_v4_MessageConnector_start(thread, client) == DXFG_EXECUTE_SUCCESSFULLY);
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    CHECK(closedCountOf(thread, client) == closed);
+    CHECK(stateOf(thread, client) == DXFG_V4_MESSAGE_CONNECTOR_STATE_CONNECTED);
+    CHECK(takeExceptionClassName(thread).empty());
+}
+
+TEST_CASE("A restart and a reconnect start a stopped connector; a connect to the same address leaves it stopped") {
+    const auto thread = isolate().thread;
+    REQUIRE(thread != nullptr);
+
+    const auto port = std::to_string(findFreeLoopbackPort());
+    Endpoint publisher(thread, DXFG_ENDPOINT_ROLE_PUBLISHER);
+    REQUIRE(publisher.ready);
+    REQUIRE(publisher.connect(":" + port));
+
+    Endpoint feed(thread, DXFG_ENDPOINT_ROLE_FEED);
+    REQUIRE(feed.ready);
+    REQUIRE(feed.connect("127.0.0.1:" + port));
+
+    Connectors connectors(thread, feed.endpoint);
+    REQUIRE(connectors.size() == 1);
+    const auto client = connectors[0];
+    REQUIRE(waitFor([&] { return stateOf(thread, client) == DXFG_V4_MESSAGE_CONNECTOR_STATE_CONNECTED; }));
+
+    const std::function<int32_t()> ways[] = {
+        [&] { return dxfg_v4_MessageConnector_restart(thread, client); },
+        [&] { return dxfg_v4_MessageConnector_reconnect(thread, client); },
+    };
+    const std::string names[] = {"restart", "reconnect"};
+
+    for (int i = 0; i < 2; i++) {
+        INFO(names[i]);
+        REQUIRE(dxfg_v4_MessageConnector_stop(thread, client) == DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(waitFor([&] { return stateOf(thread, client) == DXFG_V4_MESSAGE_CONNECTOR_STATE_DISCONNECTED; }));
+
+        REQUIRE(ways[i]() == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(intValue(thread, client, &dxfg_v4_MessageConnector_isActive) == 1);
+        CHECK(waitFor([&] { return stateOf(thread, client) == DXFG_V4_MESSAGE_CONNECTOR_STATE_CONNECTED; }));
+
+        // The endpoint keeps the same connector.
+        Connectors same(thread, feed.endpoint);
+        REQUIRE(same.size() == 1);
+        CHECK(intValue(thread, same[0], &dxfg_v4_MessageConnector_isActive) == 1);
+    }
+
+    // A connect to the same address does nothing, also while the only connector is stopped.
+    REQUIRE(dxfg_v4_MessageConnector_stop(thread, client) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(waitFor([&] { return endpointStateOf(thread, feed.endpoint) == DXFG_ENDPOINT_STATE_NOT_CONNECTED; }));
+    CHECK(feed.connect("127.0.0.1:" + port));
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    CHECK(intValue(thread, client, &dxfg_v4_MessageConnector_isActive) == 0);
+    CHECK(stateOf(thread, client) == DXFG_V4_MESSAGE_CONNECTOR_STATE_DISCONNECTED);
+    CHECK(endpointStateOf(thread, feed.endpoint) == DXFG_ENDPOINT_STATE_NOT_CONNECTED);
+
+    // A start through the handle connects it again.
+    CHECK(dxfg_v4_MessageConnector_start(thread, client) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(waitFor([&] { return stateOf(thread, client) == DXFG_V4_MESSAGE_CONNECTOR_STATE_CONNECTED; }));
+
+    CHECK(takeExceptionClassName(thread).empty());
+}
+
+TEST_CASE("A restart and a reconnect of a connected connector close its connection and connect again") {
+    const auto thread = isolate().thread;
+    REQUIRE(thread != nullptr);
+
+    const auto port = std::to_string(findFreeLoopbackPort());
+    Endpoint publisher(thread, DXFG_ENDPOINT_ROLE_PUBLISHER);
+    REQUIRE(publisher.ready);
+    REQUIRE(publisher.connect(":" + port));
+
+    Endpoint feed(thread, DXFG_ENDPOINT_ROLE_FEED);
+    REQUIRE(feed.ready);
+    REQUIRE(feed.connect("127.0.0.1:" + port));
+
+    Connectors connectors(thread, feed.endpoint);
+    REQUIRE(connectors.size() == 1);
+    const auto client = connectors[0];
+    REQUIRE(waitFor([&] { return stateOf(thread, client) == DXFG_V4_MESSAGE_CONNECTOR_STATE_CONNECTED; }));
+
+    for (auto control : {&dxfg_v4_MessageConnector_restart, &dxfg_v4_MessageConnector_reconnect}) {
+        const auto closed = closedCountOf(thread, client);
+
+        REQUIRE(control(thread, client) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(waitFor([&] { return closedCountOf(thread, client) > closed; }));
+        CHECK(waitFor([&] { return stateOf(thread, client) == DXFG_V4_MESSAGE_CONNECTOR_STATE_CONNECTED; }));
+        CHECK(intValue(thread, client, &dxfg_v4_MessageConnector_isActive) == 1);
+    }
+
+    CHECK(takeExceptionClassName(thread).empty());
+}
+
+TEST_CASE("The reconnect delay is read and set; a negative delay fails and changes nothing") {
+    const auto thread = isolate().thread;
+    REQUIRE(thread != nullptr);
+
+    Endpoint feed(thread, DXFG_ENDPOINT_ROLE_FEED);
+    REQUIRE(feed.ready);
+    REQUIRE(feed.connect("127.0.0.1:1"));
+
+    Connectors connectors(thread, feed.endpoint);
+    REQUIRE(connectors.size() == 1);
+    const auto connector = connectors[0];
+
+    CHECK(reconnectDelayOf(thread, connector) > 0);
+
+    REQUIRE(dxfg_v4_MessageConnector_setReconnectDelay(thread, connector, 2000) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(reconnectDelayOf(thread, connector) == 2000);
+
+    CHECK(dxfg_v4_MessageConnector_setReconnectDelay(thread, connector, -1) == DXFG_EXECUTE_FAIL);
+    CHECK(takeExceptionClassName(thread) == "java.lang.IllegalArgumentException");
+    CHECK(reconnectDelayOf(thread, connector) == 2000);
+
+    // A new delay keeps the connector started.
+    CHECK(intValue(thread, connector, &dxfg_v4_MessageConnector_isActive) == 1);
+    CHECK(takeExceptionClassName(thread).empty());
+}
+
+TEST_CASE("The control of a connector of a closed endpoint or of a replaced connector does nothing") {
+    const auto thread = isolate().thread;
+    REQUIRE(thread != nullptr);
+
+    Endpoint feed(thread, DXFG_ENDPOINT_ROLE_FEED);
+    REQUIRE(feed.ready);
+    REQUIRE(feed.connect("127.0.0.1:1"));
+
+    Connectors replacedList(thread, feed.endpoint);
+    REQUIRE(replacedList.size() == 1);
+    const auto replaced = replacedList[0];
+
+    REQUIRE(feed.connect("127.0.0.1:2"));
+    REQUIRE(waitFor([&] { return intValue(thread, replaced, &dxfg_v4_MessageConnector_isActive) == 0; }));
+
+    Connectors closedList(thread, feed.endpoint);
+    REQUIRE(closedList.size() == 1);
+    const auto closed = closedList[0];
+
+    REQUIRE(dxfg_v4_DXEndpoint_close(thread, feed.endpoint) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(waitFor([&] { return stateOf(thread, closed) == DXFG_V4_MESSAGE_CONNECTOR_STATE_DISCONNECTED; }));
+
+    for (const auto connector : {replaced, closed}) {
+        CHECK(dxfg_v4_MessageConnector_start(thread, connector) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_MessageConnector_restart(thread, connector) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_MessageConnector_reconnect(thread, connector) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_MessageConnector_setReconnectDelay(thread, connector, 3000) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(reconnectDelayOf(thread, connector) == 3000);
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        CHECK(intValue(thread, connector, &dxfg_v4_MessageConnector_isActive) == 0);
+        CHECK(stateOf(thread, connector) == DXFG_V4_MESSAGE_CONNECTOR_STATE_DISCONNECTED);
+        CHECK(dxfg_v4_MessageConnector_stop(thread, connector) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_MessageConnector_stopAndWait(thread, connector) == DXFG_EXECUTE_SUCCESSFULLY);
+    }
+
+    Connectors none(thread, feed.endpoint);
+    CHECK(none.size() == 0);
+    CHECK(takeExceptionClassName(thread).empty());
+}
+
+TEST_CASE("A stop with a wait called from a connector listener returns, and a shutdown then completes") {
+    // Its own isolate: the shutdown cannot be undone.
+    Isolate own{};
+    REQUIRE(own.thread != nullptr);
+
+    const auto port = std::to_string(findFreeLoopbackPort());
+    Endpoint publisher(own.thread, DXFG_ENDPOINT_ROLE_PUBLISHER);
+    REQUIRE(publisher.ready);
+    REQUIRE(publisher.connect(":" + port));
+
+    Endpoint feed(own.thread, DXFG_ENDPOINT_ROLE_FEED);
+    REQUIRE(feed.ready);
+
+    static StopInListener stopper{}; // Static: the listener may outlive the test case if it fails.
+    ConnectorListener listener(own.thread, &StopInListener::call, &stopper);
+
+    REQUIRE(dxfg_v4_DXEndpoint_addMessageConnectorListener(own.thread, feed.endpoint, listener.listener) ==
+            DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(feed.connect("127.0.0.1:" + port));
+    REQUIRE(waitFor([] { return stopper.done.load(); }));
+    CHECK(stopper.result == DXFG_EXECUTE_SUCCESSFULLY);
+
+    {
+        Connectors connectors(own.thread, feed.endpoint);
+        REQUIRE(connectors.size() == 1);
+        CHECK(intValue(own.thread, connectors[0], &dxfg_v4_MessageConnector_isActive) == 0);
+        CHECK(waitFor([&] {
+            return intValue(own.thread, connectors[0], &dxfg_v4_MessageConnector_getConnectionCount) == 0;
+        }));
+    }
+
+    Attached shuttingDown(own.isolate, &dxfg_v4_system_shutdown);
+    CHECK(shuttingDown.join() == DXFG_EXECUTE_SUCCESSFULLY);
 }
 
 TEST_CASE("dxfg_v4_system_shutdown waits for a connector listener call in progress") {

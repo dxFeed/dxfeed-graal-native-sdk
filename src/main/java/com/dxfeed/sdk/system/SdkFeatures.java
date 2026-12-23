@@ -84,9 +84,17 @@ public final class SdkFeatures {
      */
     public static final String TAPE_WRITER = "tape_writer";
 
+    /**
+     * {@code DXFG_V4_FEATURE_MESSAGE_CONNECTOR_CONTROL}: the start, stop, restart and reconnect of a message connector
+     * and its reconnect delay ({@code dxfg_v4_MessageConnector_start} and the others of dxfg_v4_message_connector.h).
+     *
+     * @since 3.21.0
+     */
+    public static final String MESSAGE_CONNECTOR_CONTROL = "message_connector_control";
+
     private static final Set<String> FEATURES = Set.of(EVENT_QUEUE, SHARED_EVENT_QUEUE, EVENT_QUEUE_READY_SIGNAL,
             FEED_FILTER, TIME_SERIES_TX_MODEL_EVENT_PEEK, MESSAGE_CONNECTORS, CONNECTION_ERRORS, RUNTIME_STATISTICS,
-            MESSAGE_CONNECTOR_IO_STATISTICS, BUILD_INFO, TAPE_WRITER);
+            MESSAGE_CONNECTOR_IO_STATISTICS, BUILD_INFO, TAPE_WRITER, MESSAGE_CONNECTOR_CONTROL);
 
     private SdkFeatures() {
     }

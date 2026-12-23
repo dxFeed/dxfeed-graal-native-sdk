@@ -94,6 +94,7 @@ TEST_CASE("The library supports every feature of the description") {
     CHECK(std::find(names.begin(), names.end(), DXFG_V4_FEATURE_MESSAGE_CONNECTOR_IO_STATISTICS) != names.end());
     CHECK(std::find(names.begin(), names.end(), DXFG_V4_FEATURE_BUILD_INFO) != names.end());
     CHECK(std::find(names.begin(), names.end(), DXFG_V4_FEATURE_TAPE_WRITER) != names.end());
+    CHECK(std::find(names.begin(), names.end(), DXFG_V4_FEATURE_MESSAGE_CONNECTOR_CONTROL) != names.end());
 
     for (const auto &name : names) {
         INFO(name);
@@ -199,6 +200,30 @@ TEST_CASE("The connector getters are stable, the connector listener and connecti
           "DXFG_V4_FEATURE_CONNECTION_ERRORS"}) {
         INFO(name);
         CHECK(entryOf(name).find(experimental) != std::string::npos);
+    }
+}
+
+TEST_CASE("The login handler and the connector control functions are stable") {
+    const auto description = readDescription();
+
+    // The entry of a name: the text from the name to the next entry (the tier is one of its first fields).
+    const auto entryOf = [&description](const std::string &name) {
+        const auto start = description.find("\"name\": \"" + name + "\"");
+        REQUIRE(start != std::string::npos);
+
+        return description.substr(start, 300);
+    };
+    const auto stable = std::string("\"tier\": \"stable\"");
+
+    for (const char *name :
+         {"dxfg_v4_LoginHandler_new", "dxfg_v4_LoginHandler_setToken", "dxfg_v4_LoginRequest_complete",
+          "dxfg_v4_LoginRequest_fail", "dxfg_v4_login_handler_t", "dxfg_v4_login_request_t",
+          "dxfg_v4_login_handler_func", "dxfg_v4_MessageConnector_start", "dxfg_v4_MessageConnector_stop",
+          "dxfg_v4_MessageConnector_stopAndWait", "dxfg_v4_MessageConnector_restart",
+          "dxfg_v4_MessageConnector_reconnect", "dxfg_v4_MessageConnector_getReconnectDelay",
+          "dxfg_v4_MessageConnector_setReconnectDelay", "DXFG_V4_FEATURE_MESSAGE_CONNECTOR_CONTROL"}) {
+        INFO(name);
+        CHECK(entryOf(name).find(stable) != std::string::npos);
     }
 }
 

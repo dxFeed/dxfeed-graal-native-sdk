@@ -18,7 +18,7 @@ import org.graalvm.nativeimage.c.type.WordPointer;
 import org.graalvm.word.PointerBase;
 
 /**
- * The functions of the login handlers in dxfg_v4_endpoint.h (experimental): a handler that an address selects with
+ * The functions of the login handlers in dxfg_v4_endpoint.h: a handler that an address selects with
  * {@code [login=callback:<name>]}, its current token and its login requests.
  */
 @CContext(LoginDirectives.class)

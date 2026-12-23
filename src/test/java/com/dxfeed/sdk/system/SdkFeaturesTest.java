@@ -83,6 +83,12 @@ public class SdkFeaturesTest {
     }
 
     @Test
+    public void messageConnectorControlFeatureIsSupported() {
+        assertTrue(SdkFeatures.isSupported(SdkFeatures.MESSAGE_CONNECTOR_CONTROL));
+        assertTrue(SdkFeatures.isSupported("message_connector_control"));
+    }
+
+    @Test
     public void unknownAndEmptyNamesAreNotSupported() {
         assertFalse(SdkFeatures.isSupported("no_such_feature"));
         assertFalse(SdkFeatures.isSupported(""));

@@ -386,7 +386,8 @@ library.
   declarations" page of the C API reference lists them): it may change or be removed in a minor release, and an
   incompatible change gives it a new name. The experimental functions are the ones whose shape is not settled yet: the
   feed filters, the ready signal of an event queue, the event peek of `TimeSeriesTxModel`, the listener of the message
-  connectors and the last connection errors. The transaction models (`IndexedTxModel`, `TimeSeriesTxModel`,
+  connectors and the last connection errors. The login handler was experimental in 3.20.0 and is stable since 3.21.0,
+  with the same names. The transaction models (`IndexedTxModel`, `TimeSeriesTxModel`,
   `IndexedEventTxModel`), `SubscriptionController`, `DXFeedSubscription.getSubscriptionController` and
   `getTotalDroppedEvents` and the Nuam and `OrderImbalance` events were experimental from 3.13.0 to 3.18.0 and are
   stable now. Some of them call Java members that are `@Experimental` in QD: a change of such a member does not reach
@@ -861,6 +862,17 @@ void watchConnectors(graal_isolatethread_t *thread, dxfg_v4_endpoint_t *endpoint
   counters stay 0 (no QD monitoring there). A connector stopped by a connect to another address, a disconnect or the
   close of its endpoint reads 0 for them (QD closes its statistics), so read the final values before the stop.
   `dxfg_v4_MessageConnector_getStatistics()` and its struct are unchanged.
+- Control. Since 3.21.0 (check `DXFG_V4_FEATURE_MESSAGE_CONNECTOR_CONTROL` first) one connector of a multi-address
+  endpoint can be stopped and started again, restarted or reconnected, and its reconnect delay read and set:
+  `dxfg_v4_MessageConnector_stop()`, `_stopAndWait()`, `_start()`, `_restart()`, `_reconnect()`,
+  `_getReconnectDelay()` and `_setReconnectDelay()` (milliseconds; a negative delay fails, a new delay restarts a
+  started connector). A stopped connector stays in the list of its endpoint and starts again only through its handle
+  (a start, a restart or a reconnect): `dxfg_v4_DXEndpoint_reconnect()` reconnects the started connectors only, and
+  `dxfg_v4_DXEndpoint_connect()` to the same address does nothing, even with all the connectors stopped. The
+  endpoint's state follows its connectors: with all of them stopped it is `NOT_CONNECTED`. The control of a connector
+  that its endpoint closed (a connect to another address, a disconnect, the close) succeeds and changes nothing but
+  the reconnect delay. `_stopAndWait()` may be called from the connector listener, which then waits for it, but not
+  from the function of a login handler, which runs on a thread of the connector.
 - Shutdown. `dxfg_v4_system_shutdown` stops the listener thread; release the handles after it.
 
 The case `DxfgClient mc` ([MessageConnectorsCase](src/main/c/src/apps/DxfgClient/MessageConnectorsCase.hpp)) prints the
@@ -873,10 +885,10 @@ An address carries its credentials in one of three ways:
 - a token in the address, `host:port[login=...]` as QDS defines it, or the `user` and `password` properties
   (`dxfg_v4_DXEndpoint_user`, `dxfg_v4_DXEndpoint_password`): fixed for the life of the connect, so a new token needs a
   connect with a new address;
-- a login handler (experimental, since 3.20.0): `host:port[login=callback:<name>]` selects a handler that the application
-  created with `dxfg_v4_LoginHandler_new` in `dxfg_v4_endpoint.h`. The handler keeps a current token, which the
-  application can replace at any time, and calls a C function when the server asks for a login and the handler has no
-  token to send. A token can thus be renewed without a restart.
+- a login handler (since 3.20.0, stable since 3.21.0): `host:port[login=callback:<name>]` selects a handler that the
+  application created with `dxfg_v4_LoginHandler_new` in `dxfg_v4_endpoint.h`. The handler keeps a current token,
+  which the application can replace at any time, and calls a C function when the server asks for a login and the
+  handler has no token to send. A token can thus be renewed without a restart.
 
 The SDK masks the credentials as `****` in the texts it gives back: the message and the printed stack trace of an
 exception (QD puts the address of a failed connect into it), the records of the logging listener, the address of a
