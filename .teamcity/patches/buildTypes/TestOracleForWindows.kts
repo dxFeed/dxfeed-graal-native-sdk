@@ -13,9 +13,4 @@ changeBuildType(RelativeId("TestOracleForWindows")) {
         "Unexpected description: '$description'"
     }
     description = "Build configuration is paused due to user not found to notify for hanged build. Please check last cancelled build due to no compatible agents"
-
-    check(paused == false) {
-        "Unexpected paused: '$paused'"
-    }
-    paused = true
 }
