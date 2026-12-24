@@ -14,6 +14,19 @@
     default); 0 means no limit. Both are stable and reported by the feature `DXFG_V4_FEATURE_ORCS_REQUEST_TIMEOUTS`.
     `dxfg_v4_PriceLevelService_close()` cancels the requests in progress on other threads: before, a request that
     waited for the connection hung forever after the close.
+  * The instrument profiles can be read from a URL without blocking the calling thread, with timeouts and a cancel:
+    `dxfg_v4_InstrumentProfileReader_readFromFilePromise()`,
+    `dxfg_v4_InstrumentProfileReader_readFromFileWithUserAndPasswordPromise()` and
+    `dxfg_v4_InstrumentProfileReader_readFromFileWithTokenPromise()` return a promise, and
+    `dxfg_v4_Promise_List_InstrumentProfile_getResult()` returns its profiles. The connect and read timeouts belong to
+    one read, 0 means no timeout. `dxfg_v4_Promise_cancel()` and `dxfg_v4_system_shutdown()` close the connection. The
+    functions are stable and reported by the feature `DXFG_V4_FEATURE_IPF_READ_PROMISE`.
+  * The filter of the symbols of an instrument profile source (QD `IPFSymbolFilter`) is available as
+    `dxfg_v4_ipf_symbol_filter_t`: `dxfg_v4_IPFSymbolFilter_create()` takes a specification such as
+    `ipf[<address>,update=1h]`, `dxfg_v4_IPFSymbolFilter_accept()` checks a symbol, `dxfg_v4_IPFSymbolFilter_update()`
+    and `dxfg_v4_IPFSymbolFilter_forceUpdate()` read the source again and report a failure, and the getters return the
+    number of the symbols, the times and the update period. A dynamic filter is shared with the feed filters of the
+    same specification. The functions are stable and reported by the feature `DXFG_V4_FEATURE_IPF_SYMBOL_FILTER`.
 * **\[MDAPI-818]\[GRAAL]** **Deprecated:** macOS x64 and the x86_64 iOS Simulator; 3.22.0 removes them. macOS 26
   is the last macOS for Intel Macs, Xcode 27 runs on Apple silicon only, and no GraalVM newer than GraalVM for JDK
   25.0.1 is released for macOS x64. The libraries of 3.21.0 are built and published as before.

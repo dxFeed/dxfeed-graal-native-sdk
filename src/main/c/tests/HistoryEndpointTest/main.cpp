@@ -6,31 +6,17 @@
 // and the await timeout that close the connection, the executors that run them, and dxfg_v4_system_shutdown() with a
 // request in flight (in a process of its own, the test suite "TearDown", see CMakeLists.txt).
 
-#ifdef _WIN32
-#    ifndef WIN32_LEAN_AND_MEAN
-#        define WIN32_LEAN_AND_MEAN
-#    endif
-#    include <winsock2.h>
-#else
-#    include <arpa/inet.h>
-#    include <netinet/in.h>
-#    include <sys/select.h>
-#    include <sys/socket.h>
-#    include <unistd.h>
-#endif
+#include "HttpServer.hpp"
 
 #include <doctest.h>
 #include <dxfg_api.h>
 
-#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <future>
 #include <memory>
-#include <mutex>
-#include <stdexcept>
 #include <string>
 #include <thread>
 
@@ -38,30 +24,6 @@ namespace dxfg {
 namespace test {
 
 namespace {
-
-#ifdef _WIN32
-using NativeSocket = SOCKET;
-constexpr NativeSocket INVALID_NATIVE_SOCKET = INVALID_SOCKET;
-using SocketAddressLength = int;
-
-void closeSocket(NativeSocket s) {
-    closesocket(s);
-}
-#else
-using NativeSocket = int;
-constexpr NativeSocket INVALID_NATIVE_SOCKET = -1;
-using SocketAddressLength = socklen_t;
-
-void closeSocket(NativeSocket s) {
-    close(s);
-}
-#endif
-
-#ifdef MSG_NOSIGNAL
-constexpr int SEND_FLAGS = MSG_NOSIGNAL;
-#else
-constexpr int SEND_FLAGS = 0;
-#endif
 
 constexpr std::int64_t FROM = 1767225600000LL; // 2026-01-01T00:00:00Z
 constexpr std::int64_t TO = 1767398400000LL;   // 2026-01-03T00:00:00Z
@@ -80,222 +42,6 @@ graal_isolatethread_t *isolateThread() {
     }();
 
     return thread;
-}
-
-// An HTTP server on a loopback port for one request: it notes the request line, then answers it with a body, stays
-// silent, or sends the headers and half of the body (stalls), and in the last two cases waits until the client closes
-// the connection.
-class HttpServer {
-    enum class Mode { ANSWER, SILENT, STALL };
-
-    NativeSocket listener_ = INVALID_NATIVE_SOCKET;
-    std::uint16_t port_ = 0;
-    Mode mode_;
-    std::string body_;
-    std::mutex mutex_{};
-    std::string requestLine_{};
-    std::atomic<bool> stop_{false};
-    std::atomic<bool> clientClosed_{false};
-    std::thread thread_{};
-
-    HttpServer(Mode mode, std::string body) : mode_(mode), body_(std::move(body)) {
-#ifdef _WIN32
-        WSADATA wsaData{};
-
-        if (WSAStartup(MAKEWORD(2, 2), &wsaData) != 0) {
-            throw std::runtime_error("HttpServer: WSAStartup failed");
-        }
-#endif
-
-        listener_ = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-
-        sockaddr_in address{};
-        address.sin_family = AF_INET;
-        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        address.sin_port = 0;
-
-        SocketAddressLength length = sizeof(address);
-
-        if (listener_ == INVALID_NATIVE_SOCKET ||
-            bind(listener_, reinterpret_cast<sockaddr *>(&address), sizeof(address)) != 0 ||
-            getsockname(listener_, reinterpret_cast<sockaddr *>(&address), &length) != 0 || listen(listener_, 1) != 0) {
-            throw std::runtime_error("HttpServer: socket(), bind() or listen() failed");
-        }
-
-        port_ = ntohs(address.sin_port);
-        thread_ = std::thread([this] { serve(); });
-    }
-
-  public:
-    static HttpServer *answering(const std::string &body) {
-        return new HttpServer(Mode::ANSWER, body);
-    }
-
-    static HttpServer *silent() {
-        return new HttpServer(Mode::SILENT, {});
-    }
-
-    static HttpServer *stalling(const std::string &body) {
-        return new HttpServer(Mode::STALL, body);
-    }
-
-    HttpServer(const HttpServer &) = delete;
-    HttpServer &operator=(const HttpServer &) = delete;
-
-    ~HttpServer() {
-        stop_ = true;
-#ifndef _WIN32
-        // Closing a listening socket does not wake a thread blocked in accept() on Linux and macOS.
-        shutdown(listener_, SHUT_RDWR);
-#endif
-        closeSocket(listener_);
-
-        if (thread_.joinable()) {
-            thread_.join();
-        }
-    }
-
-    std::string address() const {
-        return "http://127.0.0.1:" + std::to_string(port_) + "/candles";
-    }
-
-    std::string requestLine() {
-        std::lock_guard<std::mutex> lock(mutex_);
-
-        return requestLine_;
-    }
-
-    // Waits until the request line has arrived.
-    bool waitRequest(std::chrono::milliseconds timeout) {
-        for (auto end = std::chrono::steady_clock::now() + timeout; std::chrono::steady_clock::now() < end;) {
-            if (!requestLine().empty()) {
-                return true;
-            }
-
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        }
-
-        return !requestLine().empty();
-    }
-
-    bool waitClientClosed(std::chrono::milliseconds timeout) const {
-        for (auto end = std::chrono::steady_clock::now() + timeout; std::chrono::steady_clock::now() < end;) {
-            if (clientClosed_) {
-                return true;
-            }
-
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        }
-
-        return clientClosed_;
-    }
-
-  private:
-    void serve() {
-        const NativeSocket client = accept(listener_, nullptr, nullptr);
-
-        if (client == INVALID_NATIVE_SOCKET) {
-            return;
-        }
-
-#ifdef SO_NOSIGPIPE
-        // macOS has no MSG_NOSIGNAL: a send after the client closed must fail, not raise SIGPIPE.
-        int noSigPipe = 1;
-
-        setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, sizeof(noSigPipe));
-#endif
-
-        if (readRequest(client)) {
-            const std::string headers = "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Length: " +
-                                        std::to_string(body_.size()) + "\r\nConnection: close\r\n\r\n";
-
-            if (mode_ == Mode::ANSWER) {
-                sendAll(client, headers + body_);
-            } else {
-                if (mode_ == Mode::STALL) {
-                    sendAll(client, headers + body_.substr(0, body_.size() / 2));
-                }
-
-                while (!stop_ && !isClosedByClient(client)) {
-                }
-            }
-        }
-
-        clientClosed_ = true;
-        closeSocket(client);
-    }
-
-    // Waits up to 100 ms for the client: it sends nothing after the request, so a readable socket means it closed.
-    static bool isClosedByClient(NativeSocket client) {
-        fd_set readable;
-
-        FD_ZERO(&readable);
-        FD_SET(client, &readable);
-
-        timeval timeout{0, 100000};
-
-        if (select(static_cast<int>(client + 1), &readable, nullptr, nullptr, &timeout) <= 0) {
-            return false;
-        }
-
-        char byte = 0;
-
-        return recv(client, &byte, 1, 0) <= 0;
-    }
-
-    bool readRequest(NativeSocket client) {
-        std::string request;
-        char byte = 0;
-
-        while (request.size() < 4 || request.compare(request.size() - 4, 4, "\r\n\r\n") != 0) {
-            if (recv(client, &byte, 1, 0) != 1) {
-                return false;
-            }
-
-            request.push_back(byte);
-        }
-
-        std::lock_guard<std::mutex> lock(mutex_);
-
-        requestLine_ = request.substr(0, request.find("\r\n"));
-
-        return true;
-    }
-
-    static bool sendAll(NativeSocket client, const std::string &data) {
-        for (std::size_t sent = 0; sent < data.size();) {
-            const auto n = ::send(client, data.data() + sent, static_cast<int>(data.size() - sent), SEND_FLAGS);
-
-            if (n <= 0) {
-                return false;
-            }
-
-            sent += static_cast<std::size_t>(n);
-        }
-
-        return true;
-    }
-};
-
-// Takes the exception of the calling thread: the class names and the messages of it and its causes.
-std::string takeExceptionText(graal_isolatethread_t *thread) {
-    dxfg_v4_exception_t *exception = nullptr;
-
-    if (dxfg_v4_get_and_clear_thread_exception(thread, &exception) != DXFG_EXECUTE_SUCCESSFULLY ||
-        exception == nullptr) {
-        return {};
-    }
-
-    std::string text;
-
-    for (const dxfg_v4_exception_t *e = exception; e != nullptr; e = e->cause) {
-        text += std::string(e->class_name != nullptr ? e->class_name : "") + ": " +
-                (e->message != nullptr ? e->message : "") + "\n";
-    }
-
-    dxfg_v4_Exception_release(thread, exception);
-
-    return text;
 }
 
 // A builder of a text endpoint without compression, released at the end.

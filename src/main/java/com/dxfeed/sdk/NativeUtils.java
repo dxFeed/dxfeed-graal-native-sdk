@@ -116,7 +116,9 @@ import com.dxfeed.sdk.ipf.DxfgInstrumentProfilePointer;
 import com.dxfeed.sdk.ipf.DxfgInstrumentProfileReader;
 import com.dxfeed.sdk.ipf.DxfgInstrumentProfileUpdateListener;
 import com.dxfeed.sdk.ipf.DxfgIpfConnectionStateChangeListener;
+import com.dxfeed.sdk.ipf.DxfgIpfSymbolFilterHandle;
 import com.dxfeed.sdk.ipf.DxfgIterableInstrumentProfile;
+import com.dxfeed.sdk.ipf.IpfSymbolFilter;
 import com.dxfeed.sdk.javac.DxfgAuthToken;
 import com.dxfeed.sdk.javac.DxfgCStringListPointer;
 import com.dxfeed.sdk.javac.DxfgCharPointerPointer;
@@ -266,6 +268,7 @@ public final class NativeUtils {
     public static final Mapper<DXFeedFilter, DxfgFeedFilterHandle> MAPPER_FEED_FILTER;
     public static final Mapper<DXFeedFilterTracker, DxfgFeedFilterTrackerHandle> MAPPER_FEED_FILTER_TRACKER;
     public static final Mapper<DXFeedFilterListener, DxfgFeedFilterListenerHandle> MAPPER_FEED_FILTER_LISTENER;
+    public static final Mapper<IpfSymbolFilter, DxfgIpfSymbolFilterHandle> MAPPER_IPF_SYMBOL_FILTER;
     public static final Mapper<MessageConnector, DxfgMessageConnectorHandle> MAPPER_MESSAGE_CONNECTOR;
     public static final Mapper<ConnectorStateListener, DxfgMessageConnectorListenerHandle> MAPPER_MESSAGE_CONNECTOR_LISTENER;
     public static final Mapper<NativeLoginHandler, DxfgLoginHandlerHandle> MAPPER_LOGIN_HANDLER;
@@ -366,6 +369,8 @@ public final class NativeUtils {
         MAPPER_FEED_FILTER = new JavaObjectHandlerMapper<>();
         MAPPER_FEED_FILTER_TRACKER = new JavaObjectHandlerMapper<>();
         MAPPER_FEED_FILTER_LISTENER = new JavaObjectHandlerMapper<>();
+        // The handle of the IPF symbol filter is a plain handle (dxfg_v4_ipf.h).
+        MAPPER_IPF_SYMBOL_FILTER = new JavaObjectHandlerMapper<>();
         // The handles of the connectors and their listeners are plain handles (dxfg_v4_message_connector.h).
         MAPPER_MESSAGE_CONNECTOR = new JavaObjectHandlerMapper<>();
         MAPPER_MESSAGE_CONNECTOR_LISTENER = new JavaObjectHandlerMapper<>();

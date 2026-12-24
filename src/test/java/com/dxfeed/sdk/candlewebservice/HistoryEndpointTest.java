@@ -298,7 +298,7 @@ public class HistoryEndpointTest {
      * request, counts the connections and reports when the client closes a connection it stalls on. All its threads are
      * daemons.
      */
-    static final class TestServer implements AutoCloseable {
+    public static final class TestServer implements AutoCloseable {
 
         private final ServerSocket serverSocket;
         private final int status;
@@ -314,40 +314,40 @@ public class HistoryEndpointTest {
         private final List<Socket> sockets = new ArrayList<>();
         private volatile CountDownLatch answerGate = new CountDownLatch(0); // see holdingAnswers()
 
-        static TestServer answering(final String body) throws IOException {
+        public static TestServer answering(final String body) throws IOException {
             return answeringAfter(body, 0);
         }
 
-        static TestServer answeringAfter(final String body, final long delayMillis) throws IOException {
+        public static TestServer answeringAfter(final String body, final long delayMillis) throws IOException {
             final byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
             return new TestServer(200, bytes, bytes.length, delayMillis, false, null);
         }
 
-        static TestServer failing(final int status) throws IOException {
+        public static TestServer failing(final int status) throws IOException {
             return new TestServer(status, new byte[0], 0, 0, false, null);
         }
 
         // Sends the headers of the whole body and its first `sentBytes` bytes, then sends nothing more.
-        static TestServer stalling(final byte[] body, final int sentBytes) throws IOException {
+        public static TestServer stalling(final byte[] body, final int sentBytes) throws IOException {
             return new TestServer(200, body, sentBytes, 0, false, null);
         }
 
-        static TestServer silent() throws IOException {
+        public static TestServer silent() throws IOException {
             return new TestServer(200, null, 0, 0, false, null);
         }
 
         // Accepts a connection and never reads or sends a byte: a TLS client waits for the handshake.
-        static TestServer mute() throws IOException {
+        public static TestServer mute() throws IOException {
             return new TestServer(200, null, 0, 0, true, null);
         }
 
         // Answers every request with 302 to the address of `target`, the query of the request kept.
-        static TestServer redirecting(final TestServer target) throws IOException {
+        public static TestServer redirecting(final TestServer target) throws IOException {
             return new TestServer(302, new byte[0], 0, 0, false, target.address());
         }
 
         // Answers every request with 302 to its own address: a client that follows the redirects never ends.
-        static TestServer redirectingToItself() throws IOException {
+        public static TestServer redirectingToItself() throws IOException {
             return new TestServer(302, new byte[0], 0, 0, false, "");
         }
 
@@ -364,38 +364,38 @@ public class HistoryEndpointTest {
         }
 
         /** Holds every answer until {@link #releaseAnswers()} (5 s at most); call it before the first request. */
-        TestServer holdingAnswers() {
+        public TestServer holdingAnswers() {
             answerGate = new CountDownLatch(1);
             return this;
         }
 
-        void releaseAnswers() {
+        public void releaseAnswers() {
             answerGate.countDown();
         }
 
-        String address() {
+        public String address() {
             return "http://127.0.0.1:" + serverSocket.getLocalPort() + "/candles";
         }
 
-        Map<String, String> takeQuery() throws InterruptedException {
+        public Map<String, String> takeQuery() throws InterruptedException {
             final Map<String, String> query = queries.poll(5, TimeUnit.SECONDS);
             assertNotNull("No request reached the server", query);
             return query;
         }
 
         /** The Authorization header of the next request, "" if it has none. */
-        String takeAuthorization() throws InterruptedException {
+        public String takeAuthorization() throws InterruptedException {
             final String authorization = authorizations.poll(5, TimeUnit.SECONDS);
             assertNotNull("No request reached the server", authorization);
             return authorization;
         }
 
-        int connections() {
+        public int connections() {
             return connections.get();
         }
 
         /** Whether the client closed a connection that the server stalls on within the time. */
-        boolean clientClosedWithin(final long millis) throws InterruptedException {
+        public boolean clientClosedWithin(final long millis) throws InterruptedException {
             return clientCloses.poll(millis, TimeUnit.MILLISECONDS) != null;
         }
 

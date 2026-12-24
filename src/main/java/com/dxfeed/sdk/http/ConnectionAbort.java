@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Devexperts LLC.
 // SPDX-License-Identifier: MPL-2.0
 
-package com.dxfeed.sdk.candlewebservice;
+package com.dxfeed.sdk.http;
 
 import com.devexperts.logging.Logging;
 import java.io.IOException;
@@ -16,14 +16,14 @@ import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLSocketFactory;
 
 /**
- * The abort of the HTTP connection of a {@link HistoryRequest}: it closes the socket of the connection from the
+ * The abort of the HTTP connection of an {@link AbortableRequest}: it closes the socket of the connection from the
  * cancelling thread, which ends a connect, a TLS handshake or a read of the response that blocks the thread of the
  * request.
  *
  * <p>A thread blocked in a socket read is not interrupted by {@link Thread#interrupt()}, and
  * {@link java.net.HttpURLConnection#disconnect()} waits for the lock of that read once the body is open, so the socket
- * is closed directly. (A virtual thread would end its read on an interrupt, but its socket I/O starts the pollers of the
- * JDK, platform threads that never end and so hold {@code graal_tear_down_isolate()} for good.)
+ * is closed directly. (A virtual thread would end its read on an interrupt, but its socket I/O starts the pollers of
+ * the JDK, platform threads that never end and so hold {@code graal_tear_down_isolate()} for good.)
  * <ul>
  *     <li>HTTPS: the connection gets an SSL socket factory of its own that wraps the one of the connection. It makes no
  *     unconnected sockets, so the JDK connects a plain socket and layers TLS over it with the factory, which keeps the
@@ -42,14 +42,14 @@ import javax.net.ssl.SSLSocketFactory;
  * Other connections (of a file, for example) are not aborted.
  *
  * <p>The thread of the request calls {@link #prepare} before the connect and {@link #connected} after it, for each
- * connection of the request (the JDK follows no redirects on its own, see {@code HistoryEndpoint}); any thread calls
+ * connection of the request (the JDK follows no redirects on its own, see {@link AbortableConnect}); any thread calls
  * {@link #abort}. Each side writes its field before it reads the field of the other side, so either the request sees
  * the abort or the abort sees the socket. A connection that the JDK opens anew on its own, to answer an authentication
  * challenge for example, is not seen while it connects: an abort then ends by the timeouts.
  */
-final class HistoryConnectionAbort {
+public final class ConnectionAbort {
 
-    private static final Logging log = Logging.getLogging(HistoryConnectionAbort.class);
+    private static final Logging log = Logging.getLogging(ConnectionAbort.class);
 
     private static final Field HTTP_CLIENT;
     private static final Method SET_DO_NOT_RETRY;
@@ -68,8 +68,8 @@ final class HistoryConnectionAbort {
             setDoNotRetry = clientClass.getMethod("setDoNotRetry", boolean.class);
             closeServer = clientClass.getMethod("closeServer");
         } catch (final ReflectiveOperationException | RuntimeException e) {
-            log.warn("The cancel of a history request over HTTP cannot close its connection, it ends by the timeouts "
-                    + "of the endpoint: " + e);
+            log.warn("The cancel of a request over HTTP cannot close its connection, it ends by the timeouts "
+                    + "of the request: " + e);
             httpClient = null;
         }
 
@@ -85,12 +85,12 @@ final class HistoryConnectionAbort {
     private volatile Socket tlsTransport;
 
     /** Whether the abort can close the connection of an HTTP request (the JDK is open to the reflection). */
-    static boolean closesHttpConnections() {
+    public static boolean closesHttpConnections() {
         return HTTP_CLIENT != null;
     }
 
     /** Whether {@link #abort} was called. */
-    boolean isAborted() {
+    public boolean isAborted() {
         return aborted;
     }
 
@@ -130,7 +130,7 @@ final class HistoryConnectionAbort {
      *
      * @throws InterruptedIOException if the request is aborted
      */
-    void checkAborted() throws InterruptedIOException {
+    public void checkAborted() throws InterruptedIOException {
         if (aborted) {
             throw cancelled();
         }
@@ -162,7 +162,7 @@ final class HistoryConnectionAbort {
                 CLOSE_SERVER.invoke(client);
             }
         } catch (final ReflectiveOperationException | RuntimeException e) {
-            log.warn("Cannot close the connection of a cancelled history request: " + e);
+            log.warn("Cannot close the connection of a cancelled request: " + e);
         }
     }
 
@@ -179,7 +179,7 @@ final class HistoryConnectionAbort {
     }
 
     private static InterruptedIOException cancelled() {
-        return new InterruptedIOException("The history request is cancelled");
+        return new InterruptedIOException("The request is cancelled");
     }
 
     /**

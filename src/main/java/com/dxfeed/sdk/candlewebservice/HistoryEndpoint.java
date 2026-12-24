@@ -25,11 +25,12 @@ import com.dxfeed.api.impl.EventDelegateFactory;
 import com.dxfeed.event.EventType;
 import com.dxfeed.event.TimeSeriesEvent;
 import com.dxfeed.promise.Promise;
+import com.dxfeed.sdk.http.AbortableConnect;
+import com.dxfeed.sdk.http.AbortableRequest;
+import com.dxfeed.sdk.http.ConnectionAbort;
+import com.dxfeed.sdk.http.RequestPool;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.ProtocolException;
-import java.net.URL;
 import java.net.URLConnection;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -292,9 +293,6 @@ public class HistoryEndpoint {
                 .withFormat(Format.BINARY);
     }
 
-    // The redirect limit of the JDK, for the redirects that connectFollowingRedirects follows.
-    private static final int MAX_REDIRECTS = Integer.getInteger("http.maxRedirects", 20);
-
     private final String address;
     private final String userName;
     private final String password;
@@ -368,8 +366,8 @@ public class HistoryEndpoint {
             Object symbol, long from, long to) {
         final String fullAddress = getFullAddress(eventType, Collections.singleton(symbol), from, to);
 
-        return new HistoryRequest<E>(this, eventType, fullAddress)
-                .submit(executor != null ? executor : HistoryRequestPool.get());
+        return AbortableRequest.submit(abort -> request(eventType, fullAddress, abort),
+                executor != null ? executor : RequestPool.HISTORY.get());
     }
 
     /** Sends the request of a full address and parses the response. */
@@ -380,10 +378,10 @@ public class HistoryEndpoint {
 
     /**
      * Sends the request of a full address and parses the response; a non-null {@code abort} can end the request from
-     * another thread (see {@link HistoryConnectionAbort}).
+     * another thread (see {@link ConnectionAbort}).
      */
     <E extends TimeSeriesEvent<?>> List<E> request(Class<? extends E> eventType, String fullAddress,
-            HistoryConnectionAbort abort) throws IOException {
+            ConnectionAbort abort) throws IOException {
         byte[] bytes = responseToBytes(fullAddress, abort);
 
         if (abort != null) {
@@ -429,85 +427,11 @@ public class HistoryEndpoint {
         }
     }
 
-    private byte[] responseToBytes(String urlStr, HistoryConnectionAbort abort) throws IOException {
-        URLConnection connection = openConnection(urlStr);
-
-        if (abort != null) {
-            connection = connectFollowingRedirects(connection, abort);
-        }
-
-        return zipToByteArray(connection);
-    }
-
-    /**
-     * Connects a request that can be aborted. The JDK would follow a redirect on a new socket that the abort cannot
-     * reach, so the redirects are followed here, one connection each, by the rules of the JDK: the codes 300-307
-     * except 304, 305 and 306, the same protocol, at most {@code http.maxRedirects} (20) of them, with the timeouts of
-     * this endpoint; its credentials are dropped from the first redirect to another host or port on.
-     */
-    private URLConnection connectFollowingRedirects(URLConnection connection, HistoryConnectionAbort abort)
-            throws IOException {
-        boolean credentials = true;
-
-        for (int redirects = 0; ; redirects++) {
-            final HttpURLConnection http = connection instanceof HttpURLConnection c && c.getInstanceFollowRedirects()
-                    ? c : null;
-
-            if (http != null) {
-                http.setInstanceFollowRedirects(false);
-            }
-
-            abort.prepare(connection);
-            connection.connect();
-            abort.connected(connection);
-
-            if (http == null) {
-                return connection;
-            }
-
-            final URL target = redirectTarget(http);
-
-            if (target == null) {
-                return connection;
-            }
-
-            if (redirects >= MAX_REDIRECTS) {
-                http.disconnect();
-                throw new ProtocolException("Server redirected too many times (" + MAX_REDIRECTS + ")");
-            }
-
-            http.disconnect();
-            credentials &= sameDestination(http.getURL(), target);
-            connection = openConnection(target.toString(), credentials);
-        }
-    }
-
-    // As the JDK: the same host and port, so the credentials of the request may go there.
-    private static boolean sameDestination(URL from, URL to) {
-        return from.getHost().equalsIgnoreCase(to.getHost())
-                && (from.getPort() == -1 ? from.getDefaultPort() : from.getPort())
-                == (to.getPort() == -1 ? to.getDefaultPort() : to.getPort());
-    }
-
-    /** The URL a response redirects to, or null if the JDK would not follow it. */
-    @SuppressWarnings("deprecation") // new URL(URL, String): the JDK resolves the Location as well.
-    private static URL redirectTarget(HttpURLConnection http) throws IOException {
-        final int code = http.getResponseCode();
-
-        if (code < 300 || code > 307 || code == HttpURLConnection.HTTP_NOT_MODIFIED
-                || code == HttpURLConnection.HTTP_USE_PROXY || code == 306) {
-            return null;
-        }
-
-        final String location = http.getHeaderField("Location");
-
-        if (location == null) {
-            return null;
-        }
-
-        final URL target = new URL(http.getURL(), location);
-
-        return target.getProtocol().equalsIgnoreCase(http.getURL().getProtocol()) ? target : null;
+    private byte[] responseToBytes(String urlStr, ConnectionAbort abort) throws IOException {
+        // The connection that can be aborted follows the redirects itself, each one with the timeouts of this endpoint.
+        return zipToByteArray(abort == null
+                ? openConnection(urlStr)
+                : AbortableConnect.connect(urlStr, this::openConnection, abort));
     }
 
     /**

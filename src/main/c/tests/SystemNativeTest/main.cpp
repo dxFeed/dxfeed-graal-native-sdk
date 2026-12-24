@@ -176,6 +176,8 @@ TEST_CASE("The features of the headers are supported, unknown ones are not") {
     CHECK(isSupported(DXFG_V4_FEATURE_TAPE_WRITER));
     CHECK(isSupported(DXFG_V4_FEATURE_MESSAGE_CONNECTOR_CONTROL));
     CHECK(isSupported(DXFG_V4_FEATURE_ORCS_REQUEST_TIMEOUTS));
+    CHECK(isSupported(DXFG_V4_FEATURE_IPF_SYMBOL_FILTER));
+    CHECK(isSupported(DXFG_V4_FEATURE_IPF_READ_PROMISE));
     CHECK_FALSE(isSupported("no_such_feature"));
     CHECK_FALSE(isSupported(""));
     CHECK(takeExceptionClassName(isolate.thread).empty());

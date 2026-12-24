@@ -11,13 +11,12 @@
 #include <dxfg_api.h>
 
 #include "Hub.hpp"
+#include "IpfFile.hpp"
 
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
-#include <filesystem>
-#include <fstream>
 #include <functional>
 #include <mutex>
 #include <string>
@@ -189,52 +188,6 @@ struct Calls {
         std::lock_guard<std::mutex> lock(mutex);
 
         return count;
-    }
-};
-
-// An IPF file of the stocks in the current directory, deleted at the end. Each write moves the time of the file
-// forward: the updater of the filter compares the last modified times.
-struct IpfFile {
-    std::filesystem::path path;
-
-    explicit IpfFile(const std::string &name) : path(name) {
-    }
-
-    IpfFile(const IpfFile &) = delete;
-    IpfFile &operator=(const IpfFile &) = delete;
-
-    ~IpfFile() {
-        std::error_code ignored;
-        std::filesystem::remove(path, ignored);
-    }
-
-    bool write(const std::vector<std::string> &symbols) {
-        {
-            std::ofstream file(path, std::ios::binary | std::ios::trunc);
-            file << "#STOCK::=TYPE,SYMBOL\n";
-
-            for (const auto &symbol : symbols) {
-                file << "STOCK," << symbol << "\n";
-            }
-
-            file << "##COMPLETE\n";
-
-            if (!file) {
-                return false;
-            }
-        }
-
-        static int shift = 0;
-        std::error_code error;
-        std::filesystem::last_write_time(
-            path, std::filesystem::file_time_type::clock::now() + std::chrono::seconds(2 * ++shift), error);
-
-        return !error;
-    }
-
-    // The expression of a dynamic filter of the file, reloaded every second.
-    std::string expression() const {
-        return "ipf[" + path.generic_string() + ",update=1s]";
     }
 };
 

@@ -6,7 +6,7 @@ package com.dxfeed.sdk.system;
 import com.dxfeed.api.DXEndpoint;
 import com.dxfeed.api.impl.DXEndpointImpl;
 import com.dxfeed.promise.Promise;
-import com.dxfeed.sdk.candlewebservice.HistoryRequestPool;
+import com.dxfeed.sdk.http.RequestPool;
 import com.dxfeed.sdk.connector.ConnectionErrors;
 import com.dxfeed.ipf.live.InstrumentProfileConnection;
 import com.dxfeed.sdk.javac.InPlaceExecutor;
@@ -22,7 +22,7 @@ import java.util.concurrent.Executor;
 /**
  * The endpoints and instrument profile connections created through the SDK in this isolate
  * (including the default endpoints of {@code DXEndpoint.getInstance()}, {@code DXFeed.getInstance()}, etc.), and the
- * history requests in flight.
+ * history requests and the reads of instrument profiles in flight.
  *
  * <p>Their threads (e.g. "DXEndpoint-DXExecutorThread-N") do not stop on {@link Thread#interrupt()},
  * so {@code graal_tear_down_isolate} waits for them forever while any of them is open.
@@ -68,8 +68,8 @@ public final class IsolateResources {
     }
 
     /**
-     * Registers the promise of a request in flight (a history request): {@link #closeAllAndAwaitTermination()} cancels
-     * it. The promise leaves the registry when it is done.
+     * Registers the promise of a request in flight (a history request or a read of instrument profiles):
+     * {@link #closeAllAndAwaitTermination()} cancels it. The promise leaves the registry when it is done.
      */
     public static void registerRequest(final Promise<?> promise) {
         synchronized (IsolateResources.class) {
@@ -85,9 +85,9 @@ public final class IsolateResources {
     }
 
     /**
-     * Cancels the requests in flight and stops the default pool of the history requests, then closes all the
-     * instrument profile connections and the endpoints and waits for the termination of the endpoints. The objects
-     * remain usable only for reading their state.
+     * Cancels the requests in flight and stops the pools of the requests, then closes all the instrument profile
+     * connections and the endpoints and waits for the termination of the endpoints. The objects remain usable only for
+     * reading their state.
      */
     public static void closeAllAndAwaitTermination() throws InterruptedException {
         final List<Promise<?>> requests;
@@ -105,7 +105,7 @@ public final class IsolateResources {
         for (final Promise<?> request : requests) {
             request.cancel();
         }
-        HistoryRequestPool.shutdown();
+        RequestPool.shutdownAll();
         for (final InstrumentProfileConnection connection : connections) {
             connection.close();
         }

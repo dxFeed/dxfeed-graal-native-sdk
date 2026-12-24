@@ -78,9 +78,10 @@ int32_t dxfg_v4_system_release_property(graal_isolatethread_t *thread, const cha
  *
  * It includes the default endpoints of dxfg_v4_DXEndpoint_getInstance(), dxfg_v4_DXFeed_getInstance(),
  * dxfg_v4_DXPublisher_getInstance() and dxfg_v4_OnDemandService_getInstance(). The handles of the objects stay valid
- * and must be released as usual. Since 3.21.0 the function first cancels the history requests in flight
- * (dxfg_v4_HistoryEndpoint_getTimeSeriesPromise()), which closes their connections, and stops the threads of the
- * default pool of these requests; a later request starts the pool again.
+ * and must be released as usual. Since 3.21.0 the function first cancels the history requests
+ * (dxfg_v4_HistoryEndpoint_getTimeSeriesPromise()) and the reads of instrument profiles
+ * (dxfg_v4_InstrumentProfileReader_readFromFilePromise() and its variants) in flight, which closes their connections,
+ * and stops the threads of the default pools of these requests; a later request starts its pool again.
  *
  * Call it before graal_tear_down_isolate() (or before the process exits): the threads of an open endpoint
  * ("DXEndpoint-DXExecutorThread-N", etc.) do not stop on `Thread.interrupt()`, so graal_tear_down_isolate()
@@ -91,8 +92,8 @@ int32_t dxfg_v4_system_release_property(graal_isolatethread_t *thread, const cha
  * The function blocks the calling thread until the endpoints are terminated: do not call it from a listener of an
  * endpoint, it would wait for the notification that is calling it. The endpoints and connections created after the
  * call are not closed by it. The function is a function of the SDK: there is no QD method that it calls. For an
- * endpoint with the executor of dxfg_v4_ExecutorBaseOnConcurrentLinkedQueue_new(), it runs the tasks of that executor on
- * the calling thread while it waits, as dxfg_v4_DXEndpoint_closeAndAwaitTermination() does.
+ * endpoint with the executor of dxfg_v4_ExecutorBaseOnConcurrentLinkedQueue_new(), it runs the tasks of that executor
+ * on the calling thread while it waits, as dxfg_v4_DXEndpoint_closeAndAwaitTermination() does.
  *
  * @param[in] thread The current GraalVM Isolate's thread.
  * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on successful function execution or #DXFG_EXECUTE_FAIL (-1) on error (also if
@@ -281,6 +282,23 @@ int32_t dxfg_v4_system_shutdown(graal_isolatethread_t *thread);
  * @since 3.21.0
  */
 #define DXFG_V4_FEATURE_ORCS_REQUEST_TIMEOUTS "orcs_request_timeouts"
+
+/**
+ * @brief The name of the feature "IPF symbol filter" (dxfg_v4_ipf.h: dxfg_v4_IPFSymbolFilter_create() and the other
+ * functions of #dxfg_v4_ipf_symbol_filter_t) for dxfg_v4_system_is_feature_supported().
+ * @since 3.21.0
+ */
+#define DXFG_V4_FEATURE_IPF_SYMBOL_FILTER "ipf_symbol_filter"
+
+/**
+ * @brief The name of the feature "IPF read promise" (dxfg_v4_ipf.h:
+ * dxfg_v4_InstrumentProfileReader_readFromFilePromise(),
+ * dxfg_v4_InstrumentProfileReader_readFromFileWithUserAndPasswordPromise(),
+ * dxfg_v4_InstrumentProfileReader_readFromFileWithTokenPromise(),
+ * dxfg_v4_Promise_List_InstrumentProfile_getResult()) for dxfg_v4_system_is_feature_supported().
+ * @since 3.21.0
+ */
+#define DXFG_V4_FEATURE_IPF_READ_PROMISE "ipf_read_promise"
 
 /**
  * @brief The key of dxfg_v4_system_get_build_info() for the version of QDS that the library is built with, e.g.

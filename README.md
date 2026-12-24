@@ -43,6 +43,7 @@ into your projects.
   * [Message connectors](#message-connectors)
   * [Authentication](#authentication)
   * [ORCS requests](#orcs-requests)
+  * [Instrument profile requests](#instrument-profile-requests)
   * [Shutdown](#shutdown)
   * [LeakSanitizer](#leaksanitizer)
   * [Network activity](#network-activity)
@@ -986,6 +987,19 @@ The timeout 0 means no limit, a negative one fails. To cancel a request, close t
 `dxfg_v4_PriceLevelService_close()`: every request of this service in progress fails. Release the handle of the service
 after the requests have returned.
 
+### Instrument profile requests
+
+`dxfg_v4_InstrumentProfileReader_readFromFilePromise()` (`dxfg_v4_ipf.h`, since 3.21.0; check
+`DXFG_V4_FEATURE_IPF_READ_PROMISE` first) reads the instrument profiles from a URL or a file without blocking the
+calling thread. The connect and read timeouts, in milliseconds, belong to this read only; 0 means no timeout. The
+variants `...WithUserAndPasswordPromise()` and `...WithTokenPromise()` take the credentials.
+`dxfg_v4_Promise_cancel()` closes the connection and frees the thread.
+`dxfg_v4_Promise_List_InstrumentProfile_getResult()` returns the profiles.
+
+The other reads and `dxfg_v4_IPFSymbolFilter_create()` hold the calling thread and use the timeouts of the isolate: 30
+seconds for the connect and 60 seconds for each read. The system properties
+`com.devexperts.io.URLInputStream.connectTimeout` and `com.devexperts.io.URLInputStream.readTimeout` change them: set them before the first read.
+
 ### Shutdown
 
 The threads of an open endpoint do not stop on `Thread.interrupt()`, so `graal_tear_down_isolate` waits
@@ -1266,6 +1280,7 @@ Find useful information in our self-service dxFeed Knowledge Base:
   and [InstrumentProfileConnection](https://docs.dxfeed.com/dxfeed/api/com/dxfeed/ipf/live/InstrumentProfileConnection.html)
   read the instrument profiles from files and URLs, InstrumentProfileField and InstrumentProfileCustomFields
   access their fields
+- [x] IPFSymbolFilter (`com.dxfeed.ipf.filter`) accepts the symbols of an instrument profile source, with updates
 - [x] [PriceIncrements](https://docs.dxfeed.com/dxfeed/api/com/dxfeed/glossary/PriceIncrements.html),
   [AdditionalUnderlyings](https://docs.dxfeed.com/dxfeed/api/com/dxfeed/glossary/AdditionalUnderlyings.html),
   [CFI](https://docs.dxfeed.com/dxfeed/api/com/dxfeed/glossary/CFI.html): the price increments, the additional

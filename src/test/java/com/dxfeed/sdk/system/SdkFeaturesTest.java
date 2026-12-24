@@ -95,6 +95,14 @@ public class SdkFeaturesTest {
     }
 
     @Test
+    public void ipfFeaturesAreSupported() {
+        assertTrue(SdkFeatures.isSupported(SdkFeatures.IPF_SYMBOL_FILTER));
+        assertTrue(SdkFeatures.isSupported("ipf_symbol_filter"));
+        assertTrue(SdkFeatures.isSupported(SdkFeatures.IPF_READ_PROMISE));
+        assertTrue(SdkFeatures.isSupported("ipf_read_promise"));
+    }
+
+    @Test
     public void unknownAndEmptyNamesAreNotSupported() {
         assertFalse(SdkFeatures.isSupported("no_such_feature"));
         assertFalse(SdkFeatures.isSupported(""));

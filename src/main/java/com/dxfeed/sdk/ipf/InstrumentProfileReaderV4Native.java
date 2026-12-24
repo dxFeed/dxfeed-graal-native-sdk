@@ -3,13 +3,19 @@
 
 package com.dxfeed.sdk.ipf;
 
+import com.devexperts.auth.AuthToken;
+import com.dxfeed.ipf.InstrumentProfile;
+import com.dxfeed.promise.Promise;
+import com.dxfeed.sdk.NativeUtils;
 import com.dxfeed.sdk.common.CInt32Pointer;
 import com.dxfeed.sdk.common.DxfgOut;
 import com.dxfeed.sdk.exception.ExceptionHandlerReturnMinusOne;
 import com.dxfeed.sdk.exception.OlderEntryPoint;
+import com.dxfeed.sdk.feed.DxfgPromise;
 import com.dxfeed.sdk.javac.DxfgAuthToken;
 import com.dxfeed.sdk.javac.DxfgInputStream;
 import java.io.IOException;
+import java.util.List;
 import org.graalvm.nativeimage.IsolateThread;
 import org.graalvm.nativeimage.c.CContext;
 import org.graalvm.nativeimage.c.function.CEntryPoint;
@@ -21,7 +27,7 @@ import org.graalvm.nativeimage.c.type.WordPointer;
 /**
  * The v4 twins of the functions of {@link InstrumentProfileReaderNative}: each one calls the old function as a Java method
  * ({@link OlderEntryPoint} tells whether it failed) and returns its result through an out parameter (see
- * dxfg_v4_api.h).
+ * dxfg_v4_api.h). The reads as promises ({@link InstrumentProfileRequests}) have no older twins.
  */
 @CContext(IpfDirectives.class)
 public final class InstrumentProfileReaderV4Native {
@@ -454,5 +460,112 @@ public final class InstrumentProfileReaderV4Native {
         return OlderEntryPoint.failed(stored, result == ExceptionHandlerReturnMinusOne.EXECUTE_FAIL)
                 ? ExceptionHandlerReturnMinusOne.EXECUTE_FAIL
                 : result;
+    }
+
+    // v4-only: no older twin.
+    @CEntryPoint(
+            name = "dxfg_v4_InstrumentProfileReader_readFromFilePromise",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_InstrumentProfileReader_readFromFilePromise(
+            final IsolateThread ignoredThread,
+            @CConst final CCharPointer address,
+            final int connectTimeoutInMilliseconds,
+            final int readTimeoutInMilliseconds,
+            @DxfgOut final WordPointer promise
+    ) {
+        checkPromisePointer(promise);
+
+        promise.write(NativeUtils.MAPPER_PROMISE.toNative(InstrumentProfileRequests.read(
+                NativeUtils.MAPPER_STRING.toJava(address),
+                null,
+                connectTimeoutInMilliseconds,
+                readTimeoutInMilliseconds)));
+
+        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
+    }
+
+    // v4-only: no older twin.
+    @CEntryPoint(
+            name = "dxfg_v4_InstrumentProfileReader_readFromFileWithUserAndPasswordPromise",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_InstrumentProfileReader_readFromFileWithUserAndPasswordPromise(
+            final IsolateThread ignoredThread,
+            @CConst final CCharPointer address,
+            @CConst final CCharPointer user,
+            @CConst final CCharPointer password,
+            final int connectTimeoutInMilliseconds,
+            final int readTimeoutInMilliseconds,
+            @DxfgOut final WordPointer promise
+    ) {
+        checkPromisePointer(promise);
+
+        promise.write(NativeUtils.MAPPER_PROMISE.toNative(InstrumentProfileRequests.read(
+                NativeUtils.MAPPER_STRING.toJava(address),
+                AuthToken.createBasicTokenOrNull(NativeUtils.MAPPER_STRING.toJava(user),
+                        NativeUtils.MAPPER_STRING.toJava(password)),
+                connectTimeoutInMilliseconds,
+                readTimeoutInMilliseconds)));
+
+        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
+    }
+
+    // v4-only: no older twin.
+    @CEntryPoint(
+            name = "dxfg_v4_InstrumentProfileReader_readFromFileWithTokenPromise",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_InstrumentProfileReader_readFromFileWithTokenPromise(
+            final IsolateThread ignoredThread,
+            @CConst final CCharPointer address,
+            final DxfgAuthToken token,
+            final int connectTimeoutInMilliseconds,
+            final int readTimeoutInMilliseconds,
+            @DxfgOut final WordPointer promise
+    ) {
+        checkPromisePointer(promise);
+
+        promise.write(NativeUtils.MAPPER_PROMISE.toNative(InstrumentProfileRequests.read(
+                NativeUtils.MAPPER_STRING.toJava(address),
+                NativeUtils.MAPPER_AUTH_TOKEN.toJava(token),
+                connectTimeoutInMilliseconds,
+                readTimeoutInMilliseconds)));
+
+        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
+    }
+
+    // v4-only: no older twin.
+    @CEntryPoint(
+            name = "dxfg_v4_Promise_List_InstrumentProfile_getResult",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_Promise_List_InstrumentProfile_getResult(
+            final IsolateThread ignoredThread,
+            final DxfgPromise promise,
+            @DxfgOut final WordPointer instrumentProfileList
+    ) {
+        if (instrumentProfileList.isNull()) {
+            throw new IllegalArgumentException("The `instrumentProfileList` pointer is null");
+        }
+
+        if (promise.isNull()) {
+            throw new IllegalArgumentException("The `promise` handle is null");
+        }
+
+        // The type of the handle says what the promise holds, see dxfg_v4_promise_instrument_profiles_t.
+        @SuppressWarnings("unchecked")
+        final Promise<List<InstrumentProfile>> javaPromise =
+                (Promise<List<InstrumentProfile>>) NativeUtils.MAPPER_PROMISE.toJava(promise);
+
+        instrumentProfileList.write(NativeUtils.MAPPER_INSTRUMENT_PROFILES.toNativeList(javaPromise.getResult()));
+
+        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
+    }
+
+    private static void checkPromisePointer(final WordPointer promise) {
+        if (promise.isNull()) {
+            throw new IllegalArgumentException("The `promise` pointer is null");
+        }
     }
 }

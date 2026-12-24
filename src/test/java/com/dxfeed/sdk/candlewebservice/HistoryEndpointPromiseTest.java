@@ -14,6 +14,7 @@ import com.dxfeed.promise.PromiseException;
 import com.dxfeed.sdk.candlewebservice.HistoryEndpoint.Compression;
 import com.dxfeed.sdk.candlewebservice.HistoryEndpoint.Format;
 import com.dxfeed.sdk.candlewebservice.HistoryEndpointTest.TestServer;
+import com.dxfeed.sdk.http.ConnectionAbort;
 import com.dxfeed.sdk.javac.InPlaceExecutor;
 import com.dxfeed.sdk.system.IsolateResources;
 import java.io.ByteArrayOutputStream;
@@ -110,7 +111,7 @@ public class HistoryEndpointPromiseTest {
     @Test
     public void abortCanCloseHttpConnections() {
         // The surefire argLine opens the JDK as the build arguments of native-image do.
-        assertTrue(HistoryConnectionAbort.closesHttpConnections());
+        assertTrue(ConnectionAbort.closesHttpConnections());
     }
 
     @Test

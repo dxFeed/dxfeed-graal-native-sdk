@@ -991,7 +991,7 @@
                 <buildArg>--enable-monitoring=jmxserver,jmxclient,jvmstat</buildArg>
                 <!-- QD (com.devexperts.util.AtomicArraysUnsafe) uses sun.misc.Unsafe: no JDK 24+ warning at runtime. -->
                 <buildArg>-J--sun-misc-unsafe-memory-access=allow</buildArg>
-                <!-- The cancel of a history request closes the socket of its HTTP connection (HistoryConnectionAbort). -->
+                <!-- The cancel of a request closes the socket of its HTTP connection (ConnectionAbort). -->
                 <buildArg>--add-exports=java.base/sun.net.www.http=ALL-UNNAMED</buildArg>
                 <buildArg>--add-opens=java.base/sun.net.www.protocol.http=ALL-UNNAMED</buildArg>
                 <buildArg>-H:Name=${native.image.name}</buildArg>
@@ -1292,7 +1292,7 @@
                 <buildArg>--enable-monitoring=jmxserver,jmxclient,jvmstat</buildArg>
                 <!-- QD (com.devexperts.util.AtomicArraysUnsafe) uses sun.misc.Unsafe: no JDK 24+ warning at runtime. -->
                 <buildArg>-J--sun-misc-unsafe-memory-access=allow</buildArg>
-                <!-- The cancel of a history request closes the socket of its HTTP connection (HistoryConnectionAbort). -->
+                <!-- The cancel of a request closes the socket of its HTTP connection (ConnectionAbort). -->
                 <buildArg>--add-exports=java.base/sun.net.www.http=ALL-UNNAMED</buildArg>
                 <buildArg>--add-opens=java.base/sun.net.www.protocol.http=ALL-UNNAMED</buildArg>
                 <buildArg>-H:Name=${native.image.name}</buildArg>
@@ -1390,7 +1390,7 @@
                 <buildArg>--enable-monitoring=jmxserver,jmxclient,jvmstat</buildArg>
                 <!-- QD (com.devexperts.util.AtomicArraysUnsafe) uses sun.misc.Unsafe: no JDK 24+ warning at runtime. -->
                 <buildArg>-J--sun-misc-unsafe-memory-access=allow</buildArg>
-                <!-- The cancel of a history request closes the socket of its HTTP connection (HistoryConnectionAbort). -->
+                <!-- The cancel of a request closes the socket of its HTTP connection (ConnectionAbort). -->
                 <buildArg>--add-exports=java.base/sun.net.www.http=ALL-UNNAMED</buildArg>
                 <buildArg>--add-opens=java.base/sun.net.www.protocol.http=ALL-UNNAMED</buildArg>
                 <buildArg>-H:Name=${native.image.name}</buildArg>
@@ -1599,7 +1599,7 @@
             <!-- Whether the tests may expect QD's statistics (MessageConnectorsTest). -->
             <dxfg.test.qdMonitoring>${qdMonitoring}</dxfg.test.qdMonitoring>
           </systemPropertyVariables>
-          <!-- As the build arguments of native-image: HistoryConnectionAbort reads the socket of an HTTP connection. -->
+          <!-- As the build arguments of native-image: ConnectionAbort reads the socket of an HTTP connection. -->
           <argLine>--add-opens=java.base/sun.net.www.protocol.http=ALL-UNNAMED --add-exports=java.base/sun.net.www.http=ALL-UNNAMED</argLine>
         </configuration>
       </plugin>
@@ -1630,7 +1630,7 @@
             <buildArg>--enable-monitoring=jmxserver,jmxclient,jvmstat</buildArg>
             <!-- QD (com.devexperts.util.AtomicArraysUnsafe) uses sun.misc.Unsafe: no JDK 24+ warning at runtime. -->
             <buildArg>-J--sun-misc-unsafe-memory-access=allow</buildArg>
-            <!-- The cancel of a history request closes the socket of its HTTP connection (HistoryConnectionAbort). -->
+            <!-- The cancel of a request closes the socket of its HTTP connection (ConnectionAbort). -->
             <buildArg>--add-exports=java.base/sun.net.www.http=ALL-UNNAMED</buildArg>
             <buildArg>--add-opens=java.base/sun.net.www.protocol.http=ALL-UNNAMED</buildArg>
             <buildArg>-H:Name=${native.image.name}</buildArg>

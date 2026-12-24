@@ -102,10 +102,26 @@ public final class SdkFeatures {
      */
     public static final String ORCS_REQUEST_TIMEOUTS = "orcs_request_timeouts";
 
+    /**
+     * {@code DXFG_V4_FEATURE_IPF_SYMBOL_FILTER}: the filter of the symbols of an instrument profile source
+     * ({@code dxfg_v4_IPFSymbolFilter_create} and the others of dxfg_v4_ipf.h).
+     *
+     * @since 3.21.0
+     */
+    public static final String IPF_SYMBOL_FILTER = "ipf_symbol_filter";
+
+    /**
+     * {@code DXFG_V4_FEATURE_IPF_READ_PROMISE}: the read of instrument profiles as a promise with timeouts and a cancel
+     * ({@code dxfg_v4_InstrumentProfileReader_readFromFilePromise} and its variants of dxfg_v4_ipf.h).
+     *
+     * @since 3.21.0
+     */
+    public static final String IPF_READ_PROMISE = "ipf_read_promise";
+
     private static final Set<String> FEATURES = Set.of(EVENT_QUEUE, SHARED_EVENT_QUEUE, EVENT_QUEUE_READY_SIGNAL,
             FEED_FILTER, TIME_SERIES_TX_MODEL_EVENT_PEEK, MESSAGE_CONNECTORS, CONNECTION_ERRORS, RUNTIME_STATISTICS,
             MESSAGE_CONNECTOR_IO_STATISTICS, BUILD_INFO, TAPE_WRITER, MESSAGE_CONNECTOR_CONTROL,
-            ORCS_REQUEST_TIMEOUTS);
+            ORCS_REQUEST_TIMEOUTS, IPF_SYMBOL_FILTER, IPF_READ_PROMISE);
 
     private SdkFeatures() {
     }
