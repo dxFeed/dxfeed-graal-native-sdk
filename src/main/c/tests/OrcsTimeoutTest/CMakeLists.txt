@@ -125,9 +125,30 @@ target_link_options(${target}
 # Testing
 #
 
-add_test(NAME ${target} COMMAND $<TARGET_FILE:${target}>)
-# A request that nothing releases must fail the test, not hang it.
-set_tests_properties(${target} PROPERTIES TIMEOUT 120)
+# Each case creates an isolate of its own, and the G1 GC allows one isolate per process: each case runs in a process of
+# its own, as an entry <name>=<pattern of the case name> (no commas: doctest splits the filter there).
+set(cases
+        SendingTimeout=a*request*that*cannot*be*sent*
+        Close=close*releases*a*request*
+        InvalidArguments=a*negative*timeout*
+        )
+
+set(patterns)
+
+foreach (case IN LISTS cases)
+    string(REGEX MATCH "^([^=]+)=(.+)$" matched "${case}")
+    add_test(NAME ${target}.${CMAKE_MATCH_1} COMMAND $<TARGET_FILE:${target}> "--test-case=${CMAKE_MATCH_2}")
+    # A request that nothing releases must fail the test, not hang it.
+    set_tests_properties(${target}.${CMAKE_MATCH_1} PROPERTIES TIMEOUT 120)
+    list(APPEND patterns "${CMAKE_MATCH_2}")
+endforeach ()
+
+# A case that no pattern matches would not run (doctest passes when a filter matches nothing): this entry passes when
+# the patterns leave no case out.
+list(JOIN patterns "," patterns)
+add_test(NAME ${target}.AllCasesNamed COMMAND $<TARGET_FILE:${target}> --count "--test-case-exclude=${patterns}")
+set_tests_properties(${target}.AllCasesNamed PROPERTIES
+        PASS_REGULAR_EXPRESSION "passing the current filters: 0[\r\n]")
 
 
 #

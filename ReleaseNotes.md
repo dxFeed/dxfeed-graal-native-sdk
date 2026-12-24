@@ -179,8 +179,8 @@
   are. The `DxfgClient mc` sample no longer prints the address of a failed connect.
 * **\[MDAPI-744]\[GRAAL]** `dxfg_v4_tape_writer_set_double()` converts a price with cents or sub-cent digits to the
   decimal of the tape 2.5-3 times faster (about 45 ns to about 16 ns a call on Windows x64 and Linux x64), with the same
-  bits as QD: TapeBench writes a tape whose prices it sets from doubles 1.45 times faster on Windows x64, and the tape is
-  the same byte for byte. Whole numbers and the raw setters take the same time as before. TapeBench gets
+  bits as QD: TapeBench writes a tape whose prices it sets from doubles 1.45 times faster on Windows x64, and the tape
+  is the same byte for byte. Whole numbers and the raw setters take the same time as before. TapeBench gets
   `--decimals double` to time this path, and the parity test with QD now covers every cent to $100000.00 and sub-cent
   steps.
 * **\[MDAPI-747]\[GRAAL]** The Windows library can be built with GraalVM before 25.4 (such as GraalVM Community for
