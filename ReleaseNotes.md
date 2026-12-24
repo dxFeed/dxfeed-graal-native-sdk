@@ -1,3 +1,5 @@
+## v3.21.0-rc1
+
 * **\[MDAPI-822]\[GRAAL]** Migrated to QDS 3.360:
   * An endpoint of the role `STREAM_FEED`, `STREAM_PUBLISHER` or `LOCAL_HUB` takes the defaults of its
     properties from the system properties (`dxfg_system_set_property()`), as the endpoints of the other roles do
