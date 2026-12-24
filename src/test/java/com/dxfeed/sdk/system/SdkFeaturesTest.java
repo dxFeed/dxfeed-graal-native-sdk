@@ -89,6 +89,12 @@ public class SdkFeaturesTest {
     }
 
     @Test
+    public void orcsRequestTimeoutsFeatureIsSupported() {
+        assertTrue(SdkFeatures.isSupported(SdkFeatures.ORCS_REQUEST_TIMEOUTS));
+        assertTrue(SdkFeatures.isSupported("orcs_request_timeouts"));
+    }
+
+    @Test
     public void unknownAndEmptyNamesAreNotSupported() {
         assertFalse(SdkFeatures.isSupported("no_such_feature"));
         assertFalse(SdkFeatures.isSupported(""));

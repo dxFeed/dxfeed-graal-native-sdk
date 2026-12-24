@@ -8,6 +8,12 @@
   starts again only through its handle (a start, a restart or a reconnect): `dxfg_v4_DXEndpoint_reconnect()` and a
   connect to the same address leave it stopped. The control of a connector that its endpoint closed succeeds and
   changes nothing but the reconnect delay.
+  * The requests to the ORCS price level service can be limited in time and cancelled.
+    `dxfg_v4_PriceLevelService_setRequestSendingTimeout()` limits the wait for the connection and the sending (60
+    seconds by default), `dxfg_v4_PriceLevelService_setRequestRunningTimeout()` the wait for the result (no limit by
+    default); 0 means no limit. Both are stable and reported by the feature `DXFG_V4_FEATURE_ORCS_REQUEST_TIMEOUTS`.
+    `dxfg_v4_PriceLevelService_close()` cancels the requests in progress on other threads: before, a request that
+    waited for the connection hung forever after the close.
 * **\[MDAPI-818]\[GRAAL]** **Deprecated:** macOS x64 and the x86_64 iOS Simulator; 3.22.0 removes them. macOS 26
   is the last macOS for Intel Macs, Xcode 27 runs on Apple silicon only, and no GraalVM newer than GraalVM for JDK
   25.0.1 is released for macOS x64. The libraries of 3.21.0 are built and published as before.

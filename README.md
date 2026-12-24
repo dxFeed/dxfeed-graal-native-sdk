@@ -42,6 +42,7 @@ into your projects.
   * [Event queue](#event-queue)
   * [Message connectors](#message-connectors)
   * [Authentication](#authentication)
+  * [ORCS requests](#orcs-requests)
   * [Shutdown](#shutdown)
   * [LeakSanitizer](#leaksanitizer)
   * [Network activity](#network-activity)
@@ -970,6 +971,20 @@ void connectWithHandler(graal_isolatethread_t *thread, dxfg_v4_endpoint_t *endpo
   new one or fail the request. An answer with a rejected token is rejected again and calls the function again, so the
   connection keeps sending it until the function answers otherwise. `dxfg_v4_LoginHandler_setToken` arms a send
   without a call again, also with the same value.
+
+### ORCS requests
+
+A request to the ORCS price level service (`dxfg_v4_orcs.h`) holds its thread until the result comes. Two timeouts, in
+milliseconds, limit the wait since 3.21.0 (check `DXFG_V4_FEATURE_ORCS_REQUEST_TIMEOUTS` first):
+
+- `dxfg_v4_PriceLevelService_setRequestSendingTimeout()`: the time until the request is sent, a missing connection
+  included; 60 seconds by default.
+- `dxfg_v4_PriceLevelService_setRequestRunningTimeout()`: the time from the sending to the result; no limit by default,
+  so set it when the server may stay silent.
+
+The timeout 0 means no limit, a negative one fails. To cancel a request, close the service from another thread with
+`dxfg_v4_PriceLevelService_close()`: every request of this service in progress fails. Release the handle of the service
+after the requests have returned.
 
 ### Shutdown
 

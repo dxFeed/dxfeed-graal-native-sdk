@@ -185,6 +185,34 @@ public final class OrcsV4Native {
     }
 
     @CEntryPoint(
+            name = "dxfg_v4_PriceLevelService_setRequestSendingTimeout",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_PriceLevelService_setRequestSendingTimeout(
+            final IsolateThread ignoredThread,
+            final DxfgPriceLevelServiceHandle service,
+            final long timeoutInMillis
+    ) {
+        toJava(service).setRequestSendingTimeout(timeoutInMillis);
+
+        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
+    }
+
+    @CEntryPoint(
+            name = "dxfg_v4_PriceLevelService_setRequestRunningTimeout",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_PriceLevelService_setRequestRunningTimeout(
+            final IsolateThread ignoredThread,
+            final DxfgPriceLevelServiceHandle service,
+            final long timeoutInMillis
+    ) {
+        toJava(service).setRequestRunningTimeout(timeoutInMillis);
+
+        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
+    }
+
+    @CEntryPoint(
             name = "dxfg_v4_PriceLevelService_close",
             exceptionHandler = ExceptionHandlerReturnMinusOne.class
     )
@@ -317,6 +345,14 @@ public final class OrcsV4Native {
                 AuthOrderSource.create(Collections.unmodifiableMap(symbolsByOrderSourceId))));
 
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
+    }
+
+    private static PriceLevelServiceHolder toJava(final DxfgPriceLevelServiceHandle service) {
+        if (service.isNull()) {
+            throw new IllegalArgumentException("The `service` handle is null");
+        }
+
+        return Mappers.PRICE_LEVEL_SERVICE_MAPPER.toJava(service);
     }
 
     // The map of the entries: a NULL list, entry, symbol list or symbol and a duplicate identifier are errors.

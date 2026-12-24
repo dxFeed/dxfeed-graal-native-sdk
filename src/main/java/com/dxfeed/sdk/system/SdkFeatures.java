@@ -92,9 +92,20 @@ public final class SdkFeatures {
      */
     public static final String MESSAGE_CONNECTOR_CONTROL = "message_connector_control";
 
+    /**
+     * {@code DXFG_V4_FEATURE_ORCS_REQUEST_TIMEOUTS}: the timeouts of the requests to the price level service
+     * ({@code dxfg_v4_PriceLevelService_setRequestSendingTimeout} and
+     * {@code dxfg_v4_PriceLevelService_setRequestRunningTimeout} of dxfg_v4_orcs.h) and the close of the service as the
+     * way to cancel them.
+     *
+     * @since 3.21.0
+     */
+    public static final String ORCS_REQUEST_TIMEOUTS = "orcs_request_timeouts";
+
     private static final Set<String> FEATURES = Set.of(EVENT_QUEUE, SHARED_EVENT_QUEUE, EVENT_QUEUE_READY_SIGNAL,
             FEED_FILTER, TIME_SERIES_TX_MODEL_EVENT_PEEK, MESSAGE_CONNECTORS, CONNECTION_ERRORS, RUNTIME_STATISTICS,
-            MESSAGE_CONNECTOR_IO_STATISTICS, BUILD_INFO, TAPE_WRITER, MESSAGE_CONNECTOR_CONTROL);
+            MESSAGE_CONNECTOR_IO_STATISTICS, BUILD_INFO, TAPE_WRITER, MESSAGE_CONNECTOR_CONTROL,
+            ORCS_REQUEST_TIMEOUTS);
 
     private SdkFeatures() {
     }

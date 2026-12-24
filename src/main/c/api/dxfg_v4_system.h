@@ -273,6 +273,16 @@ int32_t dxfg_v4_system_shutdown(graal_isolatethread_t *thread);
 #define DXFG_V4_FEATURE_MESSAGE_CONNECTOR_CONTROL "message_connector_control"
 
 /**
+ * @brief The name of the feature "ORCS request timeouts" (dxfg_v4_orcs.h:
+ * dxfg_v4_PriceLevelService_setRequestSendingTimeout(), dxfg_v4_PriceLevelService_setRequestRunningTimeout()) for
+ * dxfg_v4_system_is_feature_supported().
+ *
+ * With it dxfg_v4_PriceLevelService_close() also cancels the requests in progress.
+ * @since 3.21.0
+ */
+#define DXFG_V4_FEATURE_ORCS_REQUEST_TIMEOUTS "orcs_request_timeouts"
+
+/**
  * @brief The key of dxfg_v4_system_get_build_info() for the version of QDS that the library is built with, e.g.
  * `3.358`.
  * @since 3.19.0
