@@ -346,12 +346,13 @@ TEST_CASE("pressure: a peer that goes away under pressure leaves no table and no
     // The hub goes down while the part is under pressure.
     rig.rig.wire.reset();
     REQUIRE(waitUntil([&] { return rig.rig.part.state() != NetPartState::STREAMING; }));
+    // The sender ends the pressure last: the state and the counters can be final a moment before that.
     REQUIRE(waitUntil([&] {
         const NetPartCounters counters = rig.counters();
-        return counters.conflationTableSize == 0 && countedRecords(counters) == rig.rig.pushed;
+        return counters.conflationTableSize == 0 && countedRecords(counters) == rig.rig.pushed &&
+               !rig.rig.part.underPressure();
     }));
     CHECK(rig.counters().droppedNoConnection > droppedBefore);
-    CHECK_FALSE(rig.rig.part.underPressure());
     // What the part sent to the peer that went away.
     rig.sentBase = rig.counters().sent;
 

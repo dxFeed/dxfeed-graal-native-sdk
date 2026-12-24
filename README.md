@@ -44,6 +44,7 @@ into your projects.
   * [Authentication](#authentication)
   * [ORCS requests](#orcs-requests)
   * [Instrument profile requests](#instrument-profile-requests)
+  * [Data scheme](#data-scheme)
   * [Shutdown](#shutdown)
   * [LeakSanitizer](#leaksanitizer)
   * [Network activity](#network-activity)
@@ -1000,6 +1001,38 @@ The other reads and `dxfg_v4_IPFSymbolFilter_create()` hold the calling thread a
 seconds for the connect and 60 seconds for each read. The system properties
 `com.devexperts.io.URLInputStream.connectTimeout` and `com.devexperts.io.URLInputStream.readTimeout` change them: set them before the first read.
 
+### Data scheme
+
+The data scheme lists the QD records, their fields and the types of the fields. An isolate has one scheme for all its
+endpoints, chosen when the first endpoint is created. Set the properties below before that, with
+`dxfg_v4_system_set_property` or as `-D` options of the isolate (see [Isolates](#isolates)); a later change has no
+effect.
+
+- `dxscheme.*` properties adjust the built-in scheme: `dxscheme.nanoTime` set to `true` turns on the nanosecond
+  precision of the event times.
+- `scheme` set to `ext:dxfeed,<file>` puts an XML file of your own over the built-in scheme; the `dxscheme.*` properties
+  still work. Several files are separated by commas. A file is a path relative to the current directory or a URL; an
+  absolute Windows path must be written as a URL, such as `file:///C:/app/overlay.xml`.
+
+This file stores the decimal fields as tiny decimals:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<dxfeed xmlns="https://www.dxfeed.com/datascheme">
+    <types>
+        <type name="decimal" base="tiny_decimal" mode="update"/>
+    </types>
+</dxfeed>
+```
+
+```c
+dxfg_v4_system_set_property(thread, "scheme", "ext:dxfeed,overlay.xml");
+```
+
+A file that is missing or wrong fails the creation of the endpoint with an `IllegalArgumentException` that names the
+cause. The log line `Using scheme` of the first endpoint shows the digest of the scheme, which differs from the digest
+of the built-in one. The format of the file is described by
+[dxfeed-schema.xsd](https://github.com/devexperts/QD/blob/master/dxfeed-scheme/src/main/resources/dxfeed-schema.xsd).
 ### Shutdown
 
 The threads of an open endpoint do not stop on `Thread.interrupt()`, so `graal_tear_down_isolate` waits
