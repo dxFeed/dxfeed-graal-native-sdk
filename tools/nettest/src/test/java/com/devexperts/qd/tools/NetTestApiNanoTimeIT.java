@@ -21,7 +21,7 @@ import org.junit.Test;
 /**
  * The tool sets {@code dxscheme.nanoTime} on the builder of its endpoints: {@code true} by default, the value of
  * {@code -Ddxscheme.nanoTime} when the command line gives one. The consumer is a STREAM_FEED endpoint with the builder
- * property, which takes no system property, and the test JVM has no {@code dxscheme.nanoTime} system property (see
+ * property, and the test JVM has no {@code dxscheme.nanoTime} system property (see
  * {@link NanoTimeSystemPropertyIT}), so the nanosecond part arrives only when the builder of the tool switches it on.
  */
 public class NetTestApiNanoTimeIT {

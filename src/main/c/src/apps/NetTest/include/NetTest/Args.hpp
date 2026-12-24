@@ -161,7 +161,8 @@ bool applySystemProperties(graal_isolatethread_t *thread, const Options &options
 inline constexpr const char *NANO_TIME_PROPERTY = "dxscheme.nanoTime";
 
 // The value of NANO_TIME_PROPERTY for the builders: the last -Ddxscheme.nanoTime of the command line, "true" without
-// one. The system property alone does not reach the endpoints of the stream roles, so the builder carries it.
+// one. Before QDS 3.360 the system property alone did not reach the endpoints of the stream roles, so the builder
+// carries it.
 std::string endpointNanoTime(const Options &options);
 
 // Whether the endpoints carry the nanosecond part: endpointNanoTime() is `true` in any case, as Java's
@@ -169,7 +170,8 @@ std::string endpointNanoTime(const Options &options);
 bool isNanoTimeOn(const Options &options);
 
 // The -D properties for the builders of the endpoints, in the command line order: all of them for the stream roles,
-// whose endpoints do not read the system properties (QD reads them for PUBLISHER and FEED only), none for the others.
+// whose endpoints did not read the system properties before QDS 3.360 (QD read them for PUBLISHER and FEED only), none
+// for the others.
 // NANO_TIME_PROPERTY is left out: every builder gets endpointNanoTime(). A builder takes those that it supports.
 std::vector<std::pair<std::string, std::string>> builderProperties(const Options &options);
 

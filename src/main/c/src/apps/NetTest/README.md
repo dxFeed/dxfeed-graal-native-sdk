@@ -79,7 +79,7 @@ NetTest --help
 | `--warmup <time>`        | the statistics intervals that start within this time are `warmup` in the summary and stay out of its e2e lag totals; the time counts from the first record on `c` and from the first batch on `p` |
 | `--summary <file>`       | write the JSON summary of the run at the end (see [Summary file](#summary-file)); a directory that does not exist or cannot be written exits with 2 at the start |
 | `--metrics-port [<host>:]<port>` | serve `GET /metrics` in the Prometheus text format (see [Metrics](#metrics)); the host defaults to `127.0.0.1`, port 0 takes a free port; a port in use exits with 1 before the first endpoint |
-| `-D<key>=<value>`        | set a system property before the first endpoint, for example `-Dmonitoring.stat=10s`; with a `STREAM_*` role it also goes to the builder of every endpoint, since the endpoints of those roles do not read the system properties; `-Ddxscheme.nanoTime` goes to the builder of every endpoint (see below) |
+| `-D<key>=<value>`        | set a system property before the first endpoint, for example `-Dmonitoring.stat=10s`; with a `STREAM_*` role it also goes to the builder of every endpoint, since the endpoints of those roles did not read the system properties before QDS 3.360; `-Ddxscheme.nanoTime` goes to the builder of every endpoint (see below) |
 | `-Xmx<size>`, `-Xms<size>`, `-Xmn<size>`, `-Xss<size>`, `-XX:<option>` | an option of the Graal isolate, as `java` takes it, for example `-Xmx512m` or `-XX:+PrintGC` (see [GC of the isolate](#gc-of-the-isolate)) |
 | `--help`, `-h`, `-help`  | print the usage text with the line `spec_version nettest/1` and exit with 0                   |
 
@@ -95,9 +95,9 @@ second from the later of the two and the milliseconds from `time_millis_sequence
 Every endpoint is built with `dxscheme.nanoTime=true` on its builder, so the nanosecond part goes on the wire and is
 read from it without an option; `-Ddxscheme.nanoTime=false` turns it off for a run against peers without it. The
 nanosecond part reaches a consumer only when every hop has the property: a multiplexor needs
-`-Ddxscheme.nanoTime=true` on its command line, and a STREAM_FEED consumer needs it on its own builder (the system
-property reaches only PUBLISHER and FEED endpoints). A hop without it still passes the events, with the nanosecond
-part 0.
+`-Ddxscheme.nanoTime=true` on its command line, and a consumer of another program needs it on its builder or as a
+system property (before QDS 3.360 the system property reached only PUBLISHER and FEED endpoints, so a STREAM_FEED
+consumer needed it on its own builder). A hop without it still passes the events, with the nanosecond part 0.
 
 ### Roles
 

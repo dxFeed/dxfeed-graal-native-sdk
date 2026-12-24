@@ -137,9 +137,9 @@ What each role delivers, as checked against the QD of the SDK:
 
 A multiplexor between the tools runs with `-c stream`.
 
-The STREAM_PUBLISHER and STREAM_FEED endpoints do not read the system properties (QD reads them for PUBLISHER and
-FEED only), so with a `STREAM_*` role a tool also sets the `-D` properties of the command line on the builder of
-every endpoint, which takes those it supports; `dxscheme.nanoTime` goes to every builder anyway (see
+Before QDS 3.360 the STREAM_PUBLISHER and STREAM_FEED endpoints did not read the system properties (QD read them for
+PUBLISHER and FEED only), so with a `STREAM_*` role a tool also sets the `-D` properties of the command line on the
+builder of every endpoint, which takes those it supports; `dxscheme.nanoTime` goes to every builder anyway (see
 [Time, sequence and symbols](#wrapper_nettest_time)). A tool whose runtime has system properties of its own (a JVM)
 may set all of them that the builder supports.
 
@@ -222,8 +222,9 @@ The C API `NetTest`'s algorithm is normative for every tool, so that all tools p
   field (Java `Quote.getTime()`). `pool-vectors.json` of the kit pins the fields and the received time.
 - Every endpoint of a tool is built with `dxscheme.nanoTime=true` through its endpoint builder, or with the value of
   `-Ddxscheme.nanoTime` when the command line sets it (`-Ddxscheme.nanoTime=false` turns it off for a run against
-  peers without it). The system property alone is not enough: only the PUBLISHER and FEED endpoints read it, and an
-  event that passes a STREAM_PUBLISHER or STREAM_FEED endpoint without the builder property loses the nanosecond part.
+  peers without it). The system property alone is not enough for a tool on QDS before 3.360: there only the PUBLISHER
+  and FEED endpoints read it, and an event that passes a STREAM_PUBLISHER or STREAM_FEED endpoint without the builder
+  property loses the nanosecond part.
 - The nanosecond part reaches the consumer only when every hop has the property: the publisher, a multiplexor
   (`-Ddxscheme.nanoTime=true` on its command line) and the consumer. A hop without it still passes the events, with
   the nanosecond part 0.

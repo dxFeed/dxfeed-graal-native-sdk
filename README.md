@@ -9,7 +9,7 @@ and our flagship [dxFeed Java API](https://docs.dxfeed.com/dxfeed/api/overview-s
 it easily integrable
 into your projects.
 
-![QDS](https://img.shields.io/badge/QDS-v3.359-yellow)
+![QDS](https://img.shields.io/badge/QDS-v3.360-yellow)
 ![MDD](https://img.shields.io/badge/MDD-v549-red)
 ![GraalVM](https://img.shields.io/badge/GraalVM-25.6-orange)
 [![NuGet](https://img.shields.io/nuget/v/DxFeed.Graal.Native)](https://www.nuget.org/packages/DxFeed.Graal.Native)

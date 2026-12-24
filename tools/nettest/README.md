@@ -67,7 +67,7 @@ specification:
 | `--warmup <time>`        | the warm-up from the first grant (`p`) or the first received record (`c`): its intervals are marked `warmup` in the summary and left out of its totals; default 0 |
 | `--summary <file>`       | write the [summary file](#the-summary-file) when the run ends; a path whose directory is missing or not writable exits with 2 at once |
 | `--metrics-port [<host>:]<port>` | serve [`/metrics`](#metrics) on the host, default `127.0.0.1`; port 0 takes a free port. A port that cannot be bound, or a server that cannot start, exits with 1 before the first endpoint |
-| `-D<key>=<value>`        | set a system property before the first endpoint, for example `-Dmonitoring.stat=10s`; with a `STREAM_*` role the system properties that the builder supports (these and the JVM options before `-jar`) also go to the builder of every endpoint, since the endpoints of those roles do not read the system properties; `-Ddxscheme.nanoTime` goes to the builder of every endpoint (see below) |
+| `-D<key>=<value>`        | set a system property before the first endpoint, for example `-Dmonitoring.stat=10s`; with a `STREAM_*` role the system properties that the builder supports (these and the JVM options before `-jar`) also go to the builder of every endpoint, since the endpoints of those roles did not read the system properties before QDS 3.360; `-Ddxscheme.nanoTime` goes to the builder of every endpoint (see below) |
 | `--help`, `-h`, `-help`  | print the usage with the line `spec_version nettest/1` and exit with 0                        |
 
 The roles, as the specification sets them:
@@ -97,9 +97,9 @@ gets the time in `setBidTime()` and `setAskTime()`, the milliseconds within the 
 Every endpoint is built with `dxscheme.nanoTime=true` on its builder, so the nanosecond part goes on the wire without
 an option; `-Ddxscheme.nanoTime=false` (or the same JVM option before `-jar`) turns it off for a run against peers
 without it. The nanosecond part reaches a consumer only when every hop has the property: a multiplexor needs
-`-Ddxscheme.nanoTime=true` on its command line, and a STREAM_FEED consumer needs it on its own builder (the system
-property reaches only PUBLISHER and FEED endpoints), which `NetTestApi c` has. A hop without it still passes the
-events, with the nanosecond part 0.
+`-Ddxscheme.nanoTime=true` on its command line, and a consumer needs it on its builder, which `NetTestApi c` has, or
+as a system property (before QDS 3.360 the system property reached only PUBLISHER and FEED endpoints). A hop without
+it still passes the events, with the nanosecond part 0.
 
 A `tape:` address on `p` writes the published records to a file; the tape subscribes to everything, so it needs
 `-Ddxfeed.wildcard.enable=true`, for example `NetTestApi p "tape:out.txt[format=text]" -S 10 --role STREAM_PUBLISHER

@@ -1,3 +1,15 @@
+* **\[MDAPI-822]\[GRAAL]** Migrated to QDS 3.360:
+  * An endpoint of the role `STREAM_FEED`, `STREAM_PUBLISHER` or `LOCAL_HUB` takes the defaults of its
+    properties from the system properties (`dxfg_system_set_property()`), as the endpoints of the other roles do
+    (QD-1832). Before, these endpoints ignored the system properties. They still do not connect on creation.
+    Endpoints with the same `dxscheme.*` properties share one data scheme instead of building one each.
+  * The QTP parser no longer allocates an unlimited amount of memory on a corrupted input (QD-1819, QD-1820). A record
+    description with an id above the system property `com.devexperts.qd.qtp.maxRecordId` (10000 by default) is
+    treated as corrupted.
+  * New order sources `TSX`, `tsx`, `TSXV` and `tsxv` of the TMX gates (QD-1827).
+  * The log has a warning for a problem in a schedule definition that does not fail the parsing, and the texts of the
+    exceptions of a wrong definition changed (QD-1722). `dxfg_Schedule_setDefaults()` now also checks the own `0=`
+    day definition of a venue and rejects the defaults where it is wrong.
 * **\[MDAPI-786]\[GRAAL]** The login handler (`dxfg_v4_LoginHandler_new()`, `dxfg_v4_LoginHandler_setToken()`,
   `dxfg_v4_LoginRequest_complete()`, `dxfg_v4_LoginRequest_fail()` and their types) is stable: the names and the
   behaviour of 3.20.0 stay. A message connector can be controlled through its handle:
@@ -231,6 +243,13 @@
 
 ### For integrators
 
+* QDS 3.360: a system property (`dxfeed.wildcard.enable`, `dxscheme.*`, `dxfeed.aggregationPeriod`,
+  `dxendpoint.eventTime` and the others that an endpoint builder supports) now applies to the endpoints of the roles
+  `STREAM_FEED`, `STREAM_PUBLISHER` and `LOCAL_HUB` too. An application that sets such a property for its `FEED` or
+  `PUBLISHER` endpoints and must keep the endpoints of these roles without it sets the opposite value on their builder
+  (`dxfg_v4_DXEndpoint_Builder_withProperty()`): a builder property takes precedence. A wrapper with its own list of
+  order sources adds `TSX` and `TSXV` (publishable `Order`, full order book) and `tsx` and `tsxv` (publishable
+  `Order`). A wrapper test that compares the text of a schedule parsing exception needs the new texts.
 * An application or a wrapper that compares the text of an exception or of a log record with the address it connected
   to sees `****` in place of the credentials. The masking is best effort: a secret under another key passes, so keep
   secrets out of the application's own logs of an address. The address of an instrument profile connection

@@ -2305,8 +2305,8 @@ struct EndToEnd {
 } // namespace
 
 // The tool sets dxscheme.nanoTime on the builder of its endpoints. These cases run in a process without the system
-// property (the ctest entry NetTestTest.StreamFeed), and a STREAM_FEED endpoint takes the nanosecond part only from
-// its own builder property, so the nanosecond part arrives only when the builder of the tool switches it on.
+// property (the ctest entry NetTestTest.StreamFeed), so the STREAM_FEED endpoint has the nanosecond part only from its
+// own builder property, and the nanosecond part arrives only when the builder of the tool switches it on too.
 TEST_CASE("StreamFeed: a STREAM_FEED endpoint receives the nanosecond part by default") {
     const EndToEnd run(EventKind::TRADE, {}, "3s", {DXFG_ENDPOINT_ROLE_STREAM_FEED, "true", false});
 
@@ -2361,6 +2361,23 @@ TEST_CASE("E2E: a feed endpoint receives the published Trade events with the nan
     }
 
     CHECK(connected >= 2);
+}
+
+// MDAPI-822: since QDS 3.360 (QD-1832) an endpoint of the role STREAM_FEED, STREAM_PUBLISHER or LOCAL_HUB takes its
+// defaults from the system properties, as the other roles do. The system property of this process (see
+// endToEndThread()) reaches the scheme of a STREAM_FEED endpoint whose builder does not set dxscheme.nanoTime. With an
+// earlier QDS such an endpoint ignored the system property and got every event with the nanosecond part 0.
+TEST_CASE("E2E: a STREAM_FEED endpoint takes dxscheme.nanoTime from the system property") {
+    const EndToEnd run(EventKind::TRADE, {}, "3s", {DXFG_ENDPOINT_ROLE_STREAM_FEED, "", true});
+
+    INFO("the output: " << run.outcome.output);
+    CHECK(run.outcome.result.exitCode == 0);
+    CHECK(run.feedCode == 0);
+    CHECK(run.collected.events >= 100);
+    CHECK(run.collected.wrongClass == 0);
+    CHECK(run.collected.foreignSymbols == 0);
+    CHECK(run.collected.badNanoPart == 0);
+    CHECK(run.collected.withNanoPart > 0);
 }
 
 TEST_CASE("E2E: a feed endpoint receives the published TimeAndSale events") {

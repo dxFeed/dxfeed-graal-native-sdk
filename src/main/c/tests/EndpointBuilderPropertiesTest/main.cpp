@@ -11,6 +11,7 @@
 #include "Hub.hpp"
 
 #include <atomic>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <random>
@@ -128,6 +129,53 @@ TEST_CASE("The deprecated dxfg_DXEndpoint_Builder_withProperties closes the file
     CHECK(file.remove());
 
     dxfg_JavaObjectHandler_release(thread, &builder->handler);
+}
+
+namespace {
+
+// Builds an endpoint of the role and returns its state right after the creation; -1 when a call fails.
+int stateOfNewEndpoint(graal_isolatethread_t *thread, dxfg_v4_endpoint_role_t role) {
+    dxfg_v4_endpoint_builder_t *builder = nullptr;
+    dxfg_v4_endpoint_t *endpoint = nullptr;
+    dxfg_v4_endpoint_state_t state = DXFG_ENDPOINT_STATE_CLOSED;
+    std::int32_t code = dxfg_v4_DXEndpoint_newBuilder(thread, &builder);
+
+    code = code != 0 ? code : dxfg_v4_DXEndpoint_Builder_withRole(thread, builder, role);
+    code = code != 0 ? code : dxfg_v4_DXEndpoint_Builder_build(thread, builder, &endpoint);
+    code = code != 0 ? code : dxfg_v4_DXEndpoint_getState(thread, endpoint, &state);
+
+    if (endpoint != nullptr) {
+        dxfg_v4_DXEndpoint_close(thread, endpoint);
+        dxfg_v4_JavaObjectHandler_release(thread, &endpoint->handler);
+    }
+
+    if (builder != nullptr) {
+        dxfg_v4_JavaObjectHandler_release(thread, &builder->handler);
+    }
+
+    return code == 0 ? static_cast<int>(state) : -1;
+}
+
+} // namespace
+
+// MDAPI-822: since QDS 3.360 (QD-1832) the endpoints of the roles STREAM_FEED, STREAM_PUBLISHER and LOCAL_HUB take
+// their defaults from the system properties, but only FEED and PUBLISHER connect on creation. The case
+// sets the addresses for the rest of the process: the other cases of this file build no endpoint. Nothing listens on
+// the port 1 of the loopback, so the endpoints that connect stay CONNECTING.
+TEST_CASE("Only FEED and PUBLISHER endpoints connect on creation to the address of the system properties") {
+    const auto thread = isolateThread();
+    REQUIRE(thread != nullptr);
+
+    REQUIRE(dxfg_v4_system_set_property(thread, "dxfeed.address", "127.0.0.1:1") == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_system_set_property(thread, "dxpublisher.address", "127.0.0.1:1") == DXFG_EXECUTE_SUCCESSFULLY);
+
+    CHECK(stateOfNewEndpoint(thread, DXFG_ENDPOINT_ROLE_STREAM_FEED) == DXFG_ENDPOINT_STATE_NOT_CONNECTED);
+    CHECK(stateOfNewEndpoint(thread, DXFG_ENDPOINT_ROLE_STREAM_PUBLISHER) == DXFG_ENDPOINT_STATE_NOT_CONNECTED);
+    CHECK(stateOfNewEndpoint(thread, DXFG_ENDPOINT_ROLE_LOCAL_HUB) == DXFG_ENDPOINT_STATE_NOT_CONNECTED);
+
+    // The properties are in effect: the roles that connect on creation do.
+    CHECK(stateOfNewEndpoint(thread, DXFG_ENDPOINT_ROLE_FEED) == DXFG_ENDPOINT_STATE_CONNECTING);
+    CHECK(stateOfNewEndpoint(thread, DXFG_ENDPOINT_ROLE_PUBLISHER) == DXFG_ENDPOINT_STATE_CONNECTING);
 }
 
 } // namespace test

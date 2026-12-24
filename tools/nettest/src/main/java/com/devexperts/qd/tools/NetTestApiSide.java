@@ -310,8 +310,8 @@ abstract class NetTestApiSide {
 
     /**
      * The builder of the endpoint of the instance; a test may change its properties. The endpoints of the stream roles
-     * do not read the system properties (QD reads them for PUBLISHER and FEED only), so their builders get those that
-     * they support; every builder gets {@link #NANO_TIME_PROPERTY}.
+     * did not read the system properties before QDS 3.360 (QD read them for PUBLISHER and FEED only), so their builders
+     * get those that they support; every builder gets {@link #NANO_TIME_PROPERTY}.
      */
     DXEndpoint.Builder endpointBuilder(int index) {
         DXEndpoint.Builder builder = DXEndpoint.newBuilder()
@@ -426,8 +426,8 @@ abstract class NetTestApiSide {
 
     /**
      * The value of {@link #NANO_TIME_PROPERTY} for the builders: the given {@code -Ddxscheme.nanoTime}, or
-     * {@code "true"} without one. The system property alone does not reach the endpoints of the stream roles, so the
-     * builder carries it.
+     * {@code "true"} without one. Before QDS 3.360 the system property alone did not reach the endpoints of the stream
+     * roles, so the builder carries it.
      */
     static String endpointNanoTime(String given) {
         return given != null ? given : "true";
