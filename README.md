@@ -1003,18 +1003,19 @@ seconds for the connect and 60 seconds for each read. The system properties
 
 ### Data scheme
 
-The data scheme lists the QD records, their fields and the types of the fields. An isolate has one scheme for all its
-endpoints, chosen when the first endpoint is created. Set the properties below before that, with
-`dxfg_v4_system_set_property` or as `-D` options of the isolate (see [Isolates](#isolates)); a later change has no
-effect.
+The data scheme lists the QD records, their fields and the types of the fields. Two kinds of properties change it:
 
-- `dxscheme.*` properties adjust the built-in scheme: `dxscheme.nanoTime` set to `true` turns on the nanosecond
-  precision of the event times.
-- `scheme` set to `ext:dxfeed,<file>` puts an XML file of your own over the built-in scheme; the `dxscheme.*` properties
-  still work. Several files are separated by commas. A file is a path relative to the current directory or a URL; an
-  absolute Windows path must be written as a URL, such as `file:///C:/app/overlay.xml`.
+- `scheme` selects the scheme of the isolate. It is read once, when the first endpoint is created: set it before that,
+  with `dxfg_v4_system_set_property` or as a `-D` option of the isolate (see [Isolates](#isolates)); a later change has
+  no effect. The value `ext:dxfeed,<file>` puts an XML file of your own over the built-in scheme. Several files are
+  separated by commas. A file is a path relative to the current directory or a URL; an absolute Windows path must be
+  written as a URL, such as `file:///C:/app/overlay.xml`.
+- `dxscheme.*` properties adjust the scheme, the built-in or your own, for each endpoint: `dxscheme.nanoTime` set to
+  `true` turns on the nanosecond precision of the event times. Set them for one endpoint with
+  `dxfg_v4_DXEndpoint_Builder_withProperty`, or as system properties for the endpoints created after that; a property of
+  the builder takes precedence. So endpoints of one isolate can have different schemes.
 
-This file stores the decimal fields as tiny decimals:
+This overlay file stores the decimal fields as tiny decimals:
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
