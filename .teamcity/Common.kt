@@ -45,6 +45,9 @@ object Mvn {
     // Without "=" or ".", so PowerShell takes it unquoted too.
     const val ARCHIVES_ONLY = "-DdeployArchivesOnly"
 
+    // The archives of the releases (the repository qd): <url>/<version>/graal-native-sdk-<version>-<classifier>.zip.
+    const val RELEASES_URL = "https://maven.in.devexperts.com/repository/qd/com/dxfeed/graal-native-sdk"
+
     // The Windows archive linked with the static C runtime, checked in a servercore container (the base image of the
     // Windows build image, already on the agents; Hyper-V isolation on their Windows 11).
     const val POWERSHELL_STATIC_RUNTIME = "\"-DwindowsStaticRuntime=true\" \"-Dwindows.static.runtime.check.image=mcr.microsoft.com/windows/servercore:ltsc2019\""
@@ -831,6 +834,28 @@ fun BuildSteps.mavenWithPowerShell(
     """.trimIndent(), graalvmVersion)
 }
 
+/**
+ * The deploy of a platform on a Windows agent: builds and deploys the archives [classifiers] of the checked out tag, or
+ * does nothing when Nexus already has all of them (see [Util.deployedFunction]).
+ */
+fun BuildSteps.deployWithPowerShell(classifiers: List<String>, mavenArguments: String) {
+    powerShellWithWinLocal("Deploy", """
+
+        ${'$'}version = (git describe --abbrev=0) -replace '^v', ''
+        ${'$'}missing = @(${classifiers.joinToString { "'$it'" }} | Where-Object {
+            curl.exe --head --fail --location --silent --retry 3 --max-time 60 --output NUL "${Mvn.RELEASES_URL}/${'$'}version/graal-native-sdk-${'$'}version-${'$'}_.zip"
+            ${'$'}LASTEXITCODE -ne 0
+        })
+        if (${'$'}missing.Count -eq 0) {
+            Write-Host "${classifiers.joinToString(" ")}: already in Nexus, skipped"
+            exit 0
+        }
+
+        mvn ${Mvn.SETTINGS} ${Mvn.POWERSHELL_NEXUS} ${Mvn.POWERSHELL_REPO} ${Mvn.ARCHIVES_ONLY} clean deploy $mavenArguments
+        if (${'$'}LASTEXITCODE -ne 0) { exit ${'$'}LASTEXITCODE }
+    """.trimIndent())
+}
+
 /** The shell and PowerShell scripts that the build configurations share. */
 object Util {
     fun releaseNotesHeaderScript(tagCommand: String): String {
@@ -1024,6 +1049,32 @@ object Util {
 
     /** Runs a command as x86_64 under Rosetta with the compilers of [XCODE_26_DEVELOPER_DIR]. */
     const val ARCH_X86_64 = "$XCODE_26_DEVELOPER_DIR arch -x86_64"
+
+    /**
+     * Runs a build for iOS (arm64) with the compilers of [XCODE_26_DEVELOPER_DIR]: libc++ of the iOS 27 SDK warns that
+     * iOS 12, the minimum version of the SDK, is no longer supported, and the build of the tape writer has -Werror.
+     */
+    const val ARCH_IOS = "$XCODE_26_DEVELOPER_DIR arch -arm64"
+
+    /**
+     * The shell function `deployed <classifier>...` for the deploys of the platforms, which run it after
+     * checkoutLatestTag: true when Nexus already has all these archives of the tag. The release repository rejects a
+     * second upload of a file, so without it a rerun of a deploy that has uploaded a part fails on that part. An
+     * archive that Nexus does not show for any reason counts as missing: the deploy then builds it, and Nexus has the
+     * last word.
+     */
+    fun deployedFunction(): String {
+        return "\n" + """
+            version=${'$'}(git -c safe.directory='*' describe --abbrev=0)
+            version=${'$'}{version#v}
+            deployed() {
+                for classifier in "${'$'}@"; do
+                    curl --head --fail --location --silent --retry 3 --max-time 60 --output /dev/null "${Mvn.RELEASES_URL}/${'$'}{version}/graal-native-sdk-${'$'}{version}-${'$'}{classifier}.zip" || return 1
+                done
+                echo "${'$'}*: already in Nexus, skipped"
+            }
+        """.trimIndent() + "\n"
+    }
 
     /**
      * Fails the step with a clear message when the agent has env.XCODE_26_HOME but no Xcode there (removed or renamed),

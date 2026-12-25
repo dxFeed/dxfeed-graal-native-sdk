@@ -338,8 +338,8 @@ object BuildAndDeployForLinuxAarch64Release : BuildType({
 
         script {
             name = "Deploy"
-            scriptContent = """
-                mvn ${Mvn.SETTINGS} ${Mvn.NEXUS} ${Mvn.REPO} ${Mvn.ARCHIVES_ONLY} clean deploy
+            scriptContent = "set -e\n" + Util.deployedFunction() + """
+                deployed aarch64-linux || mvn ${Mvn.SETTINGS} ${Mvn.NEXUS} ${Mvn.REPO} ${Mvn.ARCHIVES_ONLY} clean deploy
             """.trimIndent()
             formatStderrAsError = true
             inDocker(Images.GRAALVM_LINUX_AARCH64, "--rm")
@@ -367,8 +367,8 @@ object BuildAndDeployForLinuxAarch64Debug : BuildType({
 
         script {
             name = "Deploy Debug"
-            scriptContent = """
-                mvn ${Mvn.SETTINGS} ${Mvn.NEXUS} ${Mvn.REPO} ${Mvn.ARCHIVES_ONLY} clean deploy -P buildDebug
+            scriptContent = "set -e\n" + Util.deployedFunction() + """
+                deployed aarch64-linux-debug || mvn ${Mvn.SETTINGS} ${Mvn.NEXUS} ${Mvn.REPO} ${Mvn.ARCHIVES_ONLY} clean deploy -P buildDebug
             """.trimIndent()
             formatStderrAsError = true
             inDocker(Images.GRAALVM_LINUX_AARCH64, "--rm")
@@ -409,7 +409,7 @@ object BuildAndDeployForWindowsRelease : BuildType({
 
     steps {
         checkoutLatestTagWithPowerShell()
-        mavenWithPowerShell("Deploy", "${Mvn.POWERSHELL_NEXUS} ${Mvn.POWERSHELL_REPO} ${Mvn.ARCHIVES_ONLY} clean deploy")
+        deployWithPowerShell(listOf("amd64-windows"), "")
     }
 
     requirements {
@@ -426,7 +426,7 @@ object BuildAndDeployForWindowsDebug : BuildType({
 
     steps {
         checkoutLatestTagWithPowerShell()
-        mavenWithPowerShell("Deploy", "${Mvn.POWERSHELL_NEXUS} ${Mvn.POWERSHELL_REPO} ${Mvn.ARCHIVES_ONLY} clean deploy -P buildDebug")
+        deployWithPowerShell(listOf("amd64-windows-debug"), "-P buildDebug")
     }
 
     requirements {
@@ -450,7 +450,10 @@ object BuildAndDeployForWindowsStaticRuntimeRelease : BuildType({
 
     steps {
         checkoutLatestTagWithPowerShell()
-        mavenWithPowerShell("Deploy", "${Mvn.POWERSHELL_NEXUS} ${Mvn.POWERSHELL_REPO} ${Mvn.ARCHIVES_ONLY} clean deploy ${Mvn.POWERSHELL_STATIC_RUNTIME}")
+        deployWithPowerShell(
+            listOf("amd64-windows-static-crt", "amd64-windows-static-lib"),
+            Mvn.POWERSHELL_STATIC_RUNTIME
+        )
     }
 
     requirements {
@@ -469,7 +472,10 @@ object BuildAndDeployForWindowsStaticRuntimeDebug : BuildType({
 
     steps {
         checkoutLatestTagWithPowerShell()
-        mavenWithPowerShell("Deploy", "${Mvn.POWERSHELL_NEXUS} ${Mvn.POWERSHELL_REPO} ${Mvn.ARCHIVES_ONLY} clean deploy -P buildDebug ${Mvn.POWERSHELL_STATIC_RUNTIME}")
+        deployWithPowerShell(
+            listOf("amd64-windows-debug-static-crt", "amd64-windows-debug-static-lib"),
+            "-P buildDebug ${Mvn.POWERSHELL_STATIC_RUNTIME}"
+        )
     }
 
     requirements {
@@ -512,13 +518,15 @@ object BuildAndDeployForMacOsAndIOS : BuildType({
         script {
             name = "Deploy"
             // set -e: a failed build of one platform fails the step, not only the last one.
-            scriptContent = "set -e\n" + Util.prepareMacOS() + Util.checkXcode26() + """
+            scriptContent = "set -e\n" + Util.prepareMacOS() + Util.checkXcode26() + Util.deployedFunction() + """
+                # The build for the simulator does not clean target: it must not find the one of an earlier build there.
+                rm -rf target
                 export JAVA_HOME=${'$'}{graalvm_arm64_path}/Contents/Home
-                arch -arm64 ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} ${Mvn.REPO} ${Mvn.ARCHIVES_ONLY} clean deploy
-                arch -arm64 ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} ${Mvn.REPO} ${Mvn.ARCHIVES_ONLY} -DmacIos=true clean deploy
+                deployed aarch64-osx || arch -arm64 ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} ${Mvn.REPO} ${Mvn.ARCHIVES_ONLY} clean deploy
+                deployed aarch64-ios || ${Util.ARCH_IOS} ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} ${Mvn.REPO} ${Mvn.ARCHIVES_ONLY} -DmacIos=true clean deploy
                 export JAVA_HOME=${'$'}{graalvm_x64_path}/Contents/Home
-                ${Util.ARCH_X86_64} ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} ${Mvn.REPO} ${Mvn.ARCHIVES_ONLY} -DmacIosSimulator=true deploy
-                ${Util.ARCH_X86_64} ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} ${Mvn.REPO} ${Mvn.ARCHIVES_ONLY} clean deploy
+                deployed ios-simulator || ${Util.ARCH_X86_64} ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} ${Mvn.REPO} ${Mvn.ARCHIVES_ONLY} -DmacIosSimulator=true deploy
+                deployed x86_64-osx || ${Util.ARCH_X86_64} ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} ${Mvn.REPO} ${Mvn.ARCHIVES_ONLY} clean deploy
             """.trimIndent()
             formatStderrAsError = true
         }
@@ -542,8 +550,8 @@ object BuildAndDeployXCFramework : BuildType({
 
         script {
             name = "Make the XCFramework"
-            scriptContent = """
-                set -eu
+            scriptContent = "set -eu\n" + Util.deployedFunction() + """
+                if deployed xcframework; then exit 0; fi
                 TAG=$(git describe --tags --abbrev=0)
                 VERSION=${'$'}{TAG#v}
                 BASE_URL="https://maven.in.devexperts.com/repository/qd/com/dxfeed/graal-native-sdk/${'$'}{VERSION}"
@@ -564,7 +572,7 @@ object BuildAndDeployXCFramework : BuildType({
 
         script {
             name = "Deploy"
-            scriptContent = "set -e\n" + Util.prepareMacOS() + """
+            scriptContent = "set -e\n" + Util.deployedFunction() + "if deployed xcframework; then exit 0; fi\n" + Util.prepareMacOS() + """
                 TAG=$(git describe --tags --abbrev=0)
                 VERSION=${'$'}{TAG#v}
                 export JAVA_HOME=${'$'}{graalvm_arm64_path}/Contents/Home
@@ -1831,7 +1839,7 @@ object BuildForMacOSAndIOS : BuildType({
                 export JAVA_HOME=${'$'}{graalvm_arm64_path}/Contents/Home
                 arch -arm64 ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} clean package
                 cp target/*.zip out/archives/
-                arch -arm64 ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} -DmacIos=true clean package
+                ${Util.ARCH_IOS} ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} -DmacIos=true clean package
                 cp target/*.zip out/archives/
                 export JAVA_HOME=${'$'}{graalvm_x64_path}/Contents/Home
                 ${Util.ARCH_X86_64} ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} -DmacIosSimulator=true package
@@ -1894,7 +1902,7 @@ object BuildJreLibrariesForIOS : BuildType({
                 mkdir -p out/jre-ios/sdk
                 # The next step checks both archives, so one build reports all the missing symbols.
                 export JAVA_HOME=${'$'}{graalvm_arm64_path}/Contents/Home
-                arch -arm64 ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} -DmacIos=true -Dios.check.skip=true clean package
+                ${Util.ARCH_IOS} ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} -DmacIos=true -Dios.check.skip=true clean package
                 # The build for the simulator deletes the archive for iOS.
                 cp target/*-aarch64-ios.zip out/jre-ios/sdk/
                 export JAVA_HOME=${'$'}{graalvm_x64_path}/Contents/Home

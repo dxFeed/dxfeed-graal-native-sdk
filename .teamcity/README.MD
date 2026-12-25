@@ -259,7 +259,9 @@ The project is built directly on the macOS host system.
   `arch -x86_64` (the macOS x64 library and the iOS Simulator library, `Test [macOS, x64]` included) take its compilers
   with `DEVELOPER_DIR` (`Util.ARCH_X86_64`), whatever Xcode is selected: other builds on the shared agents switch it
   (`sudo xcodes select 27.0`), and with the compilers of Xcode 27 native-image finds an arm64 toolchain under
-  `arch -x86_64` and refuses to build for x64. The arm64 builds and the JRE libraries for iOS (`jre-ios/build.py`)
+  `arch -x86_64` and refuses to build for x64. The library for iOS takes them too (`Util.ARCH_IOS`): libc++ of the
+  iOS 27 SDK warns that iOS 12, our minimum version, is no longer supported, and the build of the tape writer has
+  `-Werror`. The macOS arm64 builds and the JRE libraries for iOS (`jre-ios/build.py`)
   use the selected Xcode. An agent without `env.XCODE_26_HOME` does not get these builds; on an agent whose
   `env.XCODE_26_HOME` points at no Xcode, or where `xcrun` under `arch -x86_64` fails or finds an SDK other than
   macOS 26, they fail at the start with a message saying so (`Util.checkXcode26()`).
@@ -400,10 +402,11 @@ profile of `pom.xml` skips `default-deploy` and deploys only the archives of the
 (the Static CRT builds also their static library archive). The variants and the XCFramework deploy with
 `deploy:deploy-file` anyway.
 
-A rerun of a platform deploy whose archives are already in Nexus fails on the first of them. A deploy that fails before
-its upload (a failed build or test) can be rerun as is; one that has uploaded a part (the Static CRT builds upload two
-archives) needs the uploaded archive removed in Nexus first. `deploy-mdd-maven` must stay off for the archives-only
-deploys: it deploys the pom.
+A platform deploy skips the archives of the tag that Nexus already has (`Util.deployedFunction()` and
+`deployWithPowerShell()` in `Common.kt`), so it can be rerun as is, and so can `Build & Deploy [All]` after a failed
+link: only the missing archives are built and deployed. The exception is the Static CRT builds, which upload two
+archives of one build: if only the first is in Nexus, the rerun fails on it, and it has to be removed there first.
+`deploy-mdd-maven` must stay off for the archives-only deploys: it deploys the pom.
 
 `Deploy [NetTestApi]` (Release chain, `DeployNetTestApi` in `settings.kts`) builds `tools/nettest` of the latest tag,
 sets its version to that of the tag (`versions:set`; the pom keeps `0-SNAPSHOT` in git) and deploys
