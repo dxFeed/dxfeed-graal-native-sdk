@@ -11,12 +11,13 @@ var searchData=
   ['which_20way_20of_20writing_8',['Which way of writing',['../wrapper_tape.html#wrapper_tape_ways',1,'']]],
   ['wildcard_9',['WILDCARD',['../dxfg__events_8h.html#a9560f90bc9a4a8128e50fd8e7330c4a3ab334ed227cdad131d14241ef90885514',1,'dxfg_events.h']]],
   ['wrapper_20guide_10',['Wrapper guide',['../wrapper_guide.html',1,'']]],
-  ['writer_11',['Tape writer',['../wrapper_tape.html',1,'wrapper_guide']]],
-  ['writer_20v4_20experimental_12',['Tape writer (v4, experimental)',['../group__V4__Tape.html',1,'']]],
-  ['writing_13',['Which way of writing',['../wrapper_tape.html#wrapper_tape_ways',1,'']]],
-  ['written_5fbytes_14',['written_bytes',['../structdxfg__v4__message__connector__stats__t.html#a50ae9ef625a764d8869650edbfc13028',1,'dxfg_v4_message_connector_stats_t::written_bytes'],['../structdxfg__v4__message__connector__io__stats__t.html#afa3ee59fa55f93999a935af3bc2ee0b0',1,'dxfg_v4_message_connector_io_stats_t::written_bytes']]],
-  ['written_5fdata_5flag_5fsum_5fus_15',['written_data_lag_sum_us',['../structdxfg__v4__message__connector__io__stats__t.html#a81cee4d75b6226d571815d877ea645f6',1,'dxfg_v4_message_connector_io_stats_t']]],
-  ['written_5fdata_5frecords_16',['written_data_records',['../structdxfg__v4__message__connector__stats__t.html#a178b32d00af6b09aa127a4f41bf30eb2',1,'dxfg_v4_message_connector_stats_t::written_data_records'],['../structdxfg__v4__message__connector__io__stats__t.html#a0fc23a86c645b213ebc357d63f964423',1,'dxfg_v4_message_connector_io_stats_t::written_data_records']]],
-  ['written_5frtt_5fsum_5fus_17',['written_rtt_sum_us',['../structdxfg__v4__message__connector__io__stats__t.html#a5a3938e903aee870425519d5b91bc71e',1,'dxfg_v4_message_connector_io_stats_t']]],
-  ['written_5fsub_5frecords_18',['written_sub_records',['../structdxfg__v4__message__connector__io__stats__t.html#a1208138fccc21f664a8beb04636da710',1,'dxfg_v4_message_connector_io_stats_t']]]
+  ['writer_11',['QTP writer',['../wrapper_tape.html',1,'wrapper_guide']]],
+  ['writer_20v4_20experimental_12',['QTP writer (v4, experimental)',['../group__V4__Qtp.html',1,'']]],
+  ['writer_20v4_20experimental_20deprecated_13',['Tape writer (v4, experimental, deprecated)',['../group__V4__Tape.html',1,'']]],
+  ['writing_14',['Which way of writing',['../wrapper_tape.html#wrapper_tape_ways',1,'']]],
+  ['written_5fbytes_15',['written_bytes',['../structdxfg__v4__message__connector__stats__t.html#a50ae9ef625a764d8869650edbfc13028',1,'dxfg_v4_message_connector_stats_t::written_bytes'],['../structdxfg__v4__message__connector__io__stats__t.html#afa3ee59fa55f93999a935af3bc2ee0b0',1,'dxfg_v4_message_connector_io_stats_t::written_bytes']]],
+  ['written_5fdata_5flag_5fsum_5fus_16',['written_data_lag_sum_us',['../structdxfg__v4__message__connector__io__stats__t.html#a81cee4d75b6226d571815d877ea645f6',1,'dxfg_v4_message_connector_io_stats_t']]],
+  ['written_5fdata_5frecords_17',['written_data_records',['../structdxfg__v4__message__connector__stats__t.html#a178b32d00af6b09aa127a4f41bf30eb2',1,'dxfg_v4_message_connector_stats_t::written_data_records'],['../structdxfg__v4__message__connector__io__stats__t.html#a0fc23a86c645b213ebc357d63f964423',1,'dxfg_v4_message_connector_io_stats_t::written_data_records']]],
+  ['written_5frtt_5fsum_5fus_18',['written_rtt_sum_us',['../structdxfg__v4__message__connector__io__stats__t.html#a5a3938e903aee870425519d5b91bc71e',1,'dxfg_v4_message_connector_io_stats_t']]],
+  ['written_5fsub_5frecords_19',['written_sub_records',['../structdxfg__v4__message__connector__io__stats__t.html#a1208138fccc21f664a8beb04636da710',1,'dxfg_v4_message_connector_io_stats_t']]]
 ];

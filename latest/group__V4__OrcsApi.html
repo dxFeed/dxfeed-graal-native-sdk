@@ -25,7 +25,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;3.20.0</span>
+   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;3.21.0</span>
    </div>
   </td>
  </tr>
@@ -144,6 +144,10 @@ Functions</h2></td></tr>
 <tr class="memdesc:gae8289b86d24aa90f59dd1b905735e149"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns the quotes of a candle symbol within a time range.  <br /></td></tr>
 <tr class="memitem:ga1ea678d3f1dc66b8ceee9f26541495a2" id="r_ga1ea678d3f1dc66b8ceee9f26541495a2"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga1ea678d3f1dc66b8ceee9f26541495a2">dxfg_v4_PriceLevelService_getQuotes</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="#ga4a028ae0eb76a18e21143eb20b0d85de">dxfg_v4_price_level_service_t</a> *service, <a class="el" href="group__V4__Events.html#gad5285d0f0849608268202a2f63e6c830">dxfg_v4_symbol_t</a> *candleSymbol, int64_t from, int64_t to, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="group__V4__Events.html#gada4595ce9687226c8eb48b68d9e39f43">dxfg_v4_event_type_list</a> **quotes)</td></tr>
 <tr class="memdesc:ga1ea678d3f1dc66b8ceee9f26541495a2"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns the quotes of a candle symbol within a time range for the default caller.  <br /></td></tr>
+<tr class="memitem:ga00e8c223361ad80f0e6a825c98edfcaa" id="r_ga00e8c223361ad80f0e6a825c98edfcaa"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga00e8c223361ad80f0e6a825c98edfcaa">dxfg_v4_PriceLevelService_setRequestSendingTimeout</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="#ga4a028ae0eb76a18e21143eb20b0d85de">dxfg_v4_price_level_service_t</a> *service, int64_t timeoutInMillis)</td></tr>
+<tr class="memdesc:ga00e8c223361ad80f0e6a825c98edfcaa"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets how long a request may wait to be sent to the server.  <br /></td></tr>
+<tr class="memitem:ga97663f928e3e1452e0d960fb9a587287" id="r_ga97663f928e3e1452e0d960fb9a587287"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga97663f928e3e1452e0d960fb9a587287">dxfg_v4_PriceLevelService_setRequestRunningTimeout</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="#ga4a028ae0eb76a18e21143eb20b0d85de">dxfg_v4_price_level_service_t</a> *service, int64_t timeoutInMillis)</td></tr>
+<tr class="memdesc:ga97663f928e3e1452e0d960fb9a587287"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets how long a request that is sent to the server may wait for its result.  <br /></td></tr>
 <tr class="memitem:gac1a7b663a0c5f151ad3f8899be003288" id="r_gac1a7b663a0c5f151ad3f8899be003288"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#gac1a7b663a0c5f151ad3f8899be003288">dxfg_v4_PriceLevelService_close</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="#ga4a028ae0eb76a18e21143eb20b0d85de">dxfg_v4_price_level_service_t</a> *service)</td></tr>
 <tr class="memdesc:gac1a7b663a0c5f151ad3f8899be003288"><td class="mdescLeft">&#160;</td><td class="mdescRight">Closes the client of the price level service and its RMI endpoint.  <br /></td></tr>
 <tr class="memitem:ga3c3ffadb4372eba51249fce964917d35" id="r_ga3c3ffadb4372eba51249fce964917d35"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga3c3ffadb4372eba51249fce964917d35">dxfg_v4_AuthOrderSource_getByIds</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="#gae202c6a792b6b786806a60c35179849c">dxfg_v4_auth_order_source_t</a> *authOrderSource, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="#gaeb341768700743b4435503242feed32d">dxfg_v4_symbols_by_order_source_id_map_entry_list</a> **symbolsByOrderSourceIdMapEntryList)</td></tr>
@@ -461,7 +465,7 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 
 <p>Closes the client of the price level service and its RMI endpoint. </p>
-<p>Do not use the client after the call; release its handle with <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a>.</p>
+<p>It is also the way to cancel a request: since 3.21.0 the requests in progress on other threads, those that wait for the connection included, fail with <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a>, and so does every later request. Release the handle of the client with <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a> after the requests have returned.</p>
 <p>Java: <span class="tt">PriceLevelServiceHolder.close()</span> (the SDK class that closes its <span class="tt">RMIEndpoint</span>).</p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
@@ -802,6 +806,89 @@ Functions</h2></td></tr>
   </dd>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown. </dd></dl>
+
+</div>
+</div>
+<a id="ga97663f928e3e1452e0d960fb9a587287" name="ga97663f928e3e1452e0d960fb9a587287"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga97663f928e3e1452e0d960fb9a587287">&#9670;&#160;</a></span>dxfg_v4_PriceLevelService_setRequestRunningTimeout()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int32_t dxfg_v4_PriceLevelService_setRequestRunningTimeout </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *</td>          <td class="paramname"><span class="paramname"><em>thread</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="#ga4a028ae0eb76a18e21143eb20b0d85de">dxfg_v4_price_level_service_t</a> *</td>          <td class="paramname"><span class="paramname"><em>service</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">int64_t</td>          <td class="paramname"><span class="paramname"><em>timeoutInMillis</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Sets how long a request that is sent to the server may wait for its result. </p>
+<p>A request without a result in time fails with <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a>; its exception is <span class="tt">com.devexperts.rmi.RuntimeRMIException</span> without a message, the cause of the exception tells the reason.</p>
+<p>There is no limit by default: a request to a server that is connected but does not answer waits until the connection is lost or the client is closed.</p>
+<p>The timeout applies to all the requests of the client (orders, quotes, order sources), the ones in progress on other threads included. It is checked from time to time, so a request can fail later than the timeout: by a second or by half of the smaller of the two timeouts (sending and running), whichever is longer.</p>
+<p>Java: <span class="tt">RMIClient.setRequestRunningTimeout(long)</span>, where 0 fails a request at once; here 0 means no limit.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">thread</td><td>The current GraalVM Isolate's thread. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">service</td><td>The PriceLevelService. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">timeoutInMillis</td><td>The timeout in milliseconds, 0 means no limit; the call fails for a negative value. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown. </dd></dl>
+<dl class="section since"><dt>Since</dt><dd>3.21.0 </dd></dl>
+
+</div>
+</div>
+<a id="ga00e8c223361ad80f0e6a825c98edfcaa" name="ga00e8c223361ad80f0e6a825c98edfcaa"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga00e8c223361ad80f0e6a825c98edfcaa">&#9670;&#160;</a></span>dxfg_v4_PriceLevelService_setRequestSendingTimeout()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int32_t dxfg_v4_PriceLevelService_setRequestSendingTimeout </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *</td>          <td class="paramname"><span class="paramname"><em>thread</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="#ga4a028ae0eb76a18e21143eb20b0d85de">dxfg_v4_price_level_service_t</a> *</td>          <td class="paramname"><span class="paramname"><em>service</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">int64_t</td>          <td class="paramname"><span class="paramname"><em>timeoutInMillis</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Sets how long a request may wait to be sent to the server. </p>
+<p>The wait includes the time without a connection. A request that is not sent in time fails with <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a>; its exception is <span class="tt">com.devexperts.rmi.RuntimeRMIException</span> without a message, the cause of the exception tells the reason. The default is 60 seconds.</p>
+<p>The timeout applies to all the requests of the client (orders, quotes, order sources), the ones in progress on other threads included. It is checked from time to time, so a request can fail later than the timeout: by a second or by half of the smaller of the two timeouts (sending and running), whichever is longer.</p>
+<p>Java: <span class="tt">RMIClient.setRequestSendingTimeout(long)</span>, where 0 fails a request at once; here 0 means no limit.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">thread</td><td>The current GraalVM Isolate's thread. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">service</td><td>The PriceLevelService. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">timeoutInMillis</td><td>The timeout in milliseconds, 0 means no limit; the call fails for a negative value. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown. </dd></dl>
+<dl class="section since"><dt>Since</dt><dd>3.21.0 </dd></dl>
 
 </div>
 </div>

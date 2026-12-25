@@ -1,7 +1,7 @@
 var searchData=
 [
   ['back_5fvolatility_0',['back_volatility',['../structdxfg__underlying__t.html#a6944fb4df31f33688952d6e558e46d74',1,'dxfg_underlying_t']]],
-  ['base_1',['base',['../structdxfg__promise__events__t.html#a0ee07c84e75e0b3304badb4a6a01c5c6',1,'dxfg_promise_events_t']]],
+  ['base_1',['base',['../structdxfg__promise__events__t.html#a0ee07c84e75e0b3304badb4a6a01c5c6',1,'dxfg_promise_events_t::base'],['../structdxfg__v4__promise__instrument__profiles__t.html#a7a96f6146c626c1fca51e79214b5c02b',1,'dxfg_v4_promise_instrument_profiles_t::base']]],
   ['base_5fcurrency_2',['base_currency',['../structdxfg__instrument__profile2__t.html#a3deded01caa7b535df282c947126fe9a',1,'dxfg_instrument_profile2_t']]],
   ['beta_3',['beta',['../structdxfg__profile__t.html#abe147f3330ec686d130728e0cca23e94',1,'dxfg_profile_t']]],
   ['bid_5fcount_4',['bid_count',['../structdxfg__market__maker__t.html#a2d332572b131428642b6653dc49072a0',1,'dxfg_market_maker_t']]],

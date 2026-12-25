@@ -15,7 +15,7 @@ var searchData=
   ['indexed_5fevent_5fsubscription_12',['INDEXED_EVENT_SUBSCRIPTION',['../dxfg__events_8h.html#a9560f90bc9a4a8128e50fd8e7330c4a3aef2fb636bb0a03232a1d86f935bf4447',1,'dxfg_events.h']]],
   ['indexedeventtxmodel_13',['IndexedEventTxModel',['../group__IndexedEventTxModel.html',1,'']]],
   ['indexedeventtxmodel_20v4_14',['IndexedEventTxModel (v4)',['../group__V4__IndexedEventTxModel.html',1,'']]],
-  ['instrument_5fid_15',['instrument_id',['../structdxfg__v4__tape__record__t.html#a7ba0cd74471619a9e568c9e2c0a5f5f4',1,'dxfg_v4_tape_record_t']]],
+  ['instrument_5fid_15',['instrument_id',['../structdxfg__v4__qtp__record__t.html#a572a42f4aa001f119ea2de605819838c',1,'dxfg_v4_qtp_record_t::instrument_id'],['../structdxfg__v4__tape__record__t.html#a7ba0cd74471619a9e568c9e2c0a5f5f4',1,'dxfg_v4_tape_record_t::instrument_id']]],
   ['instrument_5fprofile_5fcustom_5ffields_16',['instrument_profile_custom_fields',['../structdxfg__instrument__profile2__t.html#a10d093b69918aa546498713a41c4e77b',1,'dxfg_instrument_profile2_t']]],
   ['instrument_5fprofile_5fcustom_5ffields_5fhash_17',['instrument_profile_custom_fields_hash',['../structdxfg__instrument__profile2__t.html#ac8ef941eb58576402c6065e447ba313e',1,'dxfg_instrument_profile2_t']]],
   ['instrumentprofile_18',['InstrumentProfile',['../group__InstrumentProfile.html',1,'']]],

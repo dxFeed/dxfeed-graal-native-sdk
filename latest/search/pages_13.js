@@ -10,6 +10,6 @@ var searchData=
   ['what_20the_20tests_20of_20a_20tool_20prove_7',['What the tests of a tool prove',['../wrapper_nettest.html#wrapper_nettest_tests',1,'']]],
   ['which_20way_20of_20writing_8',['Which way of writing',['../wrapper_tape.html#wrapper_tape_ways',1,'']]],
   ['wrapper_20guide_9',['Wrapper guide',['../wrapper_guide.html',1,'']]],
-  ['writer_10',['Tape writer',['../wrapper_tape.html',1,'wrapper_guide']]],
+  ['writer_10',['QTP writer',['../wrapper_tape.html',1,'wrapper_guide']]],
   ['writing_11',['Which way of writing',['../wrapper_tape.html#wrapper_tape_ways',1,'']]]
 ];

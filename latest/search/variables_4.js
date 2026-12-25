@@ -14,5 +14,7 @@ var searchData=
   ['dividend_11',['dividend',['../structdxfg__theo__price__t.html#a1a39260c0ee03727f3dd08c60044635a',1,'dxfg_theo_price_t::dividend'],['../structdxfg__series__t.html#aea66031b3d6be19b523d6e5af08b52a1',1,'dxfg_series_t::dividend']]],
   ['dividend_5ffrequency_12',['dividend_frequency',['../structdxfg__profile__t.html#aeeef1c774940d409e148e8feab3ead88',1,'dxfg_profile_t']]],
   ['double_5fvalue_13',['double_value',['../structdxfg__v4__on__demand__property__value__t.html#aeac643335738e88cc060b2ff0e4b4d10',1,'dxfg_v4_on_demand_property_value_t']]],
-  ['dropped_14',['dropped',['../structdxfg__v4__connection__error__t.html#a6ba830b0f36e6535c55e8e3da721fcd5',1,'dxfg_v4_connection_error_t']]]
+  ['dropped_14',['dropped',['../structdxfg__v4__connection__error__t.html#a6ba830b0f36e6535c55e8e3da721fcd5',1,'dxfg_v4_connection_error_t']]],
+  ['dropped_5fno_5fconnection_15',['dropped_no_connection',['../structdxfg__v4__qtp__part__status__t.html#af8c58217b5ed4005e5c1e094d908dde3',1,'dxfg_v4_qtp_part_status_t']]],
+  ['dropped_5fpressure_16',['dropped_pressure',['../structdxfg__v4__qtp__part__status__t.html#a4e8b4b86b43edc52a4760b2dff79339e',1,'dxfg_v4_qtp_part_status_t']]]
 ];

@@ -1,8 +1,14 @@
 var searchData=
 [
-  ['feed_0',['Feed',['../group__Feed.html',1,'']]],
-  ['feed_20filter_20v4_20experimental_1',['Feed filter (v4, experimental)',['../group__V4__FeedFilter.html',1,'']]],
-  ['feed_20v4_2',['Feed (v4)',['../group__V4__Feed.html',1,'']]],
-  ['filter_20v4_20experimental_3',['Feed filter (v4, experimental)',['../group__V4__FeedFilter.html',1,'']]],
-  ['functions_4',['functions',['../group__AdditionalUnderlyingsFunctions.html',1,'AdditionalUnderlyings&apos; functions'],['../group__AuthOrderSourceFunctions.html',1,'AuthOrderSource&apos; functions'],['../group__CFIFunctions.html',1,'CFI&apos; functions'],['../group__CFIAttributeFunctions.html',1,'CFI.Attribute&apos; functions'],['../group__CFIValueFunctions.html',1,'CFI.Value&apos; functions'],['../group__PriceIncrementsFunctions.html',1,'PriceIncrements&apos; functions'],['../group__PriceLevelCheckerFunctions.html',1,'PriceLevelChecker&apos; functions'],['../group__PriceLevelServiceFunctions.html',1,'PriceLevelService&apos; functions'],['../group__V4__Conventions.html',1,'The v4 functions']]]
+  ['endpoint_0',['Endpoint',['../group__Endpoint.html',1,'']]],
+  ['endpoint_20builder_1',['Endpoint builder',['../group__Builder.html',1,'']]],
+  ['endpoint_20v4_2',['Endpoint (v4)',['../group__V4__Endpoint.html',1,'']]],
+  ['event_20queue_20v4_3',['Event queue (v4)',['../group__V4__EventQueue.html',1,'']]],
+  ['eventmodel_4',['EventModel',['../group__EventModel.html',1,'']]],
+  ['eventmodel_20v4_5',['EventModel (v4)',['../group__V4__EventModel.html',1,'']]],
+  ['events_20v4_6',['Events (v4)',['../group__V4__Events.html',1,'']]],
+  ['exceptions_7',['Exceptions',['../group__Exceptions.html',1,'']]],
+  ['exceptions_20v4_8',['Exceptions (v4)',['../group__V4__Exceptions.html',1,'']]],
+  ['experimental_9',['experimental',['../group__V4__FeedFilter.html',1,'Feed filter (v4, experimental)'],['../group__V4__Qtp.html',1,'QTP writer (v4, experimental)']]],
+  ['experimental_20deprecated_10',['Tape writer (v4, experimental, deprecated)',['../group__V4__Tape.html',1,'']]]
 ];

@@ -25,7 +25,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;3.20.0</span>
+   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;3.21.0</span>
    </div>
   </td>
  </tr>
@@ -115,6 +115,13 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('group__V4__Sch
 <p>The v4 functions and type names of the group <a class="el" href="group__Schedule.html" title="Schedule">Schedule</a>. Every function returns <a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> and writes its result to a <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> parameter, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>.  
 <a href="#details">More...</a></p>
 <table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-nested-classes" class="groupheader"><a id="nested-classes" name="nested-classes"></a>
+Data Structures</h2></td></tr>
+<tr class="memitem:dxfg_5Fv4_5Fday_5Ffilter_5Flistener_5Ft" id="r_dxfg_5Fv4_5Fday_5Ffilter_5Flistener_5Ft"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structdxfg__v4__day__filter__listener__t.html">dxfg_v4_day_filter_listener_t</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">The handle of a day filter listener (<a class="el" href="#ga6de93b37c5f1462fd9f270b259f4bdd0" title="Creates a day filter listener: the function with user data of the day filters made by dxfg_v4_DayFilt...">dxfg_v4_DayFilterListener_new()</a>).  <a href="structdxfg__v4__day__filter__listener__t.html#details">More...</a><br /></td></tr>
+<tr class="memitem:dxfg_5Fv4_5Fsession_5Ffilter_5Flistener_5Ft" id="r_dxfg_5Fv4_5Fsession_5Ffilter_5Flistener_5Ft"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structdxfg__v4__session__filter__listener__t.html">dxfg_v4_session_filter_listener_t</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">The handle of a session filter listener (<a class="el" href="#gafe3ae896dd2aa25f688306ac7fe2fcc6" title="Creates a session filter listener: the function with user data of the session filters made by dxfg_v4...">dxfg_v4_SessionFilterListener_new()</a>).  <a href="structdxfg__v4__session__filter__listener__t.html#details">More...</a><br /></td></tr>
+</table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-define-members" class="groupheader"><a id="define-members" name="define-members"></a>
 Macros</h2></td></tr>
 <tr class="memitem:ga3320f2644b7819e9d497a11067a7ab07" id="r_ga3320f2644b7819e9d497a11067a7ab07"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ga3320f2644b7819e9d497a11067a7ab07">DXFG_V4_FILTER_ANY</a>&#160;&#160;&#160;(-1)</td></tr>
@@ -139,6 +146,10 @@ Typedefs</h2></td></tr>
 <tr class="memitem:ga2f949c8288c7d203303cbc8c422b609e" id="r_ga2f949c8288c7d203303cbc8c422b609e"><td class="memItemLeft">typedef <a class="el" href="group__Schedule.html#gaab3d160e2084d1c7e3ec7de181fd97f0">dxfg_day_filter_prepare_t</a>&#160;</td><td class="memItemRight"><a class="el" href="#ga2f949c8288c7d203303cbc8c422b609e">dxfg_v4_day_filter_prepare_t</a></td></tr>
 <tr class="memitem:ga28cae096e16f1287e5ea78016e37ffa4" id="r_ga28cae096e16f1287e5ea78016e37ffa4"><td class="memItemLeft">typedef int32_t(*)&#160;</td><td class="memItemRight"><a class="el" href="#ga28cae096e16f1287e5ea78016e37ffa4">dxfg_v4_day_filter_user_data_function</a>(<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="#ga579ffc9f339970470e11ebeb30cfb323">dxfg_v4_day_t</a> *day, void *userData)</td></tr>
 <tr class="memitem:gaa0c4bf7beee3bf53f578cb7ababeb136" id="r_gaa0c4bf7beee3bf53f578cb7ababeb136"><td class="memItemLeft">typedef int32_t(*)&#160;</td><td class="memItemRight"><a class="el" href="#gaa0c4bf7beee3bf53f578cb7ababeb136">dxfg_v4_session_filter_user_data_function</a>(<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="#gaa7f9a9a17af9b6c3e492de3be88b0fa1">dxfg_v4_session_t</a> *session, void *userData)</td></tr>
+<tr class="memitem:ga3b2e263482d3c4894ca6ff0b5348c2ac" id="r_ga3b2e263482d3c4894ca6ff0b5348c2ac"><td class="memItemLeft">typedef struct dxfg_v4_day_filter_listener_t&#160;</td><td class="memItemRight"><a class="el" href="#ga3b2e263482d3c4894ca6ff0b5348c2ac">dxfg_v4_day_filter_listener_t</a></td></tr>
+<tr class="memdesc:ga3b2e263482d3c4894ca6ff0b5348c2ac"><td class="mdescLeft">&#160;</td><td class="mdescRight">The handle of a day filter listener (<a class="el" href="#ga6de93b37c5f1462fd9f270b259f4bdd0" title="Creates a day filter listener: the function with user data of the day filters made by dxfg_v4_DayFilt...">dxfg_v4_DayFilterListener_new()</a>).  <br /></td></tr>
+<tr class="memitem:ga628ba716ba896c07ecdd8fd938bf2d62" id="r_ga628ba716ba896c07ecdd8fd938bf2d62"><td class="memItemLeft">typedef struct dxfg_v4_session_filter_listener_t&#160;</td><td class="memItemRight"><a class="el" href="#ga628ba716ba896c07ecdd8fd938bf2d62">dxfg_v4_session_filter_listener_t</a></td></tr>
+<tr class="memdesc:ga628ba716ba896c07ecdd8fd938bf2d62"><td class="mdescLeft">&#160;</td><td class="mdescRight">The handle of a session filter listener (<a class="el" href="#gafe3ae896dd2aa25f688306ac7fe2fcc6" title="Creates a session filter listener: the function with user data of the session filters made by dxfg_v4...">dxfg_v4_SessionFilterListener_new()</a>).  <br /></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-func-members" class="groupheader"><a id="func-members" name="func-members"></a>
 Functions</h2></td></tr>
@@ -148,6 +159,12 @@ Functions</h2></td></tr>
 <tr class="memitem:ga6d8ecfdafaef2ab899bf15df2bd854f9" id="r_ga6d8ecfdafaef2ab899bf15df2bd854f9"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga6d8ecfdafaef2ab899bf15df2bd854f9">dxfg_v4_DayFilter_getInstance</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="group__Schedule.html#gaab3d160e2084d1c7e3ec7de181fd97f0">dxfg_v4_day_filter_prepare_t</a> filter, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="#gafbea4e60f5810caf50290ab30cfaa8d7">dxfg_v4_day_filter_t</a> **dayFilter)</td></tr>
 <tr class="memitem:ga2ffe27e57e3201628a4682bef80484e2" id="r_ga2ffe27e57e3201628a4682bef80484e2"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga2ffe27e57e3201628a4682bef80484e2">dxfg_v4_DayFilter_newWithUserData</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, int32_t dayOfWeekMask, int32_t holiday, int32_t shortDay, int32_t trading, <a class="el" href="#ga28cae096e16f1287e5ea78016e37ffa4">dxfg_v4_day_filter_user_data_function</a> filter, void *userData, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="#gafbea4e60f5810caf50290ab30cfaa8d7">dxfg_v4_day_filter_t</a> **dayFilter)</td></tr>
 <tr class="memitem:gadb0f7db69364fb15bf84938c8db80fa8" id="r_gadb0f7db69364fb15bf84938c8db80fa8"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#gadb0f7db69364fb15bf84938c8db80fa8">dxfg_v4_SessionFilter_newWithUserData</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, int32_t type, int32_t trading, <a class="el" href="#gaa0c4bf7beee3bf53f578cb7ababeb136">dxfg_v4_session_filter_user_data_function</a> filter, void *userData, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="#ga6664a6463ed66cea9ac3136a3f8e7ab0">dxfg_v4_session_filter_t</a> **sessionFilter)</td></tr>
+<tr class="memitem:ga6de93b37c5f1462fd9f270b259f4bdd0" id="r_ga6de93b37c5f1462fd9f270b259f4bdd0"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga6de93b37c5f1462fd9f270b259f4bdd0">dxfg_v4_DayFilterListener_new</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="#ga28cae096e16f1287e5ea78016e37ffa4">dxfg_v4_day_filter_user_data_function</a> filter, void *userData, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="structdxfg__v4__day__filter__listener__t.html">dxfg_v4_day_filter_listener_t</a> **listener)</td></tr>
+<tr class="memdesc:ga6de93b37c5f1462fd9f270b259f4bdd0"><td class="mdescLeft">&#160;</td><td class="mdescRight">Creates a day filter listener: the function with user data of the day filters made by <a class="el" href="#ga6f7cac322b6c808b1763ca789ba39c71">dxfg_v4_DayFilter_newWithListener()</a>, which can be stopped.  <br /></td></tr>
+<tr class="memitem:gafe3ae896dd2aa25f688306ac7fe2fcc6" id="r_gafe3ae896dd2aa25f688306ac7fe2fcc6"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#gafe3ae896dd2aa25f688306ac7fe2fcc6">dxfg_v4_SessionFilterListener_new</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="#gaa0c4bf7beee3bf53f578cb7ababeb136">dxfg_v4_session_filter_user_data_function</a> filter, void *userData, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="structdxfg__v4__session__filter__listener__t.html">dxfg_v4_session_filter_listener_t</a> **listener)</td></tr>
+<tr class="memdesc:gafe3ae896dd2aa25f688306ac7fe2fcc6"><td class="mdescLeft">&#160;</td><td class="mdescRight">Creates a session filter listener: the function with user data of the session filters made by <a class="el" href="#gacc9adb9be9a7028bcc3705d0db1cb909">dxfg_v4_SessionFilter_newWithListener()</a>, which can be stopped.  <br /></td></tr>
+<tr class="memitem:ga6f7cac322b6c808b1763ca789ba39c71" id="r_ga6f7cac322b6c808b1763ca789ba39c71"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga6f7cac322b6c808b1763ca789ba39c71">dxfg_v4_DayFilter_newWithListener</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, int32_t dayOfWeekMask, int32_t holiday, int32_t shortDay, int32_t trading, <a class="el" href="structdxfg__v4__day__filter__listener__t.html">dxfg_v4_day_filter_listener_t</a> *listener, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="#gafbea4e60f5810caf50290ab30cfaa8d7">dxfg_v4_day_filter_t</a> **dayFilter)</td></tr>
+<tr class="memitem:gacc9adb9be9a7028bcc3705d0db1cb909" id="r_gacc9adb9be9a7028bcc3705d0db1cb909"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#gacc9adb9be9a7028bcc3705d0db1cb909">dxfg_v4_SessionFilter_newWithListener</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, int32_t type, int32_t trading, <a class="el" href="structdxfg__v4__session__filter__listener__t.html">dxfg_v4_session_filter_listener_t</a> *listener, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="#ga6664a6463ed66cea9ac3136a3f8e7ab0">dxfg_v4_session_filter_t</a> **sessionFilter)</td></tr>
 <tr class="memitem:ga6638d2afdcfffccdd2d55fe459ba912f" id="r_ga6638d2afdcfffccdd2d55fe459ba912f"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga6638d2afdcfffccdd2d55fe459ba912f">dxfg_v4_Schedule_getInstanceByProfileHandle</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="group__V4__InstrumentProfile.html#ga5a02a83cb99181da96ef828d6380f010">dxfg_v4_instrument_profile_t</a> *instrumentProfile, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="#gacaff4ee56a5026b1b424138ce19fa303">dxfg_v4_schedule_t</a> **schedule)</td></tr>
 <tr class="memitem:ga313765ea2fd3bf6530da7448155d1e58" id="r_ga313765ea2fd3bf6530da7448155d1e58"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga313765ea2fd3bf6530da7448155d1e58">dxfg_v4_Schedule_getInstanceByDefinition</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, const char *scheduleDefinition, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="#gacaff4ee56a5026b1b424138ce19fa303">dxfg_v4_schedule_t</a> **schedule)</td></tr>
 <tr class="memitem:ga45c03a174fc38e62c5c2f0637512bdec" id="r_ga45c03a174fc38e62c5c2f0637512bdec"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga45c03a174fc38e62c5c2f0637512bdec">dxfg_v4_Schedule_getInstanceByProfileHandleWithVenue</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="group__V4__InstrumentProfile.html#ga5a02a83cb99181da96ef828d6380f010">dxfg_v4_instrument_profile_t</a> *instrumentProfile, const char *venue, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="#gacaff4ee56a5026b1b424138ce19fa303">dxfg_v4_schedule_t</a> **schedule)</td></tr>
@@ -256,6 +273,23 @@ Functions</h2></td></tr>
   </dd>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>1 if the day is accepted; any other value rejects it.    </dd></dl>
+
+</div>
+</div>
+<a id="ga3b2e263482d3c4894ca6ff0b5348c2ac" name="ga3b2e263482d3c4894ca6ff0b5348c2ac"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga3b2e263482d3c4894ca6ff0b5348c2ac">&#9670;&#160;</a></span>dxfg_v4_day_filter_listener_t</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">typedef struct dxfg_v4_day_filter_listener_t dxfg_v4_day_filter_listener_t</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>The handle of a day filter listener (<a class="el" href="#ga6de93b37c5f1462fd9f270b259f4bdd0" title="Creates a day filter listener: the function with user data of the day filters made by dxfg_v4_DayFilt...">dxfg_v4_DayFilterListener_new()</a>). </p>
+<p>Pass <span class="tt">&amp;listener-&gt;handler</span> to <a class="el" href="group__V4__Javac.html#ga09d3698595682688fdc61c6a55bfd181">dxfg_v4_NativeListener_deactivate()</a> and <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a>. </p><dl class="section since"><dt>Since</dt><dd>3.21.0 </dd></dl>
 
 </div>
 </div>
@@ -383,6 +417,23 @@ Functions</h2></td></tr>
   </dd>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>1 if the session is accepted; any other value rejects it.    </dd></dl>
+
+</div>
+</div>
+<a id="ga628ba716ba896c07ecdd8fd938bf2d62" name="ga628ba716ba896c07ecdd8fd938bf2d62"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga628ba716ba896c07ecdd8fd938bf2d62">&#9670;&#160;</a></span>dxfg_v4_session_filter_listener_t</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">typedef struct dxfg_v4_session_filter_listener_t dxfg_v4_session_filter_listener_t</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>The handle of a session filter listener (<a class="el" href="#gafe3ae896dd2aa25f688306ac7fe2fcc6" title="Creates a session filter listener: the function with user data of the session filters made by dxfg_v4...">dxfg_v4_SessionFilterListener_new()</a>). </p>
+<p>Pass <span class="tt">&amp;listener-&gt;handler</span> to <a class="el" href="group__V4__Javac.html#ga09d3698595682688fdc61c6a55bfd181">dxfg_v4_NativeListener_deactivate()</a> and <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a>. </p><dl class="section since"><dt>Since</dt><dd>3.21.0 </dd></dl>
 
 </div>
 </div>
@@ -1687,6 +1738,68 @@ Functions</h2></td></tr>
 
 </div>
 </div>
+<a id="ga6f7cac322b6c808b1763ca789ba39c71" name="ga6f7cac322b6c808b1763ca789ba39c71"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga6f7cac322b6c808b1763ca789ba39c71">&#9670;&#160;</a></span>dxfg_v4_DayFilter_newWithListener()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int32_t dxfg_v4_DayFilter_newWithListener </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *</td>          <td class="paramname"><span class="paramname"><em>thread</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">int32_t</td>          <td class="paramname"><span class="paramname"><em>dayOfWeekMask</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">int32_t</td>          <td class="paramname"><span class="paramname"><em>holiday</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">int32_t</td>          <td class="paramname"><span class="paramname"><em>shortDay</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">int32_t</td>          <td class="paramname"><span class="paramname"><em>trading</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="structdxfg__v4__day__filter__listener__t.html">dxfg_v4_day_filter_listener_t</a> *</td>          <td class="paramname"><span class="paramname"><em>listener</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="#gafbea4e60f5810caf50290ab30cfaa8d7">dxfg_v4_day_filter_t</a> **</td>          <td class="paramname"><span class="paramname"><em>dayFilter</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<p>Creates a day filter with the conditions of the Java constructor and the function of a day filter listener, which can be stopped.</p>
+<p>As <a class="el" href="#ga2ffe27e57e3201628a4682bef80484e2">dxfg_v4_DayFilter_newWithUserData()</a>, but the function and the user data are the ones of the listener (see <a class="el" href="#ga6de93b37c5f1462fd9f270b259f4bdd0" title="Creates a day filter listener: the function with user data of the day filters made by dxfg_v4_DayFilt...">dxfg_v4_DayFilterListener_new()</a>): deactivating the listener stops the calls of the function, and a search with the filter fails afterwards. The filter keeps the listener; the release of the filter does not deactivate it. A filter made with a listener that is already deactivated is created, and every search that calls it fails.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">thread</td><td>The current GraalVM Isolate's thread. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">dayOfWeekMask</td><td>The bit mask of the accepted days of the week, as for <a class="el" href="#ga2ffe27e57e3201628a4682bef80484e2">dxfg_v4_DayFilter_newWithUserData()</a>. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">holiday</td><td>1 to accept holidays only, 0 to accept the other days only, <a class="el" href="#ga3320f2644b7819e9d497a11067a7ab07">DXFG_V4_FILTER_ANY</a> for any day. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">shortDay</td><td>1 to accept short days only, 0 to accept the other days only, <a class="el" href="#ga3320f2644b7819e9d497a11067a7ab07">DXFG_V4_FILTER_ANY</a> for any day. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">trading</td><td>1 to accept trading days only, 0 to accept the non-trading days only, <a class="el" href="#ga3320f2644b7819e9d497a11067a7ab07">DXFG_V4_FILTER_ANY</a> for any day. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">listener</td><td>The listener; must not be NULL. The caller keeps the handle. </td></tr>
+    <tr><td class="paramdir">[out]</td><td class="paramname">dayFilter</td><td>The pointer to the variable that receives the new day filter (release it with <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a>); must not be NULL. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error (also when <span class="tt">holiday</span>, <span class="tt">shortDay</span> or <span class="tt">trading</span> is not -1, 0 or 1, or <span class="tt">listener</span> is not a listener created by <a class="el" href="#ga6de93b37c5f1462fd9f270b259f4bdd0" title="Creates a day filter listener: the function with user data of the day filters made by dxfg_v4_DayFilt...">dxfg_v4_DayFilterListener_new()</a>: <span class="tt">IllegalArgumentException</span>). Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown. </dd></dl>
+<dl class="section since"><dt>Since</dt><dd>3.21.0 </dd></dl>
+
+</div>
+</div>
 <a id="ga2ffe27e57e3201628a4682bef80484e2" name="ga2ffe27e57e3201628a4682bef80484e2"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ga2ffe27e57e3201628a4682bef80484e2">&#9670;&#160;</a></span>dxfg_v4_DayFilter_newWithUserData()</h2>
 
@@ -1737,7 +1850,7 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 <p>Creates a day filter with the conditions of the Java constructor and a custom function with user data.</p>
 <p>The filter accepts a day if the day passes the conditions and then the function returns 1 for it: the function is not called for a day that the conditions reject. A condition of <a class="el" href="#ga3320f2644b7819e9d497a11067a7ab07">DXFG_V4_FILTER_ANY</a> (or a mask of 0) is not checked.</p>
-<p>The filter is a plain Java object, not a listener: neither the release of its handle nor <a class="el" href="group__V4__Javac.html#ga0f617c8ecc1eba5fa336c19dffd6708a">dxfg_v4_NativeListener_deactivateAll()</a> stops the calls of the function. The function pointer and the user data must stay valid while Java can still call the filter, which may outlive the handle (for example while a search function that got the filter runs on another thread).</p>
+<p>The filter is a plain Java object, not a listener: neither the release of its handle nor <a class="el" href="group__V4__Javac.html#ga0f617c8ecc1eba5fa336c19dffd6708a">dxfg_v4_NativeListener_deactivateAll()</a> stops the calls of the function. The function pointer and the user data must stay valid while Java can still call the filter, which may outlive the handle (for example while a search function that got the filter runs on another thread). Use <a class="el" href="#ga6f7cac322b6c808b1763ca789ba39c71">dxfg_v4_DayFilter_newWithListener()</a> for a filter whose function can be stopped.</p>
 <p>Java: <span class="tt">new DayFilter(int, Boolean, Boolean, Boolean)</span> with <span class="tt">DayFilter.accept(Day)</span> overridden to return <span class="tt">super.accept(day)</span> and then the result of <span class="tt">filter</span>.</p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
@@ -1754,6 +1867,52 @@ Functions</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error (also when <span class="tt">holiday</span>, <span class="tt">shortDay</span> or <span class="tt">trading</span> is not -1, 0 or 1, or <span class="tt">filter</span> is NULL: <span class="tt">IllegalArgumentException</span>). Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.13.0 </dd></dl>
+
+</div>
+</div>
+<a id="ga6de93b37c5f1462fd9f270b259f4bdd0" name="ga6de93b37c5f1462fd9f270b259f4bdd0"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga6de93b37c5f1462fd9f270b259f4bdd0">&#9670;&#160;</a></span>dxfg_v4_DayFilterListener_new()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int32_t dxfg_v4_DayFilterListener_new </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *</td>          <td class="paramname"><span class="paramname"><em>thread</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="#ga28cae096e16f1287e5ea78016e37ffa4">dxfg_v4_day_filter_user_data_function</a></td>          <td class="paramname"><span class="paramname"><em>filter</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">void *</td>          <td class="paramname"><span class="paramname"><em>userData</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="structdxfg__v4__day__filter__listener__t.html">dxfg_v4_day_filter_listener_t</a> **</td>          <td class="paramname"><span class="paramname"><em>listener</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Creates a day filter listener: the function with user data of the day filters made by <a class="el" href="#ga6f7cac322b6c808b1763ca789ba39c71">dxfg_v4_DayFilter_newWithListener()</a>, which can be stopped. </p>
+<p>The function is called as for <a class="el" href="#ga2ffe27e57e3201628a4682bef80484e2">dxfg_v4_DayFilter_newWithUserData()</a> (see <a class="el" href="#ga28cae096e16f1287e5ea78016e37ffa4">dxfg_v4_day_filter_user_data_function</a>; the user data is the one given here). Deactivating the listener with <a class="el" href="group__V4__Javac.html#ga09d3698595682688fdc61c6a55bfd181">dxfg_v4_NativeListener_deactivate()</a> or releasing its last handle with <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a> stops the calls and waits for a call of the function in progress on another thread: after it returns, the function is not running and is never called again, so the user data can be freed. Deactivating it from inside its own function is allowed (the deactivation does not wait for that call). Do not hold the locks that the function may take while deactivating the listener: it may deadlock. <a class="el" href="group__V4__Javac.html#ga0f617c8ecc1eba5fa336c19dffd6708a">dxfg_v4_NativeListener_deactivateAll()</a> and <a class="el" href="group__V4__System.html#ga3c7ae00bdfc464776675196aac4b9e47" title="Stops the calls of all the native listeners of this isolate, then closes all the endpoints and instru...">dxfg_v4_system_shutdown()</a> deactivate the listener as well.</p>
+<p>A filter whose listener is deactivated does not reject the days: a search that uses it fails with <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> and an <span class="tt">IllegalStateException</span>, so it never skips days silently. The release of a filter does not deactivate its listener; the listener serves all the filters made with it.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">thread</td><td>The current GraalVM Isolate's thread. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">filter</td><td>The function that tests a day; must not be NULL. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">userData</td><td>The user data passed to <span class="tt">filter</span>, may be NULL. It must stay valid until the listener is deactivated. </td></tr>
+    <tr><td class="paramdir">[out]</td><td class="paramname">listener</td><td>The pointer to the variable that receives the listener (release its handle with <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a>); must not be NULL. It is written on success only. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown. </dd></dl>
+<dl class="section since"><dt>Since</dt><dd>3.21.0 </dd></dl>
 
 </div>
 </div>
@@ -3257,6 +3416,56 @@ Functions</h2></td></tr>
 
 </div>
 </div>
+<a id="gacc9adb9be9a7028bcc3705d0db1cb909" name="gacc9adb9be9a7028bcc3705d0db1cb909"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#gacc9adb9be9a7028bcc3705d0db1cb909">&#9670;&#160;</a></span>dxfg_v4_SessionFilter_newWithListener()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int32_t dxfg_v4_SessionFilter_newWithListener </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *</td>          <td class="paramname"><span class="paramname"><em>thread</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">int32_t</td>          <td class="paramname"><span class="paramname"><em>type</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">int32_t</td>          <td class="paramname"><span class="paramname"><em>trading</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="structdxfg__v4__session__filter__listener__t.html">dxfg_v4_session_filter_listener_t</a> *</td>          <td class="paramname"><span class="paramname"><em>listener</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="#ga6664a6463ed66cea9ac3136a3f8e7ab0">dxfg_v4_session_filter_t</a> **</td>          <td class="paramname"><span class="paramname"><em>sessionFilter</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<p>Creates a session filter with the conditions of the Java constructor and the function of a session filter listener, which can be stopped.</p>
+<p>As <a class="el" href="#gadb0f7db69364fb15bf84938c8db80fa8">dxfg_v4_SessionFilter_newWithUserData()</a>, but the function and the user data are the ones of the listener (see <a class="el" href="#gafe3ae896dd2aa25f688306ac7fe2fcc6" title="Creates a session filter listener: the function with user data of the session filters made by dxfg_v4...">dxfg_v4_SessionFilterListener_new()</a>): deactivating the listener stops the calls of the function, and a search with the filter fails afterwards. The filter keeps the listener; the release of the filter does not deactivate it.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">thread</td><td>The current GraalVM Isolate's thread. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">type</td><td>The accepted session type, a value of <a class="el" href="group__Schedule.html#ga2308eb6e98a8cb125e567db7a6726b93">dxfg_session_type_t</a>, or <a class="el" href="#ga3320f2644b7819e9d497a11067a7ab07">DXFG_V4_FILTER_ANY</a> for any type. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">trading</td><td>1 to accept trading sessions only, 0 to accept the non-trading sessions only, <a class="el" href="#ga3320f2644b7819e9d497a11067a7ab07">DXFG_V4_FILTER_ANY</a> for any session. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">listener</td><td>The listener; must not be NULL. The caller keeps the handle. </td></tr>
+    <tr><td class="paramdir">[out]</td><td class="paramname">sessionFilter</td><td>The pointer to the variable that receives the new session filter (release it with <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a>); must not be NULL. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error (also when <span class="tt">type</span> is neither -1 nor a value of <a class="el" href="group__Schedule.html#ga2308eb6e98a8cb125e567db7a6726b93">dxfg_session_type_t</a>, <span class="tt">trading</span> is not -1, 0 or 1, or <span class="tt">listener</span> is not a listener created by <a class="el" href="#gafe3ae896dd2aa25f688306ac7fe2fcc6" title="Creates a session filter listener: the function with user data of the session filters made by dxfg_v4...">dxfg_v4_SessionFilterListener_new()</a>: <span class="tt">IllegalArgumentException</span>). Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown. </dd></dl>
+<dl class="section since"><dt>Since</dt><dd>3.21.0 </dd></dl>
+
+</div>
+</div>
 <a id="gadb0f7db69364fb15bf84938c8db80fa8" name="gadb0f7db69364fb15bf84938c8db80fa8"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#gadb0f7db69364fb15bf84938c8db80fa8">&#9670;&#160;</a></span>dxfg_v4_SessionFilter_newWithUserData()</h2>
 
@@ -3297,7 +3506,7 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 <p>Creates a session filter with the conditions of the Java constructor and a custom function with user data.</p>
 <p>The filter accepts a session if the session passes the conditions and then the function returns 1 for it: the function is not called for a session that the conditions reject. A condition of <a class="el" href="#ga3320f2644b7819e9d497a11067a7ab07">DXFG_V4_FILTER_ANY</a> is not checked.</p>
-<p>The filter is a plain Java object, not a listener: neither the release of its handle nor <a class="el" href="group__V4__Javac.html#ga0f617c8ecc1eba5fa336c19dffd6708a">dxfg_v4_NativeListener_deactivateAll()</a> stops the calls of the function. The function pointer and the user data must stay valid while Java can still call the filter, which may outlive the handle (for example while a search function that got the filter runs on another thread).</p>
+<p>The filter is a plain Java object, not a listener: neither the release of its handle nor <a class="el" href="group__V4__Javac.html#ga0f617c8ecc1eba5fa336c19dffd6708a">dxfg_v4_NativeListener_deactivateAll()</a> stops the calls of the function. The function pointer and the user data must stay valid while Java can still call the filter, which may outlive the handle (for example while a search function that got the filter runs on another thread). Use <a class="el" href="#gacc9adb9be9a7028bcc3705d0db1cb909">dxfg_v4_SessionFilter_newWithListener()</a> for a filter whose function can be stopped.</p>
 <p>Java: <span class="tt">new SessionFilter(SessionType, Boolean)</span> with <span class="tt">SessionFilter.accept(Session)</span> overridden to return <span class="tt">super.accept(session)</span> and then the result of <span class="tt">filter</span>.</p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
@@ -3312,6 +3521,51 @@ Functions</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error (also when <span class="tt">type</span> is neither -1 nor a value of <a class="el" href="group__Schedule.html#ga2308eb6e98a8cb125e567db7a6726b93">dxfg_session_type_t</a>, <span class="tt">trading</span> is not -1, 0 or 1, or <span class="tt">filter</span> is NULL: <span class="tt">IllegalArgumentException</span>). Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.13.0 </dd></dl>
+
+</div>
+</div>
+<a id="gafe3ae896dd2aa25f688306ac7fe2fcc6" name="gafe3ae896dd2aa25f688306ac7fe2fcc6"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#gafe3ae896dd2aa25f688306ac7fe2fcc6">&#9670;&#160;</a></span>dxfg_v4_SessionFilterListener_new()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int32_t dxfg_v4_SessionFilterListener_new </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *</td>          <td class="paramname"><span class="paramname"><em>thread</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="#gaa0c4bf7beee3bf53f578cb7ababeb136">dxfg_v4_session_filter_user_data_function</a></td>          <td class="paramname"><span class="paramname"><em>filter</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">void *</td>          <td class="paramname"><span class="paramname"><em>userData</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="structdxfg__v4__session__filter__listener__t.html">dxfg_v4_session_filter_listener_t</a> **</td>          <td class="paramname"><span class="paramname"><em>listener</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Creates a session filter listener: the function with user data of the session filters made by <a class="el" href="#gacc9adb9be9a7028bcc3705d0db1cb909">dxfg_v4_SessionFilter_newWithListener()</a>, which can be stopped. </p>
+<p>As <a class="el" href="#ga6de93b37c5f1462fd9f270b259f4bdd0" title="Creates a day filter listener: the function with user data of the day filters made by dxfg_v4_DayFilt...">dxfg_v4_DayFilterListener_new()</a>, for the sessions: the function is called as for <a class="el" href="#gadb0f7db69364fb15bf84938c8db80fa8">dxfg_v4_SessionFilter_newWithUserData()</a> (see <a class="el" href="#gaa0c4bf7beee3bf53f578cb7ababeb136">dxfg_v4_session_filter_user_data_function</a>), deactivating the listener or releasing its last handle stops the calls and waits for a call in progress on another thread, and a search with a filter whose listener is deactivated fails with <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> and an <span class="tt">IllegalStateException</span>.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">thread</td><td>The current GraalVM Isolate's thread. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">filter</td><td>The function that tests a session; must not be NULL. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">userData</td><td>The user data passed to <span class="tt">filter</span>, may be NULL. It must stay valid until the listener is deactivated. </td></tr>
+    <tr><td class="paramdir">[out]</td><td class="paramname">listener</td><td>The pointer to the variable that receives the listener (release its handle with <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a>); must not be NULL. It is written on success only. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown. </dd></dl>
+<dl class="section since"><dt>Since</dt><dd>3.21.0 </dd></dl>
 
 </div>
 </div>

@@ -25,7 +25,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;3.20.0</span>
+   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;3.21.0</span>
    </div>
   </td>
  </tr>
@@ -180,7 +180,7 @@ Functions</h2></td></tr>
     <tr><td class="paramdir">[in]</td><td class="paramname">thread_name</td><td>The name of the Java thread that logged the message, a NUL-terminated UTF-8 string. </td></tr>
     <tr><td class="paramdir">[in]</td><td class="paramname">thread_id</td><td>The identifier of the Java thread that logged the message. </td></tr>
     <tr><td class="paramdir">[in]</td><td class="paramname">logger_name</td><td>The name of the logger, a NUL-terminated UTF-8 string (NULL if the logger has no name). </td></tr>
-    <tr><td class="paramdir">[in]</td><td class="paramname">message</td><td>The text of the message without the time, the level and other parts of the layout, a NUL-terminated UTF-8 string. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">message</td><td>The text of the message without the time, the level and other parts of the layout, a NUL-terminated UTF-8 string. Since 3.21.0 the credentials in <span class="tt">message</span>, <span class="tt">exception</span> and <span class="tt">formatted_message</span> are masked as in the texts of an exception (see <a class="el" href="structdxfg__exception__t.html" title="An exception that was thrown by the Java side: the class, the message, the stack trace and the cause.">dxfg_exception_t</a>). </td></tr>
     <tr><td class="paramdir">[in]</td><td class="paramname">exception</td><td>The exception that is logged with the message, or NULL if there is none. See <a class="el" href="structdxfg__exception__t.html" title="An exception that was thrown by the Java side: the class, the message, the stack trace and the cause.">dxfg_exception_t</a>. </td></tr>
     <tr><td class="paramdir">[in]</td><td class="paramname">formatted_message</td><td>The whole line that the logging system would write: the message with the time, the level, the thread and the exception formatted with the layout of the logging system, a NUL-terminated UTF-8 string. </td></tr>
     <tr><td class="paramdir">[in]</td><td class="paramname">user_data</td><td>The pointer that was passed to <a class="el" href="group__Logging.html#ga14996becad822b762317156ce8415e71" title="Creates a new logging listener.">dxfg_logging_listener_new()</a>; the SDK does not use it.    </td></tr>

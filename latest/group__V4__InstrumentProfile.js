@@ -1,5 +1,11 @@
 var group__V4__InstrumentProfile =
 [
+    [ "dxfg_v4_promise_instrument_profiles_t", "structdxfg__v4__promise__instrument__profiles__t.html", [
+      [ "base", "structdxfg__v4__promise__instrument__profiles__t.html#a7a96f6146c626c1fca51e79214b5c02b", null ]
+    ] ],
+    [ "dxfg_v4_ipf_symbol_filter_t", "structdxfg__v4__ipf__symbol__filter__t.html", [
+      [ "handler", "structdxfg__v4__ipf__symbol__filter__t.html#a2d189a0e5c61e9d49e0bc9cbc391e475", null ]
+    ] ],
     [ "dxfg_v4_instrument_profile_custom_fields_t", "group__V4__InstrumentProfile.html#gaf0852f30381761ca96fdf17b7ff7ec1e", null ],
     [ "dxfg_v4_instrument_profile_data_list", "group__V4__InstrumentProfile.html#gaeb0eaa6a7f6063534b239a0bdb12b076", null ],
     [ "dxfg_v4_instrument_profile_data_t", "group__V4__InstrumentProfile.html#gaebb141580207b2e06496b9dfe7a7e950", null ],
@@ -11,9 +17,11 @@ var group__V4__InstrumentProfile =
     [ "dxfg_v4_ipf_connection_state_change_listener_t", "group__V4__InstrumentProfile.html#ga89119e59371854e6ed64332125941f85", null ],
     [ "dxfg_v4_ipf_connection_state_t", "group__V4__InstrumentProfile.html#ga0dd10a048558e29340c736773a2e77db", null ],
     [ "dxfg_v4_ipf_connection_t", "group__V4__InstrumentProfile.html#ga43f7edaa82f88388f0d8673815642d3e", null ],
+    [ "dxfg_v4_ipf_symbol_filter_t", "group__V4__InstrumentProfile.html#ga88c2f71106f89e9952b380ffb8c17abc", null ],
     [ "dxfg_v4_ipf_update_listener_function", "group__V4__InstrumentProfile.html#ga31f089dcc6eb882df482b5e73c8a42c9", null ],
     [ "dxfg_v4_ipf_update_listener_t", "group__V4__InstrumentProfile.html#ga328bf347e918c0f5b68707913982942a", null ],
     [ "dxfg_v4_iterable_ip_t", "group__V4__InstrumentProfile.html#gaccf8a47f49c31c8983f6fe755a9f4785", null ],
+    [ "dxfg_v4_promise_instrument_profiles_t", "group__V4__InstrumentProfile.html#gad002cfa4000bf34d92c1b2711b51c334", null ],
     [ "dxfg_v4_instrument_profile_data_list_release", "group__V4__InstrumentProfile.html#gaee915378e3b30f516a51bcae827e717f", null ],
     [ "dxfg_v4_instrument_profile_data_release", "group__V4__InstrumentProfile.html#ga3428761d388aa5e4bf9b6ad318c7b378", null ],
     [ "dxfg_v4_instrument_profile_list_release", "group__V4__InstrumentProfile.html#ga9c299f7bbe0dee821c5069249dbb097a", null ],
@@ -135,10 +143,13 @@ var group__V4__InstrumentProfile =
     [ "dxfg_v4_InstrumentProfileReader_readCompressedAsHandles", "group__V4__InstrumentProfile.html#ga11f1f8b21bbec5fc350fccb333885085", null ],
     [ "dxfg_v4_InstrumentProfileReader_readFromFile", "group__V4__InstrumentProfile.html#ga66caf12192ec620cca76b38449ae3262", null ],
     [ "dxfg_v4_InstrumentProfileReader_readFromFileAsHandles", "group__V4__InstrumentProfile.html#ga15b919d798317ea39040bd5e960535f9", null ],
+    [ "dxfg_v4_InstrumentProfileReader_readFromFilePromise", "group__V4__InstrumentProfile.html#ga117ed3a1c2795ef56073e3ef9b658434", null ],
     [ "dxfg_v4_InstrumentProfileReader_readFromFileWithToken", "group__V4__InstrumentProfile.html#ga3dff4924342c074ba50f11b2bcfccd9c", null ],
     [ "dxfg_v4_InstrumentProfileReader_readFromFileWithTokenAsHandles", "group__V4__InstrumentProfile.html#gaeb9a52af39156ddaab110ac913a16cd1", null ],
+    [ "dxfg_v4_InstrumentProfileReader_readFromFileWithTokenPromise", "group__V4__InstrumentProfile.html#gab1bd3a158d40d1dde43f00a169472a8d", null ],
     [ "dxfg_v4_InstrumentProfileReader_readFromFileWithUserAndPassword", "group__V4__InstrumentProfile.html#ga0e44207ff64a50ec22383417d168df3d", null ],
     [ "dxfg_v4_InstrumentProfileReader_readFromFileWithUserAndPasswordAsHandles", "group__V4__InstrumentProfile.html#ga4821793ecce6615ae7c9091489e7ff81", null ],
+    [ "dxfg_v4_InstrumentProfileReader_readFromFileWithUserAndPasswordPromise", "group__V4__InstrumentProfile.html#ga5e54c6c9e768c85edfb8464a9a64183c", null ],
     [ "dxfg_v4_InstrumentProfileReader_readWithAddress", "group__V4__InstrumentProfile.html#ga2ade71e23936b0998a6c15e1b32c88a6", null ],
     [ "dxfg_v4_InstrumentProfileReader_readWithAddressAsHandles", "group__V4__InstrumentProfile.html#ga8c018472682501eb8b4739115cf6cc7e", null ],
     [ "dxfg_v4_InstrumentProfileReader_resolveSourceURL", "group__V4__InstrumentProfile.html#gaace84ed94f71f02dc7def67389a6a235", null ],
@@ -149,7 +160,18 @@ var group__V4__InstrumentProfile =
     [ "dxfg_v4_InstrumentProfileWriter_writeToBytes", "group__V4__InstrumentProfile.html#ga9f6647b2a4b84064aab5a7bfd55f11cd", null ],
     [ "dxfg_v4_InstrumentProfileWriter_writeToFile", "group__V4__InstrumentProfile.html#ga8828d45c107961f6b4284019d1a7a3db", null ],
     [ "dxfg_v4_IpfPropertyChangeListener_new", "group__V4__InstrumentProfile.html#ga060b3711f9ea42896041eb9eda1d78cd", null ],
+    [ "dxfg_v4_IPFSymbolFilter_accept", "group__V4__InstrumentProfile.html#ga6d119640fe028b7fec5fe13c0fc26904", null ],
+    [ "dxfg_v4_IPFSymbolFilter_create", "group__V4__InstrumentProfile.html#gaeb7a071e3fb6458ff6c86eae53e3ef96", null ],
+    [ "dxfg_v4_IPFSymbolFilter_forceUpdate", "group__V4__InstrumentProfile.html#ga01f37495affbb8428e6000d3d2ee2cfb", null ],
+    [ "dxfg_v4_IPFSymbolFilter_getLastChecked", "group__V4__InstrumentProfile.html#gaf7e3328c6a0c64f33f00f58338ababb8", null ],
+    [ "dxfg_v4_IPFSymbolFilter_getLastLoaded", "group__V4__InstrumentProfile.html#ga66f2e5199489c93bcf19c68e6b9c0250", null ],
+    [ "dxfg_v4_IPFSymbolFilter_getLastModified", "group__V4__InstrumentProfile.html#ga42a2231ede0581c3db1559adc587998f", null ],
+    [ "dxfg_v4_IPFSymbolFilter_getNumberOfSymbols", "group__V4__InstrumentProfile.html#gae578cfd46d2a8108980b203683631654", null ],
+    [ "dxfg_v4_IPFSymbolFilter_getUpdateMillis", "group__V4__InstrumentProfile.html#gaee78f8061bf3a209217935ed32374d9e", null ],
+    [ "dxfg_v4_IPFSymbolFilter_isDynamic", "group__V4__InstrumentProfile.html#ga1ea384570f0c4d2ab6b63dfdad1bfe68", null ],
+    [ "dxfg_v4_IPFSymbolFilter_update", "group__V4__InstrumentProfile.html#gab83eb88943372f944ccc9933e16b370d", null ],
     [ "dxfg_v4_Iterable_InstrumentProfile_hasNext", "group__V4__InstrumentProfile.html#ga307d3c63c4a5fa87b0ce4e4fa078ea7e", null ],
     [ "dxfg_v4_Iterable_InstrumentProfile_next", "group__V4__InstrumentProfile.html#ga6e8837169e14788f11250296c1cba072", null ],
-    [ "dxfg_v4_Iterable_InstrumentProfile_nextHandle", "group__V4__InstrumentProfile.html#gada3eeca04ed4a0e98ef1e7f266ef54ad", null ]
+    [ "dxfg_v4_Iterable_InstrumentProfile_nextHandle", "group__V4__InstrumentProfile.html#gada3eeca04ed4a0e98ef1e7f266ef54ad", null ],
+    [ "dxfg_v4_Promise_List_InstrumentProfile_getResult", "group__V4__InstrumentProfile.html#gaca088ca1e0f90a1299508e36f7c28a38", null ]
 ];

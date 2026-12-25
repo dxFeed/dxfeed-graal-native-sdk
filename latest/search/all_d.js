@@ -12,5 +12,6 @@ var searchData=
   ['mmy_9',['mmy',['../structdxfg__instrument__profile2__t.html#afe487c4063e7f8b4e2e0050a590b5fd5',1,'dxfg_instrument_profile2_t']]],
   ['module_5fname_10',['module_name',['../structdxfg__stack__trace__element__t.html#ab239e74fb5e49f17e09fcb0635a8cfdb',1,'dxfg_stack_trace_element_t']]],
   ['module_5fversion_11',['module_version',['../structdxfg__stack__trace__element__t.html#a1a22ed9ed2d4aeba1aabd8306a82f390',1,'dxfg_stack_trace_element_t']]],
-  ['multiplier_12',['multiplier',['../structdxfg__instrument__profile2__t.html#a178ad4dfc4d032d62b6148522d97ac2f',1,'dxfg_instrument_profile2_t']]]
+  ['moving_20from_20the_20tape_20functions_12',['Moving from the tape functions',['../wrapper_tape.html#wrapper_tape_migration',1,'']]],
+  ['multiplier_13',['multiplier',['../structdxfg__instrument__profile2__t.html#a178ad4dfc4d032d62b6148522d97ac2f',1,'dxfg_instrument_profile2_t']]]
 ];

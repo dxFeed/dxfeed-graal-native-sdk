@@ -25,7 +25,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;3.20.0</span>
+   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;3.21.0</span>
    </div>
   </td>
  </tr>
@@ -132,6 +132,8 @@ Functions</h2></td></tr>
 <tr class="memdesc:ga5f9207f080001158463b07a4097931ef"><td class="mdescLeft">&#160;</td><td class="mdescRight">Creates a builder of history endpoints with the default settings.  <br /></td></tr>
 <tr class="memitem:ga7b2c31b5f10031710131fb8786a99fba" id="r_ga7b2c31b5f10031710131fb8786a99fba"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga7b2c31b5f10031710131fb8786a99fba">dxfg_v4_HistoryEndpoint_getTimeSeries</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="#ga19eca6b688ff32f4359f5435e31102a8">dxfg_v4_history_endpoint_t</a> *endpoint, <a class="el" href="dxfg__events_8h.html#a987053589a166cb10f2dd8e4d5173c64">dxfg_v4_event_clazz_t</a> eventClazz, <a class="el" href="group__V4__Events.html#gad5285d0f0849608268202a2f63e6c830">dxfg_v4_symbol_t</a> *symbol, int64_t fromTime, int64_t toTime, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="group__V4__Events.html#gada4595ce9687226c8eb48b68d9e39f43">dxfg_v4_event_type_list</a> **events)</td></tr>
 <tr class="memdesc:ga7b2c31b5f10031710131fb8786a99fba"><td class="mdescLeft">&#160;</td><td class="mdescRight">Requests the time series events of a symbol within a time range from the history service.  <br /></td></tr>
+<tr class="memitem:gac2a9f0e9536cd9de2a4a0e9eb7cc42f2" id="r_gac2a9f0e9536cd9de2a4a0e9eb7cc42f2"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#gac2a9f0e9536cd9de2a4a0e9eb7cc42f2">dxfg_v4_HistoryEndpoint_getTimeSeriesPromise</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="#ga19eca6b688ff32f4359f5435e31102a8">dxfg_v4_history_endpoint_t</a> *endpoint, <a class="el" href="dxfg__events_8h.html#a987053589a166cb10f2dd8e4d5173c64">dxfg_v4_event_clazz_t</a> eventClazz, <a class="el" href="group__V4__Events.html#gad5285d0f0849608268202a2f63e6c830">dxfg_v4_symbol_t</a> *symbol, int64_t fromTime, int64_t toTime, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="group__V4__Feed.html#ga5226bd784f7d535f0fc0758a52d74774">dxfg_v4_promise_events_t</a> **promise)</td></tr>
+<tr class="memdesc:gac2a9f0e9536cd9de2a4a0e9eb7cc42f2"><td class="mdescLeft">&#160;</td><td class="mdescRight">Requests the time series events of a symbol within a time range from the history service and returns the promise of the result, without blocking the calling thread.  <br /></td></tr>
 <tr class="memitem:ga3061c0797e0e2cf553df3bef92ce51e9" id="r_ga3061c0797e0e2cf553df3bef92ce51e9"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga3061c0797e0e2cf553df3bef92ce51e9">dxfg_v4_HistoryEndpoint_Builder_withAddress</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="#ga2a537a4ca7a8b0b4fac33e140138fd51">dxfg_v4_history_endpoint_builder_t</a> *builder, const char *address)</td></tr>
 <tr class="memdesc:ga3061c0797e0e2cf553df3bef92ce51e9"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets the address of the history service.  <br /></td></tr>
 <tr class="memitem:ga21377ee5985ccdd7683bf427c94eb1ab" id="r_ga21377ee5985ccdd7683bf427c94eb1ab"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga21377ee5985ccdd7683bf427c94eb1ab">dxfg_v4_HistoryEndpoint_Builder_withUserName</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="#ga2a537a4ca7a8b0b4fac33e140138fd51">dxfg_v4_history_endpoint_builder_t</a> *builder, const char *userName)</td></tr>
@@ -144,6 +146,12 @@ Functions</h2></td></tr>
 <tr class="memdesc:gabeb9d637a6a6a14ef756ffa44d41f31d"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets the compression of the data that the history service sends.  <br /></td></tr>
 <tr class="memitem:ga70c0ba5b739542fc5bc87398dbb41fdf" id="r_ga70c0ba5b739542fc5bc87398dbb41fdf"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga70c0ba5b739542fc5bc87398dbb41fdf">dxfg_v4_HistoryEndpoint_Builder_withFormat</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="#ga2a537a4ca7a8b0b4fac33e140138fd51">dxfg_v4_history_endpoint_builder_t</a> *builder, <a class="el" href="group__CandleWebService.html#gad266c526785f8d6c47a67f8090470694">dxfg_v4_history_endpoint_format_t</a> format)</td></tr>
 <tr class="memdesc:ga70c0ba5b739542fc5bc87398dbb41fdf"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets the format of the data that the history service sends.  <br /></td></tr>
+<tr class="memitem:gabfce17f2e68338ff59560c92feaed14a" id="r_gabfce17f2e68338ff59560c92feaed14a"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#gabfce17f2e68338ff59560c92feaed14a">dxfg_v4_HistoryEndpoint_Builder_withConnectTimeout</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="#ga2a537a4ca7a8b0b4fac33e140138fd51">dxfg_v4_history_endpoint_builder_t</a> *builder, int32_t timeoutInMilliseconds)</td></tr>
+<tr class="memdesc:gabfce17f2e68338ff59560c92feaed14a"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets the timeout for establishing the connection to the history service.  <br /></td></tr>
+<tr class="memitem:ga3856b6a81bbaecca38eadbcddb86f0a5" id="r_ga3856b6a81bbaecca38eadbcddb86f0a5"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga3856b6a81bbaecca38eadbcddb86f0a5">dxfg_v4_HistoryEndpoint_Builder_withReadTimeout</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="#ga2a537a4ca7a8b0b4fac33e140138fd51">dxfg_v4_history_endpoint_builder_t</a> *builder, int32_t timeoutInMilliseconds)</td></tr>
+<tr class="memdesc:ga3856b6a81bbaecca38eadbcddb86f0a5"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets the timeout for each read of the response of the history service.  <br /></td></tr>
+<tr class="memitem:ga9330bbff73a67bdb5fe27eecbfb6c0c8" id="r_ga9330bbff73a67bdb5fe27eecbfb6c0c8"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga9330bbff73a67bdb5fe27eecbfb6c0c8">dxfg_v4_HistoryEndpoint_Builder_withExecutor</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="#ga2a537a4ca7a8b0b4fac33e140138fd51">dxfg_v4_history_endpoint_builder_t</a> *builder, <a class="el" href="group__V4__Feed.html#ga23f297b8ff84137123986598c4967b82">dxfg_v4_executor_t</a> *executor)</td></tr>
+<tr class="memdesc:ga9330bbff73a67bdb5fe27eecbfb6c0c8"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets the executor that runs the requests of <a class="el" href="#gac2a9f0e9536cd9de2a4a0e9eb7cc42f2" title="Requests the time series events of a symbol within a time range from the history service and returns ...">dxfg_v4_HistoryEndpoint_getTimeSeriesPromise()</a>.  <br /></td></tr>
 <tr class="memitem:ga917fd56f4eae14058684921bca936003" id="r_ga917fd56f4eae14058684921bca936003"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga917fd56f4eae14058684921bca936003">dxfg_v4_HistoryEndpoint_Builder_build</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="#ga2a537a4ca7a8b0b4fac33e140138fd51">dxfg_v4_history_endpoint_builder_t</a> *builder, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="#ga19eca6b688ff32f4359f5435e31102a8">dxfg_v4_history_endpoint_t</a> **endpoint)</td></tr>
 <tr class="memdesc:ga917fd56f4eae14058684921bca936003"><td class="mdescLeft">&#160;</td><td class="mdescRight">Creates a history endpoint with the settings of the builder.  <br /></td></tr>
 </table>
@@ -244,7 +252,7 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 
 <p>Creates a history endpoint with the settings of the builder. </p>
-<p>The endpoint takes the address, the user name, the password, the authentication token, the compression and the format that are set in the builder at the moment of the call; later changes of the builder do not affect it. The function does not check that the address is set.</p>
+<p>The endpoint takes the address, the user name, the password, the authentication token, the compression, the format, the timeouts and the executor that are set in the builder at the moment of the call; later changes of the builder do not affect it. The function does not check that the address is set.</p>
 <p>Java: <span class="tt">HistoryEndpoint.Builder.build()</span>.</p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
@@ -374,6 +382,87 @@ Functions</h2></td></tr>
 
 </div>
 </div>
+<a id="gabfce17f2e68338ff59560c92feaed14a" name="gabfce17f2e68338ff59560c92feaed14a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#gabfce17f2e68338ff59560c92feaed14a">&#9670;&#160;</a></span>dxfg_v4_HistoryEndpoint_Builder_withConnectTimeout()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int32_t dxfg_v4_HistoryEndpoint_Builder_withConnectTimeout </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *</td>          <td class="paramname"><span class="paramname"><em>thread</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="#ga2a537a4ca7a8b0b4fac33e140138fd51">dxfg_v4_history_endpoint_builder_t</a> *</td>          <td class="paramname"><span class="paramname"><em>builder</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">int32_t</td>          <td class="paramname"><span class="paramname"><em>timeoutInMilliseconds</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Sets the timeout for establishing the connection to the history service. </p>
+<p>A request fails when the connection is not established within the timeout. When the timeout is not set, the timeout of QD's <span class="tt">URLInputStream</span> applies: 30 seconds or the value of the <span class="tt">com.devexperts.io.URLInputStream.connectTimeout</span> system property.</p>
+<p>Java: <span class="tt">HistoryEndpoint.Builder.withConnectTimeout(int)</span>.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">thread</td><td>The current GraalVM Isolate's thread. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">builder</td><td>The history endpoint's builder. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">timeoutInMilliseconds</td><td>The timeout in milliseconds; 0 means no timeout. A negative value fails with <span class="tt">IllegalArgumentException</span> and leaves the builder unchanged. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown. </dd></dl>
+<dl class="section since"><dt>Since</dt><dd>3.21.0 </dd></dl>
+
+</div>
+</div>
+<a id="ga9330bbff73a67bdb5fe27eecbfb6c0c8" name="ga9330bbff73a67bdb5fe27eecbfb6c0c8"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga9330bbff73a67bdb5fe27eecbfb6c0c8">&#9670;&#160;</a></span>dxfg_v4_HistoryEndpoint_Builder_withExecutor()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int32_t dxfg_v4_HistoryEndpoint_Builder_withExecutor </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *</td>          <td class="paramname"><span class="paramname"><em>thread</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="#ga2a537a4ca7a8b0b4fac33e140138fd51">dxfg_v4_history_endpoint_builder_t</a> *</td>          <td class="paramname"><span class="paramname"><em>builder</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="group__V4__Feed.html#ga23f297b8ff84137123986598c4967b82">dxfg_v4_executor_t</a> *</td>          <td class="paramname"><span class="paramname"><em>executor</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Sets the executor that runs the requests of <a class="el" href="#gac2a9f0e9536cd9de2a4a0e9eb7cc42f2" title="Requests the time series events of a symbol within a time range from the history service and returns ...">dxfg_v4_HistoryEndpoint_getTimeSeriesPromise()</a>. </p>
+<p>A request holds a thread of the executor until it ends, so the size of the executor limits the number of requests that run at once. The endpoint does not own the executor and never shuts it down. A request that the executor rejects completes its promise exceptionally. With the executor of <a class="el" href="group__V4__Javac.html#gac370f979a7d014c8a88fa4ce8dbd904b">dxfg_v4_ExecutorBaseOnConcurrentLinkedQueue_new()</a> the requests run only when the pending tasks of that executor are processed. The executor of a subscription attached to an event queue is refused with <span class="tt">IllegalStateException</span>.</p>
+<p>By default (or after NULL), the requests run on the default pool of the SDK: daemon threads "HistoryEndpoint-N", at most 16 of them, with a queue for further requests; <a class="el" href="group__V4__System.html#ga3c7ae00bdfc464776675196aac4b9e47" title="Stops the calls of all the native listeners of this isolate, then closes all the endpoints and instru...">dxfg_v4_system_shutdown()</a> stops it.</p>
+<p>Java: <span class="tt">HistoryEndpoint.Builder.withExecutor(Executor)</span>.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">thread</td><td>The current GraalVM Isolate's thread. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">builder</td><td>The history endpoint's builder. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">executor</td><td>The executor (e.g. from <a class="el" href="group__V4__Javac.html#ga79dddce7e7f1d51d113d48cb3aa5b049">dxfg_v4_Executors_newFixedThreadPool()</a>) or NULL to use the default pool. The builder does not take the handle: free it with <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a> when it is no longer needed. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown. </dd></dl>
+<dl class="section since"><dt>Since</dt><dd>3.21.0 </dd></dl>
+
+</div>
+</div>
 <a id="ga70c0ba5b739542fc5bc87398dbb41fdf" name="ga70c0ba5b739542fc5bc87398dbb41fdf"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ga70c0ba5b739542fc5bc87398dbb41fdf">&#9670;&#160;</a></span>dxfg_v4_HistoryEndpoint_Builder_withFormat()</h2>
 
@@ -448,6 +537,46 @@ Functions</h2></td></tr>
   </dd>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown. </dd></dl>
+
+</div>
+</div>
+<a id="ga3856b6a81bbaecca38eadbcddb86f0a5" name="ga3856b6a81bbaecca38eadbcddb86f0a5"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga3856b6a81bbaecca38eadbcddb86f0a5">&#9670;&#160;</a></span>dxfg_v4_HistoryEndpoint_Builder_withReadTimeout()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int32_t dxfg_v4_HistoryEndpoint_Builder_withReadTimeout </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *</td>          <td class="paramname"><span class="paramname"><em>thread</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="#ga2a537a4ca7a8b0b4fac33e140138fd51">dxfg_v4_history_endpoint_builder_t</a> *</td>          <td class="paramname"><span class="paramname"><em>builder</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">int32_t</td>          <td class="paramname"><span class="paramname"><em>timeoutInMilliseconds</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Sets the timeout for each read of the response of the history service. </p>
+<p>A request fails when the service sends nothing for this long; the timeout does not limit the duration of the whole request. When the timeout is not set, the timeout of QD's <span class="tt">URLInputStream</span> applies: 60 seconds or the value of the <span class="tt">com.devexperts.io.URLInputStream.readTimeout</span> system property.</p>
+<p>Java: <span class="tt">HistoryEndpoint.Builder.withReadTimeout(int)</span>.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">thread</td><td>The current GraalVM Isolate's thread. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">builder</td><td>The history endpoint's builder. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">timeoutInMilliseconds</td><td>The timeout in milliseconds; 0 means no timeout. A negative value fails with <span class="tt">IllegalArgumentException</span> and leaves the builder unchanged. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown. </dd></dl>
+<dl class="section since"><dt>Since</dt><dd>3.21.0 </dd></dl>
 
 </div>
 </div>
@@ -535,7 +664,7 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 
 <p>Requests the time series events of a symbol within a time range from the history service. </p>
-<p>The function blocks the calling thread while the request is executed and the response is read: it sends a request to the address of the endpoint with the query parameters <span class="tt">records</span> (the simple name of the event class), <span class="tt">symbols</span>, <span class="tt">start</span> and <span class="tt">stop</span> (the range), <span class="tt">format</span> and <span class="tt">compression</span> (the settings of the endpoint), then decompresses and parses the response. It fails if the request, the reading or the parsing fails.</p>
+<p>The function blocks the calling thread while the request is executed and the response is read: it sends a request to the address of the endpoint with the query parameters <span class="tt">records</span> (the simple name of the event class), <span class="tt">symbols</span>, <span class="tt">start</span> and <span class="tt">stop</span> (the range), <span class="tt">format</span> and <span class="tt">compression</span> (the settings of the endpoint), then decompresses and parses the response. It fails if the request, the reading or the parsing fails, also when the connect or the read timeout of the endpoint expires (see <a class="el" href="#gabfce17f2e68338ff59560c92feaed14a" title="Sets the timeout for establishing the connection to the history service.">dxfg_v4_HistoryEndpoint_Builder_withConnectTimeout()</a> and <a class="el" href="#ga3856b6a81bbaecca38eadbcddb86f0a5" title="Sets the timeout for each read of the response of the history service.">dxfg_v4_HistoryEndpoint_Builder_withReadTimeout()</a>). Each query value is URL-encoded as UTF-8 (since 3.21.0).</p>
 <p><span class="tt">eventClazz</span> must be the class of a time series event (for example <a class="el" href="dxfg__events_8h.html#a987053589a166cb10f2dd8e4d5173c64a6aa8eaf159a22ff2326963c06893779e" title="Candle, a lasting event and a time series event: OHLC and other values of a period.">DXFG_EVENT_CANDLE</a> or <a class="el" href="dxfg__events_8h.html#a987053589a166cb10f2dd8e4d5173c64a603fc8f13d8e6d14d14c324ce5061258" title="TimeAndSale, a time series event: a trade or another market event.">DXFG_EVENT_TIME_AND_SALE</a>); the sources do not say what happens for another class.</p>
 <p>Java: <span class="tt">HistoryEndpoint.getTimeSeries(Class, Object, Long, Long)</span>.</p>
 <dl class="params"><dt>Parameters</dt><dd>
@@ -551,6 +680,72 @@ Functions</h2></td></tr>
   </dd>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown. </dd></dl>
+
+</div>
+</div>
+<a id="gac2a9f0e9536cd9de2a4a0e9eb7cc42f2" name="gac2a9f0e9536cd9de2a4a0e9eb7cc42f2"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#gac2a9f0e9536cd9de2a4a0e9eb7cc42f2">&#9670;&#160;</a></span>dxfg_v4_HistoryEndpoint_getTimeSeriesPromise()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int32_t dxfg_v4_HistoryEndpoint_getTimeSeriesPromise </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *</td>          <td class="paramname"><span class="paramname"><em>thread</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="#ga19eca6b688ff32f4359f5435e31102a8">dxfg_v4_history_endpoint_t</a> *</td>          <td class="paramname"><span class="paramname"><em>endpoint</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="dxfg__events_8h.html#a987053589a166cb10f2dd8e4d5173c64">dxfg_v4_event_clazz_t</a></td>          <td class="paramname"><span class="paramname"><em>eventClazz</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="group__V4__Events.html#gad5285d0f0849608268202a2f63e6c830">dxfg_v4_symbol_t</a> *</td>          <td class="paramname"><span class="paramname"><em>symbol</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">int64_t</td>          <td class="paramname"><span class="paramname"><em>fromTime</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">int64_t</td>          <td class="paramname"><span class="paramname"><em>toTime</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="group__V4__Feed.html#ga5226bd784f7d535f0fc0758a52d74774">dxfg_v4_promise_events_t</a> **</td>          <td class="paramname"><span class="paramname"><em>promise</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Requests the time series events of a symbol within a time range from the history service and returns the promise of the result, without blocking the calling thread. </p>
+<p>The request is the one of <a class="el" href="#ga7b2c31b5f10031710131fb8786a99fba" title="Requests the time series events of a symbol within a time range from the history service.">dxfg_v4_HistoryEndpoint_getTimeSeries()</a>; it runs on a thread of the executor of the endpoint (see <a class="el" href="#ga9330bbff73a67bdb5fe27eecbfb6c0c8" title="Sets the executor that runs the requests of dxfg_v4_HistoryEndpoint_getTimeSeriesPromise().">dxfg_v4_HistoryEndpoint_Builder_withExecutor()</a>), which it holds until it ends. The promise completes with the list of the events (read it with <a class="el" href="group__V4__Feed.html#ga042551ae900f8b126baaac08ab80577d" title="Returns the result of a promise of a list of events.">dxfg_v4_Promise_List_EventType_getResult()</a>), or exceptionally when the request, the reading or the parsing fails, also when the connect or the read timeout of the endpoint expires or the executor rejects the request.</p>
+<p>Cancelling the promise (<a class="el" href="group__V4__Feed.html#ga2e05373fe2a97f85ce356bfb43161199" title="Cancels the promise.">dxfg_v4_Promise_cancel()</a>, also the timeout of <a class="el" href="group__V4__Feed.html#gad882abb4629e72cfa52cccc83f808264" title="Waits for the promise to complete or the timeout to elapse.">dxfg_v4_Promise_awaitWithTimeout()</a> or <a class="el" href="group__V4__Feed.html#gaadbb19e7dd67fa87ebbbf14e6951ffd4" title="Waits for the promise to complete or the timeout to elapse, and reports the timeout without an except...">dxfg_v4_Promise_awaitWithoutException()</a>) aborts the request: the connection is closed, the thread of the executor is freed and a result that arrives later is dropped. The cancel does not block the calling thread. It ends a request that waits for the server or reads the response at once; a request that resolves the host name or connects ends when that step ends, by the connect timeout at the latest (with no connect timeout, by the one of the system). Through a proxy, the set-up of the tunnel of an HTTPS request ends by the timeouts. <a class="el" href="group__V4__System.html#ga3c7ae00bdfc464776675196aac4b9e47" title="Stops the calls of all the native listeners of this isolate, then closes all the endpoints and instru...">dxfg_v4_system_shutdown()</a> cancels the requests in flight.</p>
+<p>A handler added by <a class="el" href="group__V4__Feed.html#gaa4e7ca9410421b76f471dd116393f980" title="Adds a handler that is called when the promise is done.">dxfg_v4_Promise_whenDone()</a> is called by the thread of the executor when the request ends, or by the cancelling thread when the promise is cancelled. With the executor of <a class="el" href="group__V4__Javac.html#gac370f979a7d014c8a88fa4ce8dbd904b">dxfg_v4_ExecutorBaseOnConcurrentLinkedQueue_new()</a> the request only waits in its queue: it runs, and the promise completes, on the thread that processes the pending tasks of that executor; a request cancelled before that makes no connection.</p>
+<p>Java: <span class="tt">HistoryEndpoint.getTimeSeriesPromise(Class, Object, long, long)</span>.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">thread</td><td>The current GraalVM Isolate's thread. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">endpoint</td><td>The history endpoint; must not be NULL. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">eventClazz</td><td>The class of the events to retrieve, a time series one. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">symbol</td><td>The symbol whose time series is requested; its string form is sent to the service. The caller keeps its ownership. Must not be NULL. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">fromTime</td><td>The start of the time range, in milliseconds since the Unix epoch. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">toTime</td><td>The end of the time range, in milliseconds since the Unix epoch. </td></tr>
+    <tr><td class="paramdir">[out]</td><td class="paramname">promise</td><td>The pointer to the variable that receives the promise (release its handle with <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a>; the request goes on without it). Pass it to the dxfg_v4_Promise_* functions as <span class="tt">&amp;result-&gt;base</span>; must not be NULL. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown. </dd></dl>
+<dl class="section since"><dt>Since</dt><dd>3.21.0 </dd></dl>
 
 </div>
 </div>

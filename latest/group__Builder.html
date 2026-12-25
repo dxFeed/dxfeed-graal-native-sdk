@@ -25,7 +25,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;3.20.0</span>
+   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;3.21.0</span>
    </div>
   </td>
  </tr>
@@ -159,6 +159,7 @@ Functions</h2></td></tr>
 
 <p>Builds a new endpoint with the builder's settings. </p>
 <p>Every call builds a new endpoint. An endpoint with the role <a class="el" href="group__Endpoint.html#ggaec83860f86076b8cabecbd13a0d16445a31e4457a0b597055c976ad690d8a4b7d">DXFG_ENDPOINT_ROLE_FEED</a> or <a class="el" href="group__Endpoint.html#ggaec83860f86076b8cabecbd13a0d16445a7537d002f5683499246ae2b2b7126a43">DXFG_ENDPOINT_ROLE_PUBLISHER</a> connects automatically on creation if <span class="tt">dxfeed.address</span> (feed) or <span class="tt">dxpublisher.address</span> (publisher) is set; the endpoints of the other roles do not.</p>
+<p>An endpoint of every role takes the properties that its builder does not set from the system properties (see <a class="el" href="group__System.html#ga62a2c7ceaf1cc0eb9560a3c4a5e44f39" title="Sets the Java system property indicated by the specified key.">dxfg_system_set_property()</a>); before 3.21.0 the endpoints of the roles <a class="el" href="group__Endpoint.html#ggaec83860f86076b8cabecbd13a0d16445a5fcb325acaa68fc27bb41a89c00d90a5">DXFG_ENDPOINT_ROLE_STREAM_FEED</a>, <a class="el" href="group__Endpoint.html#ggaec83860f86076b8cabecbd13a0d16445a994479fab0dde4b0bca047a9896bf8e9">DXFG_ENDPOINT_ROLE_STREAM_PUBLISHER</a> and <a class="el" href="group__Endpoint.html#ggaec83860f86076b8cabecbd13a0d16445ae766a8e5ad2d088d9eb9bf94e0e205c5">DXFG_ENDPOINT_ROLE_LOCAL_HUB</a> ignored the system properties.</p>
 <p>Java: <span class="tt">DXEndpoint.Builder.build()</span>.</p>
 <dl class="deprecated"><dt><b><a class="el" href="deprecated.html#_deprecated000022">Deprecated</a></b></dt><dd>Use <a class="el" href="group__V4__Endpoint.html#ga2b8de5884e2f45fb0a287053a42285af" title="Builds a new endpoint with the builder&#39;s settings.">dxfg_v4_DXEndpoint_Builder_build()</a>.</dd></dl>
 <dl class="params"><dt>Parameters</dt><dd>

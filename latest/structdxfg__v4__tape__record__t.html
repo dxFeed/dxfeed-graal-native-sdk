@@ -25,7 +25,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;3.20.0</span>
+   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;3.21.0</span>
    </div>
   </td>
  </tr>
@@ -108,7 +108,7 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('structdxfg__v4
 </div>
 
 <div class="header">
-  <div class="headertitle"><div class="title">dxfg_v4_tape_record_t Struct Reference<div class="ingroups"><a class="el" href="group__V4__Tape.html">Tape writer (v4, experimental)</a></div></div></div>
+  <div class="headertitle"><div class="title">dxfg_v4_tape_record_t Struct Reference<div class="ingroups"><a class="el" href="group__V4__Tape.html">Tape writer (v4, experimental, deprecated)</a></div></div></div>
 </div><!--header-->
 <div class="contents">
 
@@ -133,7 +133,7 @@ Data Fields</h2></td></tr>
 <a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
 <div class="textblock"><p>A record of <a class="el" href="group__V4__Tape.html#gac7eaf48d57e8633a649888f7981813be" title="Writes a batch of records and ends the batch: the same as dxfg_v4_tape_writer_begin_record(),...">dxfg_v4_tape_writer_write_batch()</a>: the arguments of <a class="el" href="group__V4__Tape.html#ga3a161d3e2a2d887e38d3afa71c102f47" title="Opens a record: its fields start as 0 (null for the strings) until they are set.">dxfg_v4_tape_writer_begin_record()</a> and the values of the fields. </p>
 <p>Zero the struct before filling it, so that the reserved members are 0, and set <span class="tt"><a class="el" href="#a21d207eaaba56fd86605b65383bf1fa2">struct_size</a></span> to <span class="tt">sizeof(dxfg_v4_tape_record_t)</span>. The members after <span class="tt"><a class="el" href="#a21d207eaaba56fd86605b65383bf1fa2">struct_size</a></span> may grow in a later release: a library reads only the members that <span class="tt"><a class="el" href="#a21d207eaaba56fd86605b65383bf1fa2">struct_size</a></span> covers and takes the others as 0, and it accepts a longer struct when the bytes that it does not know are 0. The members have fixed widths and fixed offsets, which the header asserts (the struct takes 56 bytes on the 64-bit platforms of the library).</p>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000084">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000136">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
 </div><a name="doc-variable-members" id="doc-variable-members"></a><h2 id="header-doc-variable-members" class="groupheader">Field Documentation</h2>
 <a id="a926f1bb1bbca10b7381780711ce3860d" name="a926f1bb1bbca10b7381780711ce3860d"></a>

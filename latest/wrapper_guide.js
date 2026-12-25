@@ -4,6 +4,7 @@ var wrapper_guide =
       [ "Attachment", "wrapper_threads.html#wrapper_threads_attach", null ],
       [ "Long-lived threads", "wrapper_threads.html#wrapper_threads_long_lived", null ],
       [ "Finalizers", "wrapper_threads.html#wrapper_threads_finalizers", null ],
+      [ "Stoppable callbacks", "wrapper_threads.html#wrapper_threads_stoppable", null ],
       [ "Shutdown", "wrapper_threads.html#wrapper_threads_shutdown", null ]
     ] ],
     [ "Ownership and lifetimes", "wrapper_ownership.html", [
@@ -29,12 +30,18 @@ var wrapper_guide =
       [ "Event loops", "wrapper_delivery.html#wrapper_delivery_ready", null ],
       [ "Listeners", "wrapper_delivery.html#wrapper_delivery_listeners", null ]
     ] ],
-    [ "Tape writer", "wrapper_tape.html", [
+    [ "QTP writer", "wrapper_tape.html", [
       [ "Binding", "wrapper_tape.html#wrapper_tape_binding", null ],
       [ "Which way of writing", "wrapper_tape.html#wrapper_tape_ways", null ],
       [ "Records and fields", "wrapper_tape.html#wrapper_tape_fields", null ],
+      [ "Compressed tapes", "wrapper_tape.html#wrapper_tape_compressed", null ],
+      [ "Csv and blob tapes", "wrapper_tape.html#wrapper_tape_csv_blob", null ],
+      [ "The time file", "wrapper_tape.html#wrapper_tape_time_file", null ],
+      [ "Split tapes", "wrapper_tape.html#wrapper_tape_split", null ],
       [ "The batch call", "wrapper_tape.html#wrapper_tape_batch", null ],
       [ "Threads and lifetime", "wrapper_tape.html#wrapper_tape_lifetime", null ],
+      [ "Network parts", "wrapper_tape.html#wrapper_tape_network", null ],
+      [ "Moving from the tape functions", "wrapper_tape.html#wrapper_tape_migration", null ],
       [ "Not supported", "wrapper_tape.html#wrapper_tape_unsupported", null ]
     ] ],
     [ "The conformance kit", "wrapper_kit.html", [

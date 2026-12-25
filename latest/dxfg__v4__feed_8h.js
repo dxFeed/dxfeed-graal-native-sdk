@@ -5,6 +5,7 @@ var dxfg__v4__feed_8h =
     [ "dxfg_v4_promise_event_t", "group__V4__Feed.html#gad47de951993d9947cc28a1a2c135e4b4", null ],
     [ "dxfg_v4_promise_events_t", "group__V4__Feed.html#ga5226bd784f7d535f0fc0758a52d74774", null ],
     [ "dxfg_v4_promise_handler_function", "group__V4__Feed.html#gabd58f2446e319f1098ee1456d177951f", null ],
+    [ "dxfg_v4_promise_handler_t", "group__V4__Feed.html#ga7513290f17265f109bf43070fb14b540", null ],
     [ "dxfg_v4_promise_list", "group__V4__Feed.html#gad8bce7996ba222d274c93cdd7d1f0163", null ],
     [ "dxfg_v4_promise_t", "group__V4__Feed.html#gae696083db9a3351f67fd86567c7d91d9", null ],
     [ "dxfg_v4_subscription_t", "group__V4__Feed.html#gadb993896b42e55845b0e1b56f219173b", null ],
@@ -52,5 +53,8 @@ var dxfg__v4__feed_8h =
     [ "dxfg_v4_Promise_new", "group__V4__Feed.html#ga4d420ec9040b2f1b2ff5ab7d769b98ea", null ],
     [ "dxfg_v4_Promise_whenDone", "group__V4__Feed.html#gaa4e7ca9410421b76f471dd116393f980", null ],
     [ "dxfg_v4_Promise_whenDoneAsync", "group__V4__Feed.html#ga20cd50132facc045ee7d0583b2d3d9c9", null ],
+    [ "dxfg_v4_Promise_whenDoneAsyncWithHandler", "group__V4__Feed.html#ga6fecdd1318d825110e94254c61b3a58b", null ],
+    [ "dxfg_v4_Promise_whenDoneWithHandler", "group__V4__Feed.html#ga847a660470f9f82dd2bcbcd752eb00b0", null ],
+    [ "dxfg_v4_PromiseHandler_new", "group__V4__Feed.html#ga1e9f030908c0e5434a212456f0751107", null ],
     [ "dxfg_v4_Promises_allOf", "group__V4__Feed.html#ga070f35d8c0724b09663053d744ccef11", null ]
 ];

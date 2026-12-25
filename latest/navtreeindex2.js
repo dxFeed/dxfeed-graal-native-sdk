@@ -1,5 +1,7 @@
 var NAVTREEINDEX2 =
 {
+"group__EventModel.html#ga81a764ae6de38aa247795ee6649fc6f7":[3,5,23],
+"group__EventModel.html#ga8662add991106d01161cda81e5d34c8d":[3,5,84],
 "group__EventModel.html#ga8fe251164f35176454fa343ad69b47be":[3,5,48],
 "group__EventModel.html#ga90d04a0aba5703542652de202dd4b5fc":[3,5,35],
 "group__EventModel.html#ga938c0a1149841370f9cc23b414f74e89":[3,5,26],
@@ -247,7 +249,5 @@ var NAVTREEINDEX2 =
 "group__InstrumentProfile.html#ga9ddc23d6c198ca3c944fe5eef1a16629":[3,9,18],
 "group__InstrumentProfile.html#ga9e34c21674b0b8ce3c1c0b474bd1babe":[3,9,166],
 "group__InstrumentProfile.html#gaa108daf75346211dca870da42b584f1b":[3,9,66],
-"group__InstrumentProfile.html#gaa3549b76ab327df4d521f82121f42325":[3,9,127],
-"group__InstrumentProfile.html#gaa70be58d556009d80fc6f6ce2c10cf05":[3,9,51],
-"group__InstrumentProfile.html#gaa76d572399b4041160b41caa18295efc":[3,9,77]
+"group__InstrumentProfile.html#gaa3549b76ab327df4d521f82121f42325":[3,9,127]
 };

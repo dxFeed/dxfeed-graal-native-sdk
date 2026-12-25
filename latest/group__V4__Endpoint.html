@@ -25,7 +25,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;3.20.0</span>
+   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;3.21.0</span>
    </div>
   </td>
  </tr>
@@ -406,11 +406,10 @@ Functions</h2></td></tr>
     <tr><td class="paramdir">[in]</td><td class="paramname">thread</td><td>The current GraalVM Isolate's thread (a thread of the connection). </td></tr>
     <tr><td class="paramdir">[in]</td><td class="paramname">request</td><td>The new request. The function owns the handle: release it with <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a> when it is no longer needed, before or after answering the request. </td></tr>
     <tr><td class="paramdir">[in]</td><td class="paramname">reason</td><td>The text of the server, a NUL-terminated UTF-8 string valid during the call only, e.g. <span class="tt">LOGIN Required</span> for the first login or <span class="tt">Access denied</span> when the server rejected the token; <span class="tt">UNAUTHORIZED</span> for a dxLink server (<span class="tt">dxlink:</span> addresses), which sends it both at the first login and after a rejected token. </td></tr>
-    <tr><td class="paramdir">[in]</td><td class="paramname">user_data</td><td>The user data given to <a class="el" href="#gad635137d023ca11fb21b3ffec73b8d7b" title="Creates a login handler: a named source of the tokens of the connections, which can renew a token wit...">dxfg_v4_LoginHandler_new()</a>.</td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">user_data</td><td>The user data given to <a class="el" href="#gad635137d023ca11fb21b3ffec73b8d7b" title="Creates a login handler: a named source of the tokens of the connections, which can renew a token wit...">dxfg_v4_LoginHandler_new()</a>. </td></tr>
   </table>
   </dd>
 </dl>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000003">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
 
 </div>
@@ -428,7 +427,6 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 
 <p>The handle of a login handler (<a class="el" href="#gad635137d023ca11fb21b3ffec73b8d7b" title="Creates a login handler: a named source of the tokens of the connections, which can renew a token wit...">dxfg_v4_LoginHandler_new()</a>). </p>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000001">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
 
 </div>
@@ -446,7 +444,6 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 
 <p>The handle of a login request: a server asked a login handler for a token (<a class="el" href="#gaca8a2324908cc4166dbbc3dc699bbde9" title="The function of a login handler (dxfg_v4_LoginHandler_new()): a server asks for a login.">dxfg_v4_login_handler_func</a>). </p>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000002">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
 
 </div>
@@ -604,6 +601,7 @@ Functions</h2></td></tr>
 
 <p>Builds a new endpoint with the builder's settings. </p>
 <p>Every call builds a new endpoint. An endpoint with the role <a class="el" href="group__Endpoint.html#ggaec83860f86076b8cabecbd13a0d16445a31e4457a0b597055c976ad690d8a4b7d">DXFG_ENDPOINT_ROLE_FEED</a> or <a class="el" href="group__Endpoint.html#ggaec83860f86076b8cabecbd13a0d16445a7537d002f5683499246ae2b2b7126a43">DXFG_ENDPOINT_ROLE_PUBLISHER</a> connects automatically on creation if <span class="tt">dxfeed.address</span> (feed) or <span class="tt">dxpublisher.address</span> (publisher) is set; the endpoints of the other roles do not.</p>
+<p>An endpoint of every role takes the properties that its builder does not set from the system properties (see <a class="el" href="group__System.html#ga62a2c7ceaf1cc0eb9560a3c4a5e44f39" title="Sets the Java system property indicated by the specified key.">dxfg_system_set_property()</a>); before 3.21.0 the endpoints of the roles <a class="el" href="group__Endpoint.html#ggaec83860f86076b8cabecbd13a0d16445a5fcb325acaa68fc27bb41a89c00d90a5">DXFG_ENDPOINT_ROLE_STREAM_FEED</a>, <a class="el" href="group__Endpoint.html#ggaec83860f86076b8cabecbd13a0d16445a994479fab0dde4b0bca047a9896bf8e9">DXFG_ENDPOINT_ROLE_STREAM_PUBLISHER</a> and <a class="el" href="group__Endpoint.html#ggaec83860f86076b8cabecbd13a0d16445ae766a8e5ad2d088d9eb9bf94e0e205c5">DXFG_ENDPOINT_ROLE_LOCAL_HUB</a> ignored the system properties.</p>
 <p>Java: <span class="tt">DXEndpoint.Builder.build()</span>.</p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
@@ -1817,8 +1815,7 @@ Functions</h2></td></tr>
   </table>
   </dd>
 </dl>
-<dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown.</dd></dl>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000004">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
 
 </div>
@@ -1858,8 +1855,7 @@ Functions</h2></td></tr>
   </table>
   </dd>
 </dl>
-<dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown.</dd></dl>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000005">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
 
 </div>
@@ -1898,8 +1894,7 @@ Functions</h2></td></tr>
   </table>
   </dd>
 </dl>
-<dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown.</dd></dl>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000006">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
 
 </div>
@@ -1938,8 +1933,7 @@ Functions</h2></td></tr>
   </table>
   </dd>
 </dl>
-<dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown.</dd></dl>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000007">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
 
 </div>

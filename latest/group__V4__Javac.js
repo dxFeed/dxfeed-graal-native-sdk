@@ -4,10 +4,14 @@ var group__V4__Javac =
       [ "elements", "structdxfg__v4__byte__list.html#ade4d8d50fc17be8504a6891182b9e34f", null ],
       [ "size", "structdxfg__v4__byte__list.html#ad6f0be871bf21b6058ef1b5453aa0d03", null ]
     ] ],
+    [ "dxfg_v4_finalize_listener_t", "structdxfg__v4__finalize__listener__t.html", [
+      [ "handler", "structdxfg__v4__finalize__listener__t.html#a40be8f722f6300f4858131343ecfc170", null ]
+    ] ],
     [ "dxfg_v4_auth_token_t", "group__V4__Javac.html#ga56b5876063319ce2a6342321550bf194", null ],
     [ "dxfg_v4_byte_list", "group__V4__Javac.html#ga9b2d208a9b255461224f7dec6a649152", null ],
     [ "dxfg_v4_executor_t", "group__V4__Javac.html#ga23f297b8ff84137123986598c4967b82", null ],
     [ "dxfg_v4_finalize_function", "group__V4__Javac.html#ga282456a58e7883392f411a106958a3e7", null ],
+    [ "dxfg_v4_finalize_listener_t", "group__V4__Javac.html#ga5afcf54ee8d636f9e022be8a707ce73c", null ],
     [ "dxfg_v4_input_stream_t", "group__V4__Javac.html#gabe5e7a74957c87d6469d641ebc26de20", null ],
     [ "dxfg_v4_java_object_handler", "group__V4__Javac.html#ga5f01c4f9c3e8d4dc863e4807169753ad", null ],
     [ "dxfg_v4_java_object_handler_list", "group__V4__Javac.html#gabf1dbedef1bd6e8bb7ee169121a7fd73", null ],
@@ -37,6 +41,7 @@ var group__V4__Javac =
     [ "dxfg_v4_ExecutorBaseOnConcurrentLinkedQueue_processAllPendingTasks", "group__V4__Javac.html#gac3b47c71f1d40d9bc247e9d4e390cc06", null ],
     [ "dxfg_v4_Executors_newFixedThreadPool", "group__V4__Javac.html#ga79dddce7e7f1d51d113d48cb3aa5b049", null ],
     [ "dxfg_v4_Executors_newScheduledThreadPool", "group__V4__Javac.html#ga8b80616844988d60098a3310ed081dbe", null ],
+    [ "dxfg_v4_FinalizeListener_new", "group__V4__Javac.html#ga66df876c1c5c9786842907ba6d7738eb", null ],
     [ "dxfg_v4_gc", "group__V4__Javac.html#ga193f3b604211245b01a1bd4af3752964", null ],
     [ "dxfg_v4_java_object_handler_list_release", "group__V4__Javac.html#gae36eb9c06dfac3235af385425c38917a", null ],
     [ "dxfg_v4_JavaObjectHandler_array_release", "group__V4__Javac.html#ga14e166023e8bd09722daf1a35a2fbe51", null ],
@@ -46,6 +51,7 @@ var group__V4__Javac =
     [ "dxfg_v4_NativeListener_deactivateAll", "group__V4__Javac.html#ga0f617c8ecc1eba5fa336c19dffd6708a", null ],
     [ "dxfg_v4_Object_equals", "group__V4__Javac.html#ga8fc88ba1ac5cab3028efbcc0cfe4819f", null ],
     [ "dxfg_v4_Object_finalize", "group__V4__Javac.html#gad01b963a22e456bf5d2089f626b36253", null ],
+    [ "dxfg_v4_Object_finalizeWithListener", "group__V4__Javac.html#gad9aafd2b34cb47a4041c770fd6b37cb6", null ],
     [ "dxfg_v4_Object_hashCode", "group__V4__Javac.html#ga28865e260bd4f4cd92697d2f7cca2cfe", null ],
     [ "dxfg_v4_Object_new", "group__V4__Javac.html#ga32e584b9992f489d37c8b2e00c9da705", null ],
     [ "dxfg_v4_Object_toString", "group__V4__Javac.html#ga15bb0973ff90c1b538d2e9957add834b", null ],

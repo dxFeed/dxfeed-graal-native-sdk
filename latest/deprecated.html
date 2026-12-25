@@ -25,7 +25,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;3.20.0</span>
+   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;3.21.0</span>
    </div>
   </td>
  </tr>
@@ -1347,7 +1347,107 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('deprecated.htm
 <dt>Global <a class="el" href="group__EventModel.html#ga94463d9fc73b2ef214515161465797dd">dxfg_TxModelListener_new</a>  (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2" title="The state of one thread attached to an isolate: the first parameter (thread) of the SDK functions.">graal_isolatethread_t</a> *thread, <a class="el" href="group__EventModel.html#ga938c0a1149841370f9cc23b414f74e89" title="The function of a dxfg_tx_model_listener_t: called when one or more complete transactions are receive...">dxfg_TxModelListener_function_eventsReceived</a> function_eventsReceived, void *user_data)</dt>
 <dd><a class="anchor" id="_deprecated000140"></a>Use <a class="el" href="group__V4__EventModel.html#ga512298a6d95409ef6241c86dc3fcdc4d" title="Creates a listener that calls the function with the user data.">dxfg_v4_TxModelListener_new()</a>. </dd>
 <dt>Global <a class="el" href="group__V4__Endpoint.html#gafebf6f4fd2fe7e894d47cdb55e86125c">dxfg_v4_DXEndpoint_getInstanceWithRole</a>  (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2" title="The state of one thread attached to an isolate: the first parameter (thread) of the SDK functions.">graal_isolatethread_t</a> *thread, <a class="el" href="group__V4__Endpoint.html#ga665a044001cc428f470e43137b150c10" title="The role of an endpoint: it is specified when the endpoint is created and cannot be changed afterward...">dxfg_v4_endpoint_role_t</a> role, DXFG_OUT <a class="el" href="group__V4__Endpoint.html#ga5eb37bb7ee67178ed74c4377562bdd43" title="A handle of a Java DXEndpoint object; release it with dxfg_JavaObjectHandler_release().">dxfg_v4_endpoint_t</a> **endpoint)</dt>
-<dd><a class="anchor" id="_deprecated000618"></a>Use <a class="el" href="group__V4__Endpoint.html#ga0d65393ebf18695da85287faa9e4eef1" title="Creates a new endpoint with the given role.">dxfg_v4_DXEndpoint_createWithRole()</a>, which does the same: the name of this function promises the singleton of the Java <span class="tt">DXEndpoint.getInstance(Role)</span>, which it does not return. Deprecated since 3.16.0, removed in 4.0.0.</dd>
+<dd><a class="anchor" id="_deprecated000618"></a>Use <a class="el" href="group__V4__Endpoint.html#ga0d65393ebf18695da85287faa9e4eef1" title="Creates a new endpoint with the given role.">dxfg_v4_DXEndpoint_createWithRole()</a>, which does the same: the name of this function promises the singleton of the Java <span class="tt">DXEndpoint.getInstance(Role)</span>, which it does not return. Deprecated since 3.16.0, removed in 4.0.0. </dd>
+<dt>Global <a class="el" href="group__V4__Tape.html#gab572096081d84c52d00ab2d3f2ea9606">dxfg_v4_tape_find_record</a>  (const char *name, DXFG_OUT int32_t *record)</dt>
+<dd><p class="startdd"><a class="anchor" id="_deprecated000626"></a>Use <a class="el" href="group__V4__Qtp.html#ga288e60648c24d2e2919c745329f29b09" title="Finds a record by its name.">dxfg_v4_qtp_find_record()</a>. </p>
+<p class="enddd"></p>
+</dd>
+<dt>Global <a class="el" href="group__V4__Tape.html#ga93146998675c038059e88cd8a3eb1b55">dxfg_v4_tape_get_field_count</a>  (int32_t record, DXFG_OUT int32_t *count)</dt>
+<dd><p class="startdd"><a class="anchor" id="_deprecated000623"></a>Use <a class="el" href="group__V4__Qtp.html#gac90ecbcdb815f1a1297e0731f7d6eef7" title="Returns the number of the fields of a record that the writer writes: the fields of the scheme in thei...">dxfg_v4_qtp_get_field_count()</a>. </p>
+<p class="enddd"></p>
+</dd>
+<dt>Global <a class="el" href="group__V4__Tape.html#ga0285ea4aaeafd0f8ce7e63ce715121c8">dxfg_v4_tape_get_field_name</a>  (int32_t record, int32_t field, DXFG_OUT const char **name)</dt>
+<dd><p class="startdd"><a class="anchor" id="_deprecated000624"></a>Use <a class="el" href="group__V4__Qtp.html#gac053ff465034ec4178f5dad304db02f6" title="Returns the name of a field of a record, the one of the header of a text tape, e.g....">dxfg_v4_qtp_get_field_name()</a>. </p>
+<p class="enddd"></p>
+</dd>
+<dt>Global <a class="el" href="group__V4__Tape.html#ga97ab9f1626306557a021d3f04d657b05">dxfg_v4_tape_get_field_serial_type</a>  (int32_t record, int32_t field, DXFG_OUT int32_t *serialType)</dt>
+<dd><p class="startdd"><a class="anchor" id="_deprecated000625"></a>Use <a class="el" href="group__V4__Qtp.html#gaa3fb7e2fa81e9811fda77c154547eb7d" title="Returns the serial type of a field of a record: the identifier of the QD serial type (SerialFieldType...">dxfg_v4_qtp_get_field_serial_type()</a>. </p>
+<p class="enddd"></p>
+</dd>
+<dt>Global <a class="el" href="group__V4__Tape.html#gac590beec53b8ea4f144c59893c7243ea">dxfg_v4_tape_get_qd_version</a>  (DXFG_OUT const char **version)</dt>
+<dd><p class="startdd"><a class="anchor" id="_deprecated000620"></a>Use <a class="el" href="group__V4__Qtp.html#ga7031f8d8aab20faa0832c085e685a4ae" title="Returns the version of QD whose default dxFeed scheme the writer writes, as QD writes it into the hea...">dxfg_v4_qtp_get_qd_version()</a>. </p>
+<p class="enddd"></p>
+</dd>
+<dt>Global <a class="el" href="group__V4__Tape.html#ga7e78904efb6674586b2b8c26182b5b42">dxfg_v4_tape_get_record_count</a>  (DXFG_OUT int32_t *count)</dt>
+<dd><p class="startdd"><a class="anchor" id="_deprecated000621"></a>Use <a class="el" href="group__V4__Qtp.html#ga0d3645288f9add32e9e356b844cb2a0d" title="Returns the number of the records that the writer writes: the records of the default dxFeed scheme,...">dxfg_v4_qtp_get_record_count()</a>. </p>
+<p class="enddd"></p>
+</dd>
+<dt>Global <a class="el" href="group__V4__Tape.html#ga0e1986797ad3bf1b2ebb350956cf37af">dxfg_v4_tape_get_record_name</a>  (int32_t record, DXFG_OUT const char **name)</dt>
+<dd><p class="startdd"><a class="anchor" id="_deprecated000622"></a>Use <a class="el" href="group__V4__Qtp.html#gaa6d540e0f609f172df2fd0c1cb04dedd" title="Returns the name of a record, e.g. Quote, Quote&amp;Q or Trade.1min.">dxfg_v4_qtp_get_record_name()</a>. </p>
+<p class="enddd"></p>
+</dd>
+<dt>Global <a class="el" href="group__V4__Tape.html#gadea35ec5f2b38f75d4566345fe074760">dxfg_v4_tape_is_available</a>  (DXFG_OUT int32_t *available)</dt>
+<dd><p class="startdd"><a class="anchor" id="_deprecated000619"></a>Use <a class="el" href="group__V4__Qtp.html#ga5945716d728fdf545395c15ad15ba213" title="Tells whether the library has the writer: the functions of this group, both tape formats,...">dxfg_v4_qtp_is_available()</a>. </p>
+<p class="enddd"></p>
+</dd>
+<dt>Global <a class="el" href="group__V4__Tape.html#ga3a161d3e2a2d887e38d3afa71c102f47">dxfg_v4_tape_writer_begin_record</a>  (<a class="el" href="group__V4__Tape.html#gaa6ec0bb393d28adbde917adb7f5ea13a" title="The handle of a tape writer (dxfg_v4_tape_writer_open()), released with dxfg_v4_tape_writer_release()...">dxfg_v4_tape_writer_t</a> *writer, int32_t record, const char *symbol, int32_t symbolLength, int32_t eventFlags, int64_t timeMillis)</dt>
+<dd><p class="startdd"><a class="anchor" id="_deprecated000634"></a>Use <a class="el" href="group__V4__Qtp.html#ga445e9c68bb95b25f28a8f6dbf640726f" title="Opens a record: its fields start as 0 (null for the strings) until they are set.">dxfg_v4_qtp_writer_begin_record()</a>. </p>
+<p class="enddd"></p>
+</dd>
+<dt>Global <a class="el" href="group__V4__Tape.html#ga13a171534fd74626e6e8c82b2f85a652">dxfg_v4_tape_writer_close</a>  (<a class="el" href="group__V4__Tape.html#gaa6ec0bb393d28adbde917adb7f5ea13a" title="The handle of a tape writer (dxfg_v4_tape_writer_open()), released with dxfg_v4_tape_writer_release()...">dxfg_v4_tape_writer_t</a> *writer)</dt>
+<dd><p class="startdd"><a class="anchor" id="_deprecated000628"></a>Use <a class="el" href="group__V4__Qtp.html#gad609296f704971882144cd58263ed480" title="Closes a writer: ends the batch, writes what the tapes have not written yet and their ends,...">dxfg_v4_qtp_writer_close()</a>. </p>
+<p class="enddd"></p>
+</dd>
+<dt>Global <a class="el" href="group__V4__Tape.html#ga7df7330e705bf348d094481209c16b9c">dxfg_v4_tape_writer_end_batch</a>  (<a class="el" href="group__V4__Tape.html#gaa6ec0bb393d28adbde917adb7f5ea13a" title="The handle of a tape writer (dxfg_v4_tape_writer_open()), released with dxfg_v4_tape_writer_release()...">dxfg_v4_tape_writer_t</a> *writer)</dt>
+<dd><p class="startdd"><a class="anchor" id="_deprecated000642"></a>Use <a class="el" href="group__V4__Qtp.html#gaa036285b6a495b9a61579c632e5ff1e0" title="Ends a batch of records: the end of one visitData of QD. QD&#39;s heartbeats and messages follow the batc...">dxfg_v4_qtp_writer_end_batch()</a>. </p>
+<p class="enddd"></p>
+</dd>
+<dt>Global <a class="el" href="group__V4__Tape.html#ga31f8d6f103df11bb8a9cc81f106640c3">dxfg_v4_tape_writer_end_record</a>  (<a class="el" href="group__V4__Tape.html#gaa6ec0bb393d28adbde917adb7f5ea13a" title="The handle of a tape writer (dxfg_v4_tape_writer_open()), released with dxfg_v4_tape_writer_release()...">dxfg_v4_tape_writer_t</a> *writer)</dt>
+<dd><p class="startdd"><a class="anchor" id="_deprecated000641"></a>Use <a class="el" href="group__V4__Qtp.html#gaed616622356965ad7319049d6e5641b7" title="Ends the open record and writes it to every part, or, when a call inside it failed,...">dxfg_v4_qtp_writer_end_record()</a>. </p>
+<p class="enddd"></p>
+</dd>
+<dt>Global <a class="el" href="group__V4__Tape.html#ga632b82267a204bb73a2778f1824dbe61">dxfg_v4_tape_writer_find_field</a>  (<a class="el" href="group__V4__Tape.html#gaa6ec0bb393d28adbde917adb7f5ea13a" title="The handle of a tape writer (dxfg_v4_tape_writer_open()), released with dxfg_v4_tape_writer_release()...">dxfg_v4_tape_writer_t</a> *writer, int32_t record, const char *name, DXFG_OUT int32_t *field)</dt>
+<dd><p class="startdd"><a class="anchor" id="_deprecated000631"></a>Use <a class="el" href="group__V4__Qtp.html#ga143ce0887679a945ac62a0d9a4f57e67" title="Finds a field of a record by its name, as the setters of this writer number it.">dxfg_v4_qtp_writer_find_field()</a>. </p>
+<p class="enddd"></p>
+</dd>
+<dt>Global <a class="el" href="group__V4__Tape.html#gab91101d5bfa6687abdb8b7a24bd03ce4">dxfg_v4_tape_writer_find_fields</a>  (<a class="el" href="group__V4__Tape.html#gaa6ec0bb393d28adbde917adb7f5ea13a" title="The handle of a tape writer (dxfg_v4_tape_writer_open()), released with dxfg_v4_tape_writer_release()...">dxfg_v4_tape_writer_t</a> *writer, int32_t record, const char *const *names, int32_t count, DXFG_OUT int32_t *fields)</dt>
+<dd><p class="startdd"><a class="anchor" id="_deprecated000632"></a>Use <a class="el" href="group__V4__Qtp.html#ga32034611d90d0a45829a3300497e9cd3" title="Finds several fields of a record by their names in one call, as dxfg_v4_qtp_writer_find_field() finds...">dxfg_v4_qtp_writer_find_fields()</a>. </p>
+<p class="enddd"></p>
+</dd>
+<dt>Global <a class="el" href="group__V4__Tape.html#ga3876c1fecbf867a45f74861a103dbfc3">dxfg_v4_tape_writer_get_error</a>  (<a class="el" href="group__V4__Tape.html#gaa6ec0bb393d28adbde917adb7f5ea13a" title="The handle of a tape writer (dxfg_v4_tape_writer_open()), released with dxfg_v4_tape_writer_release()...">dxfg_v4_tape_writer_t</a> *writer, char *message, int32_t messageSize, DXFG_OUT int32_t *code)</dt>
+<dd><p class="startdd"><a class="anchor" id="_deprecated000630"></a>Use <a class="el" href="group__V4__Qtp.html#ga8ae8869531e4e74bcdde4443e7557807" title="Returns the error of the last failed function of a writer: its code and its message....">dxfg_v4_qtp_writer_get_error()</a>. </p>
+<p class="enddd"></p>
+</dd>
+<dt>Global <a class="el" href="group__V4__Tape.html#ga2fc9b6dff67ca8fb20c46852ad2f044a">dxfg_v4_tape_writer_get_field_serial_type</a>  (<a class="el" href="group__V4__Tape.html#gaa6ec0bb393d28adbde917adb7f5ea13a" title="The handle of a tape writer (dxfg_v4_tape_writer_open()), released with dxfg_v4_tape_writer_release()...">dxfg_v4_tape_writer_t</a> *writer, int32_t record, int32_t field, DXFG_OUT int32_t *serialType)</dt>
+<dd><p class="startdd"><a class="anchor" id="_deprecated000633"></a>Use <a class="el" href="group__V4__Qtp.html#gacdd0b791699c3591d567636700092b74" title="Returns the serial type of a field of a record as this writer writes it: the identifier of the QD ser...">dxfg_v4_qtp_writer_get_field_serial_type()</a>. </p>
+<p class="enddd"></p>
+</dd>
+<dt>Global <a class="el" href="group__V4__Tape.html#gab5e5a82274055d87c621e24ef5cac4f8">dxfg_v4_tape_writer_open</a>  (const char *address, char *error, int32_t errorSize, DXFG_OUT <a class="el" href="group__V4__Tape.html#gaa6ec0bb393d28adbde917adb7f5ea13a" title="The handle of a tape writer (dxfg_v4_tape_writer_open()), released with dxfg_v4_tape_writer_release()...">dxfg_v4_tape_writer_t</a> **writer)</dt>
+<dd><p class="startdd"><a class="anchor" id="_deprecated000627"></a>Use <a class="el" href="group__V4__Qtp.html#gafcc4834bb764e3deec5c678a68401019" title="Opens a writer: creates or truncates the files of its tapes, and opens its network parts.">dxfg_v4_qtp_writer_open()</a>. </p>
+<p class="enddd"></p>
+</dd>
+<dt>Global <a class="el" href="group__V4__Tape.html#ga8cfaf926dd17982e4feea600f5e927f1">dxfg_v4_tape_writer_release</a>  (<a class="el" href="group__V4__Tape.html#gaa6ec0bb393d28adbde917adb7f5ea13a" title="The handle of a tape writer (dxfg_v4_tape_writer_open()), released with dxfg_v4_tape_writer_release()...">dxfg_v4_tape_writer_t</a> *writer)</dt>
+<dd><p class="startdd"><a class="anchor" id="_deprecated000629"></a>Use <a class="el" href="group__V4__Qtp.html#ga5580740de5937924e29eefb4e264c781" title="Releases a writer, closing it first when it is open (an error of that close is lost: call dxfg_v4_qtp...">dxfg_v4_qtp_writer_release()</a>. </p>
+<p class="enddd"></p>
+</dd>
+<dt>Global <a class="el" href="group__V4__Tape.html#ga1bbd101aa6e95968868395c17a8a60c9">dxfg_v4_tape_writer_set_bytes</a>  (<a class="el" href="group__V4__Tape.html#gaa6ec0bb393d28adbde917adb7f5ea13a" title="The handle of a tape writer (dxfg_v4_tape_writer_open()), released with dxfg_v4_tape_writer_release()...">dxfg_v4_tape_writer_t</a> *writer, int32_t field, const void *data, int32_t size)</dt>
+<dd><p class="startdd"><a class="anchor" id="_deprecated000640"></a>Use <a class="el" href="group__V4__Qtp.html#ga95f5079f5eb48dab54fa5dcc8a4b120c" title="Sets a SERIAL_OBJECT field of the open record (the field Message of the record Message,...">dxfg_v4_qtp_writer_set_bytes()</a>. </p>
+<p class="enddd"></p>
+</dd>
+<dt>Global <a class="el" href="group__V4__Tape.html#ga4479ac673163c76a76b3b7554e5cdd73">dxfg_v4_tape_writer_set_double</a>  (<a class="el" href="group__V4__Tape.html#gaa6ec0bb393d28adbde917adb7f5ea13a" title="The handle of a tape writer (dxfg_v4_tape_writer_open()), released with dxfg_v4_tape_writer_release()...">dxfg_v4_tape_writer_t</a> *writer, int32_t field, double value)</dt>
+<dd><p class="startdd"><a class="anchor" id="_deprecated000638"></a>Use <a class="el" href="group__V4__Qtp.html#ga4416c5e351e7f94c318fc76de4d1f1be" title="Sets a decimal field of the open record from a double, rounded as QD rounds it: a WIDE_DECIMAL field ...">dxfg_v4_qtp_writer_set_double()</a>. </p>
+<p class="enddd"></p>
+</dd>
+<dt>Global <a class="el" href="group__V4__Tape.html#gae8ffe8d76b89e5c9e408af60fc694a27">dxfg_v4_tape_writer_set_int</a>  (<a class="el" href="group__V4__Tape.html#gaa6ec0bb393d28adbde917adb7f5ea13a" title="The handle of a tape writer (dxfg_v4_tape_writer_open()), released with dxfg_v4_tape_writer_release()...">dxfg_v4_tape_writer_t</a> *writer, int32_t field, int32_t value)</dt>
+<dd><p class="startdd"><a class="anchor" id="_deprecated000635"></a>Use <a class="el" href="group__V4__Qtp.html#gae3a4a2b0631727a665a96db080468a85" title="Sets a field of the open record from an int: a field of the serial types COMPACT_INT,...">dxfg_v4_qtp_writer_set_int()</a>. </p>
+<p class="enddd"></p>
+</dd>
+<dt>Global <a class="el" href="group__V4__Tape.html#ga54b911a58fbc3a1a3e83894cbabbdb4a">dxfg_v4_tape_writer_set_long</a>  (<a class="el" href="group__V4__Tape.html#gaa6ec0bb393d28adbde917adb7f5ea13a" title="The handle of a tape writer (dxfg_v4_tape_writer_open()), released with dxfg_v4_tape_writer_release()...">dxfg_v4_tape_writer_t</a> *writer, int32_t field, int64_t value)</dt>
+<dd><p class="startdd"><a class="anchor" id="_deprecated000636"></a>Use <a class="el" href="group__V4__Qtp.html#ga41577e985002e0dc5449ff49f6ca55f8" title="Sets a field of the open record from a long: a field of the serial types LONG, TIME_MILLIS and WIDE_D...">dxfg_v4_qtp_writer_set_long()</a>. </p>
+<p class="enddd"></p>
+</dd>
+<dt>Global <a class="el" href="group__V4__Tape.html#gaba592f17a133918ad4951c624ca4c173">dxfg_v4_tape_writer_set_string</a>  (<a class="el" href="group__V4__Tape.html#gaa6ec0bb393d28adbde917adb7f5ea13a" title="The handle of a tape writer (dxfg_v4_tape_writer_open()), released with dxfg_v4_tape_writer_release()...">dxfg_v4_tape_writer_t</a> *writer, int32_t field, const char *value, int32_t length)</dt>
+<dd><p class="startdd"><a class="anchor" id="_deprecated000639"></a>Use <a class="el" href="group__V4__Qtp.html#gade86b1acb110ee2a0895d4183848df0d" title="Sets a field of the open record from a UTF-8 string: a UTF_CHAR_ARRAY field (any string),...">dxfg_v4_qtp_writer_set_string()</a>. </p>
+<p class="enddd"></p>
+</dd>
+<dt>Global <a class="el" href="group__V4__Tape.html#ga93dbddc528494899ad2f738f58c0ad40">dxfg_v4_tape_writer_set_wide_decimal</a>  (<a class="el" href="group__V4__Tape.html#gaa6ec0bb393d28adbde917adb7f5ea13a" title="The handle of a tape writer (dxfg_v4_tape_writer_open()), released with dxfg_v4_tape_writer_release()...">dxfg_v4_tape_writer_t</a> *writer, int32_t field, int64_t raw)</dt>
+<dd><p class="startdd"><a class="anchor" id="_deprecated000637"></a>Use <a class="el" href="group__V4__Qtp.html#gad2d2c25d422487d95056a7703eb87a52" title="Sets a WIDE_DECIMAL field of the open record (e.g. BidPrice) from its raw value, the long of the Wide...">dxfg_v4_qtp_writer_set_wide_decimal()</a>. </p>
+<p class="enddd"></p>
+</dd>
+<dt>Global <a class="el" href="group__V4__Tape.html#gac7eaf48d57e8633a649888f7981813be">dxfg_v4_tape_writer_write_batch</a>  (<a class="el" href="group__V4__Tape.html#gaa6ec0bb393d28adbde917adb7f5ea13a" title="The handle of a tape writer (dxfg_v4_tape_writer_open()), released with dxfg_v4_tape_writer_release()...">dxfg_v4_tape_writer_t</a> *writer, const <a class="el" href="structdxfg__v4__tape__record__t.html" title="A record of dxfg_v4_tape_writer_write_batch(): the arguments of dxfg_v4_tape_writer_begin_record() an...">dxfg_v4_tape_record_t</a> *records, int32_t count, DXFG_OUT int32_t *errors, DXFG_OUT int32_t *failedCount)</dt>
+<dd><p class="startdd"><a class="anchor" id="_deprecated000643"></a>Use <a class="el" href="group__V4__Qtp.html#ga7041d7e0f56d8869ccc8c0d5c199d698" title="Writes a batch of records and ends the batch: the same as dxfg_v4_qtp_writer_begin_record(),...">dxfg_v4_qtp_writer_write_batch()</a>. </p>
+<p class="enddd"></p>
+</dd>
 </dl>
 </div></div><!-- contents -->
 </div><!-- PageDoc -->

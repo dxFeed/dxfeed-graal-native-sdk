@@ -17,6 +17,8 @@ var dxfg__v4__orcs_8h =
     [ "dxfg_v4_PriceLevelService_getQuotes", "group__V4__OrcsApi.html#ga1ea678d3f1dc66b8ceee9f26541495a2", null ],
     [ "dxfg_v4_PriceLevelService_getQuotesWithCaller", "group__V4__OrcsApi.html#gae8289b86d24aa90f59dd1b905735e149", null ],
     [ "dxfg_v4_PriceLevelService_new", "group__V4__OrcsApi.html#ga9e56a2b011ffc358f49a64e146dea725", null ],
+    [ "dxfg_v4_PriceLevelService_setRequestRunningTimeout", "group__V4__OrcsApi.html#ga97663f928e3e1452e0d960fb9a587287", null ],
+    [ "dxfg_v4_PriceLevelService_setRequestSendingTimeout", "group__V4__OrcsApi.html#ga00e8c223361ad80f0e6a825c98edfcaa", null ],
     [ "dxfg_v4_symbols_by_order_source_id_map_entry_list_release", "group__V4__OrcsApi.html#gad03f23b2f63ad32d90e0aa2733b34a93", null ],
     [ "dxfg_v4_symbols_by_order_source_map_entry_list_release", "group__V4__OrcsApi.html#gaccc7fad15d9b3bc50837b1940d70f81d", null ]
 ];

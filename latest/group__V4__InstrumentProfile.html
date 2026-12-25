@@ -25,7 +25,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;3.20.0</span>
+   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;3.21.0</span>
    </div>
   </td>
  </tr>
@@ -115,6 +115,13 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('group__V4__Ins
 <p>The v4 functions and type names of the group <a class="el" href="group__InstrumentProfile.html" title="InstrumentProfile">InstrumentProfile</a>. Every function returns <a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> and writes its result to a <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> parameter, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>.  
 <a href="#details">More...</a></p>
 <table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-nested-classes" class="groupheader"><a id="nested-classes" name="nested-classes"></a>
+Data Structures</h2></td></tr>
+<tr class="memitem:dxfg_5Fv4_5Fpromise_5Finstrument_5Fprofiles_5Ft" id="r_dxfg_5Fv4_5Fpromise_5Finstrument_5Fprofiles_5Ft"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structdxfg__v4__promise__instrument__profiles__t.html">dxfg_v4_promise_instrument_profiles_t</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">A handle of a Java Promise object whose result is a list of instrument profiles; release it with <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a>.  <a href="structdxfg__v4__promise__instrument__profiles__t.html#details">More...</a><br /></td></tr>
+<tr class="memitem:dxfg_5Fv4_5Fipf_5Fsymbol_5Ffilter_5Ft" id="r_dxfg_5Fv4_5Fipf_5Fsymbol_5Ffilter_5Ft"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structdxfg__v4__ipf__symbol__filter__t.html">dxfg_v4_ipf_symbol_filter_t</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">A handle of a filter that accepts the symbols of an instrument profile source; release it with <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a>.  <a href="structdxfg__v4__ipf__symbol__filter__t.html#details">More...</a><br /></td></tr>
+</table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-typedef-members" class="groupheader"><a id="typedef-members" name="typedef-members"></a>
 Typedefs</h2></td></tr>
 <tr class="memitem:ga43f7edaa82f88388f0d8673815642d3e" id="r_ga43f7edaa82f88388f0d8673815642d3e"><td class="memItemLeft">typedef <a class="el" href="structdxfg__ipf__connection__t.html">dxfg_ipf_connection_t</a>&#160;</td><td class="memItemRight"><a class="el" href="#ga43f7edaa82f88388f0d8673815642d3e">dxfg_v4_ipf_connection_t</a></td></tr>
@@ -145,6 +152,10 @@ Typedefs</h2></td></tr>
 <tr class="memdesc:gaebb141580207b2e06496b9dfe7a7e950"><td class="mdescLeft">&#160;</td><td class="mdescRight">The fields of an instrument profile in a plain C structure, with the handle of its custom fields.     <br /></td></tr>
 <tr class="memitem:gaeb0eaa6a7f6063534b239a0bdb12b076" id="r_gaeb0eaa6a7f6063534b239a0bdb12b076"><td class="memItemLeft">typedef <a class="el" href="structdxfg__instrument__profile2__list__t.html">dxfg_instrument_profile2_list_t</a>&#160;</td><td class="memItemRight"><a class="el" href="#gaeb0eaa6a7f6063534b239a0bdb12b076">dxfg_v4_instrument_profile_data_list</a></td></tr>
 <tr class="memdesc:gaeb0eaa6a7f6063534b239a0bdb12b076"><td class="mdescLeft">&#160;</td><td class="mdescRight">A list of <a class="el" href="structdxfg__instrument__profile2__t.html" title="The fields of an instrument profile in a plain C structure, with the handle of its custom fields.">dxfg_instrument_profile2_t</a> structures.     <br /></td></tr>
+<tr class="memitem:gad002cfa4000bf34d92c1b2711b51c334" id="r_gad002cfa4000bf34d92c1b2711b51c334"><td class="memItemLeft">typedef struct dxfg_v4_promise_instrument_profiles_t&#160;</td><td class="memItemRight"><a class="el" href="#gad002cfa4000bf34d92c1b2711b51c334">dxfg_v4_promise_instrument_profiles_t</a></td></tr>
+<tr class="memdesc:gad002cfa4000bf34d92c1b2711b51c334"><td class="mdescLeft">&#160;</td><td class="mdescRight">A handle of a Java Promise object whose result is a list of instrument profiles; release it with <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a>.  <br /></td></tr>
+<tr class="memitem:ga88c2f71106f89e9952b380ffb8c17abc" id="r_ga88c2f71106f89e9952b380ffb8c17abc"><td class="memItemLeft">typedef struct dxfg_v4_ipf_symbol_filter_t&#160;</td><td class="memItemRight"><a class="el" href="#ga88c2f71106f89e9952b380ffb8c17abc">dxfg_v4_ipf_symbol_filter_t</a></td></tr>
+<tr class="memdesc:ga88c2f71106f89e9952b380ffb8c17abc"><td class="mdescLeft">&#160;</td><td class="mdescRight">A handle of a filter that accepts the symbols of an instrument profile source; release it with <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a>.  <br /></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-func-members" class="groupheader"><a id="func-members" name="func-members"></a>
 Functions</h2></td></tr>
@@ -216,6 +227,14 @@ Functions</h2></td></tr>
 <tr class="memdesc:gaeb9a52af39156ddaab110ac913a16cd1"><td class="mdescLeft">&#160;</td><td class="mdescRight">Reads and returns the instrument profiles from an address with token credentials.  <br /></td></tr>
 <tr class="memitem:gaace84ed94f71f02dc7def67389a6a235" id="r_gaace84ed94f71f02dc7def67389a6a235"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#gaace84ed94f71f02dc7def67389a6a235">dxfg_v4_InstrumentProfileReader_resolveSourceURL</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, const char *address, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> const char **url)</td></tr>
 <tr class="memdesc:gaace84ed94f71f02dc7def67389a6a235"><td class="mdescLeft">&#160;</td><td class="mdescRight">Converts an address specification into the URL that is read by the dxfg_v4_InstrumentProfileReader_readFromFile*() functions.  <br /></td></tr>
+<tr class="memitem:ga117ed3a1c2795ef56073e3ef9b658434" id="r_ga117ed3a1c2795ef56073e3ef9b658434"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga117ed3a1c2795ef56073e3ef9b658434">dxfg_v4_InstrumentProfileReader_readFromFilePromise</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, const char *address, int32_t connectTimeoutInMilliseconds, int32_t readTimeoutInMilliseconds, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="structdxfg__v4__promise__instrument__profiles__t.html">dxfg_v4_promise_instrument_profiles_t</a> **promise)</td></tr>
+<tr class="memdesc:ga117ed3a1c2795ef56073e3ef9b658434"><td class="mdescLeft">&#160;</td><td class="mdescRight">Starts reading the instrument profiles from an address with the given timeouts and returns the promise of the result, without blocking the calling thread.  <br /></td></tr>
+<tr class="memitem:ga5e54c6c9e768c85edfb8464a9a64183c" id="r_ga5e54c6c9e768c85edfb8464a9a64183c"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga5e54c6c9e768c85edfb8464a9a64183c">dxfg_v4_InstrumentProfileReader_readFromFileWithUserAndPasswordPromise</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, const char *address, const char *user, const char *password, int32_t connectTimeoutInMilliseconds, int32_t readTimeoutInMilliseconds, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="structdxfg__v4__promise__instrument__profiles__t.html">dxfg_v4_promise_instrument_profiles_t</a> **promise)</td></tr>
+<tr class="memdesc:ga5e54c6c9e768c85edfb8464a9a64183c"><td class="mdescLeft">&#160;</td><td class="mdescRight">Starts reading the instrument profiles from an address with basic authentication credentials and the given timeouts and returns the promise of the result, without blocking the calling thread.  <br /></td></tr>
+<tr class="memitem:gab1bd3a158d40d1dde43f00a169472a8d" id="r_gab1bd3a158d40d1dde43f00a169472a8d"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#gab1bd3a158d40d1dde43f00a169472a8d">dxfg_v4_InstrumentProfileReader_readFromFileWithTokenPromise</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, const char *address, <a class="el" href="group__V4__Javac.html#ga56b5876063319ce2a6342321550bf194">dxfg_v4_auth_token_t</a> *token, int32_t connectTimeoutInMilliseconds, int32_t readTimeoutInMilliseconds, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="structdxfg__v4__promise__instrument__profiles__t.html">dxfg_v4_promise_instrument_profiles_t</a> **promise)</td></tr>
+<tr class="memdesc:gab1bd3a158d40d1dde43f00a169472a8d"><td class="mdescLeft">&#160;</td><td class="mdescRight">Starts reading the instrument profiles from an address with token credentials and the given timeouts and returns the promise of the result, without blocking the calling thread.  <br /></td></tr>
+<tr class="memitem:gaca088ca1e0f90a1299508e36f7c28a38" id="r_gaca088ca1e0f90a1299508e36f7c28a38"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#gaca088ca1e0f90a1299508e36f7c28a38">dxfg_v4_Promise_List_InstrumentProfile_getResult</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="structdxfg__v4__promise__instrument__profiles__t.html">dxfg_v4_promise_instrument_profiles_t</a> *promise, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="#gad3bf3b63b315383e0f59135af1c32f9d">dxfg_v4_instrument_profile_list</a> **instrumentProfileList)</td></tr>
+<tr class="memdesc:gaca088ca1e0f90a1299508e36f7c28a38"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns the result of a promise of a list of instrument profiles.  <br /></td></tr>
 <tr class="memitem:ga8c018472682501eb8b4739115cf6cc7e" id="r_ga8c018472682501eb8b4739115cf6cc7e"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga8c018472682501eb8b4739115cf6cc7e">dxfg_v4_InstrumentProfileReader_readWithAddressAsHandles</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="#gab3e60dd30795b4db7772d9a3cd02a405">dxfg_v4_instrument_profile_reader_t</a> *reader, <a class="el" href="group__V4__Javac.html#gabe5e7a74957c87d6469d641ebc26de20">dxfg_v4_input_stream_t</a> *is, const char *address, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="#gad3bf3b63b315383e0f59135af1c32f9d">dxfg_v4_instrument_profile_list</a> **instrumentProfileList)</td></tr>
 <tr class="memdesc:ga8c018472682501eb8b4739115cf6cc7e"><td class="mdescLeft">&#160;</td><td class="mdescRight">Reads and returns the instrument profiles from an input stream.  <br /></td></tr>
 <tr class="memitem:ga11f1f8b21bbec5fc350fccb333885085" id="r_ga11f1f8b21bbec5fc350fccb333885085"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga11f1f8b21bbec5fc350fccb333885085">dxfg_v4_InstrumentProfileReader_readCompressedAsHandles</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="#gab3e60dd30795b4db7772d9a3cd02a405">dxfg_v4_instrument_profile_reader_t</a> *reader, <a class="el" href="group__V4__Javac.html#gabe5e7a74957c87d6469d641ebc26de20">dxfg_v4_input_stream_t</a> *is, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="#gad3bf3b63b315383e0f59135af1c32f9d">dxfg_v4_instrument_profile_list</a> **instrumentProfileList)</td></tr>
@@ -424,6 +443,26 @@ Functions</h2></td></tr>
 <tr class="memdesc:ga3428761d388aa5e4bf9b6ad318c7b378"><td class="mdescLeft">&#160;</td><td class="mdescRight">Frees the structure of an instrument profile that the SDK has filled, and releases its custom fields handle.  <br /></td></tr>
 <tr class="memitem:gaee915378e3b30f516a51bcae827e717f" id="r_gaee915378e3b30f516a51bcae827e717f"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#gaee915378e3b30f516a51bcae827e717f">dxfg_v4_instrument_profile_data_list_release</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="#gaeb0eaa6a7f6063534b239a0bdb12b076">dxfg_v4_instrument_profile_data_list</a> *instrument_profiles)</td></tr>
 <tr class="memdesc:gaee915378e3b30f516a51bcae827e717f"><td class="mdescLeft">&#160;</td><td class="mdescRight">Frees a list of the structures of instrument profiles that the SDK has filled, with the structures in it, and releases their custom fields handles.  <br /></td></tr>
+<tr class="memitem:gaeb7a071e3fb6458ff6c86eae53e3ef96" id="r_gaeb7a071e3fb6458ff6c86eae53e3ef96"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#gaeb7a071e3fb6458ff6c86eae53e3ef96">dxfg_v4_IPFSymbolFilter_create</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, const char *spec, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="structdxfg__v4__ipf__symbol__filter__t.html">dxfg_v4_ipf_symbol_filter_t</a> **filter)</td></tr>
+<tr class="memdesc:gaeb7a071e3fb6458ff6c86eae53e3ef96"><td class="mdescLeft">&#160;</td><td class="mdescRight">Reads an instrument profile source and creates a filter that accepts its symbols.  <br /></td></tr>
+<tr class="memitem:gab83eb88943372f944ccc9933e16b370d" id="r_gab83eb88943372f944ccc9933e16b370d"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#gab83eb88943372f944ccc9933e16b370d">dxfg_v4_IPFSymbolFilter_update</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="structdxfg__v4__ipf__symbol__filter__t.html">dxfg_v4_ipf_symbol_filter_t</a> *filter)</td></tr>
+<tr class="memdesc:gab83eb88943372f944ccc9933e16b370d"><td class="mdescLeft">&#160;</td><td class="mdescRight">Checks the source of a filter and reads it again if its last modification time has changed or is unknown.  <br /></td></tr>
+<tr class="memitem:ga01f37495affbb8428e6000d3d2ee2cfb" id="r_ga01f37495affbb8428e6000d3d2ee2cfb"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga01f37495affbb8428e6000d3d2ee2cfb">dxfg_v4_IPFSymbolFilter_forceUpdate</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="structdxfg__v4__ipf__symbol__filter__t.html">dxfg_v4_ipf_symbol_filter_t</a> *filter)</td></tr>
+<tr class="memdesc:ga01f37495affbb8428e6000d3d2ee2cfb"><td class="mdescLeft">&#160;</td><td class="mdescRight">Reads the source of a filter again, whatever its last modification time and the option <span class="tt">schedule</span> are.  <br /></td></tr>
+<tr class="memitem:gae578cfd46d2a8108980b203683631654" id="r_gae578cfd46d2a8108980b203683631654"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#gae578cfd46d2a8108980b203683631654">dxfg_v4_IPFSymbolFilter_getNumberOfSymbols</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="structdxfg__v4__ipf__symbol__filter__t.html">dxfg_v4_ipf_symbol_filter_t</a> *filter, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> int32_t *numberOfSymbols)</td></tr>
+<tr class="memdesc:gae578cfd46d2a8108980b203683631654"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns the number of the symbols of a filter.  <br /></td></tr>
+<tr class="memitem:ga42a2231ede0581c3db1559adc587998f" id="r_ga42a2231ede0581c3db1559adc587998f"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga42a2231ede0581c3db1559adc587998f">dxfg_v4_IPFSymbolFilter_getLastModified</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="structdxfg__v4__ipf__symbol__filter__t.html">dxfg_v4_ipf_symbol_filter_t</a> *filter, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> int64_t *lastModified)</td></tr>
+<tr class="memdesc:ga42a2231ede0581c3db1559adc587998f"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns the last modification time of the source that a filter has read.  <br /></td></tr>
+<tr class="memitem:ga66f2e5199489c93bcf19c68e6b9c0250" id="r_ga66f2e5199489c93bcf19c68e6b9c0250"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga66f2e5199489c93bcf19c68e6b9c0250">dxfg_v4_IPFSymbolFilter_getLastLoaded</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="structdxfg__v4__ipf__symbol__filter__t.html">dxfg_v4_ipf_symbol_filter_t</a> *filter, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> int64_t *lastLoaded)</td></tr>
+<tr class="memdesc:ga66f2e5199489c93bcf19c68e6b9c0250"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns the time when the symbols of a filter were read.  <br /></td></tr>
+<tr class="memitem:gaf7e3328c6a0c64f33f00f58338ababb8" id="r_gaf7e3328c6a0c64f33f00f58338ababb8"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#gaf7e3328c6a0c64f33f00f58338ababb8">dxfg_v4_IPFSymbolFilter_getLastChecked</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="structdxfg__v4__ipf__symbol__filter__t.html">dxfg_v4_ipf_symbol_filter_t</a> *filter, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> int64_t *lastChecked)</td></tr>
+<tr class="memdesc:gaf7e3328c6a0c64f33f00f58338ababb8"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns the time of the last successful check of the source of a filter.  <br /></td></tr>
+<tr class="memitem:gaee78f8061bf3a209217935ed32374d9e" id="r_gaee78f8061bf3a209217935ed32374d9e"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#gaee78f8061bf3a209217935ed32374d9e">dxfg_v4_IPFSymbolFilter_getUpdateMillis</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="structdxfg__v4__ipf__symbol__filter__t.html">dxfg_v4_ipf_symbol_filter_t</a> *filter, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> int64_t *updateMillis)</td></tr>
+<tr class="memdesc:gaee78f8061bf3a209217935ed32374d9e"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns the update period of a filter, the option <span class="tt">update</span>.  <br /></td></tr>
+<tr class="memitem:ga1ea384570f0c4d2ab6b63dfdad1bfe68" id="r_ga1ea384570f0c4d2ab6b63dfdad1bfe68"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga1ea384570f0c4d2ab6b63dfdad1bfe68">dxfg_v4_IPFSymbolFilter_isDynamic</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="structdxfg__v4__ipf__symbol__filter__t.html">dxfg_v4_ipf_symbol_filter_t</a> *filter, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> int32_t *dynamic)</td></tr>
+<tr class="memdesc:ga1ea384570f0c4d2ab6b63dfdad1bfe68"><td class="mdescLeft">&#160;</td><td class="mdescRight">Checks whether a filter is dynamic: it has the option <span class="tt">update</span> with a period above zero.  <br /></td></tr>
+<tr class="memitem:ga6d119640fe028b7fec5fe13c0fc26904" id="r_ga6d119640fe028b7fec5fe13c0fc26904"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga6d119640fe028b7fec5fe13c0fc26904">dxfg_v4_IPFSymbolFilter_accept</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="structdxfg__v4__ipf__symbol__filter__t.html">dxfg_v4_ipf_symbol_filter_t</a> *filter, const char *symbol, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> int32_t *accepted)</td></tr>
+<tr class="memdesc:ga6d119640fe028b7fec5fe13c0fc26904"><td class="mdescLeft">&#160;</td><td class="mdescRight">Checks whether a filter accepts a symbol.  <br /></td></tr>
 </table>
 <a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
 <div class="textblock"><p>The v4 functions and type names of the group <a class="el" href="group__InstrumentProfile.html" title="InstrumentProfile">InstrumentProfile</a>. Every function returns <a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> and writes its result to a <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> parameter, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </p>
@@ -634,6 +673,24 @@ Functions</h2></td></tr>
 
 </div>
 </div>
+<a id="ga88c2f71106f89e9952b380ffb8c17abc" name="ga88c2f71106f89e9952b380ffb8c17abc"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga88c2f71106f89e9952b380ffb8c17abc">&#9670;&#160;</a></span>dxfg_v4_ipf_symbol_filter_t</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">typedef struct dxfg_v4_ipf_symbol_filter_t dxfg_v4_ipf_symbol_filter_t</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>A handle of a filter that accepts the symbols of an instrument profile source; release it with <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a>. </p>
+<p>Create it with <a class="el" href="#gaeb7a071e3fb6458ff6c86eae53e3ef96" title="Reads an instrument profile source and creates a filter that accepts its symbols.">dxfg_v4_IPFSymbolFilter_create()</a>. The functions of the filter can be called from any thread.</p>
+<p>Java: <span class="tt">com.dxfeed.ipf.filter.IPFSymbolFilter</span> of QD. </p><dl class="section since"><dt>Since</dt><dd>3.21.0 </dd></dl>
+
+</div>
+</div>
 <a id="ga31f089dcc6eb882df482b5e73c8a42c9" name="ga31f089dcc6eb882df482b5e73c8a42c9"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ga31f089dcc6eb882df482b5e73c8a42c9">&#9670;&#160;</a></span>dxfg_v4_ipf_update_listener_function</h2>
 
@@ -693,6 +750,23 @@ Functions</h2></td></tr>
 
 <p>A handle of a Java Iterator object over instrument profiles; release it with <a class="el" href="group__Javac.html#ga923b84ec33ec668fc59c89168c832dac">dxfg_JavaObjectHandler_release()</a>.    </p>
 <p>It is returned by <a class="el" href="group__InstrumentProfile.html#ga213cc28643d58f4ec115f8521f0da3d4" title="Returns an iterator over the instrument profiles of the collector.">dxfg_InstrumentProfileCollector_view()</a> and passed to a <a class="el" href="group__InstrumentProfile.html#gad4de3b9ea03f5d6677ffb4d3ca873ebe" title="The function of a dxfg_ipf_update_listener_t: called when the set of the instrument profiles of the c...">dxfg_ipf_update_listener_function</a>. Read it with <a class="el" href="group__InstrumentProfile.html#ga64b6e3a9ecf06dd914d287243eb0aa13" title="Checks whether the iterator has a next instrument profile.">dxfg_Iterable_InstrumentProfile_hasNext()</a> and <a class="el" href="group__InstrumentProfile.html#gaeb25828faf2bd36d1a9344db18cbf1da" title="Returns the next instrument profile of the iterator as a handle.">dxfg_Iterable_InstrumentProfile_next()</a> or <a class="el" href="group__InstrumentProfile.html#gab869c8e0e5a741ff746402646dbbcd25" title="Returns the next instrument profile of the iterator as a structure.">dxfg_Iterable_InstrumentProfile_next2()</a>.    </p>
+
+</div>
+</div>
+<a id="gad002cfa4000bf34d92c1b2711b51c334" name="gad002cfa4000bf34d92c1b2711b51c334"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#gad002cfa4000bf34d92c1b2711b51c334">&#9670;&#160;</a></span>dxfg_v4_promise_instrument_profiles_t</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">typedef struct dxfg_v4_promise_instrument_profiles_t dxfg_v4_promise_instrument_profiles_t</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>A handle of a Java Promise object whose result is a list of instrument profiles; release it with <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a>. </p>
+<p>It is returned by <a class="el" href="#ga117ed3a1c2795ef56073e3ef9b658434" title="Starts reading the instrument profiles from an address with the given timeouts and returns the promis...">dxfg_v4_InstrumentProfileReader_readFromFilePromise()</a> and its variants. Read the result with <a class="el" href="#gaca088ca1e0f90a1299508e36f7c28a38" title="Returns the result of a promise of a list of instrument profiles.">dxfg_v4_Promise_List_InstrumentProfile_getResult()</a>. </p><dl class="section since"><dt>Since</dt><dd>3.21.0 </dd></dl>
 
 </div>
 </div>
@@ -4272,6 +4346,7 @@ Futures,Jun-2009,ETH</span>.</p>
 
 <p>Returns the address of the connection, without the additional options given as a part of it. </p>
 <p>Java: <span class="tt">InstrumentProfileConnection.getAddress()</span>.</p>
+<p>Unlike the address of a message connector, it is not masked: the user and the password of a URL stay as they were given. Do not log it as is.</p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramdir">[in]</td><td class="paramname">thread</td><td>The current GraalVM Isolate's thread. </td></tr>
@@ -5467,6 +5542,60 @@ Futures,Jun-2009,ETH</span>.</p>
 
 </div>
 </div>
+<a id="ga117ed3a1c2795ef56073e3ef9b658434" name="ga117ed3a1c2795ef56073e3ef9b658434"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga117ed3a1c2795ef56073e3ef9b658434">&#9670;&#160;</a></span>dxfg_v4_InstrumentProfileReader_readFromFilePromise()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int32_t dxfg_v4_InstrumentProfileReader_readFromFilePromise </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *</td>          <td class="paramname"><span class="paramname"><em>thread</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const char *</td>          <td class="paramname"><span class="paramname"><em>address</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">int32_t</td>          <td class="paramname"><span class="paramname"><em>connectTimeoutInMilliseconds</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">int32_t</td>          <td class="paramname"><span class="paramname"><em>readTimeoutInMilliseconds</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="structdxfg__v4__promise__instrument__profiles__t.html">dxfg_v4_promise_instrument_profiles_t</a> **</td>          <td class="paramname"><span class="paramname"><em>promise</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Starts reading the instrument profiles from an address with the given timeouts and returns the promise of the result, without blocking the calling thread. </p>
+<p>The read is the one of <a class="el" href="#ga15b919d798317ea39040bd5e960535f9" title="Reads and returns the instrument profiles from an address.">dxfg_v4_InstrumentProfileReader_readFromFileAsHandles()</a>: the same addresses, compression formats and errors. It needs no reader, so the last modification time and the completeness of the source are not available. The timeouts apply to this read only: the timeouts of QD's <span class="tt">URLInputStream</span>, which the other reads use, stay as they are. The promise completes with the list of the profiles (read it with <a class="el" href="#gaca088ca1e0f90a1299508e36f7c28a38" title="Returns the result of a promise of a list of instrument profiles.">dxfg_v4_Promise_List_InstrumentProfile_getResult()</a>), or exceptionally when the connection, the reading or the parsing fails or a timeout expires.</p>
+<p>The reads run on threads of the SDK, at most 16 at once, further reads wait for a free thread. Cancelling the promise (<a class="el" href="group__V4__Feed.html#ga2e05373fe2a97f85ce356bfb43161199" title="Cancels the promise.">dxfg_v4_Promise_cancel()</a>, also the timeout of <a class="el" href="group__V4__Feed.html#gad882abb4629e72cfa52cccc83f808264" title="Waits for the promise to complete or the timeout to elapse.">dxfg_v4_Promise_awaitWithTimeout()</a> or <a class="el" href="group__V4__Feed.html#gaadbb19e7dd67fa87ebbbf14e6951ffd4" title="Waits for the promise to complete or the timeout to elapse, and reports the timeout without an except...">dxfg_v4_Promise_awaitWithoutException()</a>) aborts the read: the connection is closed, the thread is freed and a result that arrives later is dropped. The cancel does not block the calling thread. It ends a read that waits for the server or reads the response at once; a read that resolves the host name or connects ends when that step ends, by the connect timeout at the latest (with no connect timeout, by the one of the system). Through a proxy, the set-up of the tunnel of an HTTPS connection ends by the timeouts. <a class="el" href="group__V4__System.html#ga3c7ae00bdfc464776675196aac4b9e47" title="Stops the calls of all the native listeners of this isolate, then closes all the endpoints and instru...">dxfg_v4_system_shutdown()</a> cancels the reads in flight.</p>
+<p>A redirect of an HTTP source is followed within the same protocol; the credentials are not sent to another host or port. A handler added by <a class="el" href="group__V4__Feed.html#gaa4e7ca9410421b76f471dd116393f980" title="Adds a handler that is called when the promise is done.">dxfg_v4_Promise_whenDone()</a> is called by the thread of the read when it ends, or by the cancelling thread when the promise is cancelled.</p>
+<p>Java: <span class="tt">InstrumentProfileReader.readFromFile(String)</span>; the promise and the timeouts are functions of the SDK.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">thread</td><td>The current GraalVM Isolate's thread. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">address</td><td>The address, a UTF-8 string; must not be NULL. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">connectTimeoutInMilliseconds</td><td>The timeout for establishing each connection, in milliseconds; 0 means no timeout. A negative value fails with <span class="tt">IllegalArgumentException</span>. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">readTimeoutInMilliseconds</td><td>The timeout for each read of the response, in milliseconds: the read fails when the server sends nothing for this long, the duration of the whole read is not limited; 0 means no timeout. A negative value fails with <span class="tt">IllegalArgumentException</span>. </td></tr>
+    <tr><td class="paramdir">[out]</td><td class="paramname">promise</td><td>The pointer to the variable that receives the promise (release its handle with <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a>; the read goes on without it). Pass it to the dxfg_v4_Promise_* functions as <span class="tt">&amp;result-&gt;base</span>; must not be NULL. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown. </dd></dl>
+<dl class="section since"><dt>Since</dt><dd>3.21.0 </dd></dl>
+
+</div>
+</div>
 <a id="ga3dff4924342c074ba50f11b2bcfccd9c" name="ga3dff4924342c074ba50f11b2bcfccd9c"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ga3dff4924342c074ba50f11b2bcfccd9c">&#9670;&#160;</a></span>dxfg_v4_InstrumentProfileReader_readFromFileWithToken()</h2>
 
@@ -5566,6 +5695,64 @@ Futures,Jun-2009,ETH</span>.</p>
   </dd>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown. </dd></dl>
+
+</div>
+</div>
+<a id="gab1bd3a158d40d1dde43f00a169472a8d" name="gab1bd3a158d40d1dde43f00a169472a8d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#gab1bd3a158d40d1dde43f00a169472a8d">&#9670;&#160;</a></span>dxfg_v4_InstrumentProfileReader_readFromFileWithTokenPromise()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int32_t dxfg_v4_InstrumentProfileReader_readFromFileWithTokenPromise </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *</td>          <td class="paramname"><span class="paramname"><em>thread</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const char *</td>          <td class="paramname"><span class="paramname"><em>address</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="group__V4__Javac.html#ga56b5876063319ce2a6342321550bf194">dxfg_v4_auth_token_t</a> *</td>          <td class="paramname"><span class="paramname"><em>token</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">int32_t</td>          <td class="paramname"><span class="paramname"><em>connectTimeoutInMilliseconds</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">int32_t</td>          <td class="paramname"><span class="paramname"><em>readTimeoutInMilliseconds</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="structdxfg__v4__promise__instrument__profiles__t.html">dxfg_v4_promise_instrument_profiles_t</a> **</td>          <td class="paramname"><span class="paramname"><em>promise</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Starts reading the instrument profiles from an address with token credentials and the given timeouts and returns the promise of the result, without blocking the calling thread. </p>
+<p>It is <a class="el" href="#ga117ed3a1c2795ef56073e3ef9b658434" title="Starts reading the instrument profiles from an address with the given timeouts and returns the promis...">dxfg_v4_InstrumentProfileReader_readFromFilePromise()</a> with a token, which takes precedence over the authentication information of the URL.</p>
+<p>Java: <span class="tt">InstrumentProfileReader.readFromFile(String, AuthToken)</span>; the promise and the timeouts are functions of the SDK.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">thread</td><td>The current GraalVM Isolate's thread. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">address</td><td>The address, a UTF-8 string; must not be NULL. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">token</td><td>The token handle, or NULL. It can be released after the call. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">connectTimeoutInMilliseconds</td><td>The timeout for establishing each connection, in milliseconds; 0 means no timeout. A negative value fails with <span class="tt">IllegalArgumentException</span>. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">readTimeoutInMilliseconds</td><td>The timeout for each read of the response, in milliseconds: the read fails when the server sends nothing for this long, the duration of the whole read is not limited; 0 means no timeout. A negative value fails with <span class="tt">IllegalArgumentException</span>. </td></tr>
+    <tr><td class="paramdir">[out]</td><td class="paramname">promise</td><td>The pointer to the variable that receives the promise (release its handle with <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a>; the read goes on without it). Pass it to the dxfg_v4_Promise_* functions as <span class="tt">&amp;result-&gt;base</span>; must not be NULL. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown. </dd></dl>
+<dl class="section since"><dt>Since</dt><dd>3.21.0 </dd></dl>
 
 </div>
 </div>
@@ -5680,6 +5867,70 @@ Futures,Jun-2009,ETH</span>.</p>
   </dd>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown. </dd></dl>
+
+</div>
+</div>
+<a id="ga5e54c6c9e768c85edfb8464a9a64183c" name="ga5e54c6c9e768c85edfb8464a9a64183c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga5e54c6c9e768c85edfb8464a9a64183c">&#9670;&#160;</a></span>dxfg_v4_InstrumentProfileReader_readFromFileWithUserAndPasswordPromise()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int32_t dxfg_v4_InstrumentProfileReader_readFromFileWithUserAndPasswordPromise </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *</td>          <td class="paramname"><span class="paramname"><em>thread</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const char *</td>          <td class="paramname"><span class="paramname"><em>address</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const char *</td>          <td class="paramname"><span class="paramname"><em>user</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const char *</td>          <td class="paramname"><span class="paramname"><em>password</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">int32_t</td>          <td class="paramname"><span class="paramname"><em>connectTimeoutInMilliseconds</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">int32_t</td>          <td class="paramname"><span class="paramname"><em>readTimeoutInMilliseconds</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="structdxfg__v4__promise__instrument__profiles__t.html">dxfg_v4_promise_instrument_profiles_t</a> **</td>          <td class="paramname"><span class="paramname"><em>promise</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Starts reading the instrument profiles from an address with basic authentication credentials and the given timeouts and returns the promise of the result, without blocking the calling thread. </p>
+<p>It is <a class="el" href="#ga117ed3a1c2795ef56073e3ef9b658434" title="Starts reading the instrument profiles from an address with the given timeouts and returns the promis...">dxfg_v4_InstrumentProfileReader_readFromFilePromise()</a> with a user and a password, which take precedence over the authentication information of the URL.</p>
+<p>Java: <span class="tt">InstrumentProfileReader.readFromFile(String, String, String)</span>; the promise and the timeouts are functions of the SDK.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">thread</td><td>The current GraalVM Isolate's thread. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">address</td><td>The address, a UTF-8 string; must not be NULL. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">user</td><td>The user name of the basic authentication, a UTF-8 string, or NULL. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">password</td><td>The password of the basic authentication, a UTF-8 string, or NULL. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">connectTimeoutInMilliseconds</td><td>The timeout for establishing each connection, in milliseconds; 0 means no timeout. A negative value fails with <span class="tt">IllegalArgumentException</span>. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">readTimeoutInMilliseconds</td><td>The timeout for each read of the response, in milliseconds: the read fails when the server sends nothing for this long, the duration of the whole read is not limited; 0 means no timeout. A negative value fails with <span class="tt">IllegalArgumentException</span>. </td></tr>
+    <tr><td class="paramdir">[out]</td><td class="paramname">promise</td><td>The pointer to the variable that receives the promise (release its handle with <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a>; the read goes on without it). Pass it to the dxfg_v4_Promise_* functions as <span class="tt">&amp;result-&gt;base</span>; must not be NULL. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown. </dd></dl>
+<dl class="section since"><dt>Since</dt><dd>3.21.0 </dd></dl>
 
 </div>
 </div>
@@ -6126,6 +6377,398 @@ Futures,Jun-2009,ETH</span>.</p>
 
 </div>
 </div>
+<a id="ga6d119640fe028b7fec5fe13c0fc26904" name="ga6d119640fe028b7fec5fe13c0fc26904"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga6d119640fe028b7fec5fe13c0fc26904">&#9670;&#160;</a></span>dxfg_v4_IPFSymbolFilter_accept()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int32_t dxfg_v4_IPFSymbolFilter_accept </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *</td>          <td class="paramname"><span class="paramname"><em>thread</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="structdxfg__v4__ipf__symbol__filter__t.html">dxfg_v4_ipf_symbol_filter_t</a> *</td>          <td class="paramname"><span class="paramname"><em>filter</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const char *</td>          <td class="paramname"><span class="paramname"><em>symbol</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> int32_t *</td>          <td class="paramname"><span class="paramname"><em>accepted</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Checks whether a filter accepts a symbol. </p>
+<p>The filter accepts the symbols of the source, also with attributes (<span class="tt">AAPL{=d}</span> for <span class="tt">AAPL</span>), and the wildcard symbol <span class="tt">*</span>.</p>
+<p>Java: <span class="tt">IPFSymbolFilter.accept(QDContract, DataRecord, int, String)</span>.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">thread</td><td>The current GraalVM Isolate's thread. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">filter</td><td>The filter handle; must not be NULL. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">symbol</td><td>The symbol, a UTF-8 string; must not be NULL. </td></tr>
+    <tr><td class="paramdir">[out]</td><td class="paramname">accepted</td><td>The pointer to the variable that receives 1 if the filter accepts the symbol, 0 if it does not; must not be NULL. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown. </dd></dl>
+<dl class="section since"><dt>Since</dt><dd>3.21.0 </dd></dl>
+
+</div>
+</div>
+<a id="gaeb7a071e3fb6458ff6c86eae53e3ef96" name="gaeb7a071e3fb6458ff6c86eae53e3ef96"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#gaeb7a071e3fb6458ff6c86eae53e3ef96">&#9670;&#160;</a></span>dxfg_v4_IPFSymbolFilter_create()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int32_t dxfg_v4_IPFSymbolFilter_create </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *</td>          <td class="paramname"><span class="paramname"><em>thread</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const char *</td>          <td class="paramname"><span class="paramname"><em>spec</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="structdxfg__v4__ipf__symbol__filter__t.html">dxfg_v4_ipf_symbol_filter_t</a> **</td>          <td class="paramname"><span class="paramname"><em>filter</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Reads an instrument profile source and creates a filter that accepts its symbols. </p>
+<p>The specification is <span class="tt">ipf[&lt;address&gt;]</span> or <span class="tt">ipf[&lt;address&gt;,&lt;option&gt;,...]</span>, as in a filter of a feed or of an address, or only the part in the brackets. The address is a URL, a file path or <span class="tt">&lt;host&gt;:&lt;port&gt;</span> (see <a class="el" href="#gaace84ed94f71f02dc7def67389a6a235" title="Converts an address specification into the URL that is read by the dxfg_v4_InstrumentProfileReader_re...">dxfg_v4_InstrumentProfileReader_resolveSourceURL()</a>). The options are <span class="tt">update=&lt;period&gt;</span> (for example <span class="tt">update=1h</span>; it makes the filter dynamic), <span class="tt">schedule=&lt;trading hours&gt;</span> (no update during the trading sessions, needs <span class="tt">update</span>; with an empty value, the trading hours of the profiles), <span class="tt">user=&lt;name&gt;</span> and <span class="tt">password=&lt;password&gt;</span>. In <span class="tt">ipf[...]</span> a backslash escapes the next character, so a Windows path needs <span class="tt">\\</span> or <span class="tt">/</span> there; without <span class="tt">ipf[...]</span> a backslash is a part of the path, so an address with a comma or an unpaired bracket needs <span class="tt">ipf[...]</span> with these characters escaped.</p>
+<p>All the users of a dynamic filter with the same specification in the isolate (this function, a feed filter, a filter of an address) share it: they see the updates of each other (a tracker of a feed filter only while it has a listener, see <a class="el" href="group__V4__FeedFilter.html#gaa89a251afaf8c36ec6d7b98fdce59d37" title="Returns the latest version of the filter of the tracker.">dxfg_v4_DXFeedFilterTracker_getCurrentFilter()</a>). The user and the password are not a part of the comparison. A filter without <span class="tt">update</span> is a separate one for each call. A dynamic filter updates on its own only while a feed, an address or a listener of a feed filter uses it: a filter that has only this handle changes by <a class="el" href="#gab83eb88943372f944ccc9933e16b370d" title="Checks the source of a filter and reads it again if its last modification time has changed or is unkn...">dxfg_v4_IPFSymbolFilter_update()</a> and <a class="el" href="#ga01f37495affbb8428e6000d3d2ee2cfb" title="Reads the source of a filter again, whatever its last modification time and the option schedule are.">dxfg_v4_IPFSymbolFilter_forceUpdate()</a>. After a failure the next call with the same specification reads the source again.</p>
+<p>The filter uses the default scheme of the isolate. The function blocks the calling thread while it reads the source: the timeouts are the ones of QD's <span class="tt">URLInputStream</span> (30 seconds for the connect and 60 seconds for each read, or the system properties <span class="tt">com.devexperts.io.URLInputStream.connectTimeout</span> and <span class="tt">com.devexperts.io.URLInputStream.readTimeout</span> at the start of the isolate) and it cannot be cancelled. To only read the profiles with own timeouts and a cancel, use <a class="el" href="#ga117ed3a1c2795ef56073e3ef9b658434" title="Starts reading the instrument profiles from an address with the given timeouts and returns the promis...">dxfg_v4_InstrumentProfileReader_readFromFilePromise()</a>.</p>
+<p>Java: <span class="tt">IPFSymbolFilter.create(DataScheme, String)</span>.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">thread</td><td>The current GraalVM Isolate's thread. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">spec</td><td>The specification, a UTF-8 string; must not be NULL. </td></tr>
+    <tr><td class="paramdir">[out]</td><td class="paramname">filter</td><td>The pointer to the variable that receives the filter (release it with <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a>); must not be NULL. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown. </dd></dl>
+<dl class="section since"><dt>Since</dt><dd>3.21.0 </dd></dl>
+
+</div>
+</div>
+<a id="ga01f37495affbb8428e6000d3d2ee2cfb" name="ga01f37495affbb8428e6000d3d2ee2cfb"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga01f37495affbb8428e6000d3d2ee2cfb">&#9670;&#160;</a></span>dxfg_v4_IPFSymbolFilter_forceUpdate()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int32_t dxfg_v4_IPFSymbolFilter_forceUpdate </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *</td>          <td class="paramname"><span class="paramname"><em>thread</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="structdxfg__v4__ipf__symbol__filter__t.html">dxfg_v4_ipf_symbol_filter_t</a> *</td>          <td class="paramname"><span class="paramname"><em>filter</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Reads the source of a filter again, whatever its last modification time and the option <span class="tt">schedule</span> are. </p>
+<p>The new symbols apply to all the users of the same dynamic filter in the isolate, see <a class="el" href="#gaeb7a071e3fb6458ff6c86eae53e3ef96" title="Reads an instrument profile source and creates a filter that accepts its symbols.">dxfg_v4_IPFSymbolFilter_create()</a>. If the source cannot be read, the filter keeps its symbols and the function fails; the reason is in the log. A check of the same dynamic filter by its automatic update at that moment can hide the failure. The function blocks the calling thread like <a class="el" href="#gaeb7a071e3fb6458ff6c86eae53e3ef96" title="Reads an instrument profile source and creates a filter that accepts its symbols.">dxfg_v4_IPFSymbolFilter_create()</a> and calls the listeners of the feed filters that share the filter (<a class="el" href="group__V4__FeedFilter.html#ga91a8aa40cc933209ee2712624bc14022" title="The function of a listener of the updates of a feed filter (dxfg_v4_DXFeedFilterListener_new()).">dxfg_v4_feed_filter_listener_func</a>) on it.</p>
+<p>Java: <span class="tt">IPFSymbolFilter.forceUpdate()</span>; the report of the failure is a function of the SDK.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">thread</td><td>The current GraalVM Isolate's thread. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">filter</td><td>The filter handle; must not be NULL. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown. </dd></dl>
+<dl class="section since"><dt>Since</dt><dd>3.21.0 </dd></dl>
+
+</div>
+</div>
+<a id="gaf7e3328c6a0c64f33f00f58338ababb8" name="gaf7e3328c6a0c64f33f00f58338ababb8"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#gaf7e3328c6a0c64f33f00f58338ababb8">&#9670;&#160;</a></span>dxfg_v4_IPFSymbolFilter_getLastChecked()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int32_t dxfg_v4_IPFSymbolFilter_getLastChecked </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *</td>          <td class="paramname"><span class="paramname"><em>thread</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="structdxfg__v4__ipf__symbol__filter__t.html">dxfg_v4_ipf_symbol_filter_t</a> *</td>          <td class="paramname"><span class="paramname"><em>filter</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> int64_t *</td>          <td class="paramname"><span class="paramname"><em>lastChecked</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Returns the time of the last successful check of the source of a filter. </p>
+<p>Every read of the source and every update that finds it unchanged is a check.</p>
+<p>Java: <span class="tt">IPFSymbolFilter.getLastChecked()</span>.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">thread</td><td>The current GraalVM Isolate's thread. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">filter</td><td>The filter handle; must not be NULL. </td></tr>
+    <tr><td class="paramdir">[out]</td><td class="paramname">lastChecked</td><td>The pointer to the variable that receives the time in milliseconds since the Unix epoch; must not be NULL. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown. </dd></dl>
+<dl class="section since"><dt>Since</dt><dd>3.21.0 </dd></dl>
+
+</div>
+</div>
+<a id="ga66f2e5199489c93bcf19c68e6b9c0250" name="ga66f2e5199489c93bcf19c68e6b9c0250"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga66f2e5199489c93bcf19c68e6b9c0250">&#9670;&#160;</a></span>dxfg_v4_IPFSymbolFilter_getLastLoaded()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int32_t dxfg_v4_IPFSymbolFilter_getLastLoaded </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *</td>          <td class="paramname"><span class="paramname"><em>thread</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="structdxfg__v4__ipf__symbol__filter__t.html">dxfg_v4_ipf_symbol_filter_t</a> *</td>          <td class="paramname"><span class="paramname"><em>filter</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> int64_t *</td>          <td class="paramname"><span class="paramname"><em>lastLoaded</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Returns the time when the symbols of a filter were read. </p>
+<p>An update that finds the same symbols keeps this time.</p>
+<p>Java: <span class="tt">IPFSymbolFilter.getLastLoaded()</span>.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">thread</td><td>The current GraalVM Isolate's thread. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">filter</td><td>The filter handle; must not be NULL. </td></tr>
+    <tr><td class="paramdir">[out]</td><td class="paramname">lastLoaded</td><td>The pointer to the variable that receives the time in milliseconds since the Unix epoch; must not be NULL. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown. </dd></dl>
+<dl class="section since"><dt>Since</dt><dd>3.21.0 </dd></dl>
+
+</div>
+</div>
+<a id="ga42a2231ede0581c3db1559adc587998f" name="ga42a2231ede0581c3db1559adc587998f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga42a2231ede0581c3db1559adc587998f">&#9670;&#160;</a></span>dxfg_v4_IPFSymbolFilter_getLastModified()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int32_t dxfg_v4_IPFSymbolFilter_getLastModified </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *</td>          <td class="paramname"><span class="paramname"><em>thread</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="structdxfg__v4__ipf__symbol__filter__t.html">dxfg_v4_ipf_symbol_filter_t</a> *</td>          <td class="paramname"><span class="paramname"><em>filter</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> int64_t *</td>          <td class="paramname"><span class="paramname"><em>lastModified</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Returns the last modification time of the source that a filter has read. </p>
+<p>Java: <span class="tt">IPFSymbolFilter.getLastModified()</span>.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">thread</td><td>The current GraalVM Isolate's thread. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">filter</td><td>The filter handle; must not be NULL. </td></tr>
+    <tr><td class="paramdir">[out]</td><td class="paramname">lastModified</td><td>The pointer to the variable that receives the time in milliseconds since the Unix epoch, or 0 if it is unknown; must not be NULL. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown. </dd></dl>
+<dl class="section since"><dt>Since</dt><dd>3.21.0 </dd></dl>
+
+</div>
+</div>
+<a id="gae578cfd46d2a8108980b203683631654" name="gae578cfd46d2a8108980b203683631654"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#gae578cfd46d2a8108980b203683631654">&#9670;&#160;</a></span>dxfg_v4_IPFSymbolFilter_getNumberOfSymbols()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int32_t dxfg_v4_IPFSymbolFilter_getNumberOfSymbols </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *</td>          <td class="paramname"><span class="paramname"><em>thread</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="structdxfg__v4__ipf__symbol__filter__t.html">dxfg_v4_ipf_symbol_filter_t</a> *</td>          <td class="paramname"><span class="paramname"><em>filter</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> int32_t *</td>          <td class="paramname"><span class="paramname"><em>numberOfSymbols</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Returns the number of the symbols of a filter. </p>
+<p>Java: <span class="tt">IPFSymbolFilter.getNumberOfSymbols()</span>.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">thread</td><td>The current GraalVM Isolate's thread. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">filter</td><td>The filter handle; must not be NULL. </td></tr>
+    <tr><td class="paramdir">[out]</td><td class="paramname">numberOfSymbols</td><td>The pointer to the variable that receives the number of the symbols; must not be NULL. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown. </dd></dl>
+<dl class="section since"><dt>Since</dt><dd>3.21.0 </dd></dl>
+
+</div>
+</div>
+<a id="gaee78f8061bf3a209217935ed32374d9e" name="gaee78f8061bf3a209217935ed32374d9e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#gaee78f8061bf3a209217935ed32374d9e">&#9670;&#160;</a></span>dxfg_v4_IPFSymbolFilter_getUpdateMillis()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int32_t dxfg_v4_IPFSymbolFilter_getUpdateMillis </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *</td>          <td class="paramname"><span class="paramname"><em>thread</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="structdxfg__v4__ipf__symbol__filter__t.html">dxfg_v4_ipf_symbol_filter_t</a> *</td>          <td class="paramname"><span class="paramname"><em>filter</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> int64_t *</td>          <td class="paramname"><span class="paramname"><em>updateMillis</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Returns the update period of a filter, the option <span class="tt">update</span>. </p>
+<p>Java: <span class="tt">IPFSymbolFilter.getUpdateMillis()</span>.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">thread</td><td>The current GraalVM Isolate's thread. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">filter</td><td>The filter handle; must not be NULL. </td></tr>
+    <tr><td class="paramdir">[out]</td><td class="paramname">updateMillis</td><td>The pointer to the variable that receives the period in milliseconds, or 0 if the filter is not dynamic; must not be NULL. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown. </dd></dl>
+<dl class="section since"><dt>Since</dt><dd>3.21.0 </dd></dl>
+
+</div>
+</div>
+<a id="ga1ea384570f0c4d2ab6b63dfdad1bfe68" name="ga1ea384570f0c4d2ab6b63dfdad1bfe68"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga1ea384570f0c4d2ab6b63dfdad1bfe68">&#9670;&#160;</a></span>dxfg_v4_IPFSymbolFilter_isDynamic()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int32_t dxfg_v4_IPFSymbolFilter_isDynamic </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *</td>          <td class="paramname"><span class="paramname"><em>thread</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="structdxfg__v4__ipf__symbol__filter__t.html">dxfg_v4_ipf_symbol_filter_t</a> *</td>          <td class="paramname"><span class="paramname"><em>filter</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> int32_t *</td>          <td class="paramname"><span class="paramname"><em>dynamic</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Checks whether a filter is dynamic: it has the option <span class="tt">update</span> with a period above zero. </p>
+<p>Java: <span class="tt">IPFSymbolFilter.isDynamic()</span>.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">thread</td><td>The current GraalVM Isolate's thread. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">filter</td><td>The filter handle; must not be NULL. </td></tr>
+    <tr><td class="paramdir">[out]</td><td class="paramname">dynamic</td><td>The pointer to the variable that receives 1 if the filter is dynamic, 0 if it is not; must not be NULL. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown. </dd></dl>
+<dl class="section since"><dt>Since</dt><dd>3.21.0 </dd></dl>
+
+</div>
+</div>
+<a id="gab83eb88943372f944ccc9933e16b370d" name="gab83eb88943372f944ccc9933e16b370d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#gab83eb88943372f944ccc9933e16b370d">&#9670;&#160;</a></span>dxfg_v4_IPFSymbolFilter_update()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int32_t dxfg_v4_IPFSymbolFilter_update </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *</td>          <td class="paramname"><span class="paramname"><em>thread</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="structdxfg__v4__ipf__symbol__filter__t.html">dxfg_v4_ipf_symbol_filter_t</a> *</td>          <td class="paramname"><span class="paramname"><em>filter</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Checks the source of a filter and reads it again if its last modification time has changed or is unknown. </p>
+<p>The function does nothing during a trading session of the option <span class="tt">schedule</span>. If the source cannot be read, the filter keeps its symbols and the function fails; the reason is in the log. For a filter with the option <span class="tt">schedule</span> such a failure is not reported, because it cannot be told from a skipped update: compare <a class="el" href="#gaf7e3328c6a0c64f33f00f58338ababb8" title="Returns the time of the last successful check of the source of a filter.">dxfg_v4_IPFSymbolFilter_getLastChecked()</a> instead. It blocks the calling thread like <a class="el" href="#gaeb7a071e3fb6458ff6c86eae53e3ef96" title="Reads an instrument profile source and creates a filter that accepts its symbols.">dxfg_v4_IPFSymbolFilter_create()</a> and calls the listeners of the feed filters that share the filter (<a class="el" href="group__V4__FeedFilter.html#ga91a8aa40cc933209ee2712624bc14022" title="The function of a listener of the updates of a feed filter (dxfg_v4_DXFeedFilterListener_new()).">dxfg_v4_feed_filter_listener_func</a>) on it.</p>
+<p>Java: <span class="tt">IPFSymbolFilter.update()</span>; the report of the failure is a function of the SDK.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">thread</td><td>The current GraalVM Isolate's thread. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">filter</td><td>The filter handle; must not be NULL. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown. </dd></dl>
+<dl class="section since"><dt>Since</dt><dd>3.21.0 </dd></dl>
+
+</div>
+</div>
 <a id="ga307d3c63c4a5fa87b0ce4e4fa078ea7e" name="ga307d3c63c4a5fa87b0ce4e4fa078ea7e"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ga307d3c63c4a5fa87b0ce4e4fa078ea7e">&#9670;&#160;</a></span>dxfg_v4_Iterable_InstrumentProfile_hasNext()</h2>
 
@@ -6239,6 +6882,46 @@ Futures,Jun-2009,ETH</span>.</p>
   </dd>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown. </dd></dl>
+
+</div>
+</div>
+<a id="gaca088ca1e0f90a1299508e36f7c28a38" name="gaca088ca1e0f90a1299508e36f7c28a38"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#gaca088ca1e0f90a1299508e36f7c28a38">&#9670;&#160;</a></span>dxfg_v4_Promise_List_InstrumentProfile_getResult()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int32_t dxfg_v4_Promise_List_InstrumentProfile_getResult </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *</td>          <td class="paramname"><span class="paramname"><em>thread</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="structdxfg__v4__promise__instrument__profiles__t.html">dxfg_v4_promise_instrument_profiles_t</a> *</td>          <td class="paramname"><span class="paramname"><em>promise</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="#gad3bf3b63b315383e0f59135af1c32f9d">dxfg_v4_instrument_profile_list</a> **</td>          <td class="paramname"><span class="paramname"><em>instrumentProfileList</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Returns the result of a promise of a list of instrument profiles. </p>
+<p>Every call returns a new list of new handles of the same profiles. If the promise has no result (it is not done, completed exceptionally or was cancelled), the result is an empty list (<span class="tt">size</span> is 0, <span class="tt">elements</span> is NULL), which must be released as well: use <a class="el" href="group__V4__Feed.html#ga88db9010e1e8dd23ac8ee904de41f977" title="Tells whether the promise has completed normally, with a result.">dxfg_v4_Promise_hasResult()</a> to tell the cases apart.</p>
+<p>Java: <span class="tt">Promise.getResult()</span>.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">thread</td><td>The current GraalVM Isolate's thread. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">promise</td><td>The promise of a list of instrument profiles; must not be NULL. </td></tr>
+    <tr><td class="paramdir">[out]</td><td class="paramname">instrumentProfileList</td><td>The pointer to the variable that receives the list of the instrument profiles (release it and the profiles in it with <a class="el" href="#ga9c299f7bbe0dee821c5069249dbb097a" title="Releases the list and all the instrument profile handles in it.">dxfg_v4_instrument_profile_list_release()</a>); must not be NULL. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown. </dd></dl>
+<dl class="section since"><dt>Since</dt><dd>3.21.0 </dd></dl>
 
 </div>
 </div>

@@ -5,7 +5,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=11"/>
 <meta name="generator" content="Doxygen 1.18.0"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>dxFeed Graal Native SDK: Tape writer (v4, experimental)</title>
+<title>dxFeed Graal Native SDK: Tape writer (v4, experimental, deprecated)</title>
 <link href="tabs.css" rel="stylesheet" type="text/css"/>
 <script type="text/javascript" src="codefolding.js"></script>
 <script type="text/javascript" src="clipboard.js"></script>
@@ -25,7 +25,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;3.20.0</span>
+   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;3.21.0</span>
    </div>
   </td>
  </tr>
@@ -108,7 +108,7 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('group__V4__Tap
 </div>
 
 <div class="header">
-  <div class="headertitle"><div class="title">Tape writer (v4, experimental) </div></div>
+  <div class="headertitle"><div class="title">Tape writer (v4, experimental, deprecated) </div></div>
 </div><!--header-->
 <div class="contents">
 
@@ -153,7 +153,7 @@ Functions</h2></td></tr>
 <tr class="memitem:gac590beec53b8ea4f144c59893c7243ea" id="r_gac590beec53b8ea4f144c59893c7243ea"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#gac590beec53b8ea4f144c59893c7243ea">dxfg_v4_tape_get_qd_version</a> (<a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> const char **version)</td></tr>
 <tr class="memdesc:gac590beec53b8ea4f144c59893c7243ea"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns the version of QD whose default dxFeed scheme the writer writes, as QD writes it into the header of a tape, e.g. <span class="tt">QDS-3.358</span>.  <br /></td></tr>
 <tr class="memitem:ga7e78904efb6674586b2b8c26182b5b42" id="r_ga7e78904efb6674586b2b8c26182b5b42"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga7e78904efb6674586b2b8c26182b5b42">dxfg_v4_tape_get_record_count</a> (<a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> int32_t *count)</td></tr>
-<tr class="memdesc:ga7e78904efb6674586b2b8c26182b5b42"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns the number of the records that the writer writes: the records of the default dxFeed scheme, except those with a field of a serial type that the writer does not support (<span class="tt">Message</span> and <span class="tt">Configuration</span>, whose fields are serialized Java objects).  <br /></td></tr>
+<tr class="memdesc:ga7e78904efb6674586b2b8c26182b5b42"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns the number of the records that the writer writes: the records of the default dxFeed scheme, <span class="tt">Message</span> and <span class="tt">Configuration</span> included (their fields of the serial type <span class="tt">SERIAL_OBJECT</span> take the bytes of a serialized Java object, <a class="el" href="#ga1bbd101aa6e95968868395c17a8a60c9" title="Sets a SERIAL_OBJECT field of the open record (the field Message of the record Message,...">dxfg_v4_tape_writer_set_bytes()</a>, and only a binary tape writes them).  <br /></td></tr>
 <tr class="memitem:ga0e1986797ad3bf1b2ebb350956cf37af" id="r_ga0e1986797ad3bf1b2ebb350956cf37af"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga0e1986797ad3bf1b2ebb350956cf37af">dxfg_v4_tape_get_record_name</a> (int32_t record, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> const char **name)</td></tr>
 <tr class="memdesc:ga0e1986797ad3bf1b2ebb350956cf37af"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns the name of a record, e.g. <span class="tt">Quote</span>, <span class="tt">Quote&amp;Q</span> or <span class="tt">Trade.1min</span>.  <br /></td></tr>
 <tr class="memitem:ga93146998675c038059e88cd8a3eb1b55" id="r_ga93146998675c038059e88cd8a3eb1b55"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga93146998675c038059e88cd8a3eb1b55">dxfg_v4_tape_get_field_count</a> (int32_t record, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> int32_t *count)</td></tr>
@@ -176,6 +176,8 @@ Functions</h2></td></tr>
 <tr class="memdesc:ga632b82267a204bb73a2778f1824dbe61"><td class="mdescLeft">&#160;</td><td class="mdescRight">Finds a field of a record by its name, as the setters of this writer number it.  <br /></td></tr>
 <tr class="memitem:gab91101d5bfa6687abdb8b7a24bd03ce4" id="r_gab91101d5bfa6687abdb8b7a24bd03ce4"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#gab91101d5bfa6687abdb8b7a24bd03ce4">dxfg_v4_tape_writer_find_fields</a> (<a class="el" href="#gaa6ec0bb393d28adbde917adb7f5ea13a">dxfg_v4_tape_writer_t</a> *writer, int32_t record, const char *const *names, int32_t count, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> int32_t *fields)</td></tr>
 <tr class="memdesc:gab91101d5bfa6687abdb8b7a24bd03ce4"><td class="mdescLeft">&#160;</td><td class="mdescRight">Finds several fields of a record by their names in one call, as <a class="el" href="#ga632b82267a204bb73a2778f1824dbe61" title="Finds a field of a record by its name, as the setters of this writer number it.">dxfg_v4_tape_writer_find_field()</a> finds each of them.  <br /></td></tr>
+<tr class="memitem:ga2fc9b6dff67ca8fb20c46852ad2f044a" id="r_ga2fc9b6dff67ca8fb20c46852ad2f044a"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga2fc9b6dff67ca8fb20c46852ad2f044a">dxfg_v4_tape_writer_get_field_serial_type</a> (<a class="el" href="#gaa6ec0bb393d28adbde917adb7f5ea13a">dxfg_v4_tape_writer_t</a> *writer, int32_t record, int32_t field, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> int32_t *serialType)</td></tr>
+<tr class="memdesc:ga2fc9b6dff67ca8fb20c46852ad2f044a"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns the serial type of a field of a record as this writer writes it: the identifier of the QD serial type (<span class="tt">SerialFieldType.getId()</span>), e.g. 56 for <span class="tt">TIME_SECONDS</span> or 152 for <span class="tt">TIME_MILLIS</span>.  <br /></td></tr>
 <tr class="memitem:ga3a161d3e2a2d887e38d3afa71c102f47" id="r_ga3a161d3e2a2d887e38d3afa71c102f47"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga3a161d3e2a2d887e38d3afa71c102f47">dxfg_v4_tape_writer_begin_record</a> (<a class="el" href="#gaa6ec0bb393d28adbde917adb7f5ea13a">dxfg_v4_tape_writer_t</a> *writer, int32_t record, const char *symbol, int32_t symbolLength, int32_t eventFlags, int64_t timeMillis)</td></tr>
 <tr class="memdesc:ga3a161d3e2a2d887e38d3afa71c102f47"><td class="mdescLeft">&#160;</td><td class="mdescRight">Opens a record: its fields start as 0 (null for the strings) until they are set.  <br /></td></tr>
 <tr class="memitem:gae8ffe8d76b89e5c9e408af60fc694a27" id="r_gae8ffe8d76b89e5c9e408af60fc694a27"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#gae8ffe8d76b89e5c9e408af60fc694a27">dxfg_v4_tape_writer_set_int</a> (<a class="el" href="#gaa6ec0bb393d28adbde917adb7f5ea13a">dxfg_v4_tape_writer_t</a> *writer, int32_t field, int32_t value)</td></tr>
@@ -188,6 +190,8 @@ Functions</h2></td></tr>
 <tr class="memdesc:ga4479ac673163c76a76b3b7554e5cdd73"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets a decimal field of the open record from a double, rounded as QD rounds it: a <span class="tt">WIDE_DECIMAL</span> field (e.g. <span class="tt">BidPrice</span>) gets <span class="tt">WideDecimal.composeWide(double)</span> of QD, a <span class="tt">DECIMAL</span> field gets <span class="tt">Decimal.compose(double)</span>.  <br /></td></tr>
 <tr class="memitem:gaba592f17a133918ad4951c624ca4c173" id="r_gaba592f17a133918ad4951c624ca4c173"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#gaba592f17a133918ad4951c624ca4c173">dxfg_v4_tape_writer_set_string</a> (<a class="el" href="#gaa6ec0bb393d28adbde917adb7f5ea13a">dxfg_v4_tape_writer_t</a> *writer, int32_t field, const char *value, int32_t length)</td></tr>
 <tr class="memdesc:gaba592f17a133918ad4951c624ca4c173"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets a field of the open record from a UTF-8 string: a <span class="tt">UTF_CHAR_ARRAY</span> field (any string), a <span class="tt">UTF_CHAR</span> field (one char, or the empty string for 0) or a <span class="tt">SHORT_STRING</span> field (up to 4 chars from U+0000 to U+00FF; the U+0000 chars are skipped, as <span class="tt">ShortString.encode</span> of QD does).  <br /></td></tr>
+<tr class="memitem:ga1bbd101aa6e95968868395c17a8a60c9" id="r_ga1bbd101aa6e95968868395c17a8a60c9"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga1bbd101aa6e95968868395c17a8a60c9">dxfg_v4_tape_writer_set_bytes</a> (<a class="el" href="#gaa6ec0bb393d28adbde917adb7f5ea13a">dxfg_v4_tape_writer_t</a> *writer, int32_t field, const void *data, int32_t size)</td></tr>
+<tr class="memdesc:ga1bbd101aa6e95968868395c17a8a60c9"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets a <span class="tt">SERIAL_OBJECT</span> field of the open record (the field <span class="tt">Message</span> of the record Message, <span class="tt">Configuration</span> of Configuration) from the bytes of the serialized object: what <span class="tt">Marshalled.getBytes()</span> of QD gives for an object marshalled by <span class="tt">Marshaller.SERIALIZATION</span> (the Java serialization of the object, which QD reads back by <span class="tt">Marshalled.getObject()</span>). The writer writes the size and the bytes as QD does and does not read them.  <br /></td></tr>
 <tr class="memitem:ga31f8d6f103df11bb8a9cc81f106640c3" id="r_ga31f8d6f103df11bb8a9cc81f106640c3"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga31f8d6f103df11bb8a9cc81f106640c3">dxfg_v4_tape_writer_end_record</a> (<a class="el" href="#gaa6ec0bb393d28adbde917adb7f5ea13a">dxfg_v4_tape_writer_t</a> *writer)</td></tr>
 <tr class="memdesc:ga31f8d6f103df11bb8a9cc81f106640c3"><td class="mdescLeft">&#160;</td><td class="mdescRight">Ends the open record and writes it into the tape, or, when a call inside it failed, drops it and returns the first of those errors. Either way no record is open after the call.  <br /></td></tr>
 <tr class="memitem:ga7df7330e705bf348d094481209c16b9c" id="r_ga7df7330e705bf348d094481209c16b9c"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga7df7330e705bf348d094481209c16b9c">dxfg_v4_tape_writer_end_batch</a> (<a class="el" href="#gaa6ec0bb393d28adbde917adb7f5ea13a">dxfg_v4_tape_writer_t</a> *writer)</td></tr>
@@ -197,9 +201,10 @@ Functions</h2></td></tr>
 </table>
 <a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
 <div class="textblock"><p>QD tapes written by native code, without an isolate and without the QD pipeline. </p>
+<p>Deprecated since 3.21.0: the QTP writer (<a class="el" href="group__V4__Qtp.html" title="QTP writer (v4, experimental)">QTP writer (v4, experimental)</a>, <span class="tt"><a class="el" href="dxfg__v4__qtp__writer_8h.html" title="The QTP writer: QD records written by native code without an isolate into QD tapes and to QD peers ov...">dxfg_v4_qtp_writer.h</a></span>) has the same functions under the prefixes <span class="tt">dxfg_v4_qtp_</span> and <span class="tt">dxfg_v4_qtp_writer_</span>, the same types and codes under the names <span class="tt">dxfg_v4_qtp_</span> and <span class="tt">DXFG_V4_QTP_</span>, and writes to the network too. Each function of this group calls its QTP one, so a tape written by either group has the same bytes.</p>
 <p>The writer is C++ code inside the library: its functions take no <span class="tt"><a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2" title="The state of one thread attached to an isolate: the first parameter (thread) of the SDK functions.">graal_isolatethread_t</a></span>, need no isolate and run no Java code, so a call costs a few nanoseconds. It writes the tapes of the default dxFeed scheme of the QD version of the library (<a class="el" href="#gac590beec53b8ea4f144c59893c7243ea" title="Returns the version of QD whose default dxFeed scheme the writer writes, as QD writes it into the hea...">dxfg_v4_tape_get_qd_version()</a>), whose records and fields the scheme functions list (<a class="el" href="#ga7e78904efb6674586b2b8c26182b5b42" title="Returns the number of the records that the writer writes: the records of the default dxFeed scheme,...">dxfg_v4_tape_get_record_count()</a> and the next ones).</p>
 <p>A writer is opened with the address of a tape (<a class="el" href="#gab5e5a82274055d87c621e24ef5cac4f8" title="Opens a writer of a tape: creates or truncates its file.">dxfg_v4_tape_writer_open()</a>), closed (<a class="el" href="#ga13a171534fd74626e6e8c82b2f85a652" title="Closes a writer: ends the batch, writes what it has not written yet and the end of the tape,...">dxfg_v4_tape_writer_close()</a>) and released (<a class="el" href="#ga8cfaf926dd17982e4feea600f5e927f1" title="Releases a writer, closing it first when it is open (an error of that close is lost: call dxfg_v4_tap...">dxfg_v4_tape_writer_release()</a>). It writes a record at a time: <a class="el" href="#ga3a161d3e2a2d887e38d3afa71c102f47" title="Opens a record: its fields start as 0 (null for the strings) until they are set.">dxfg_v4_tape_writer_begin_record()</a> opens a record, the <span class="tt">dxfg_v4_tape_writer_set_</span> functions set its fields (a field that is not set is 0, or null for a string), <a class="el" href="#ga31f8d6f103df11bb8a9cc81f106640c3" title="Ends the open record and writes it into the tape, or, when a call inside it failed,...">dxfg_v4_tape_writer_end_record()</a> writes it, and <a class="el" href="#ga7df7330e705bf348d094481209c16b9c" title="Ends a batch of records: the end of one visitData of QD. QD&#39;s heartbeats and messages follow the batc...">dxfg_v4_tape_writer_end_batch()</a> ends a batch of records. Or it writes a batch of records in one call: <a class="el" href="#gac7eaf48d57e8633a649888f7981813be" title="Writes a batch of records and ends the batch: the same as dxfg_v4_tape_writer_begin_record(),...">dxfg_v4_tape_writer_write_batch()</a> takes an array of <a class="el" href="structdxfg__v4__tape__record__t.html" title="A record of dxfg_v4_tape_writer_write_batch(): the arguments of dxfg_v4_tape_writer_begin_record() an...">dxfg_v4_tape_record_t</a> filled in the memory of the caller. The bytes of a tape, binary or text, are those that QD writes for the same records and batches (the <span class="tt">FileWriterImpl</span> of QD with a <span class="tt">tape:</span> address and the same options), whichever way the records were written; the two ways can be mixed on a writer. The records and fields are found by name with <a class="el" href="#gab572096081d84c52d00ab2d3f2ea9606" title="Finds a record by its name.">dxfg_v4_tape_find_record()</a> and <a class="el" href="#ga632b82267a204bb73a2778f1824dbe61" title="Finds a field of a record by its name, as the setters of this writer number it.">dxfg_v4_tape_writer_find_field()</a>, or <a class="el" href="#gab91101d5bfa6687abdb8b7a24bd03ce4" title="Finds several fields of a record by their names in one call, as dxfg_v4_tape_writer_find_field() find...">dxfg_v4_tape_writer_find_fields()</a> for several fields at once. A decimal field takes its raw value (<a class="el" href="#ga93dbddc528494899ad2f738f58c0ad40" title="Sets a WIDE_DECIMAL field of the open record (e.g. BidPrice) from its raw value, the long of the Wide...">dxfg_v4_tape_writer_set_wide_decimal()</a>) or a double that the writer rounds as QD does (<a class="el" href="#ga4479ac673163c76a76b3b7554e5cdd73" title="Sets a decimal field of the open record from a double, rounded as QD rounds it: a WIDE_DECIMAL field ...">dxfg_v4_tape_writer_set_double()</a>).</p>
-<p><a class="el" href="#gadea35ec5f2b38f75d4566345fe074760" title="Tells whether the library has the tape writer: the functions of this group, both formats and both way...">dxfg_v4_tape_is_available()</a> tells whether the library has the writer, without an isolate; the feature <a class="el" href="group__V4__System.html#ga14b57f4c0ed9931f79816bf0ef949d58" title="The name of the feature &quot;tape writer&quot; (dxfg_v4_tape.h: dxfg_v4_tape_writer_open(),...">DXFG_V4_FEATURE_TAPE_WRITER</a> of <a class="el" href="group__V4__System.html#gaa3e30ef33590b58e74e65a4298627776" title="Tells whether the library supports a feature, e.g. DXFG_V4_FEATURE_EVENT_QUEUE.">dxfg_v4_system_is_feature_supported()</a> tells the same.</p>
+<p><a class="el" href="#gadea35ec5f2b38f75d4566345fe074760" title="Tells whether the library has the tape writer: the functions of this group, both formats and both way...">dxfg_v4_tape_is_available()</a> tells whether the library has the writer, without an isolate; the feature <a class="el" href="group__V4__System.html#ga14b57f4c0ed9931f79816bf0ef949d58" title="The name of the feature &quot;tape writer&quot; (dxfg_v4_qtp_writer.h: dxfg_v4_qtp_writer_open(),...">DXFG_V4_FEATURE_TAPE_WRITER</a> of <a class="el" href="group__V4__System.html#gaa3e30ef33590b58e74e65a4298627776" title="Tells whether the library supports a feature, e.g. DXFG_V4_FEATURE_EVENT_QUEUE.">dxfg_v4_system_is_feature_supported()</a> tells the same.</p>
 <p>The order of the calls:</p>
 <table class="markdownTable">
 <tr class="markdownTableHead">
@@ -219,7 +224,7 @@ Functions</h2></td></tr>
 <p>The writer writes the file on a thread of its own, through two buffers: the calls fill one while the thread writes the other, and a call waits only when both are full. The bytes reach the file when a buffer is full, at the end of a batch when some time has passed since the last write, and at the close. For a text tape that thread also formats the text: the calls pass the records to it as they were set. An error of the file thread is sticky: an error of the file (<a class="el" href="#gaa19c341d07d55c5719adbec82cbd5661" title="The file of the tape cannot be created or written; the message has the error of the system.">DXFG_V4_TAPE_ERROR_IO</a>) or, for a text tape, no memory to format it (<a class="el" href="#gaa9398ed29450043f053399ad169f1827" title="The memory of the writer cannot be allocated. When the file thread of a text tape cannot allocate the...">DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY</a>). It comes at a later call, which returns it, as do every call after it and the close, and <a class="el" href="#ga3876c1fecbf867a45f74861a103dbfc3" title="Returns the error of the last failed function of a writer: its code and its message....">dxfg_v4_tape_writer_get_error()</a> keeps it until the writer is released.</p>
 <p>Each function returns <a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on success, <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error, or a documented positive code for an outcome that is not an error. The error of a function of a writer is kept by the writer: <a class="el" href="#ga3876c1fecbf867a45f74861a103dbfc3" title="Returns the error of the last failed function of a writer: its code and its message....">dxfg_v4_tape_writer_get_error()</a> returns its code (the <span class="tt">DXFG_V4_TAPE_ERROR_</span> macros) and its message. No C++ exception leaves a function.</p>
 <p>One thread at a time uses a writer; different writers are independent. The scheme functions can be called from any thread, and the strings they return stay valid while the library is loaded. Close every writer before the library is unloaded.</p>
-<p>A wrapper in another language binds the writer as <a class="el" href="wrapper_tape.html" title="Tape writer">Tape writer</a> says: which way of writing suits its language, the memory of a batch, and what is not supported.</p>
+<p>A wrapper in another language binds the writer as <a class="el" href="wrapper_tape.html" title="QTP writer">QTP writer</a> says: which way of writing suits its language, the memory of a batch, and what is not supported.</p>
 <p>All the functions and types of the group are experimental (see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>). </p>
 </div><a name="doc-define-members" id="doc-define-members"></a><h2 id="header-doc-define-members" class="groupheader">Macro Definition Documentation</h2>
 <a id="ga0979a6a58546af84387c415a7a73e7f4" name="ga0979a6a58546af84387c415a7a73e7f4"></a>
@@ -235,7 +240,7 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 
 <p>An argument of the function is wrong: a NULL pointer, an index out of range, a malformed address or an option or a value that the writer does not support. </p>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000055">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000105">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
 
 </div>
@@ -253,7 +258,7 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 
 <p>The function cannot be called in the current state of the writer, e.g. after <a class="el" href="#ga13a171534fd74626e6e8c82b2f85a652" title="Closes a writer: ends the batch, writes what it has not written yet and the end of the tape,...">dxfg_v4_tape_writer_close()</a>. </p>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000056">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000106">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
 
 </div>
@@ -271,7 +276,7 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 
 <p>The file of the tape cannot be created or written; the message has the error of the system. </p>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000057">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000107">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
 
 </div>
@@ -289,7 +294,7 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 
 <p>No error. </p>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000054">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000104">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
 
 </div>
@@ -307,7 +312,7 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 
 <p>The memory of the writer cannot be allocated. When the file thread of a text tape cannot allocate the memory to format it, the error is sticky, as an error of the file. </p>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000058">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000108">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
 
 </div>
@@ -325,7 +330,7 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 
 <p>The result of <a class="el" href="#ga13a171534fd74626e6e8c82b2f85a652" title="Closes a writer: ends the batch, writes what it has not written yet and the end of the tape,...">dxfg_v4_tape_writer_close()</a> when a record was open: the record is not written, the rest of the tape is. </p>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000059">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000109">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
 
 </div>
@@ -345,7 +350,7 @@ Functions</h2></td></tr>
 
 <p>A record of <a class="el" href="#gac7eaf48d57e8633a649888f7981813be" title="Writes a batch of records and ends the batch: the same as dxfg_v4_tape_writer_begin_record(),...">dxfg_v4_tape_writer_write_batch()</a>: the arguments of <a class="el" href="#ga3a161d3e2a2d887e38d3afa71c102f47" title="Opens a record: its fields start as 0 (null for the strings) until they are set.">dxfg_v4_tape_writer_begin_record()</a> and the values of the fields. </p>
 <p>Zero the struct before filling it, so that the reserved members are 0, and set <span class="tt">struct_size</span> to <span class="tt">sizeof(dxfg_v4_tape_record_t)</span>. The members after <span class="tt">struct_size</span> may grow in a later release: a library reads only the members that <span class="tt">struct_size</span> covers and takes the others as 0, and it accepts a longer struct when the bytes that it does not know are 0. The members have fixed widths and fixed offsets, which the header asserts (the struct takes 56 bytes on the 64-bit platforms of the library).</p>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000084">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000136">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
 
 </div>
@@ -366,13 +371,14 @@ Functions</h2></td></tr>
 <ul>
 <li>A number: <span class="tt">string</span> is NULL and <span class="tt">value</span> is the number. A field of the serial types <span class="tt">LONG</span>, <span class="tt">TIME_MILLIS</span> and <span class="tt">WIDE_DECIMAL</span> takes it as <a class="el" href="#ga54b911a58fbc3a1a3e83894cbabbdb4a" title="Sets a field of the open record from a long: a field of the serial types LONG, TIME_MILLIS and WIDE_D...">dxfg_v4_tape_writer_set_long()</a> does. The other fields that take an int (<a class="el" href="#gae8ffe8d76b89e5c9e408af60fc694a27" title="Sets a field of the open record from an int: a field of the serial types COMPACT_INT,...">dxfg_v4_tape_writer_set_int()</a>) take it as an int, so it must be from <span class="tt">INT32_MIN</span> to <span class="tt">INT32_MAX</span>.</li>
 <li>A string: <span class="tt">string</span> points to its UTF-8 bytes and <span class="tt">value</span> is their number (from 0 to <span class="tt">INT32_MAX</span>, no NUL needed). The field takes it as <a class="el" href="#gaba592f17a133918ad4951c624ca4c173" title="Sets a field of the open record from a UTF-8 string: a UTF_CHAR_ARRAY field (any string),...">dxfg_v4_tape_writer_set_string()</a> does: a <span class="tt">UTF_CHAR_ARRAY</span>, <span class="tt">UTF_CHAR</span> or <span class="tt">SHORT_STRING</span> field.</li>
+<li>The bytes of a serialized object, for a <span class="tt">SERIAL_OBJECT</span> field (since 3.21.0): <span class="tt">string</span> points to the bytes and <span class="tt">value</span> is their number (from 0 to <span class="tt">INT32_MAX</span>). The field takes them as <a class="el" href="#ga1bbd101aa6e95968868395c17a8a60c9" title="Sets a SERIAL_OBJECT field of the open record (the field Message of the record Message,...">dxfg_v4_tape_writer_set_bytes()</a> does; <span class="tt">string</span> NULL with <span class="tt">value</span> 0 is the null object, and any other number is an error for this field.</li>
 </ul>
 <p>A <span class="tt">UTF_CHAR_ARRAY</span> field has two values without characters:</p><ul>
 <li>the empty string: a non-NULL <span class="tt">string</span> (any valid pointer, e.g. <span class="tt">""</span>) and <span class="tt">value</span> 0;</li>
 <li>the null string of QD (the value of a field that is not set): <span class="tt">string</span> NULL and <span class="tt">value</span> 0. Any other number is an error for this field.</li>
 </ul>
 <p>So an empty string must not have a NULL pointer: a wrapper that passes the data pointer of an empty buffer, which may be NULL, writes the null string instead. A zeroed slot is the value of a field that is not set: 0, or the null string.</p>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000083">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000135">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
 
 </div>
@@ -390,7 +396,7 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 
 <p>The handle of a tape writer (<a class="el" href="#gab5e5a82274055d87c621e24ef5cac4f8" title="Opens a writer of a tape: creates or truncates its file.">dxfg_v4_tape_writer_open()</a>), released with <a class="el" href="#ga8cfaf926dd17982e4feea600f5e927f1" title="Releases a writer, closing it first when it is open (an error of that close is lost: call dxfg_v4_tap...">dxfg_v4_tape_writer_release()</a>. </p>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000060">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000110">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
 
 </div>
@@ -424,7 +430,8 @@ Functions</h2></td></tr>
   </dd>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on success or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) when the writer has no such record or <span class="tt">name</span> or <span class="tt">record</span> is NULL.</dd></dl>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000068">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="deprecated"><dt><b><a class="el" href="deprecated.html#_deprecated000626">Deprecated</a></b></dt><dd>Use <a class="el" href="group__V4__Qtp.html#ga288e60648c24d2e2919c745329f29b09" title="Finds a record by its name.">dxfg_v4_qtp_find_record()</a>. </dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000118">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
 
 </div>
@@ -457,7 +464,8 @@ Functions</h2></td></tr>
   </dd>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on success or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) when <span class="tt">record</span> is out of range or <span class="tt">count</span> is NULL.</dd></dl>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000065">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="deprecated"><dt><b><a class="el" href="deprecated.html#_deprecated000623">Deprecated</a></b></dt><dd>Use <a class="el" href="group__V4__Qtp.html#gac90ecbcdb815f1a1297e0731f7d6eef7" title="Returns the number of the fields of a record that the writer writes: the fields of the scheme in thei...">dxfg_v4_qtp_get_field_count()</a>. </dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000115">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
 
 </div>
@@ -496,7 +504,8 @@ Functions</h2></td></tr>
   </dd>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on success or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) when <span class="tt">record</span> or <span class="tt">field</span> is out of range or <span class="tt">name</span> is NULL.</dd></dl>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000066">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="deprecated"><dt><b><a class="el" href="deprecated.html#_deprecated000624">Deprecated</a></b></dt><dd>Use <a class="el" href="group__V4__Qtp.html#gac053ff465034ec4178f5dad304db02f6" title="Returns the name of a field of a record, the one of the header of a text tape, e.g....">dxfg_v4_qtp_get_field_name()</a>. </dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000116">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
 
 </div>
@@ -526,6 +535,7 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 
 <p>Returns the serial type of a field of a record: the identifier of the QD serial type (<span class="tt">SerialFieldType.getId()</span>), e.g. 120 for <span class="tt">WIDE_DECIMAL</span> or 56 for <span class="tt">TIME_SECONDS</span>. </p>
+<p>It is the type of the default scheme. A writer opened with <span class="tt">dxscheme.bat=millis</span> writes the Bid and Ask times as <span class="tt">TIME_MILLIS</span>: <a class="el" href="#ga2fc9b6dff67ca8fb20c46852ad2f044a" title="Returns the serial type of a field of a record as this writer writes it: the identifier of the QD ser...">dxfg_v4_tape_writer_get_field_serial_type()</a> tells the type of a field for a writer.</p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramdir">[in]</td><td class="paramname">record</td><td>The number of the record, from 0 to <a class="el" href="#ga7e78904efb6674586b2b8c26182b5b42" title="Returns the number of the records that the writer writes: the records of the default dxFeed scheme,...">dxfg_v4_tape_get_record_count()</a> minus 1. </td></tr>
@@ -535,7 +545,8 @@ Functions</h2></td></tr>
   </dd>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on success or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) when <span class="tt">record</span> or <span class="tt">field</span> is out of range or <span class="tt">serialType</span> is NULL.</dd></dl>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000067">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="deprecated"><dt><b><a class="el" href="deprecated.html#_deprecated000625">Deprecated</a></b></dt><dd>Use <a class="el" href="group__V4__Qtp.html#gaa3fb7e2fa81e9811fda77c154547eb7d" title="Returns the serial type of a field of a record: the identifier of the QD serial type (SerialFieldType...">dxfg_v4_qtp_get_field_serial_type()</a>. </dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000117">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
 
 </div>
@@ -563,7 +574,8 @@ Functions</h2></td></tr>
   </dd>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on success or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) when <span class="tt">version</span> is NULL.</dd></dl>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000062">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="deprecated"><dt><b><a class="el" href="deprecated.html#_deprecated000620">Deprecated</a></b></dt><dd>Use <a class="el" href="group__V4__Qtp.html#ga7031f8d8aab20faa0832c085e685a4ae" title="Returns the version of QD whose default dxFeed scheme the writer writes, as QD writes it into the hea...">dxfg_v4_qtp_get_qd_version()</a>. </dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000112">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
 
 </div>
@@ -583,7 +595,7 @@ Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p>Returns the number of the records that the writer writes: the records of the default dxFeed scheme, except those with a field of a serial type that the writer does not support (<span class="tt">Message</span> and <span class="tt">Configuration</span>, whose fields are serialized Java objects). </p>
+<p>Returns the number of the records that the writer writes: the records of the default dxFeed scheme, <span class="tt">Message</span> and <span class="tt">Configuration</span> included (their fields of the serial type <span class="tt">SERIAL_OBJECT</span> take the bytes of a serialized Java object, <a class="el" href="#ga1bbd101aa6e95968868395c17a8a60c9" title="Sets a SERIAL_OBJECT field of the open record (the field Message of the record Message,...">dxfg_v4_tape_writer_set_bytes()</a>, and only a binary tape writes them). </p>
 <p>The records are numbered from 0 to the number minus 1, in the order of the scheme.</p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
@@ -592,7 +604,8 @@ Functions</h2></td></tr>
   </dd>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on success or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) when <span class="tt">count</span> is NULL.</dd></dl>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000063">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="deprecated"><dt><b><a class="el" href="deprecated.html#_deprecated000621">Deprecated</a></b></dt><dd>Use <a class="el" href="group__V4__Qtp.html#ga0d3645288f9add32e9e356b844cb2a0d" title="Returns the number of the records that the writer writes: the records of the default dxFeed scheme,...">dxfg_v4_qtp_get_record_count()</a>. </dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000113">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
 
 </div>
@@ -625,7 +638,8 @@ Functions</h2></td></tr>
   </dd>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on success or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) when <span class="tt">record</span> is out of range or <span class="tt">name</span> is NULL.</dd></dl>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000064">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="deprecated"><dt><b><a class="el" href="deprecated.html#_deprecated000622">Deprecated</a></b></dt><dd>Use <a class="el" href="group__V4__Qtp.html#gaa6d540e0f609f172df2fd0c1cb04dedd" title="Returns the name of a record, e.g. Quote, Quote&amp;Q or Trade.1min.">dxfg_v4_qtp_get_record_name()</a>. </dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000114">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
 
 </div>
@@ -646,7 +660,7 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 
 <p>Tells whether the library has the tape writer: the functions of this group, both formats and both ways of writing records. </p>
-<p>It needs no isolate. <a class="el" href="group__V4__System.html#gaa3e30ef33590b58e74e65a4298627776" title="Tells whether the library supports a feature, e.g. DXFG_V4_FEATURE_EVENT_QUEUE.">dxfg_v4_system_is_feature_supported()</a> with <a class="el" href="group__V4__System.html#ga14b57f4c0ed9931f79816bf0ef949d58" title="The name of the feature &quot;tape writer&quot; (dxfg_v4_tape.h: dxfg_v4_tape_writer_open(),...">DXFG_V4_FEATURE_TAPE_WRITER</a> gives the same answer.</p>
+<p>It needs no isolate. <a class="el" href="group__V4__System.html#gaa3e30ef33590b58e74e65a4298627776" title="Tells whether the library supports a feature, e.g. DXFG_V4_FEATURE_EVENT_QUEUE.">dxfg_v4_system_is_feature_supported()</a> with <a class="el" href="group__V4__System.html#ga14b57f4c0ed9931f79816bf0ef949d58" title="The name of the feature &quot;tape writer&quot; (dxfg_v4_qtp_writer.h: dxfg_v4_qtp_writer_open(),...">DXFG_V4_FEATURE_TAPE_WRITER</a> gives the same answer.</p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramdir">[out]</td><td class="paramname">available</td><td>1 when the library has the writer, else 0. It is written on success only. </td></tr>
@@ -654,7 +668,8 @@ Functions</h2></td></tr>
   </dd>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on success or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) when <span class="tt">available</span> is NULL.</dd></dl>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000061">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="deprecated"><dt><b><a class="el" href="deprecated.html#_deprecated000619">Deprecated</a></b></dt><dd>Use <a class="el" href="group__V4__Qtp.html#ga5945716d728fdf545395c15ad15ba213" title="Tells whether the library has the writer: the functions of this group, both tape formats,...">dxfg_v4_qtp_is_available()</a>. </dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000111">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
 
 </div>
@@ -711,7 +726,8 @@ Functions</h2></td></tr>
   </dd>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on success or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error: a NULL <span class="tt">writer</span>, a record out of range, a negative length, a NULL symbol with a length, a symbol that is not valid UTF-8 (<a class="el" href="#ga0979a6a58546af84387c415a7a73e7f4" title="An argument of the function is wrong: a NULL pointer, an index out of range, a malformed address or a...">DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT</a>), a record already open (<a class="el" href="#ga5d4fd9f8e9f307fe09f9f41799096743" title="The function cannot be called in the current state of the writer, e.g. after dxfg_v4_tape_writer_clos...">DXFG_V4_TAPE_ERROR_INVALID_STATE</a>: that record then fails at its end), a closed writer (<a class="el" href="#ga5d4fd9f8e9f307fe09f9f41799096743" title="The function cannot be called in the current state of the writer, e.g. after dxfg_v4_tape_writer_clos...">DXFG_V4_TAPE_ERROR_INVALID_STATE</a>), an error of the file thread (<a class="el" href="#gaa19c341d07d55c5719adbec82cbd5661" title="The file of the tape cannot be created or written; the message has the error of the system.">DXFG_V4_TAPE_ERROR_IO</a> or <a class="el" href="#gaa9398ed29450043f053399ad169f1827" title="The memory of the writer cannot be allocated. When the file thread of a text tape cannot allocate the...">DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY</a>) or no memory (<a class="el" href="#gaa9398ed29450043f053399ad169f1827" title="The memory of the writer cannot be allocated. When the file thread of a text tape cannot allocate the...">DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY</a>).</dd></dl>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000075">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="deprecated"><dt><b><a class="el" href="deprecated.html#_deprecated000634">Deprecated</a></b></dt><dd>Use <a class="el" href="group__V4__Qtp.html#ga445e9c68bb95b25f28a8f6dbf640726f" title="Opens a record: its fields start as 0 (null for the strings) until they are set.">dxfg_v4_qtp_writer_begin_record()</a>. </dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000126">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
 
 </div>
@@ -740,7 +756,8 @@ Functions</h2></td></tr>
   </dd>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on success, <a class="el" href="#gaf0d564928bff9d72005be770ed83d909" title="The result of dxfg_v4_tape_writer_close() when a record was open: the record is not written,...">DXFG_V4_TAPE_RECORD_DISCARDED</a> (1) when a record was open, or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error: a NULL <span class="tt">writer</span> or an error of the file thread, now or before (<a class="el" href="#ga3876c1fecbf867a45f74861a103dbfc3" title="Returns the error of the last failed function of a writer: its code and its message....">dxfg_v4_tape_writer_get_error()</a> tells which).</dd></dl>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000070">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="deprecated"><dt><b><a class="el" href="deprecated.html#_deprecated000628">Deprecated</a></b></dt><dd>Use <a class="el" href="group__V4__Qtp.html#gad609296f704971882144cd58263ed480" title="Closes a writer: ends the batch, writes what the tapes have not written yet and their ends,...">dxfg_v4_qtp_writer_close()</a>. </dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000120">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
 
 </div>
@@ -769,7 +786,8 @@ Functions</h2></td></tr>
   </dd>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on success or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error: a NULL <span class="tt">writer</span>, a record open (<a class="el" href="#ga5d4fd9f8e9f307fe09f9f41799096743" title="The function cannot be called in the current state of the writer, e.g. after dxfg_v4_tape_writer_clos...">DXFG_V4_TAPE_ERROR_INVALID_STATE</a>: that record then fails at its end), a closed writer (<a class="el" href="#ga5d4fd9f8e9f307fe09f9f41799096743" title="The function cannot be called in the current state of the writer, e.g. after dxfg_v4_tape_writer_clos...">DXFG_V4_TAPE_ERROR_INVALID_STATE</a>) or an error of the file thread (<a class="el" href="#gaa19c341d07d55c5719adbec82cbd5661" title="The file of the tape cannot be created or written; the message has the error of the system.">DXFG_V4_TAPE_ERROR_IO</a> or <a class="el" href="#gaa9398ed29450043f053399ad169f1827" title="The memory of the writer cannot be allocated. When the file thread of a text tape cannot allocate the...">DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY</a>).</dd></dl>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000082">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="deprecated"><dt><b><a class="el" href="deprecated.html#_deprecated000642">Deprecated</a></b></dt><dd>Use <a class="el" href="group__V4__Qtp.html#gaa036285b6a495b9a61579c632e5ff1e0" title="Ends a batch of records: the end of one visitData of QD. QD&#39;s heartbeats and messages follow the batc...">dxfg_v4_qtp_writer_end_batch()</a>. </dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000134">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
 
 </div>
@@ -797,7 +815,8 @@ Functions</h2></td></tr>
   </dd>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on success or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error: a NULL <span class="tt">writer</span>, no record open or a closed writer (<a class="el" href="#ga5d4fd9f8e9f307fe09f9f41799096743" title="The function cannot be called in the current state of the writer, e.g. after dxfg_v4_tape_writer_clos...">DXFG_V4_TAPE_ERROR_INVALID_STATE</a>), the error of a call inside the record, an error of the file thread (<a class="el" href="#gaa19c341d07d55c5719adbec82cbd5661" title="The file of the tape cannot be created or written; the message has the error of the system.">DXFG_V4_TAPE_ERROR_IO</a> or <a class="el" href="#gaa9398ed29450043f053399ad169f1827" title="The memory of the writer cannot be allocated. When the file thread of a text tape cannot allocate the...">DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY</a>) or no memory (<a class="el" href="#gaa9398ed29450043f053399ad169f1827" title="The memory of the writer cannot be allocated. When the file thread of a text tape cannot allocate the...">DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY</a>).</dd></dl>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000081">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="deprecated"><dt><b><a class="el" href="deprecated.html#_deprecated000641">Deprecated</a></b></dt><dd>Use <a class="el" href="group__V4__Qtp.html#gaed616622356965ad7319049d6e5641b7" title="Ends the open record and writes it to every part, or, when a call inside it failed,...">dxfg_v4_qtp_writer_end_record()</a>. </dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000133">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
 
 </div>
@@ -843,7 +862,8 @@ Functions</h2></td></tr>
   </dd>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on success or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error (<a class="el" href="#ga0979a6a58546af84387c415a7a73e7f4" title="An argument of the function is wrong: a NULL pointer, an index out of range, a malformed address or a...">DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT</a>): a NULL argument, a record out of range or no such field.</dd></dl>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000073">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="deprecated"><dt><b><a class="el" href="deprecated.html#_deprecated000631">Deprecated</a></b></dt><dd>Use <a class="el" href="group__V4__Qtp.html#ga143ce0887679a945ac62a0d9a4f57e67" title="Finds a field of a record by its name, as the setters of this writer number it.">dxfg_v4_qtp_writer_find_field()</a>. </dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000123">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
 
 </div>
@@ -895,7 +915,8 @@ Functions</h2></td></tr>
   </dd>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on success or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error (<a class="el" href="#ga0979a6a58546af84387c415a7a73e7f4" title="An argument of the function is wrong: a NULL pointer, an index out of range, a malformed address or a...">DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT</a>): a NULL <span class="tt">writer</span>, a record out of range, a negative <span class="tt">count</span>, a NULL <span class="tt">names</span> or <span class="tt">fields</span> with a <span class="tt">count</span>, or a name that is not a field of the record or is NULL.</dd></dl>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000074">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="deprecated"><dt><b><a class="el" href="deprecated.html#_deprecated000632">Deprecated</a></b></dt><dd>Use <a class="el" href="group__V4__Qtp.html#ga32034611d90d0a45829a3300497e9cd3" title="Finds several fields of a record by their names in one call, as dxfg_v4_qtp_writer_find_field() finds...">dxfg_v4_qtp_writer_find_fields()</a>. </dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000124">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
 
 </div>
@@ -940,8 +961,56 @@ Functions</h2></td></tr>
   </dd>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on success or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) when <span class="tt">writer</span> or <span class="tt">code</span> is NULL.</dd></dl>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000072">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="deprecated"><dt><b><a class="el" href="deprecated.html#_deprecated000630">Deprecated</a></b></dt><dd>Use <a class="el" href="group__V4__Qtp.html#ga8ae8869531e4e74bcdde4443e7557807" title="Returns the error of the last failed function of a writer: its code and its message....">dxfg_v4_qtp_writer_get_error()</a>. </dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000122">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
+
+</div>
+</div>
+<a id="ga2fc9b6dff67ca8fb20c46852ad2f044a" name="ga2fc9b6dff67ca8fb20c46852ad2f044a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga2fc9b6dff67ca8fb20c46852ad2f044a">&#9670;&#160;</a></span>dxfg_v4_tape_writer_get_field_serial_type()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int32_t dxfg_v4_tape_writer_get_field_serial_type </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="#gaa6ec0bb393d28adbde917adb7f5ea13a">dxfg_v4_tape_writer_t</a> *</td>          <td class="paramname"><span class="paramname"><em>writer</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">int32_t</td>          <td class="paramname"><span class="paramname"><em>record</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">int32_t</td>          <td class="paramname"><span class="paramname"><em>field</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> int32_t *</td>          <td class="paramname"><span class="paramname"><em>serialType</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Returns the serial type of a field of a record as this writer writes it: the identifier of the QD serial type (<span class="tt">SerialFieldType.getId()</span>), e.g. 56 for <span class="tt">TIME_SECONDS</span> or 152 for <span class="tt">TIME_MILLIS</span>. </p>
+<p>The field is numbered as the setters of this writer number it (<a class="el" href="#ga632b82267a204bb73a2778f1824dbe61" title="Finds a field of a record by its name, as the setters of this writer number it.">dxfg_v4_tape_writer_find_field()</a>): with <span class="tt">time=field</span>, <span class="tt">EventTime</span> (0) is <span class="tt">TIME_SECONDS</span> and <span class="tt">EventSequence</span> (1) is <span class="tt">SEQUENCE</span>. The type follows the scheme of the writer: with <span class="tt">dxscheme.bat=millis</span> the Bid and Ask times are <span class="tt">TIME_MILLIS</span>, which <a class="el" href="#ga97ab9f1626306557a021d3f04d657b05" title="Returns the serial type of a field of a record: the identifier of the QD serial type (SerialFieldType...">dxfg_v4_tape_get_field_serial_type()</a> (the default scheme) does not tell. Like <a class="el" href="#ga632b82267a204bb73a2778f1824dbe61" title="Finds a field of a record by its name, as the setters of this writer number it.">dxfg_v4_tape_writer_find_field()</a>, it changes nothing in the writer but the last error on failure, so it can be called with a record open or after <a class="el" href="#ga13a171534fd74626e6e8c82b2f85a652" title="Closes a writer: ends the batch, writes what it has not written yet and the end of the tape,...">dxfg_v4_tape_writer_close()</a>.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">writer</td><td>The writer; must not be NULL. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">record</td><td>The number of the record, from 0 to <a class="el" href="#ga7e78904efb6674586b2b8c26182b5b42" title="Returns the number of the records that the writer writes: the records of the default dxFeed scheme,...">dxfg_v4_tape_get_record_count()</a> minus 1. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">field</td><td>The number of the field for this writer. </td></tr>
+    <tr><td class="paramdir">[out]</td><td class="paramname">serialType</td><td>The identifier of the serial type. It is written on success only. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on success or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error (<a class="el" href="#ga0979a6a58546af84387c415a7a73e7f4" title="An argument of the function is wrong: a NULL pointer, an index out of range, a malformed address or a...">DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT</a>): a NULL <span class="tt">writer</span> or <span class="tt">serialType</span>, or a record or field out of range.</dd></dl>
+<dl class="deprecated"><dt><b><a class="el" href="deprecated.html#_deprecated000633">Deprecated</a></b></dt><dd>Use <a class="el" href="group__V4__Qtp.html#gacdd0b791699c3591d567636700092b74" title="Returns the serial type of a field of a record as this writer writes it: the identifier of the QD ser...">dxfg_v4_qtp_writer_get_field_serial_type()</a>. </dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000125">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="section since"><dt>Since</dt><dd>3.21.0 </dd></dl>
 
 </div>
 </div>
@@ -976,12 +1045,17 @@ Functions</h2></td></tr>
 
 <p>Opens a writer of a tape: creates or truncates its file. </p>
 <p>The address is the one of a QD tape: an optional <span class="tt">tape:</span> prefix, the name of the file (UTF-8) and its options in square brackets, separated by commas or in several brackets, e.g. <span class="tt">tape:quotes.qds[format=text,time=none]</span>:</p><ul>
-<li><span class="tt">format</span>: <span class="tt">binary</span> (the default) or <span class="tt">text</span> (a line per record, its times in the local time zone and its lines ended as on the platform: CR LF on Windows, LF elsewhere, as QD writes them). A symbol or a string value that ends in a backslash (<span class="tt">\\endiskip</span>) is written as QD writes it, but the text reader of QD then fails on its line, so such values need the binary format to be read back;</li>
-<li><span class="tt">time</span>: how the times of the records go into the tape: <span class="tt">message</span> (heartbeat messages, the default of the binary format), <span class="tt">none</span>, or <span class="tt">field</span> (the fields <span class="tt">EventTime</span> and <span class="tt">EventSequence</span> in front of the fields of each record, the default of the text format);</li>
-<li><span class="tt">saveAs</span>: <span class="tt">raw_data</span>;</li>
-<li><span class="tt">opt</span>: the options of the protocol, <span class="tt">hs</span> (the default: the event flags are written) or empty (they are not).</li>
+<li><span class="tt">format</span>: <span class="tt">binary</span> (the default) or <span class="tt">text</span> (a line per record, its times in the local time zone and its lines ended as on the platform: CR LF on Windows, LF elsewhere, as QD writes them). A symbol or a string value that ends in a backslash (<span class="tt">\\endiskip</span>) is written as QD writes it, but the text reader of QD then fails on its line, so such values need the binary format to be read back. Also <span class="tt">csv</span> and <span class="tt">blob:&lt;record&gt;:&lt;symbol&gt;</span>, as <a class="el" href="group__V4__Qtp.html#gafcc4834bb764e3deec5c678a68401019" title="Opens a writer: creates or truncates the files of its tapes, and opens its network parts.">dxfg_v4_qtp_writer_open()</a> describes them;</li>
+<li><span class="tt">time</span>: how the times of the records go into the tape: <span class="tt">message</span> (heartbeat messages, the default of the binary format), <span class="tt">none</span>, <span class="tt">field</span> (the fields <span class="tt">EventTime</span> and <span class="tt">EventSequence</span> in front of the fields of each record, the default of the text format), <span class="tt">long</span> or <span class="tt">text</span> (a time file next to the tape, as QD writes it: a line <span class="tt">&lt;time&gt;:&lt;position&gt;</span> for each new time, the time in milliseconds for <span class="tt">long</span> or in the text format of QD in the local time zone for <span class="tt">text</span>, the position of the first byte of that time in the tape (uncompressed, counted from its first byte), the lines ended as on the platform). The time file is the name of the tape with <span class="tt">.time</span> instead of its extension, before the extension of its compression if any (<span class="tt">quotes.qds.gz</span> → <span class="tt">quotes.time.gz</span>), compressed as the tape; a tape whose extension is <span class="tt">.time</span> is an error with <span class="tt">long</span> and <span class="tt">text</span>. <span class="tt">long</span> and <span class="tt">text</span> since 3.21.0;</li>
+<li><span class="tt">saveAs</span>: the message type of QD that the header of the tape names, in any case, as the option <span class="tt">saveAs</span> of QD takes it: <span class="tt">raw_data</span> (the default), <span class="tt">ticker_data</span>, <span class="tt">stream_data</span> or <span class="tt">history_data</span> write the records as data messages of that type; another type (such as <span class="tt">history_add_subscription</span> or <span class="tt">heartbeat</span>) only goes into the header, and the records stay <span class="tt">RAW_DATA</span>, as QD writes the <span class="tt">RAW_DATA</span> it receives. A reader of QD gives the data of <span class="tt">ticker_data</span>, <span class="tt">stream_data</span> or <span class="tt">history_data</span> to that contract only (see the option <span class="tt">readAs</span> of a <span class="tt">file:</span> address). An unknown name is an error that lists the names. Values other than <span class="tt">raw_data</span> since 3.21.0;</li>
+<li><span class="tt">opt</span>: the options of the protocol, <span class="tt">hs</span> (the default: the event flags are written) or empty (they are not);</li>
+<li><span class="tt">dxscheme.bat</span>: the precision of the Bid and Ask times (<span class="tt">BidTime</span> and <span class="tt">AskTime</span> of <span class="tt">Quote</span>, its regional records such as <span class="tt">Quote&amp;Q</span>, and <span class="tt">MarketMaker</span>), as the property <span class="tt">dxscheme.bat</span> of QD selects it: <span class="tt">seconds</span> (the default: <span class="tt">TIME_SECONDS</span>, set with <a class="el" href="#gae8ffe8d76b89e5c9e408af60fc694a27" title="Sets a field of the open record from an int: a field of the serial types COMPACT_INT,...">dxfg_v4_tape_writer_set_int()</a>) or <span class="tt">millis</span> (<span class="tt">TIME_MILLIS</span>, set with <a class="el" href="#ga54b911a58fbc3a1a3e83894cbabbdb4a" title="Sets a field of the open record from a long: a field of the serial types LONG, TIME_MILLIS and WIDE_D...">dxfg_v4_tape_writer_set_long()</a>), in any case. The tape describes these fields with the type, as QD with this property writes it; <a class="el" href="#ga2fc9b6dff67ca8fb20c46852ad2f044a" title="Returns the serial type of a field of a record as this writer writes it: the identifier of the QD ser...">dxfg_v4_tape_writer_get_field_serial_type()</a> tells the type of each field. QD itself takes the property from the endpoint, not from the address of the tape. Since 3.21.0;</li>
+<li><span class="tt">compression</span>: <span class="tt">none</span>, <span class="tt">gzip</span> or <span class="tt">zip</span> in any case, the last two optionally with the level of deflate, <span class="tt">[level=N]</span> of 0 to 9 (e.g. <span class="tt">quotes.qds[compression=zip[level=1]]</span>), as the option of QD. Without it a file name that ends in <span class="tt">.gz</span> or <span class="tt">.zip</span> in any case compresses the tape. A gzip file is written as QD writes it, and a zip file has one entry, named after the file without <span class="tt">.zip</span> (in lower case only) and dated by the local time of the open. The compressed bytes reach the file within about a second, as QD flushes them (a sync flush of deflate); the close ends the file. The deflate stream itself depends on when it is flushed, so it may differ from that of QD; the data and the other fields of the file do not. A zip file after 2099 lacks the extended time of the entry that the JDK adds. Since 3.21.0;</li>
+<li><span class="tt">split</span>: a split tape, a file for each period of the times of the records, as the option of QD: a time period of QD (<span class="tt">1h</span>, <span class="tt">15m</span>, <span class="tt">30s</span>, <span class="tt">1.5s</span>, <span class="tt">1d</span>, <span class="tt">P1DT12H</span>, a number of seconds, or <span class="tt">inf</span> for one file), not 0. The file name must have one timestamp marker <span class="tt">~</span>, which each file has replaced by its time in the local time zone, <span class="tt">yyyyMMdd-HHmmss+hhmm</span> (e.g. <span class="tt">quotes-~.qds</span> → <span class="tt">quotes-20261130-083000-0330.qds</span>); a <span class="tt">~</span> in a file name without <span class="tt">split</span> is an error, and so are two of them. The first file is created with the first record and named by its time, as QD names it; a record at or after the next multiple of the period (from the epoch) ends the file and starts the next one, named by that multiple, with the header, the descriptions of the records and (<span class="tt">time=message</span>) the time again; names are at least a second apart. A record back in time stays in the current file. A file open for twice the period with no batch in progress is closed by the file thread (QD closes it too); the next record starts a new file named by its time, with the records described again (QD does not describe them again unless a period ends). Each file has its own time file with <span class="tt">long</span> and <span class="tt">text</span>. Since 3.21.0;</li>
+<li><span class="tt">tmpDir</span>: a directory for the files while they are written (created if missing), each moved to its place when it closes, as QD does; the whole value is trimmed, and an empty one is none. Since 3.21.0;</li>
+<li><span class="tt">storageTime</span> and <span class="tt">storageSize</span> (with <span class="tt">split</span> only): the files of the tape to keep, as QD keeps them: whenever a file closes and at the close of the writer, the files of the tape in its directory (those named by its name and a time) are sorted by their times, and the older ones are deleted (each with its time file) that the newest ones leave out of <span class="tt">storageTime</span> (a time period) before the current time or of <span class="tt">storageSize</span> bytes (a number with an optional <span class="tt">k</span>, <span class="tt">M</span>, <span class="tt">G</span>, <span class="tt">T</span>, or <span class="tt">Ki</span>, <span class="tt">Mi</span>, <span class="tt">Gi</span>, <span class="tt">Ti</span> for powers of 1024, in any case, or <span class="tt">max</span>); the newest file is always kept. A file that cannot be deleted stays. Since 3.21.0.</li>
 </ul>
-<p>Another option or another value is an error, and so is a file name that QD treats in its own way: a compressed one (<span class="tt">.gz</span>, <span class="tt">.zip</span>) and one with the <span class="tt">~</span> marker of split tapes. The file is created now, so a wrong path fails here; no byte is written before the first record.</p>
+<p>Another option or another value is an error. The file of a tape that is not split is created now (with its time file first), so a wrong path fails here; no byte is written before the first record. A split tape creates its files on the file thread: a file that cannot be created or moved fails the writer, as an error of the file does. The directory of the tape must exist (QD creates it).</p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramdir">[in]</td><td class="paramname">address</td><td>The address of the tape, a NUL-terminated UTF-8 string; must not be NULL. </td></tr>
@@ -992,7 +1066,8 @@ Functions</h2></td></tr>
   </dd>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on success or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error: a NULL <span class="tt">address</span> or <span class="tt">writer</span>, a malformed address, an unsupported option or value, a file that cannot be created or no memory.</dd></dl>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000069">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="deprecated"><dt><b><a class="el" href="deprecated.html#_deprecated000627">Deprecated</a></b></dt><dd>Use <a class="el" href="group__V4__Qtp.html#gafcc4834bb764e3deec5c678a68401019" title="Opens a writer: creates or truncates the files of its tapes, and opens its network parts.">dxfg_v4_qtp_writer_open()</a>. </dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000119">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
 
 </div>
@@ -1020,8 +1095,56 @@ Functions</h2></td></tr>
   </dd>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0).</dd></dl>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000071">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="deprecated"><dt><b><a class="el" href="deprecated.html#_deprecated000629">Deprecated</a></b></dt><dd>Use <a class="el" href="group__V4__Qtp.html#ga5580740de5937924e29eefb4e264c781" title="Releases a writer, closing it first when it is open (an error of that close is lost: call dxfg_v4_qtp...">dxfg_v4_qtp_writer_release()</a>. </dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000121">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
+
+</div>
+</div>
+<a id="ga1bbd101aa6e95968868395c17a8a60c9" name="ga1bbd101aa6e95968868395c17a8a60c9"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga1bbd101aa6e95968868395c17a8a60c9">&#9670;&#160;</a></span>dxfg_v4_tape_writer_set_bytes()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int32_t dxfg_v4_tape_writer_set_bytes </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="#gaa6ec0bb393d28adbde917adb7f5ea13a">dxfg_v4_tape_writer_t</a> *</td>          <td class="paramname"><span class="paramname"><em>writer</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">int32_t</td>          <td class="paramname"><span class="paramname"><em>field</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const void *</td>          <td class="paramname"><span class="paramname"><em>data</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">int32_t</td>          <td class="paramname"><span class="paramname"><em>size</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Sets a <span class="tt">SERIAL_OBJECT</span> field of the open record (the field <span class="tt">Message</span> of the record Message, <span class="tt">Configuration</span> of Configuration) from the bytes of the serialized object: what <span class="tt">Marshalled.getBytes()</span> of QD gives for an object marshalled by <span class="tt">Marshaller.SERIALIZATION</span> (the Java serialization of the object, which QD reads back by <span class="tt">Marshalled.getObject()</span>). The writer writes the size and the bytes as QD does and does not read them. </p>
+<p>Only a binary tape (format=binary, the default) writes these records: a text tape fails their <a class="el" href="#ga3a161d3e2a2d887e38d3afa71c102f47" title="Opens a record: its fields start as 0 (null for the strings) until they are set.">dxfg_v4_tape_writer_begin_record()</a> (<a class="el" href="#ga0979a6a58546af84387c415a7a73e7f4" title="An argument of the function is wrong: a NULL pointer, an index out of range, a malformed address or a...">DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT</a>), as QD writes the text of the object there.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">writer</td><td>The writer; must not be NULL. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">field</td><td>The number of the field for this writer (<a class="el" href="#ga632b82267a204bb73a2778f1824dbe61" title="Finds a field of a record by its name, as the setters of this writer number it.">dxfg_v4_tape_writer_find_field()</a>). </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">data</td><td>The bytes, copied by the call. NULL with the size 0 is the null object of QD (the value of the field when it is not set); a non-NULL <span class="tt">data</span> with the size 0 is an empty array. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">size</td><td>The number of the bytes, 0 or more. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on success or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error, as <a class="el" href="#gae8ffe8d76b89e5c9e408af60fc694a27" title="Sets a field of the open record from an int: a field of the serial types COMPACT_INT,...">dxfg_v4_tape_writer_set_int()</a>, and also a negative size, NULL <span class="tt">data</span> with a size, a field of another serial type (<a class="el" href="#ga0979a6a58546af84387c415a7a73e7f4" title="An argument of the function is wrong: a NULL pointer, an index out of range, a malformed address or a...">DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT</a>) and no memory (<a class="el" href="#gaa9398ed29450043f053399ad169f1827" title="The memory of the writer cannot be allocated. When the file thread of a text tape cannot allocate the...">DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY</a>).</dd></dl>
+<dl class="deprecated"><dt><b><a class="el" href="deprecated.html#_deprecated000640">Deprecated</a></b></dt><dd>Use <a class="el" href="group__V4__Qtp.html#ga95f5079f5eb48dab54fa5dcc8a4b120c" title="Sets a SERIAL_OBJECT field of the open record (the field Message of the record Message,...">dxfg_v4_qtp_writer_set_bytes()</a>. </dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000132">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="section since"><dt>Since</dt><dd>3.21.0 </dd></dl>
 
 </div>
 </div>
@@ -1060,7 +1183,8 @@ Functions</h2></td></tr>
   </dd>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on success or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error, as <a class="el" href="#gae8ffe8d76b89e5c9e408af60fc694a27" title="Sets a field of the open record from an int: a field of the serial types COMPACT_INT,...">dxfg_v4_tape_writer_set_int()</a>: a field of another serial type is <a class="el" href="#ga0979a6a58546af84387c415a7a73e7f4" title="An argument of the function is wrong: a NULL pointer, an index out of range, a malformed address or a...">DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT</a> and the record then fails at its end.</dd></dl>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000079">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="deprecated"><dt><b><a class="el" href="deprecated.html#_deprecated000638">Deprecated</a></b></dt><dd>Use <a class="el" href="group__V4__Qtp.html#ga4416c5e351e7f94c318fc76de4d1f1be" title="Sets a decimal field of the open record from a double, rounded as QD rounds it: a WIDE_DECIMAL field ...">dxfg_v4_qtp_writer_set_double()</a>. </dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000130">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
 
 </div>
@@ -1100,7 +1224,8 @@ Functions</h2></td></tr>
   </dd>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on success or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error: a NULL <span class="tt">writer</span>, no record open or a closed writer (<a class="el" href="#ga5d4fd9f8e9f307fe09f9f41799096743" title="The function cannot be called in the current state of the writer, e.g. after dxfg_v4_tape_writer_clos...">DXFG_V4_TAPE_ERROR_INVALID_STATE</a>), a field out of range, a field of another serial type or a value out of range (<a class="el" href="#ga0979a6a58546af84387c415a7a73e7f4" title="An argument of the function is wrong: a NULL pointer, an index out of range, a malformed address or a...">DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT</a>: the record then fails at its end), or an error of the file thread (<a class="el" href="#gaa19c341d07d55c5719adbec82cbd5661" title="The file of the tape cannot be created or written; the message has the error of the system.">DXFG_V4_TAPE_ERROR_IO</a> or <a class="el" href="#gaa9398ed29450043f053399ad169f1827" title="The memory of the writer cannot be allocated. When the file thread of a text tape cannot allocate the...">DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY</a>).</dd></dl>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000076">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="deprecated"><dt><b><a class="el" href="deprecated.html#_deprecated000635">Deprecated</a></b></dt><dd>Use <a class="el" href="group__V4__Qtp.html#gae3a4a2b0631727a665a96db080468a85" title="Sets a field of the open record from an int: a field of the serial types COMPACT_INT,...">dxfg_v4_qtp_writer_set_int()</a>. </dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000127">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
 
 </div>
@@ -1139,7 +1264,8 @@ Functions</h2></td></tr>
   </dd>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on success or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error, as <a class="el" href="#gae8ffe8d76b89e5c9e408af60fc694a27" title="Sets a field of the open record from an int: a field of the serial types COMPACT_INT,...">dxfg_v4_tape_writer_set_int()</a>.</dd></dl>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000077">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="deprecated"><dt><b><a class="el" href="deprecated.html#_deprecated000636">Deprecated</a></b></dt><dd>Use <a class="el" href="group__V4__Qtp.html#ga41577e985002e0dc5449ff49f6ca55f8" title="Sets a field of the open record from a long: a field of the serial types LONG, TIME_MILLIS and WIDE_D...">dxfg_v4_qtp_writer_set_long()</a>. </dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000128">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
 
 </div>
@@ -1184,7 +1310,8 @@ Functions</h2></td></tr>
   </dd>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on success or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error, as <a class="el" href="#gae8ffe8d76b89e5c9e408af60fc694a27" title="Sets a field of the open record from an int: a field of the serial types COMPACT_INT,...">dxfg_v4_tape_writer_set_int()</a>, and also a negative length, a NULL <span class="tt">value</span> with a length or a string that is not valid UTF-8 (<a class="el" href="#ga0979a6a58546af84387c415a7a73e7f4" title="An argument of the function is wrong: a NULL pointer, an index out of range, a malformed address or a...">DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT</a>) and no memory (<a class="el" href="#gaa9398ed29450043f053399ad169f1827" title="The memory of the writer cannot be allocated. When the file thread of a text tape cannot allocate the...">DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY</a>).</dd></dl>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000080">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="deprecated"><dt><b><a class="el" href="deprecated.html#_deprecated000639">Deprecated</a></b></dt><dd>Use <a class="el" href="group__V4__Qtp.html#gade86b1acb110ee2a0895d4183848df0d" title="Sets a field of the open record from a UTF-8 string: a UTF_CHAR_ARRAY field (any string),...">dxfg_v4_qtp_writer_set_string()</a>. </dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000131">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
 
 </div>
@@ -1223,7 +1350,8 @@ Functions</h2></td></tr>
   </dd>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on success or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error, as <a class="el" href="#gae8ffe8d76b89e5c9e408af60fc694a27" title="Sets a field of the open record from an int: a field of the serial types COMPACT_INT,...">dxfg_v4_tape_writer_set_int()</a>.</dd></dl>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000078">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="deprecated"><dt><b><a class="el" href="deprecated.html#_deprecated000637">Deprecated</a></b></dt><dd>Use <a class="el" href="group__V4__Qtp.html#gad2d2c25d422487d95056a7703eb87a52" title="Sets a WIDE_DECIMAL field of the open record (e.g. BidPrice) from its raw value, the long of the Wide...">dxfg_v4_qtp_writer_set_wide_decimal()</a>. </dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000129">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
 
 </div>
@@ -1277,7 +1405,8 @@ Functions</h2></td></tr>
   </dd>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) when every record is written and the batch is ended, or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) otherwise: a NULL <span class="tt">writer</span> (<a class="el" href="#ga0979a6a58546af84387c415a7a73e7f4" title="An argument of the function is wrong: a NULL pointer, an index out of range, a malformed address or a...">DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT</a> for each record), a failed record, an error of the call as a whole or an error of the file thread. <a class="el" href="#ga3876c1fecbf867a45f74861a103dbfc3" title="Returns the error of the last failed function of a writer: its code and its message....">dxfg_v4_tape_writer_get_error()</a> then returns the error of the first record that failed, with its index in the message, the error of the call, or the error of the file thread, which stays.</dd></dl>
-<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000085">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="deprecated"><dt><b><a class="el" href="deprecated.html#_deprecated000643">Deprecated</a></b></dt><dd>Use <a class="el" href="group__V4__Qtp.html#ga7041d7e0f56d8869ccc8c0d5c199d698" title="Writes a batch of records and ends the batch: the same as dxfg_v4_qtp_writer_begin_record(),...">dxfg_v4_qtp_writer_write_batch()</a>. </dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000137">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
 <dl class="section since"><dt>Since</dt><dd>3.20.0 </dd></dl>
 
 </div>

@@ -1,5 +1,5 @@
 var searchData=
 [
-  ['logging_0',['Logging',['../group__Logging.html',1,'']]],
-  ['logging_20v4_1',['Logging (v4)',['../group__V4__Logging.html',1,'']]]
+  ['javac_0',['Javac',['../group__Javac.html',1,'']]],
+  ['javac_20v4_1',['Javac (v4)',['../group__V4__Javac.html',1,'']]]
 ];

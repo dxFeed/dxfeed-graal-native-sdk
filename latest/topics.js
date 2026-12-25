@@ -39,9 +39,10 @@ var topics =
     [ "ORCS API (v4)", "group__V4__OrcsApi.html", "group__V4__OrcsApi" ],
     [ "Publisher (v4)", "group__V4__Publisher.html", "group__V4__Publisher" ],
     [ "Qds (v4)", "group__V4__Qds.html", "group__V4__Qds" ],
+    [ "QTP writer (v4, experimental)", "group__V4__Qtp.html", "group__V4__Qtp" ],
     [ "Schedule (v4)", "group__V4__Schedule.html", "group__V4__Schedule" ],
     [ "Subscription (v4)", "group__V4__Subscription.html", "group__V4__Subscription" ],
     [ "SubscriptionController (v4)", "group__V4__SubscriptionController.html", "group__V4__SubscriptionController" ],
     [ "System (v4)", "group__V4__System.html", "group__V4__System" ],
-    [ "Tape writer (v4, experimental)", "group__V4__Tape.html", "group__V4__Tape" ]
+    [ "Tape writer (v4, experimental, deprecated)", "group__V4__Tape.html", "group__V4__Tape" ]
 ];

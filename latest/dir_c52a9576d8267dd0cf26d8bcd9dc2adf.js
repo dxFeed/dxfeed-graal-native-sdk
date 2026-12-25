@@ -41,6 +41,7 @@ var dir_c52a9576d8267dd0cf26d8bcd9dc2adf =
     [ "dxfg_v4_orcs.h", "dxfg__v4__orcs_8h.html", "dxfg__v4__orcs_8h" ],
     [ "dxfg_v4_publisher.h", "dxfg__v4__publisher_8h.html", "dxfg__v4__publisher_8h" ],
     [ "dxfg_v4_qds.h", "dxfg__v4__qds_8h.html", "dxfg__v4__qds_8h" ],
+    [ "dxfg_v4_qtp_writer.h", "dxfg__v4__qtp__writer_8h.html", "dxfg__v4__qtp__writer_8h" ],
     [ "dxfg_v4_schedule.h", "dxfg__v4__schedule_8h.html", "dxfg__v4__schedule_8h" ],
     [ "dxfg_v4_subscription.h", "dxfg__v4__subscription_8h.html", "dxfg__v4__subscription_8h" ],
     [ "dxfg_v4_subscription_controller.h", "dxfg__v4__subscription__controller_8h.html", "dxfg__v4__subscription__controller_8h" ],

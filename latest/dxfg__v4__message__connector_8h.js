@@ -35,8 +35,15 @@ var dxfg__v4__message__connector_8h =
     [ "dxfg_v4_MessageConnector_getKind", "group__V4__MessageConnector.html#ga419035554cf20479dbda7d22c528ca93", null ],
     [ "dxfg_v4_MessageConnector_getLastError", "group__V4__MessageConnector.html#ga0a6f461c672ddc0e6bd29535118aa0e0", null ],
     [ "dxfg_v4_MessageConnector_getName", "group__V4__MessageConnector.html#ga38acc258682f4617e45d9e052122a6f0", null ],
+    [ "dxfg_v4_MessageConnector_getReconnectDelay", "group__V4__MessageConnector.html#ga9eaad6dc288a969e8ef5cffd2b7e5404", null ],
     [ "dxfg_v4_MessageConnector_getState", "group__V4__MessageConnector.html#ga6669d8f3e7b381a05e3ee8caa70a9d7c", null ],
     [ "dxfg_v4_MessageConnector_getStatistics", "group__V4__MessageConnector.html#ga972b22a5fd181b80302e36492338ea8b", null ],
     [ "dxfg_v4_MessageConnector_isActive", "group__V4__MessageConnector.html#gac676f58b761bccb0caa5ec9d2d16632d", null ],
+    [ "dxfg_v4_MessageConnector_reconnect", "group__V4__MessageConnector.html#ga04dca733be215dcb28944584956f81a9", null ],
+    [ "dxfg_v4_MessageConnector_restart", "group__V4__MessageConnector.html#gaca18a4de2b345d979b96a9683cc02937", null ],
+    [ "dxfg_v4_MessageConnector_setReconnectDelay", "group__V4__MessageConnector.html#ga4fb5b541e3af305fc84bf574667c3d08", null ],
+    [ "dxfg_v4_MessageConnector_start", "group__V4__MessageConnector.html#ga72a38e8f6168f3e10906d948ed98d72f", null ],
+    [ "dxfg_v4_MessageConnector_stop", "group__V4__MessageConnector.html#ga2585db2a91b0f78969382b6a2c7feb44", null ],
+    [ "dxfg_v4_MessageConnector_stopAndWait", "group__V4__MessageConnector.html#ga85a7d83869593b899158ebd634d25287", null ],
     [ "dxfg_v4_MessageConnectorListener_new", "group__V4__MessageConnector.html#gad26ba2e5fa37d1cf2223c9140e13edc8", null ]
 ];
