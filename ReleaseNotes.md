@@ -1,4 +1,4 @@
-## v3.21.0-rc1
+## v3.21.0
 
 * **\[MDAPI-822]\[GRAAL]** Migrated to QDS 3.360:
   * An endpoint of the role `STREAM_FEED`, `STREAM_PUBLISHER` or `LOCAL_HUB` takes the defaults of its
