@@ -1042,10 +1042,14 @@ object Util {
      * The compilers of Xcode 26 (env.XCODE_26_HOME of the agent) for the x86_64 builds under Rosetta. Other builds on
      * the shared Mac agents switch the Xcode of the whole agent (`sudo xcodes select 27.0`), and with the compilers of
      * Xcode 27 the macOS x64 build fails even under `arch -x86_64`: native-image finds an arm64 toolchain ("Darwin native
-     * toolchain (arm64) implies native-image target architecture ... AArch64 but configured ... AMD64"). The reference to
-     * the parameter also makes TeamCity require it of the agent. A script that uses it starts with [checkXcode26].
+     * toolchain (arm64) implies native-image target architecture ... AArch64 but configured ... AMD64"). native-image
+     * hides the environment from the process that calls the compiler, except for the variables that -E names: without
+     * NATIVE_IMAGE_OPTIONS its compiler comes from the Xcode that the agent selects, whatever DEVELOPER_DIR says. The
+     * reference to the parameter also makes TeamCity require it of the agent. A script that uses it starts with
+     * [checkXcode26].
      */
-    const val XCODE_26_DEVELOPER_DIR = "DEVELOPER_DIR=\"%env.XCODE_26_HOME%/Contents/Developer\""
+    const val XCODE_26_DEVELOPER_DIR =
+        "DEVELOPER_DIR=\"%env.XCODE_26_HOME%/Contents/Developer\" NATIVE_IMAGE_OPTIONS=-EDEVELOPER_DIR"
 
     /** Runs a command as x86_64 under Rosetta with the compilers of [XCODE_26_DEVELOPER_DIR]. */
     const val ARCH_X86_64 = "$XCODE_26_DEVELOPER_DIR arch -x86_64"
@@ -1103,14 +1107,13 @@ object Util {
 
     /**
      * Prints how the agent runs the C compiler as x86_64 under [ARCH_X86_64]: Rosetta, the Xcode that the agent
-     * selects, the clang that xcrun finds, and its version and target. On 2026-12-07 one agent ran the compiler as
-     * arm64 there for hours, the pin of [XCODE_26_DEVELOPER_DIR] notwithstanding, and native-image failed its toolchain
-     * check; the build now pins the target with -arch (scripts/tape-writer/BuildTapeWriter.java, CMAKE_OSX_ARCHITECTURES
-     * of the C tests), and this line shows such an agent in the log. It never fails the step.
+     * selects (without the pin), the clang that xcrun finds, and its version and target. The build also pins the target
+     * with -arch (scripts/tape-writer/BuildTapeWriter.java, CMAKE_OSX_ARCHITECTURES of the C tests), except for the
+     * image of the iOS Simulator. It never fails the step.
      */
     fun reportRosettaCompiler(): String {
         return """
-            $ARCH_X86_64 /bin/sh -c 'echo "x86_64 C compiler: translated=$(sysctl -n sysctl.proc_translated 2>/dev/null), selected Xcode $(xcode-select -p), $(xcrun --find clang), $(cc -v 2>&1 | grep -E "^(Apple clang|Target:)" | tr "\n" " ")"' || true
+            $ARCH_X86_64 /bin/sh -c 'echo "x86_64 C compiler: translated=$(sysctl -n sysctl.proc_translated 2>/dev/null), selected Xcode $(env -u DEVELOPER_DIR xcode-select -p), $(xcrun --find clang), $(cc -v 2>&1 | grep -E "^(Apple clang|Target:)" | tr "\n" " ")"' || true
         """.trimIndent() + "\n"
     }
 

@@ -271,10 +271,11 @@ The project is built directly on the macOS host system.
   agents first (the hosts ending in 0 or 5), and with macOS 27 and Xcode 27 there the x86_64 toolchain breaks: the
   Command Line Tools have no x86_64 slice of `libxcrun.dylib`, the linker cannot read the `.tbd` files of their SDK
   (`unknown architecture`), and it crashed with `Segmentation fault: 11`.
-  `DEVELOPER_DIR` alone did not always help: an agent once ran the compiler as arm64 under `arch -x86_64` for hours.
-  So the compiler of native-image (the `cc` that `scripts/tape-writer/BuildTapeWriter.java` writes) passes
-  `-arch` of the image to every call, whatever slice of the universal compiler runs; the iOS Simulator library has
-  no tape writer and so no such pin. `Test [macOS, x64]` prints
+  `DEVELOPER_DIR` alone does not reach the compiler of native-image, which hides the environment from its build
+  process: `NATIVE_IMAGE_OPTIONS=-EDEVELOPER_DIR` (in `Util.XCODE_26_DEVELOPER_DIR`) lets the variable through, else
+  the compiler comes from the selected Xcode. The `cc` that `scripts/tape-writer/BuildTapeWriter.java` writes also
+  passes `-arch` of the image to every call; the image of the iOS Simulator does not use it and depends on
+  `DEVELOPER_DIR` only. `Test [macOS, x64]` prints
   the state of the agent first: a line `x86_64 C compiler: translated=1, selected Xcode ..., <clang>, Apple clang
   version ... Target: ...` (`Util.reportRosettaCompiler()`); a target other than `x86_64-apple-darwin...` there marks
   a broken agent.
@@ -404,8 +405,10 @@ profile of `pom.xml` skips `default-deploy` and deploys only the archives of the
 
 A platform deploy skips the archives of the tag that Nexus already has (`Util.deployedFunction()` and
 `deployWithPowerShell()` in `Common.kt`), so it can be rerun as is, and so can `Build & Deploy [All]` after a failed
-link: only the missing archives are built and deployed. The exception is the Static CRT builds, which upload two
-archives of one build: if only the first is in Nexus, the rerun fails on it, and it has to be removed there first.
+link: only the missing archives are built and deployed. When only the iOS Simulator archive is missing, the build for
+iOS runs too, without a deploy: the simulator archive takes its arm64 object. The exception is the Static CRT builds,
+which upload two archives of one build: if only the first is in Nexus, the rerun fails on it, and it has to be removed
+there first.
 `deploy-mdd-maven` must stay off for the archives-only deploys: it deploys the pom.
 
 `Deploy [NetTestApi]` (Release chain, `DeployNetTestApi` in `settings.kts`) builds `tools/nettest` of the latest tag,

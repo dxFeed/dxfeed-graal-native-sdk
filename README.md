@@ -1396,8 +1396,10 @@ builds the library of the current platform in `target/native-image` and its arch
 - `-DmacIos=true` on a Mac with Apple silicon: the iOS library. The iOS Simulator library is built after it without
   `clean`, with the x64 GraalVM under Rosetta: `arch -x86_64 mvn -DmacIosSimulator=true package` (its arm64 slice is
   the object of the iOS build). The x86_64 builds need the compilers of Xcode 26: with Xcode 27 selected, native-image
-  finds an arm64 toolchain under Rosetta, so prefix them with `DEVELOPER_DIR=<Xcode 26>.app/Contents/Developer`, as CI
-  does. The JDK and Substrate VM libraries for iOS are in [jre-ios](jre-ios/README.MD).
+  finds an arm64 toolchain under Rosetta, so prefix them with
+  `DEVELOPER_DIR=<Xcode 26>.app/Contents/Developer NATIVE_IMAGE_OPTIONS=-EDEVELOPER_DIR`, as CI does (native-image
+  passes the variable to the compiler only with the option). The JDK and Substrate VM libraries for iOS are in
+  [jre-ios](jre-ios/README.MD).
 - `-DwindowsStaticRuntime=true` on Windows: `DxFeedGraalNativeSdk.dll` is linked with the static C runtime (`/MT`) and
   does not need the Visual C++ Redistributable (no `VCRUNTIME140.dll`, `api-ms-win-crt-*.dll`); the archive is
   `amd64-windows-static-crt` (`amd64-windows-debug-static-crt` with `-P buildDebug`). The JDK libraries of GraalVM are

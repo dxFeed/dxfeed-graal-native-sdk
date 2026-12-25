@@ -523,7 +523,10 @@ object BuildAndDeployForMacOsAndIOS : BuildType({
                 rm -rf target
                 export JAVA_HOME=${'$'}{graalvm_arm64_path}/Contents/Home
                 deployed aarch64-osx || arch -arm64 ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} ${Mvn.REPO} ${Mvn.ARCHIVES_ONLY} clean deploy
-                deployed aarch64-ios || ${Util.ARCH_IOS} ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} ${Mvn.REPO} ${Mvn.ARCHIVES_ONLY} -DmacIos=true clean deploy
+                # The archive for the simulator takes the arm64 object of the build for iOS (target/arm64), so that build
+                # runs for it, without a deploy, when Nexus has only the archive for iOS.
+                if deployed aarch64-ios; then ios_goal=package; else ios_goal=deploy; fi
+                deployed aarch64-ios ios-simulator || ${Util.ARCH_IOS} ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} ${Mvn.REPO} ${Mvn.ARCHIVES_ONLY} -DmacIos=true clean ${'$'}{ios_goal}
                 export JAVA_HOME=${'$'}{graalvm_x64_path}/Contents/Home
                 deployed ios-simulator || ${Util.ARCH_X86_64} ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} ${Mvn.REPO} ${Mvn.ARCHIVES_ONLY} -DmacIosSimulator=true deploy
                 deployed x86_64-osx || ${Util.ARCH_X86_64} ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} ${Mvn.REPO} ${Mvn.ARCHIVES_ONLY} clean deploy
