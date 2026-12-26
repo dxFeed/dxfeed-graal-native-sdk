@@ -14,6 +14,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.LongSupplier;
 
 /**
  * The filter of the symbols of an IPF source behind a {@code dxfg_v4_ipf_symbol_filter_t}.
@@ -26,6 +27,7 @@ public final class IpfSymbolFilter {
 
     private static final String SPEC_START = "ipf[";
     private static final KeyedLock UPDATES = new KeyedLock();
+    private static final long MAX_CLOCK_STEP_MILLIS = 10;
 
     private final DataScheme scheme;
     // The updates of a source with a schedule are skipped during its trading sessions, without a sign of it.
@@ -122,7 +124,7 @@ public final class IpfSymbolFilter {
         final IPFSymbolFilter before = newest();
         final long lastChecked = before.getLastChecked();
 
-        awaitNextMillisecond(lastChecked);
+        awaitAfter(lastChecked, System::currentTimeMillis);
         refresh.accept(before);
 
         if (failureVisible && newest() == before && before.getLastChecked() == lastChecked) {
@@ -131,10 +133,15 @@ public final class IpfSymbolFilter {
         }
     }
 
-    // A check within the millisecond of the previous one would leave the same last checked time.
-    private static void awaitNextMillisecond(final long time) {
-        while (System.currentTimeMillis() == time) {
+    // A check within the millisecond of the previous one would leave the same last checked time. The clock may also step
+    // back a little, so a different time is not enough: the wait ends a whole millisecond later, or at once if the clock
+    // is so far behind that it was set back.
+    static void awaitAfter(final long time, final LongSupplier clock) {
+        long elapsed = clock.getAsLong() - time;
+
+        while (elapsed > -MAX_CLOCK_STEP_MILLIS && elapsed < 2) {
             Thread.onSpinWait();
+            elapsed = clock.getAsLong() - time;
         }
     }
 

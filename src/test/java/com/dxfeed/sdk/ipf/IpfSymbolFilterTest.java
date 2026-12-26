@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
@@ -214,6 +215,26 @@ public class IpfSymbolFilterTest {
         } finally {
             executor.shutdownNow();
         }
+    }
+
+    // The clock may step back between two updates; the second one must not get the check time of the first one.
+    @Test(timeout = 10_000)
+    public void updateWaitsForLaterTimeOfSteppingClock() {
+        assertEquals(1002, timeAfterWait(1000, 1000, 1000, 1001, 1002));
+        assertEquals(1002, timeAfterWait(1000, 999, 1000, 999, 1001, 1000, 1002));
+        assertEquals(1003, timeAfterWait(1000, 991, 999, 1003));
+        // No wait: the time is far enough, or the clock was set back.
+        assertEquals(5000, timeAfterWait(1000, 5000, 5001));
+        assertEquals(500, timeAfterWait(1000, 500, 1002));
+    }
+
+    // The time of the clock, with the given readings, when the wait after the check time ends.
+    private static long timeAfterWait(final long checked, final long... readings) {
+        final AtomicInteger next = new AtomicInteger();
+
+        IpfSymbolFilter.awaitAfter(checked, () -> readings[next.getAndIncrement()]);
+
+        return readings[next.get() - 1];
     }
 
     @Test

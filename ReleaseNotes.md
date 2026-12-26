@@ -1,3 +1,6 @@
+* **\[MDAPI-843]\[GRAAL]** `dxfg_v4_IPFSymbolFilter_update()` and `dxfg_v4_IPFSymbolFilter_forceUpdate()` no longer
+  report a failure of a successful update when the system clock steps back a little right after the previous update.
+
 ## v3.21.0
 
 * **\[MDAPI-822]\[GRAAL]** Migrated to QDS 3.360:
