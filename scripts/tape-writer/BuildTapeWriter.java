@@ -319,7 +319,8 @@ public final class BuildTapeWriter {
                         problems, runtimeProblems);
                 linuxSections(run(environment, List.of("readelf", "-W", "-S", library.toString())), problems);
                 dependencies(run(environment, List.of("readelf", "-d", library.toString())), runtimeProblems);
-                unresolvedSymbols(run(environment, List.of("ldd", "-r", library.toString())), problems);
+                unresolvedSymbols(run(environment, List.of("ldd", "-r", library.toString())), problems,
+                        runtimeProblems);
             }
             default -> {
                 final Map<String, String> environment = System.getenv();
@@ -504,12 +505,21 @@ public final class BuildTapeWriter {
     }
 
     // ldd -r: every symbol that the library needs is defined by it or by a library that it loads. The link of a shared
-    // library does not check that, and an application could then neither link with the library nor call the symbol.
-    private static void unresolvedSymbols(final String text, final List<String> problems) {
+    // library does not check that, and an application could then neither link with the library nor call the symbol. A
+    // symbol of the C++ runtime goes to runtimeProblems: the build system may have an older libstdc++ than the image
+    // needs (the G1 GC needs _ZdlPvm of GCC 5, Oracle Linux 7 has the libstdc++ of GCC 4.8).
+    private static void unresolvedSymbols(
+            final String text,
+            final List<String> problems,
+            final List<String> runtimeProblems
+    ) {
         final Matcher matcher = LINUX_UNRESOLVED.matcher(text);
 
         while (matcher.find()) {
-            problems.add("needs the symbol " + matcher.group(1) + ", which none of its libraries defines");
+            final String name = matcher.group(1);
+
+            (UNIX_CXX_RUNTIME.matcher(name).matches() ? runtimeProblems : problems).add("needs the symbol " + name
+                    + ", which none of its libraries defines");
         }
     }
 
@@ -1219,13 +1229,26 @@ public final class BuildTapeWriter {
                         + "   2  8\n", problems));
         expect(cases, failures, "check, Linux: libstdc++", true, problems -> dependencies(linuxDependencies
                 + " 0x0000000000000001 (NEEDED)             Shared library: [libstdc++.so.6]\n", problems));
+        final String linuxHelper = "undefined symbol: __aarch64_cas8_acq_rel\t(./libDxFeedGraalNativeSdk.so)\n";
+        final String linuxSizedDelete = "undefined symbol: _ZdlPvm\t(./libDxFeedGraalNativeSdk.so)\n";
         expect(cases, failures, "check, Linux: every needed symbol is defined", false, problems ->
-                unresolvedSymbols(linuxLoaded, problems));
+                unresolvedSymbols(linuxLoaded, problems, problems));
         expect(cases, failures, "check, Linux: a symbol that no library defines", true, problems -> unresolvedSymbols(
-                linuxLoaded + "undefined symbol: __aarch64_cas8_acq_rel\t(./libDxFeedGraalNativeSdk.so)\n", problems));
+                linuxLoaded + linuxHelper, problems, new ArrayList<>()));
+        expect(cases, failures, "check, Linux: a C++ runtime symbol that no library defines", true, problems ->
+                unresolvedSymbols(linuxLoaded + linuxSizedDelete, problems, problems));
+        expect(cases, failures, "check, Linux: the C++ runtime allowed, its symbol that no library defines", false,
+                problems -> {
+                    final List<String> runtimeProblems = new ArrayList<>();
+                    unresolvedSymbols(linuxLoaded + linuxSizedDelete, problems, runtimeProblems);
+
+                    if (runtimeProblems.size() != 1) {
+                        problems.add("the C++ runtime rules found " + runtimeProblems);
+                    }
+                });
         expect(cases, failures, "check, Linux: a symbol version that no library defines", true, problems ->
                 unresolvedSymbols(linuxLoaded + "symbol memcpy, version GLIBC_2.99 not defined in file libc.so.6 with "
-                        + "link time reference\t(./libDxFeedGraalNativeSdk.so)\n", problems));
+                        + "link time reference\t(./libDxFeedGraalNativeSdk.so)\n", problems, new ArrayList<>()));
         expect(cases, failures, "check, Linux: an exported function of the writer", true, problems -> {
             final Set<String> exported = new TreeSet<>();
             linuxSymbols(linuxSymbols + "     4: 00000000001a3000    80 FUNC    GLOBAL DEFAULT   12 "
