@@ -53,11 +53,12 @@ import java.util.stream.Stream;
  * <p>{@code check} fails the build unless the library exports every writer function and every function of the header
  * that native-image generates, exports no internal symbol of the writer and needs no C++ runtime library; on Linux,
  * its exports have no symbol versions either (an application linked against it would then need those versions from
- * every later SDK). With {@code allowed} as the C++ runtime argument, the library may need the C++ runtime: the image
- * itself needs it then (the G1 GC of Oracle GraalVM links libstdc++ on Linux and libc++ on macOS), and the writer still
- * adds none, since {@code build} checks its objects. On iOS and the simulator, where there is no linked library,
- * {@code check} takes the writer archive instead: every architecture of it defines every writer function and no other
- * dxfg_ function, its zlib objects define only names with the dxfg_z_ prefix, and it needs no C++ runtime symbol
+ * every later SDK) and every symbol that it needs is defined by one of its libraries. With {@code allowed} as the C++
+ * runtime argument, the library may need the C++ runtime: the image itself needs it then (the G1 GC of Oracle GraalVM
+ * links libstdc++ on Linux and libc++ on macOS), and the writer still adds none, since {@code build} checks its
+ * objects. On iOS and the simulator, where there is no linked library, {@code check} takes the writer archive instead:
+ * every architecture of it defines every writer function and no other dxfg_ function, its zlib objects define only
+ * names with the dxfg_z_ prefix, and it needs no C++ runtime symbol
  * ({@code jre-ios/build.py check} then links the image object with it, as an application does).
  *
  * <p>Usage:
@@ -101,6 +102,8 @@ public final class BuildTapeWriter {
     private static final Pattern MSVC_WRITER_INTERNAL = Pattern.compile("^\\?.*@tape@dxfg@@.*");
     // A line of dumpbin /exports: ordinal, hint, RVA, name.
     private static final Pattern WINDOWS_EXPORT = Pattern.compile("^\\s+\\d+\\s+[0-9A-Fa-f]+\\s+[0-9A-Fa-f]{8}\\s+(\\S+)");
+    // ldd -r: "undefined symbol: name (library)" or "symbol name, version V not defined in file F ...".
+    private static final Pattern LINUX_UNRESOLVED = Pattern.compile("(?m)^(?:undefined symbol: |symbol )([^\\s,]+)");
     // The C++ runtime libraries that the library must not need.
     private static final Pattern CXX_LIBRARY = Pattern.compile("(?i)(libstdc\\+\\+|libc\\+\\+|msvcp\\d+)");
     // The member of an archive that nm names before its symbols: "path/libdxfg_v4_tape.a(writer.o):".
@@ -241,6 +244,13 @@ public final class BuildTapeWriter {
             }
         }
 
+        if (platform.equals("linux") && System.getProperty("os.arch").equals("aarch64")) {
+            // GCC 10 and later replace the atomic operations by calls of __aarch64_* functions of their own libgcc.a.
+            // The gcc that links the image may be older (4.8 on Oracle Linux 7) and have none, which would leave them
+            // undefined in the library.
+            extra.add("-mno-outline-atomics");
+        }
+
         if (platform.equals("windows")) {
             final Map<String, String> environment = msvcEnvironment();
             buildWindows(environment, "md", "/MD", sources, zlibSources, sourceDirectory, apiDirectory, output, exports,
@@ -309,6 +319,7 @@ public final class BuildTapeWriter {
                         problems, runtimeProblems);
                 linuxSections(run(environment, List.of("readelf", "-W", "-S", library.toString())), problems);
                 dependencies(run(environment, List.of("readelf", "-d", library.toString())), runtimeProblems);
+                unresolvedSymbols(run(environment, List.of("ldd", "-r", library.toString())), problems);
             }
             default -> {
                 final Map<String, String> environment = System.getenv();
@@ -489,6 +500,16 @@ public final class BuildTapeWriter {
     private static void linuxSections(final String text, final List<String> problems) {
         if (text.contains(".gnu.version_d")) {
             problems.add("defines symbol versions (.gnu.version_d)");
+        }
+    }
+
+    // ldd -r: every symbol that the library needs is defined by it or by a library that it loads. The link of a shared
+    // library does not check that, and an application could then neither link with the library nor call the symbol.
+    private static void unresolvedSymbols(final String text, final List<String> problems) {
+        final Matcher matcher = LINUX_UNRESOLVED.matcher(text);
+
+        while (matcher.find()) {
+            problems.add("needs the symbol " + matcher.group(1) + ", which none of its libraries defines");
         }
     }
 
@@ -1153,6 +1174,10 @@ public final class BuildTapeWriter {
         final String linuxDependencies = lines(
                 " 0x0000000000000001 (NEEDED)             Shared library: [libz.so.1]",
                 " 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]");
+        final String linuxLoaded = lines(
+                "\tlinux-vdso.so.1 (0x000070ece47e9000)",
+                "\tlibc.so.6 => /lib64/libc.so.6 (0x000070ecde600000)",
+                "\t/lib64/ld-linux-x86-64.so.2 (0x000070ece47eb000)");
         expect(cases, failures, "check, Linux: a clean library", false, problems -> {
             final Set<String> exported = new TreeSet<>();
             linuxSymbols(linuxSymbols, exported, problems, problems);
@@ -1194,6 +1219,13 @@ public final class BuildTapeWriter {
                         + "   2  8\n", problems));
         expect(cases, failures, "check, Linux: libstdc++", true, problems -> dependencies(linuxDependencies
                 + " 0x0000000000000001 (NEEDED)             Shared library: [libstdc++.so.6]\n", problems));
+        expect(cases, failures, "check, Linux: every needed symbol is defined", false, problems ->
+                unresolvedSymbols(linuxLoaded, problems));
+        expect(cases, failures, "check, Linux: a symbol that no library defines", true, problems -> unresolvedSymbols(
+                linuxLoaded + "undefined symbol: __aarch64_cas8_acq_rel\t(./libDxFeedGraalNativeSdk.so)\n", problems));
+        expect(cases, failures, "check, Linux: a symbol version that no library defines", true, problems ->
+                unresolvedSymbols(linuxLoaded + "symbol memcpy, version GLIBC_2.99 not defined in file libc.so.6 with "
+                        + "link time reference\t(./libDxFeedGraalNativeSdk.so)\n", problems));
         expect(cases, failures, "check, Linux: an exported function of the writer", true, problems -> {
             final Set<String> exported = new TreeSet<>();
             linuxSymbols(linuxSymbols + "     4: 00000000001a3000    80 FUNC    GLOBAL DEFAULT   12 "
