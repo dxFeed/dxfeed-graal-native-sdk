@@ -1,3 +1,5 @@
+## v3.21.1
+
 * **\[MDAPI-837]\[GRAAL]** The Linux aarch64 libraries work again in every application, in all their variants. The
   library of 3.21.0 needs three functions that none of its libraries defines (`__aarch64_cas8_acq_rel`,
   `__aarch64_swp4_acq_rel`, `__aarch64_ldadd8_relax`): an application did not link with it, and a load with `RTLD_NOW`
