@@ -1,3 +1,5 @@
+## v3.21.2
+
 * **\[MDAPI-852]\[GRAAL]** The cancel of a request closes only its own connection:
   * The cancel of an instrument profile read by a promise (`dxfg_v4_InstrumentProfileReader_readFromFilePromise()` and
     its variants) over plain HTTP could close the connection of another request to the same server, which then failed
