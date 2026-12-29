@@ -973,6 +973,13 @@ TEST_CASE("A connector listener added to a connected endpoint gets only the late
     Connectors clients(thread, feed.endpoint);
     REQUIRE(clients.size() == 1);
     REQUIRE(waitFor([&] { return stateOf(thread, clients[0]) == DXFG_V4_MESSAGE_CONNECTOR_STATE_CONNECTED; }));
+    // The state changes before QD notifies of it, and a listener added in between gets that change. One of the two
+    // threads of the connection notifies before its first read or write, so after both the notification is over.
+    REQUIRE(waitFor([&] {
+        const auto stats = statisticsOf(thread, clients[0]);
+
+        return stats.read_bytes > 0 && stats.written_bytes > 0;
+    }));
 
     // Static: the listeners may outlive the test case if it fails.
     static StateCalls firstCalls{};
