@@ -12,7 +12,6 @@ import com.dxfeed.sdk.http.AbortableConnect;
 import com.dxfeed.sdk.http.AbortableRequest;
 import com.dxfeed.sdk.http.ConnectionAbort;
 import com.dxfeed.sdk.http.RequestPool;
-import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
@@ -73,7 +72,7 @@ public final class InstrumentProfileRequests {
             return next;
         }, abort);
 
-        try (InputStream in = new AbortableInputStream(connection.getInputStream(), abort)) {
+        try (InputStream in = abort.getInputStream(connection)) {
             URLInputStream.checkConnectionResponseCode(connection);
 
             return new InstrumentProfileReader().read(in, address);
@@ -90,31 +89,6 @@ public final class InstrumentProfileRequests {
         if (timeoutInMilliseconds < 0) {
             throw new IllegalArgumentException(
                     "The " + kind + " timeout is negative: " + timeoutInMilliseconds + " ms");
-        }
-    }
-
-    /** Ends the read of a source without a socket to close (a file) after the abort. */
-    private static final class AbortableInputStream extends FilterInputStream {
-
-        private final ConnectionAbort abort;
-
-        AbortableInputStream(final InputStream in, final ConnectionAbort abort) {
-            super(in);
-            this.abort = abort;
-        }
-
-        @Override
-        public int read() throws IOException {
-            abort.checkAborted();
-
-            return super.read();
-        }
-
-        @Override
-        public int read(final byte[] bytes, final int offset, final int length) throws IOException {
-            abort.checkAborted();
-
-            return super.read(bytes, offset, length);
         }
     }
 }

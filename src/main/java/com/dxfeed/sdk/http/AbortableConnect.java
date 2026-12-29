@@ -65,17 +65,18 @@ public final class AbortableConnect {
             }
 
             final URL target = redirectTarget(http);
+            abort.answered(connection);
 
             if (target == null) {
                 return connection;
             }
 
+            abort.close();
+
             if (redirects >= MAX_REDIRECTS) {
-                http.disconnect();
                 throw new ProtocolException("Server redirected too many times (" + MAX_REDIRECTS + ")");
             }
 
-            http.disconnect();
             credentials &= sameDestination(http.getURL(), target);
             connection = factory.open(target.toString(), credentials);
         }

@@ -4,10 +4,14 @@
 package com.dxfeed.sdk.http;
 
 import com.devexperts.logging.Logging;
+import java.io.Closeable;
+import java.io.FilterInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InterruptedIOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.net.HttpURLConnection;
 import java.net.InetAddress;
 import java.net.Socket;
 import java.net.SocketException;
@@ -33,38 +37,58 @@ import javax.net.ssl.SSLSocketFactory;
  *     the JDK may connect once more to send the request again; the factory refuses that socket, so the retry costs
  *     a connect at most.
  *     <li>HTTP: the JDK keeps the socket in its {@code sun.net.www.http.HttpClient}, the field {@code http} of the
- *     connection, read by reflection; {@code setDoNotRetry(true)} stops the JDK from sending the request again on a
- *     new socket, then {@code closeServer()} closes the socket. This needs
+ *     connection, read by reflection; {@code failedOnce} of the connection and {@code setDoNotRetry(true)} of the
+ *     client stop the JDK from sending the request again on a new socket, then {@code closeServer()} closes the socket.
+ *     The JDK hands a client over to the keep-alive connections at the last byte of the body, before the request closes
+ *     its stream, and another request may take it at once: the abort would then close the connection of that request.
+ *     So the request asks the server to close the connection, and the client is kept out of the keep-alive connections
+ *     whatever the server or a proxy answers: by {@code disableKeepAlive} before the request (the JDK hands over the
+ *     client of an answer without a body right after its headers) and by {@code keepingAlive} after the headers (the
+ *     JDK may have sent the request again with another client). This needs
  *     {@code --add-opens java.base/sun.net.www.protocol.http=ALL-UNNAMED} and
- *     {@code --add-exports java.base/sun.net.www.http=ALL-UNNAMED} (the build arguments of native-image and the
+ *     {@code --add-opens java.base/sun.net.www.http=ALL-UNNAMED} (the build arguments of native-image and the
  *     surefire argLine in pom.xml); without them the abort of an HTTP request ends by its timeouts only.
  * </ul>
- * Other connections (of a file, for example) are not aborted.
+ * Other connections (of a file, for example) have no socket to close: the request checks the abort between its reads.
  *
- * <p>The thread of the request calls {@link #prepare} before the connect and {@link #connected} after it, for each
- * connection of the request (the JDK follows no redirects on its own, see {@link AbortableConnect}); any thread calls
- * {@link #abort}. Each side writes its field before it reads the field of the other side, so either the request sees
- * the abort or the abort sees the socket. A connection that the JDK opens anew on its own, to answer an authentication
- * challenge for example, is not seen while it connects: an abort then ends by the timeouts.
+ * <p>The thread of the request calls {@link #prepare} before the connect, {@link #connected} after it,
+ * {@link #answered} after the headers of the answer and {@link #close} at the end, for each connection of the request
+ * (the JDK follows no redirects on its own, see {@link AbortableConnect}); any thread calls {@link #abort}. Each side
+ * writes its field before it reads the field of the other side, so either the request sees the abort or the abort sees
+ * the socket. A connection that the JDK opens anew on its own, to answer an authentication challenge for example, is
+ * not seen while it connects: an abort then ends by the timeouts.
  */
 public final class ConnectionAbort {
 
     private static final Logging log = Logging.getLogging(ConnectionAbort.class);
 
     private static final Field HTTP_CLIENT;
+    private static final Field FAILED_ONCE;
+    private static final Field DISABLE_KEEP_ALIVE;
+    private static final Field KEEPING_ALIVE;
     private static final Method SET_DO_NOT_RETRY;
     private static final Method CLOSE_SERVER;
 
     static {
         Field httpClient = null;
+        Field failedOnce = null;
+        Field disableKeepAlive = null;
+        Field keepingAlive = null;
         Method setDoNotRetry = null;
         Method closeServer = null;
 
         try {
-            httpClient = Class.forName("sun.net.www.protocol.http.HttpURLConnection").getDeclaredField("http");
+            final Class<?> connectionClass = Class.forName("sun.net.www.protocol.http.HttpURLConnection");
+            httpClient = connectionClass.getDeclaredField("http");
             httpClient.setAccessible(true);
+            failedOnce = connectionClass.getDeclaredField("failedOnce");
+            failedOnce.setAccessible(true);
 
             final Class<?> clientClass = Class.forName("sun.net.www.http.HttpClient");
+            disableKeepAlive = clientClass.getDeclaredField("disableKeepAlive");
+            disableKeepAlive.setAccessible(true);
+            keepingAlive = clientClass.getDeclaredField("keepingAlive");
+            keepingAlive.setAccessible(true);
             setDoNotRetry = clientClass.getMethod("setDoNotRetry", boolean.class);
             closeServer = clientClass.getMethod("closeServer");
         } catch (final ReflectiveOperationException | RuntimeException e) {
@@ -74,6 +98,9 @@ public final class ConnectionAbort {
         }
 
         HTTP_CLIENT = httpClient;
+        FAILED_ONCE = failedOnce;
+        DISABLE_KEEP_ALIVE = disableKeepAlive;
+        KEEPING_ALIVE = keepingAlive;
         SET_DO_NOT_RETRY = setDoNotRetry;
         CLOSE_SERVER = closeServer;
     }
@@ -95,34 +122,78 @@ public final class ConnectionAbort {
     }
 
     /**
-     * Prepares a connection that is not connected yet: an HTTPS connection gets the SSL socket factory that keeps its
-     * plain socket.
+     * Prepares a connection that is not connected yet: an HTTP request asks the server to close the connection, and an
+     * HTTPS connection gets the SSL socket factory that keeps its plain socket.
      *
      * @throws InterruptedIOException if the request is aborted
      */
     void prepare(final URLConnection connection) throws InterruptedIOException {
+        if (connection instanceof HttpURLConnection http) {
+            // No other request reuses the connection: the JDK keeps an HTTPS connection alive per SSL socket factory,
+            // and connected() and answered() keep an HTTP one out of the keep-alive connections.
+            http.setRequestProperty("Connection", "close");
+        }
+
         if (connection instanceof HttpsURLConnection https) {
             https.setSSLSocketFactory(new TransportKeepingFactory(https.getSSLSocketFactory()));
-            // The JDK keeps a connection alive per SSL socket factory: no other request could reuse this one.
-            https.setRequestProperty("Connection", "close");
         }
 
         checkAborted();
     }
 
     /**
-     * Called after the connect: an abort during the connect may have found no socket to close, so the connection is
-     * closed here.
+     * Called after the connect, before the request is sent. An abort during the connect may have found no socket to
+     * close, so the connection is closed here, as well as the stream that the connect of a file opens.
      *
      * @throws InterruptedIOException if the request is aborted
      */
     void connected(final URLConnection connection) throws InterruptedIOException {
+        setClientField(connection, DISABLE_KEEP_ALIVE, true);
         this.connection = connection;
 
         if (aborted) {
-            closeHttp(connection);
+            if (connection instanceof HttpURLConnection) {
+                closeHttp(connection);
+            } else {
+                closeStream(connection);
+            }
+
             throw cancelled();
         }
+    }
+
+    /**
+     * Called after the headers of the answer, before the body is read. The JDK may have replaced the client since
+     * {@link #connected}, when it could not write the request to a kept connection that the server had closed
+     * meanwhile.
+     *
+     * @throws InterruptedIOException if the request is aborted
+     */
+    void answered(final URLConnection connection) throws InterruptedIOException {
+        setClientField(connection, KEEPING_ALIVE, false);
+        checkAborted();
+    }
+
+    /**
+     * Returns the body of the answer. Its reads check the abort, which ends the read of a source without a socket to
+     * close (a file).
+     */
+    public InputStream getInputStream(final URLConnection connection) throws IOException {
+        return new Body(connection, connection.getInputStream());
+    }
+
+    /**
+     * Closes the connection at the end of the request or before a redirect: the body of an HTTP error is not read, so
+     * it would keep the connection open. Called by the thread of the request.
+     */
+    void close() {
+        if (connection instanceof HttpURLConnection http) {
+            // Before the disconnect: see Body.close().
+            closeHttp(http);
+            http.disconnect();
+        }
+
+        closeQuietly(tlsTransport);
     }
 
     /**
@@ -149,12 +220,36 @@ public final class ConnectionAbort {
         }
     }
 
-    private static void closeHttp(final URLConnection connection) {
-        if (HTTP_CLIENT == null || !HTTP_CLIENT.getDeclaringClass().isInstance(connection)) {
+    // Whether it is a connection of the JDK over HTTP (not HTTPS) that is open to the reflection.
+    private static boolean isHttp(final URLConnection connection) {
+        return HTTP_CLIENT != null && HTTP_CLIENT.getDeclaringClass().isInstance(connection);
+    }
+
+    private static void setClientField(final URLConnection connection, final Field field, final boolean value) {
+        if (!isHttp(connection)) {
             return;
         }
 
         try {
+            final Object client = HTTP_CLIENT.get(connection);
+
+            // null: an answer without a body, the JDK is done with the client.
+            if (client != null) {
+                field.setBoolean(client, value);
+            }
+        } catch (final ReflectiveOperationException | RuntimeException e) {
+            log.warn("Cannot keep the connection of a request out of the keep-alive connections: " + e);
+        }
+    }
+
+    private static void closeHttp(final URLConnection connection) {
+        if (!isHttp(connection)) {
+            return;
+        }
+
+        try {
+            FAILED_ONCE.setBoolean(connection, true);
+
             final Object client = HTTP_CLIENT.get(connection);
 
             if (client != null) {
@@ -166,20 +261,65 @@ public final class ConnectionAbort {
         }
     }
 
-    private static void closeQuietly(final Socket socket) {
-        if (socket == null) {
+    private static void closeStream(final URLConnection connection) {
+        try {
+            closeQuietly(connection.getInputStream());
+        } catch (final IOException ignored) {
+            // No stream to close.
+        }
+    }
+
+    private static void closeQuietly(final Closeable closeable) {
+        if (closeable == null) {
             return;
         }
 
         try {
-            socket.close();
+            closeable.close();
         } catch (final IOException ignored) {
-            // The socket is closed anyway.
+            // It is closed anyway.
         }
     }
 
     private static InterruptedIOException cancelled() {
         return new InterruptedIOException("The request is cancelled");
+    }
+
+    /** The body of an answer or of a file. */
+    private final class Body extends FilterInputStream {
+
+        private final URLConnection connection;
+
+        Body(final URLConnection connection, final InputStream in) {
+            super(in);
+            this.connection = connection;
+        }
+
+        @Override
+        public int read() throws IOException {
+            checkAborted();
+
+            return super.read();
+        }
+
+        @Override
+        public int read(final byte[] bytes, final int offset, final int length) throws IOException {
+            checkAborted();
+
+            return super.read(bytes, offset, length);
+        }
+
+        @Override
+        public void close() throws IOException {
+            if (isHttp(connection)) {
+                // The JDK leaves the rest of a body that is not read to its end to a thread of its own, which waits for
+                // it for some seconds, so the socket is closed first.
+                closeHttp(connection);
+                closeQuietly(in);
+            } else {
+                super.close();
+            }
+        }
     }
 
     /**

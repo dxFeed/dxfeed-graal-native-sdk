@@ -77,10 +77,18 @@ public final class AbortableRequest<T> implements Runnable {
 
         try {
             // complete() does nothing on a cancelled promise: a late result is dropped.
-            promise.complete(exchange.run(abort));
+            promise.complete(runAndClose());
         } catch (final Throwable e) {
             // Also the failure of a cancelled request (its socket closed), which completeExceptionally() drops.
             promise.completeExceptionally(e);
+        }
+    }
+
+    private T runAndClose() throws IOException {
+        try {
+            return exchange.run(abort);
+        } finally {
+            abort.close();
         }
     }
 }

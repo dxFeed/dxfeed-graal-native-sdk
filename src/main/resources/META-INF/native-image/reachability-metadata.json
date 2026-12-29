@@ -3814,6 +3814,14 @@
     },
     {
       "type": "sun.net.www.http.HttpClient",
+      "fields": [
+        {
+          "name": "disableKeepAlive"
+        },
+        {
+          "name": "keepingAlive"
+        }
+      ],
       "methods": [
         {
           "name": "closeServer",
@@ -3842,6 +3850,9 @@
     {
       "type": "sun.net.www.protocol.http.HttpURLConnection",
       "fields": [
+        {
+          "name": "failedOnce"
+        },
         {
           "name": "http"
         }

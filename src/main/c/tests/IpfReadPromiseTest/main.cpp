@@ -201,6 +201,23 @@ TEST_CASE("the cancel of a promise read closes the connection") {
     }
 }
 
+// Another read would take a connection that stays open after the read, and the cancel of the first read could then
+// close the connection of the other one.
+TEST_CASE("a promise read closes its connection to a server that keeps connections alive") {
+    auto *thread = isolateThread();
+
+    REQUIRE(thread != nullptr);
+
+    std::unique_ptr<HttpServer> server(HttpServer::keepingAlive(TWO_PROFILES));
+    const Read read(thread, server->address(), TIMEOUT);
+
+    CHECK(read.await().empty());
+    CHECK(read.symbols() == TWO_SYMBOLS);
+    // The JDK closes an idle connection of its keep-alive cache after 5 s.
+    CHECK(server->waitClientClosed(std::chrono::seconds(2)));
+    CHECK_MESSAGE(server->request().find("Connection: close") != std::string::npos, server->request());
+}
+
 TEST_CASE("the credentials of an address are masked in the exception") {
     auto *thread = isolateThread();
 

@@ -430,8 +430,8 @@ public class HistoryEndpoint {
     private byte[] responseToBytes(String urlStr, ConnectionAbort abort) throws IOException {
         // The connection that can be aborted follows the redirects itself, each one with the timeouts of this endpoint.
         return zipToByteArray(abort == null
-                ? openConnection(urlStr)
-                : AbortableConnect.connect(urlStr, this::openConnection, abort));
+                ? openConnection(urlStr).getInputStream()
+                : abort.getInputStream(AbortableConnect.connect(urlStr, this::openConnection, abort)));
     }
 
     /**
@@ -466,11 +466,12 @@ public class HistoryEndpoint {
         return connection;
     }
 
-    private byte[] zipToByteArray(URLConnection connection) throws IOException {
+    private byte[] zipToByteArray(InputStream response) throws IOException {
         StreamCompression streamCompression = createCompression();
 
-        try (InputStream inputStream = streamCompression.decompress(
-                connection.getInputStream()); ByteArrayOutput bao = new ByteArrayOutput()) {
+        // The response is a resource of its own: a bad header of the compression fails decompress().
+        try (response; InputStream inputStream = streamCompression.decompress(response);
+                ByteArrayOutput bao = new ByteArrayOutput()) {
             int read;
             byte[] data = new byte[16384];
 

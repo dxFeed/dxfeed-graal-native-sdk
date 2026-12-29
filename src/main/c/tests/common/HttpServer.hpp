@@ -59,10 +59,10 @@ constexpr int SEND_FLAGS = 0;
 #endif
 
 // An HTTP server on a loopback port for one request: it notes the request, then answers it with a body, stays
-// silent, or sends the headers and half of the body (stalls), and in the last two cases waits until the client closes
-// the connection.
+// silent, or sends the headers and half of the body (stalls), or answers it and keeps the connection open without a
+// Connection header; in the last three cases it waits until the client closes the connection.
 class HttpServer {
-    enum class Mode { ANSWER, SILENT, STALL };
+    enum class Mode { ANSWER, SILENT, STALL, KEEP_ALIVE };
 
     NativeSocket listener_ = INVALID_NATIVE_SOCKET;
     std::uint16_t port_ = 0;
@@ -113,6 +113,10 @@ class HttpServer {
 
     static HttpServer *stalling(const std::string &body) {
         return new HttpServer(Mode::STALL, body);
+    }
+
+    static HttpServer *keepingAlive(const std::string &body) {
+        return new HttpServer(Mode::KEEP_ALIVE, body);
     }
 
     HttpServer(const HttpServer &) = delete;
@@ -191,13 +195,16 @@ class HttpServer {
         if (readRequest(client)) {
             const std::string headers = "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=UTF-8\r\n"
                                         "Content-Length: " +
-                                        std::to_string(body_.size()) + "\r\nConnection: close\r\n\r\n";
+                                        std::to_string(body_.size()) +
+                                        (mode_ == Mode::KEEP_ALIVE ? "" : "\r\nConnection: close") + "\r\n\r\n";
 
             if (mode_ == Mode::ANSWER) {
                 sendAll(client, headers + body_);
             } else {
                 if (mode_ == Mode::STALL) {
                     sendAll(client, headers + body_.substr(0, body_.size() / 2));
+                } else if (mode_ == Mode::KEEP_ALIVE) {
+                    sendAll(client, headers + body_);
                 }
 
                 while (!stop_ && !isClosedByClient(client)) {

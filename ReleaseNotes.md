@@ -1,3 +1,13 @@
+* **\[MDAPI-852]\[GRAAL]** The cancel of a request closes only its own connection:
+  * The cancel of an instrument profile read by a promise (`dxfg_v4_InstrumentProfileReader_readFromFilePromise()` and
+    its variants) over plain HTTP could close the connection of another request to the same server, which then failed
+    with `Socket closed`. Such reads, and the candle history requests by a promise, now close their HTTP connections at
+    the end, as over HTTPS, and other requests do not reuse them.
+  * Such a read or request also closes its connection at once after an HTTP error, not at a garbage collection, and a
+    cancel at the moment the request is being sent no longer lets it be sent again.
+  * The cancel of a promise read of a local file could leave the file open until a garbage collection, so Windows
+    refused to delete it.
+
 ## v3.21.1
 
 * **\[MDAPI-837]\[GRAAL]** The Linux aarch64 libraries work again in every application, in all their variants. The
