@@ -48,7 +48,7 @@ project {
         text(
             "env.GRAALVM_VERSION_MACOS_X64", "jdk-25.0.1",
             label = "GraalVM version for macOS x64",
-            description = "The GraalVM of the macOS x64 and iOS Simulator builds. Example: jdk-25.0.1",
+            description = "The GraalVM of the x86_64 image of the iOS Simulator, built under Rosetta. Example: jdk-25.0.1",
             allowEmpty = false,
         )
         text(
@@ -122,7 +122,6 @@ object ReleaseChain : Project({
     buildType(BuildCompactForLinuxAarch64)
     buildType(BuildCompactForMacOS)
     buildType(BuildCompactForWindows)
-    buildType(BuildCompactForMacOSX64)
     buildType(DeployCompact)
     buildType(BuildOracleForLinux)
     buildType(BuildOracleForLinuxAarch64)
@@ -154,7 +153,6 @@ object ReleaseChain : Project({
         BuildCompactForLinuxAarch64,
         BuildCompactForMacOS,
         BuildCompactForWindows,
-        BuildCompactForMacOSX64,
         DeployCompact,
         BuildOracleForLinux,
         BuildOracleForLinuxAarch64,
@@ -222,14 +220,12 @@ object Tests : Project({
 
     buildType(TestForLinux)
     buildType(TestForMacOS)
-    buildType(TestForMacOSX64)
     buildType(TestForWindows)
     buildType(TestO0ForLinux)
     buildType(TestO0ForMacOS)
     buildType(TestO0ForWindows)
     buildType(TestCompactForLinux)
     buildType(TestCompactForMacOS)
-    buildType(TestCompactForMacOSX64)
     buildType(TestCompactForWindows)
     buildType(TestOracleForLinux)
     buildType(TestOracleForMacOS)
@@ -507,7 +503,7 @@ object BuildAndDeployForWindows : BuildType({
 
 object BuildAndDeployForMacOsAndIOS : BuildType({
     name = "Build & Deploy [macOS, iOS]"
-    description = "Deploys the macOS (arm64, x86_64), iOS and iOS Simulator archives of the latest tag to Nexus"
+    description = "Deploys the macOS arm64, iOS and iOS Simulator archives of the latest tag to Nexus"
     artifactRules = "*.zip"
 
     mainRepository()
@@ -518,7 +514,7 @@ object BuildAndDeployForMacOsAndIOS : BuildType({
         script {
             name = "Deploy"
             // set -e: a failed build of one platform fails the step, not only the last one.
-            scriptContent = "set -e\n" + Util.prepareMacOS() + Util.checkXcode26() + Util.deployedFunction() + """
+            scriptContent = "set -e\n" + Util.prepareMacOS() + Util.prepareSimulator() + Util.checkXcode26() + Util.deployedFunction() + """
                 # The build for the simulator does not clean target: it must not find the one of an earlier build there.
                 rm -rf target
                 export JAVA_HOME=${'$'}{graalvm_arm64_path}/Contents/Home
@@ -527,16 +523,15 @@ object BuildAndDeployForMacOsAndIOS : BuildType({
                 # runs for it, without a deploy, when Nexus has only the archive for iOS.
                 if deployed aarch64-ios; then ios_goal=package; else ios_goal=deploy; fi
                 deployed aarch64-ios ios-simulator || ${Util.ARCH_IOS} ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} ${Mvn.REPO} ${Mvn.ARCHIVES_ONLY} -DmacIos=true clean ${'$'}{ios_goal}
-                export JAVA_HOME=${'$'}{graalvm_x64_path}/Contents/Home
-                deployed ios-simulator || ${Util.ARCH_X86_64} ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} ${Mvn.REPO} ${Mvn.ARCHIVES_ONLY} -DmacIosSimulator=true deploy
-                deployed x86_64-osx || ${Util.ARCH_X86_64} ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} ${Mvn.REPO} ${Mvn.ARCHIVES_ONLY} clean deploy
+                export JAVA_HOME=${'$'}{simulator_graalvm_path}/Contents/Home
+                deployed ios-simulator || ${Util.ARCH_SIMULATOR} ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} ${Mvn.REPO} ${Mvn.ARCHIVES_ONLY} -DmacIosSimulator=true deploy
             """.trimIndent()
             formatStderrAsError = true
         }
     }
 
     requirements {
-        // Builds x86_64 under Rosetta (Util.ARCH_X86_64).
+        // The image of the iOS Simulator is built as x86_64 under Rosetta (Util.prepareSimulator).
         stableMacAgent()
     }
 })
@@ -561,21 +556,21 @@ object BuildAndDeployXCFramework : BuildType({
                 rm -rf out/xcframework
                 mkdir -p out/xcframework
                 # The archives that Build & Deploy [macOS, iOS] has just deployed.
-                for classifier in aarch64-ios ios-simulator aarch64-osx x86_64-osx; do
+                for classifier in aarch64-ios ios-simulator aarch64-osx; do
                     curl --fail --location --silent --show-error --output "out/xcframework/${'$'}{classifier}.zip" \
                         "${'$'}{BASE_URL}/graal-native-sdk-${'$'}{VERSION}-${'$'}{classifier}.zip"
                     unzip -q "out/xcframework/${'$'}{classifier}.zip" -d "out/xcframework/${'$'}{classifier}"
                 done
                 arch -arm64 /usr/bin/python3 jre-ios/build.py xcframework \
                     --ios out/xcframework/aarch64-ios --simulator out/xcframework/ios-simulator \
-                    --macos out/xcframework/aarch64-osx out/xcframework/x86_64-osx --version "${'$'}{VERSION}" \
+                    --macos out/xcframework/aarch64-osx --version "${'$'}{VERSION}" \
                     --work out/xcframework/work --zip "out/xcframework/graal-native-sdk-${'$'}{VERSION}-xcframework.zip"
             """.trimIndent()
         }
 
         script {
             name = "Deploy"
-            scriptContent = "set -e\n" + Util.deployedFunction() + "if deployed xcframework; then exit 0; fi\n" + Util.prepareMacOS() + """
+            scriptContent = "set -e\n" + Util.deployedFunction() + "if deployed xcframework; then exit 0; fi\n" + Util.prepareMacOSArm64("%env.GRAALVM_VERSION%") + """
                 TAG=$(git describe --tags --abbrev=0)
                 VERSION=${'$'}{TAG#v}
                 export JAVA_HOME=${'$'}{graalvm_arm64_path}/Contents/Home
@@ -697,16 +692,15 @@ object DeployNetTestApi : BuildType({
 })
 
 // The build variants (-Dsdk.variant): one build per platform, then one deploy per variant (Common.kt). compact is
-// built with the GraalVM CE of the regular build, macOS x64 included; the Oracle variants with Oracle GraalVM.
+// built with the GraalVM CE of the regular build; the Oracle variants with Oracle GraalVM.
 object BuildCompactForLinux : BuildType({ variantBuild(Variant.COMPACT, VariantPlatform.LINUX_X64) })
 object BuildCompactForLinuxAarch64 : BuildType({ variantBuild(Variant.COMPACT, VariantPlatform.LINUX_AARCH64) })
 object BuildCompactForMacOS : BuildType({ variantBuild(Variant.COMPACT, VariantPlatform.MACOS_ARM64) })
 object BuildCompactForWindows : BuildType({ variantBuild(Variant.COMPACT, VariantPlatform.WINDOWS_X64) })
-object BuildCompactForMacOSX64 : BuildType({ variantBuild(Variant.COMPACT, VariantPlatform.MACOS_X64) })
 object DeployCompact : BuildType({
     variantDeploy(
         Variant.COMPACT,
-        listOf(BuildCompactForLinux, BuildCompactForLinuxAarch64, BuildCompactForMacOS, BuildCompactForWindows, BuildCompactForMacOSX64),
+        listOf(BuildCompactForLinux, BuildCompactForLinuxAarch64, BuildCompactForMacOS, BuildCompactForWindows),
         listOf(BuildAndDeployForLinuxAarch64, BuildAndDeployForWindows, BuildAndDeployForMacOsAndIOS)
     )
 })
@@ -741,7 +735,7 @@ object DeployNuget : BuildType({
     name = "Pack NuGet"
     description = "After Build & Deploy [All]: packs DxFeed.Graal.Native.X.Y.Z.nupkg of the latest tag from its " +
         "compact archives in Nexus and DxFeed.Graal.Native.O3.X.Y.Z.nupkg from its regular archives (linux-x64, " +
-        "linux-arm64, osx-arm64, osx-x64, win-x64), and the package of each Oracle build variant " +
+        "linux-arm64, osx-arm64, win-x64), and the package of each Oracle build variant " +
         "(DxFeed.Graal.Native.Oracle, DxFeed.Graal.Native.Oracle.G1) whose archives are all in Nexus"
     artifactRules = "*.nupkg"
 
@@ -1585,10 +1579,6 @@ object TestForLinux : BuildType({ testForLinux(TestKind()) })
 object TestForMacOS : BuildType({ testForMacOS(TestKind()) })
 object TestForWindows : BuildType({ testForWindows(TestKind()) })
 
-// The macOS x64 library has its own GraalVM (env.GRAALVM_VERSION_MACOS_X64, the svm-core profile of pom.xml): only its
-// own test checks what that GraalVM builds (MDAPI-710). Built and tested under Rosetta on the arm64 agents.
-object TestForMacOSX64 : BuildType({ testForMacOS(TestKind(), VariantPlatform.MACOS_X64) })
-
 // The -O0 reference of the regular tests (-O3).
 object TestO0ForLinux : BuildType({ testForLinux(TestKind(optimizeO0 = true)) })
 object TestO0ForMacOS : BuildType({ testForMacOS(TestKind(optimizeO0 = true)) })
@@ -1598,7 +1588,6 @@ object TestO0ForWindows : BuildType({ testForWindows(TestKind(optimizeO0 = true)
 // (multi-isolate included) for main and every night; Linux aarch64 has no test, as in the regular build.
 object TestCompactForLinux : BuildType({ testForLinux(TestKind(Variant.COMPACT)) })
 object TestCompactForMacOS : BuildType({ testForMacOS(TestKind(Variant.COMPACT)) })
-object TestCompactForMacOSX64 : BuildType({ testForMacOS(TestKind(Variant.COMPACT), VariantPlatform.MACOS_X64) })
 object TestCompactForWindows : BuildType({ testForWindows(TestKind(Variant.COMPACT)) })
 
 // oracle-g1 has no Windows build. The Windows agents are the scarcest, so the Oracle Windows test runs every night only,
@@ -1826,7 +1815,7 @@ object BuildForWindowsInDocker : BuildType({
 
 object BuildForMacOSAndIOS : BuildType({
     name = "Build [macOS, iOS]"
-    description = "The macOS (arm64, x86_64), iOS and iOS Simulator archives, without a deploy"
+    description = "The macOS arm64, iOS and iOS Simulator archives, without a deploy"
     artifactRules = "out/archives/*.zip"
 
     mainRepository()
@@ -1836,7 +1825,7 @@ object BuildForMacOSAndIOS : BuildType({
             name = "Build"
             // set -e: a failed build of one platform fails the step, not only the last one.
             // Each build cleans target, so its archive is copied to out/archives right after it.
-            scriptContent = "set -e\n" + Util.prepareMacOS() + Util.checkXcode26() + """
+            scriptContent = "set -e\n" + Util.prepareMacOS() + Util.prepareSimulator() + Util.checkXcode26() + """
                 rm -rf out/archives
                 mkdir -p out/archives
                 export JAVA_HOME=${'$'}{graalvm_arm64_path}/Contents/Home
@@ -1844,10 +1833,8 @@ object BuildForMacOSAndIOS : BuildType({
                 cp target/*.zip out/archives/
                 ${Util.ARCH_IOS} ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} -DmacIos=true clean package
                 cp target/*.zip out/archives/
-                export JAVA_HOME=${'$'}{graalvm_x64_path}/Contents/Home
-                ${Util.ARCH_X86_64} ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} -DmacIosSimulator=true package
-                cp target/*.zip out/archives/
-                ${Util.ARCH_X86_64} ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} clean package
+                export JAVA_HOME=${'$'}{simulator_graalvm_path}/Contents/Home
+                ${Util.ARCH_SIMULATOR} ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} -DmacIosSimulator=true package
                 cp target/*.zip out/archives/
             """.trimIndent()
             formatStderrAsError = true
@@ -1855,7 +1842,7 @@ object BuildForMacOSAndIOS : BuildType({
     }
 
     requirements {
-        // Builds x86_64 under Rosetta (Util.ARCH_X86_64).
+        // The image of the iOS Simulator is built as x86_64 under Rosetta (Util.prepareSimulator).
         stableMacAgent()
     }
 })
@@ -1894,22 +1881,25 @@ object BuildJreLibrariesForIOS : BuildType({
             scriptContent = """
                 set -e
                 rm -rf out/jre-ios
-                arch -arm64 /usr/bin/python3 jre-ios/build.py build --graal-tag "%jre.ios.graal.tag%" --x64-graal-tag "%jre.ios.x64.graal.tag%" --work ~/.graal/jre-ios --out out/jre-ios/libraries
+                # A build.py without the x86_64 slice of the simulator has no --x64-graal-tag (see Util.prepareSimulator).
+                x64_graal_tag=""
+                if grep -q -e "add_argument('--x64-graal-tag'" jre-ios/build.py; then x64_graal_tag="--x64-graal-tag %jre.ios.x64.graal.tag%"; fi
+                arch -arm64 /usr/bin/python3 jre-ios/build.py build --graal-tag "%jre.ios.graal.tag%" ${'$'}{x64_graal_tag} --work ~/.graal/jre-ios --out out/jre-ios/libraries
                 cp out/jre-ios/libraries/*.a jre-ios/
             """.trimIndent()
         }
 
         script {
             name = "Build the SDK for iOS and the simulator with the libraries"
-            scriptContent = "set -e\n" + Util.prepareMacOS() + Util.checkXcode26() + """
+            scriptContent = "set -e\n" + Util.prepareMacOS() + Util.prepareSimulator() + Util.checkXcode26() + """
                 mkdir -p out/jre-ios/sdk
                 # The next step checks both archives, so one build reports all the missing symbols.
                 export JAVA_HOME=${'$'}{graalvm_arm64_path}/Contents/Home
                 ${Util.ARCH_IOS} ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} -DmacIos=true -Dios.check.skip=true clean package
                 # The build for the simulator deletes the archive for iOS.
                 cp target/*-aarch64-ios.zip out/jre-ios/sdk/
-                export JAVA_HOME=${'$'}{graalvm_x64_path}/Contents/Home
-                ${Util.ARCH_X86_64} ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} -DmacIosSimulator=true -Dios.check.skip=true package
+                export JAVA_HOME=${'$'}{simulator_graalvm_path}/Contents/Home
+                ${Util.ARCH_SIMULATOR} ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} -DmacIosSimulator=true -Dios.check.skip=true package
                 cp target/*-ios-simulator.zip out/jre-ios/sdk/
             """.trimIndent()
             formatStderrAsError = true
@@ -1935,7 +1925,7 @@ object BuildJreLibrariesForIOS : BuildType({
     }
 
     requirements {
-        // Builds x86_64 under Rosetta (Util.ARCH_X86_64).
+        // The image of the iOS Simulator is built as x86_64 under Rosetta (Util.prepareSimulator).
         stableMacAgent()
     }
 })

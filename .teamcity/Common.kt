@@ -86,10 +86,7 @@ enum class VariantPlatform(val archName: String, val title: String, val rid: Str
     LINUX_X64("amd64-linux", "Linux, x64", "linux-x64", "libDxFeedGraalNativeSdk.so"),
     LINUX_AARCH64("aarch64-linux", "Linux, aarch64", "linux-arm64", "libDxFeedGraalNativeSdk.so"),
     MACOS_ARM64("aarch64-osx", "macOS, arm64", "osx-arm64", "libDxFeedGraalNativeSdk.dylib"),
-    WINDOWS_X64("amd64-windows", "Windows, x64", "win-x64", "DxFeedGraalNativeSdk.dll"),
-
-    // Built with the GraalVM CE of the regular macOS x64 build (env.GRAALVM_VERSION_MACOS_X64), so no Oracle variant.
-    MACOS_X64("x86_64-osx", "macOS, x64", "osx-x64", "libDxFeedGraalNativeSdk.dylib");
+    WINDOWS_X64("amd64-windows", "Windows, x64", "win-x64", "DxFeedGraalNativeSdk.dll");
 
     /** The library for Pack NuGet: <arch.name>:<runtime identifier>:<file in the archive>. */
     val nugetLibrary: String get() = "$archName:$rid:$library"
@@ -116,8 +113,7 @@ enum class Variant(
             VariantPlatform.LINUX_X64,
             VariantPlatform.LINUX_AARCH64,
             VariantPlatform.MACOS_ARM64,
-            VariantPlatform.WINDOWS_X64,
-            VariantPlatform.MACOS_X64
+            VariantPlatform.WINDOWS_X64
         ),
         "",
         oracleGraalVM = false,
@@ -140,11 +136,6 @@ enum class Variant(
         oracleGraalVM = true,
         required = false
     );
-
-    init {
-        // Oracle GraalVM for macOS x64 stops at 25.0.1, before graalvm.version.
-        require(!oracleGraalVM || VariantPlatform.MACOS_X64 !in platforms) { "No Oracle GraalVM for macOS x64: $token" }
-    }
 
     /** The GraalVM of the builds: the Oracle GraalVM release, or the GraalVM CE release of the regular build. */
     val graalvmVersion: String get() = if (oracleGraalVM) OracleGraalVM.VERSION else "%env.GRAALVM_VERSION%"
@@ -210,7 +201,7 @@ enum class NuGetPackage(
     ORACLE(
         "DxFeed.Graal.Native.Oracle",
         "README-Oracle.md",
-        "The build variant oracle: Oracle GraalVM, -O3 and the Serial GC, no macOS x64.",
+        "The build variant oracle: Oracle GraalVM, -O3 and the Serial GC.",
         Variant.ORACLE,
         false,
         Variant.ORACLE.platforms.map { it.nugetLibrary }
@@ -504,7 +495,7 @@ fun Requirements.macAgent() {
 
 /**
  * A stable mac agent (env.builder_status of the agent) for the builds that run x86_64 under Rosetta
- * ([Util.ARCH_X86_64]). RM gives the next macOS and Xcode to the alpha agents first, and on macOS 27 with Xcode 27 the
+ * ([Util.ARCH_SIMULATOR]). RM gives the next macOS and Xcode to the alpha agents first, and on macOS 27 with Xcode 27 the
  * x86_64 toolchain breaks there: the Command Line Tools have no x86_64 slice of libxcrun.dylib, their SDK has .tbd
  * files that the linker cannot read, and the linker crashed. RM pins a build that fails only on the alpha agents to
  * the stable ones, see Building on macOS in .teamcity/README.MD.
@@ -1026,7 +1017,7 @@ object Util {
 
     /**
      * Maven and GraalVM [graalvmVersion] for macOS arm64 only (graalvm_arm64_path), for the builds of a variant on a
-     * macOS agent: they need no GraalVM for macOS x64.
+     * macOS agent and for the tests: only the image of the iOS Simulator needs the GraalVM for macOS x64 ([prepareMacOS]).
      */
     fun prepareMacOSArm64(graalvmVersion: String): String {
         return prepareMacOSMaven() + """
@@ -1039,20 +1030,23 @@ object Util {
     }
 
     /**
-     * The compilers of Xcode 26 (env.XCODE_26_HOME of the agent) for the x86_64 builds under Rosetta. Other builds on
-     * the shared Mac agents switch the Xcode of the whole agent (`sudo xcodes select 27.0`), and with the compilers of
-     * Xcode 27 the macOS x64 build fails even under `arch -x86_64`: native-image finds an arm64 toolchain ("Darwin native
-     * toolchain (arm64) implies native-image target architecture ... AArch64 but configured ... AMD64"). native-image
-     * hides the environment from the process that calls the compiler, except for the variables that -E names: without
-     * NATIVE_IMAGE_OPTIONS its compiler comes from the Xcode that the agent selects, whatever DEVELOPER_DIR says. The
-     * reference to the parameter also makes TeamCity require it of the agent. A script that uses it starts with
-     * [checkXcode26].
+     * The compilers of Xcode 26 (env.XCODE_26_HOME of the agent) for the x86_64 image of the iOS Simulator under
+     * Rosetta and for iOS. Other builds on the shared Mac agents switch the Xcode of the whole agent
+     * (`sudo xcodes select 27.0`), and with the compilers of Xcode 27 an x86_64 build fails even under
+     * `arch -x86_64`: native-image finds an arm64 toolchain ("Darwin native toolchain (arm64) implies native-image
+     * target architecture ... AArch64 but configured ... AMD64"). native-image hides the environment from the process
+     * that calls the compiler, except for the variables that -E names: without NATIVE_IMAGE_OPTIONS its compiler comes
+     * from the Xcode that the agent selects, whatever DEVELOPER_DIR says. The reference to the parameter also makes
+     * TeamCity require it of the agent. A script that uses it starts with [checkXcode26].
      */
     const val XCODE_26_DEVELOPER_DIR =
         "DEVELOPER_DIR=\"%env.XCODE_26_HOME%/Contents/Developer\" NATIVE_IMAGE_OPTIONS=-EDEVELOPER_DIR"
 
     /** Runs a command as x86_64 under Rosetta with the compilers of [XCODE_26_DEVELOPER_DIR]. */
     const val ARCH_X86_64 = "$XCODE_26_DEVELOPER_DIR arch -x86_64"
+
+    /** Runs the build for the iOS Simulator as [prepareSimulator] says, with the compilers of [XCODE_26_DEVELOPER_DIR]. */
+    const val ARCH_SIMULATOR = "$XCODE_26_DEVELOPER_DIR arch -${'$'}{simulator_arch}"
 
     /**
      * Runs a build for iOS (arm64) with the compilers of [XCODE_26_DEVELOPER_DIR]: libc++ of the iOS 27 SDK warns that
@@ -1106,21 +1100,32 @@ object Util {
     }
 
     /**
-     * Prints how the agent runs the C compiler as x86_64 under [ARCH_X86_64]: Rosetta, the Xcode that the agent
-     * selects (without the pin), the clang that xcrun finds, and its version and target. The build also pins the target
-     * with -arch (scripts/tape-writer/BuildTapeWriter.java, CMAKE_OSX_ARCHITECTURES of the C tests), except for the
-     * image of the iOS Simulator. It never fails the step.
+     * After [prepareMacOS]: the architecture and the GraalVM of the build for the iOS Simulator (simulator_arch and
+     * simulator_graalvm_path), by the pom.xml of the checkout. Every branch is built with these settings, so they build
+     * both the pom whose image of the simulator is the x86_64 one and the pom whose image is arm64. To be removed, with
+     * the GraalVM for macOS x64, once main has the second.
      */
-    fun reportRosettaCompiler(): String {
-        return """
-            $ARCH_X86_64 /bin/sh -c 'echo "x86_64 C compiler: translated=$(sysctl -n sysctl.proc_translated 2>/dev/null), selected Xcode $(env -u DEVELOPER_DIR xcode-select -p), $(xcrun --find clang), $(cc -v 2>&1 | grep -E "^(Apple clang|Target:)" | tr "\n" " ")"' || true
+    fun prepareSimulator(): String {
+        return "\n" + """
+            if grep -q -e "<buildArg>-Dsvm.targetArch=x86_64</buildArg>" pom.xml; then
+                simulator_arch=x86_64
+                simulator_graalvm_path=${'$'}{graalvm_x64_path}
+            else
+                simulator_arch=arm64
+                simulator_graalvm_path=${'$'}{graalvm_arm64_path}
+            fi
+            echo "The image of the iOS Simulator: ${'$'}{simulator_arch}, ${'$'}{simulator_graalvm_path}"
         """.trimIndent() + "\n"
     }
 
+    /**
+     * Maven, GraalVM for macOS arm64 (graalvm_arm64_path) and GraalVM for macOS x64 (graalvm_x64_path), which builds the
+     * x86_64 image of the iOS Simulator under Rosetta (see [prepareSimulator]).
+     */
     fun prepareMacOS(): String {
         return prepareMacOSMaven() + """
             # GraalVM for macOS x64 is no longer published after jdk-25.0.1,
-            # so the x64 (and iOS simulator) builds use their own version.
+            # so the x86_64 image of the iOS Simulator is built with its own version.
             graalvm_arm64_path=~/.graal/%env.GRAALVM_VERSION%-osx-arm64
             graalvm_x64_path=~/.graal/%env.GRAALVM_VERSION_MACOS_X64%-osx-x64
             for entry in "%env.GRAALVM_VERSION% osx-arm64 ${'$'}{graalvm_arm64_path}" "%env.GRAALVM_VERSION_MACOS_X64% osx-x64 ${'$'}{graalvm_x64_path}"
@@ -1134,7 +1139,7 @@ object Util {
 
             # Native Image embeds the trust store of the JDK that builds the image (lib/security/cacerts and
             # blocked.certs). jdk-25.0.1 predates the CA changes of later JDKs (JDK-8395690 removed the eMudhra and
-            # Comodo roots, JDK-8395142 blocked the eMudhra CAs G3B), so the x64 builds take both files of the arm64
+            # Comodo roots, JDK-8395142 blocked the eMudhra CAs G3B), so the x64 build takes both files of the arm64
             # GraalVM; keytool of the x64 one checks that it reads that cacerts.
             for file in cacerts blocked.certs
             do
@@ -1297,57 +1302,38 @@ fun BuildType.testForLinux(kind: TestKind) {
     }
 }
 
-/**
- * Test [macOS, <arch>] of [kind]: builds the library and runs the C tests on the macOS host, without Docker. [platform]:
- * macOS arm64, or macOS x64, built and tested under Rosetta on the same arm64 agents with the GraalVM CE and the Rosetta
- * invocation of the macOS x64 release build (Build & Deploy [macOS, iOS], env.GRAALVM_VERSION_MACOS_X64).
- */
-fun BuildType.testForMacOS(kind: TestKind, platform: VariantPlatform = VariantPlatform.MACOS_ARM64) {
-    require(platform == VariantPlatform.MACOS_ARM64 || platform == VariantPlatform.MACOS_X64) { "Not a macOS platform: $platform" }
-    require(kind.variant == null || platform in kind.variant.platforms) { "${kind.variant?.token} is not built for ${platform.archName}" }
-    val x64 = platform == VariantPlatform.MACOS_X64
-    // The architecture of `arch` and of `uname -m`, and the GraalVM of Util.prepareMacOS() for it.
-    val arch = if (x64) "x86_64" else "arm64"
-    val graalvmPath = if (x64) "graalvm_x64_path" else "graalvm_arm64_path"
-
-    name = "Test [${platform.title}]${kind.nameSuffix}"
-    description = kind.description(
-        if (x64) "Builds the macOS x64 library (GraalVM CE %env.GRAALVM_VERSION_MACOS_X64%) and runs the C tests " +
-            "(src/main/c, CTest) under Rosetta on the macOS host, without Docker, for the pull requests to main and for main"
-        else "Builds the library and runs the C tests (src/main/c, CTest) on the macOS host, without Docker, for the pull requests to main and for main"
-    )
+/** Test [macOS, arm64] of [kind]: builds the library and runs the C tests on the macOS host, without Docker. */
+fun BuildType.testForMacOS(kind: TestKind) {
+    name = "Test [macOS, arm64]${kind.nameSuffix}"
+    description = kind.description("Builds the library and runs the C tests (src/main/c, CTest) on the macOS host, without Docker, for the pull requests to main and for main")
 
     mainRepository()
 
     steps {
         script {
             name = "Build the library"
-            // macOS x64 needs both GraalVMs of Util.prepareMacOS(): the x64 one builds with the trust store of the arm64 one.
-            // On x86_64 the step first prints how the agent runs the compiler under Rosetta (Util.reportRosettaCompiler).
-            scriptContent = (if (kind.variant == null || x64) Util.prepareMacOS() else Util.prepareMacOSArm64(kind.graalvmVersion)) +
-                (if (x64) Util.checkXcode26() + Util.reportRosettaCompiler() else "") + """
-                export JAVA_HOME=${'$'}{$graalvmPath}/Contents/Home
-                ${if (x64) Util.ARCH_X86_64 else "arch -arm64"} ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} clean package${kind.mavenArguments}
+            scriptContent = Util.prepareMacOSArm64(kind.graalvmVersion) + """
+                export JAVA_HOME=${'$'}{graalvm_arm64_path}/Contents/Home
+                arch -arm64 ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} clean package${kind.mavenArguments}
             """.trimIndent()
             formatStderrAsError = true
         }
 
         script {
             // The build installs CMake into ~/.graal (the version is CMake in Common.kt); the compilers come from the Xcode
-            // of the agent, on x86_64 from Xcode 26 (Util.XCODE_26_DEVELOPER_DIR), as the library build takes them.
+            // of the agent, as the library build takes them.
             name = "Build and run the C tests"
-            // The whole step runs as the library does (arm64, or x86_64 under Rosetta): CMakeLists.txt picks the
-            // architecture of the tests and of the archive by the host processor (uname -m), and the tests started
-            // from the step run as the step does. CMAKE_OSX_ARCHITECTURES pins the target of the compilers too, as
-            // -arch does for the library: the slice that the universal cc runs as does not decide it.
-            val reexec = "TEST_${arch.uppercase()}_REEXEC"
-            scriptContent = (if (x64) Util.checkXcode26() + "export ${Util.XCODE_26_DEVELOPER_DIR}\n" else "") + """
+            // The whole step runs as arm64, as the library does, also when the agent runs under Rosetta: CMakeLists.txt
+            // picks the architecture of the tests and of the archive by the host processor (uname -m), and the tests
+            // started from the step run as the step does. CMAKE_OSX_ARCHITECTURES pins the target of the compilers too,
+            // as -arch does for the library: the slice that the universal cc runs as does not decide it.
+            scriptContent = """
                 set -eu
-                if [ "$(uname -m)" != $arch ] && [ -z "${'$'}{$reexec:-}" ]; then
-                    $reexec=1 exec arch -$arch /bin/bash "$0"
+                if [ "$(uname -m)" != arm64 ] && [ -z "${'$'}{TEST_ARM64_REEXEC:-}" ]; then
+                    TEST_ARM64_REEXEC=1 exec arch -arm64 /bin/bash "$0"
                 fi
-                if [ "$(uname -m)" != $arch ]; then
-                    echo "The C tests must run as $arch, but uname -m is $(uname -m)"
+                if [ "$(uname -m)" != arm64 ]; then
+                    echo "The C tests must run as arm64, but uname -m is $(uname -m)"
                     exit 1
                 fi
                 cmake_install_path=~/.graal/cmake-${CMake.VERSION}
@@ -1359,7 +1345,7 @@ fun BuildType.testForMacOS(kind: TestKind, platform: VariantPlatform = VariantPl
                 cmake --version
                 cd src/main/c
                 rm -rf build bin
-                cmake --preset=conf-release -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=$arch .
+                cmake --preset=conf-release -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 .
                 cmake --build --preset=build-release --config=Release -j$(sysctl -n hw.ncpu)
                 ctest --test-dir build/conf-release -C Release --timeout 300 --output-on-failure --output-junit ctest-junit.xml${kind.ctestArguments}
             """.trimIndent()
@@ -1379,13 +1365,12 @@ fun BuildType.testForMacOS(kind: TestKind, platform: VariantPlatform = VariantPl
     }
 
     failureConditions {
-        // The mac agents are shared with the releases: a hung build must not hold one. -O3 builds take longer, and
-        // macOS x64 builds and runs everything under Rosetta.
-        executionTimeoutMin = if (x64) 90 else 60
+        // The mac agents are shared with the releases: a hung build must not hold one.
+        executionTimeoutMin = 60
     }
 
     requirements {
-        if (x64) stableMacAgent() else macAgent()
+        macAgent()
     }
 }
 
@@ -1500,22 +1485,6 @@ fun BuildType.variantBuild(variant: Variant, platform: VariantPlatform) {
                 }
             }
 
-            // The GraalVM CE and the Rosetta invocation of the regular macOS x64 build (Build & Deploy [macOS, iOS]).
-            VariantPlatform.MACOS_X64 -> {
-                checkoutLatestTag()
-                script {
-                    name = "Build"
-                    scriptContent = "set -e\n" + Util.prepareMacOS() + Util.checkXcode26() + """
-                        rm -rf staged
-                        export JAVA_HOME=${'$'}{graalvm_x64_path}/Contents/Home
-                        ${Util.ARCH_X86_64} ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} clean package -Dsdk.variant=${variant.token}
-                        mkdir staged
-                        cp $archive staged/
-                    """.trimIndent()
-                    formatStderrAsError = true
-                }
-            }
-
             VariantPlatform.WINDOWS_X64 -> {
                 checkoutLatestTagWithPowerShell()
                 powerShellWithWinLocal("Build", """
@@ -1546,7 +1515,6 @@ fun BuildType.variantBuild(variant: Variant, platform: VariantPlatform) {
             VariantPlatform.LINUX_X64 -> linuxAgent()
             VariantPlatform.LINUX_AARCH64 -> macAgentForLinuxAarch64()
             VariantPlatform.MACOS_ARM64 -> macAgent()
-            VariantPlatform.MACOS_X64 -> stableMacAgent()
             VariantPlatform.WINDOWS_X64 -> windowsAgent()
         }
     }

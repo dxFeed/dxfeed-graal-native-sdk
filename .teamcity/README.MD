@@ -183,13 +183,7 @@ and the tests of the all-in-one jar. Its Surefire report is `tools/nettest/targe
 The `Test [macOS, arm64]` build builds the library and runs the same C tests directly on a macOS agent (Apple Silicon,
 no Docker), so the tests also check the arm64 macOS library. The Doxygen check runs only in the Linux build.
 
-The `Test [macOS, x64]` build does the same for the macOS x64 library on the same agents under Rosetta: it builds the
-library as `Build & Deploy [macOS, iOS]` does (GraalVM CE `env.GRAALVM_VERSION_MACOS_X64`, the `svm-core` profile,
-`arch -x86_64` with the compilers of Xcode 26, see Building on macOS), and the step that builds and runs the C tests
-runs as x86_64 with the same compilers (`CMakeLists.txt` takes the architecture of the tests and of the archive from the
-host processor, which Rosetta reports as `x86_64`; `CMAKE_OSX_ARCHITECTURES` pins the target of the compilers). That
-GraalVM is older than the one of the other platforms, so only this build checks what it builds (MDAPI-710 was such a
-defect). Its timeout is 90 minutes. The iOS Simulator x86_64 library has no test (no simulator in CI).
+The iOS and iOS Simulator libraries have no test (no simulator in CI). macOS x64 has no builds since 4.0.0.
 
 The `Test [Windows, x64]` build builds the library and runs the same C tests directly on a Windows agent (no Docker),
 with the toolchain of the Windows releases (see Building on Windows). It builds and tests the release variant only, as
@@ -219,12 +213,12 @@ One-time setup:
    Doxygen version gets to `main`: the image of a new version has a new tag, which the check finds only once it is built.
 3. To block merging a pull request until the builds succeed, add a condition under Required builds in the settings of
    the repository in Bitbucket for the target branch `main` with the build keys of `Test [Linux, x64]`,
-   `Test [macOS, arm64]`, `Test [Windows, x64]` and `Test [macOS, x64]`: `Mdapi_DxfeedGraalNativeSdk_TestForLinux`,
-   `Mdapi_DxfeedGraalNativeSdk_TestForMacOS`, `Mdapi_DxfeedGraalNativeSdk_TestForWindows` and
-   `Mdapi_DxfeedGraalNativeSdk_TestForMacOSX64` (TeamCity publishes the status of a build under the ID of its
-   configuration). Each of them must succeed on the latest commit of the pull request. Add a new build to the condition
-   only after its first run on `main` is green. While the macOS or Windows agents are unavailable, the pull requests
-   wait for them; a failed build is rerun in TeamCity.
+   `Test [macOS, arm64]` and `Test [Windows, x64]`: `Mdapi_DxfeedGraalNativeSdk_TestForLinux`,
+   `Mdapi_DxfeedGraalNativeSdk_TestForMacOS` and `Mdapi_DxfeedGraalNativeSdk_TestForWindows` (TeamCity publishes the
+   status of a build under the ID of its configuration). Each of them must succeed on the latest commit of the pull
+   request. Add a new build to the condition only after its first run on `main` is green, and take a removed build out
+   of it: its status never comes. While the macOS or Windows agents are unavailable, the pull requests wait for them; a
+   failed build is rerun in TeamCity.
 
 The same locally (after `mvn clean package` in the Linux build image):
 
@@ -255,9 +249,9 @@ The project is built directly on the macOS host system.
 * The agent must be equipped with an Apple Silicon processor.
 * Rosetta 2 must be installed on the agent (`softwareupdate --install-rosetta`).
 * Xcode Command Line Tools must be installed on the agent (`xcode-select --install`).
-* Xcode 26 must be installed on the agent, as `env.XCODE_26_HOME` of the agent says. The Maven builds under
-  `arch -x86_64` (the macOS x64 library and the iOS Simulator library, `Test [macOS, x64]` included) take its compilers
-  with `DEVELOPER_DIR` (`Util.ARCH_X86_64`), whatever Xcode is selected: other builds on the shared agents switch it
+* Xcode 26 must be installed on the agent, as `env.XCODE_26_HOME` of the agent says. The Maven build of the iOS
+  Simulator library, whose image is x86_64 (`arch -x86_64`), takes its compilers with `DEVELOPER_DIR`
+  (`Util.ARCH_SIMULATOR`), whatever Xcode is selected: other builds on the shared agents switch it
   (`sudo xcodes select 27.0`), and with the compilers of Xcode 27 native-image finds an arm64 toolchain under
   `arch -x86_64` and refuses to build for x64. The library for iOS takes them too (`Util.ARCH_IOS`): libc++ of the
   iOS 27 SDK warns that iOS 12, our minimum version, is no longer supported, and the build of the tape writer has
@@ -265,8 +259,11 @@ The project is built directly on the macOS host system.
   use the selected Xcode. An agent without `env.XCODE_26_HOME` does not get these builds; on an agent whose
   `env.XCODE_26_HOME` points at no Xcode, or where `xcrun` under `arch -x86_64` fails or finds an SDK other than
   macOS 26, they fail at the start with a message saying so (`Util.checkXcode26()`).
-* The builds that run x86_64 under Rosetta (`Test [macOS, x64]` and its variants, `Build [macOS, x64][compact]`,
-  `Build [macOS, iOS]`, `Build & Deploy [macOS, iOS]`, `Build JRE Libraries [iOS]`) run only on the stable agents
+* When the image of the iOS Simulator in `pom.xml` is arm64, the same builds take the GraalVM and the architecture of
+  the other macOS builds (`Util.prepareSimulator()` reads it from the `pom.xml` of the checkout): every branch is built
+  with the settings of `main`, and the GraalVM for macOS x64 goes once `main` has that `pom.xml`.
+* The builds that run x86_64 under Rosetta (`Build [macOS, iOS]`, `Build & Deploy [macOS, iOS]`,
+  `Build JRE Libraries [iOS]`) run only on the stable agents
   (`env.builder_status = stable`, `stableMacAgent()` in `Common.kt`). RM gives the next macOS and Xcode to the alpha
   agents first (the hosts ending in 0 or 5), and with macOS 27 and Xcode 27 there the x86_64 toolchain breaks: the
   Command Line Tools have no x86_64 slice of `libxcrun.dylib`, the linker cannot read the `.tbd` files of their SDK
@@ -275,11 +272,8 @@ The project is built directly on the macOS host system.
   process: `NATIVE_IMAGE_OPTIONS=-EDEVELOPER_DIR` (in `Util.XCODE_26_DEVELOPER_DIR`) lets the variable through, else
   the compiler comes from the selected Xcode. The `cc` that `scripts/tape-writer/BuildTapeWriter.java` writes also
   passes `-arch` of the image to every call; the image of the iOS Simulator does not use it and depends on
-  `DEVELOPER_DIR` only. `Test [macOS, x64]` prints
-  the state of the agent first: a line `x86_64 C compiler: translated=1, selected Xcode ..., <clang>, Apple clang
-  version ... Target: ...` (`Util.reportRosettaCompiler()`); a target other than `x86_64-apple-darwin...` there marks
-  a broken agent.
-* **Test [macOS, arm64]** and **Test [macOS, x64]** install CMake themselves into `~/.graal/cmake-<version>` (the official universal archive from
+  `DEVELOPER_DIR` only.
+* **Test [macOS, arm64]** installs CMake itself into `~/.graal/cmake-<version>` (the official universal archive from
   GitHub, checked by its SHA-256; the version and the checksum are `CMake` in `Common.kt`), as the builds do with Maven
   and GraalVM: the agents need no CMake of their own.
 * **Build JRE Libraries [iOS]**, which builds the libraries of [jre-ios](../jre-ios/README.MD), also needs Xcode with
@@ -330,8 +324,8 @@ and the argument of `scripts/install.sh graalvm` / `Install-GraalVM`) supports t
 
 An innovation release `graal-25.6.5.1` is GraalVM 25 Innovation 6 based on JDK 25.0.5.1.
 
-GraalVM for macOS x64 is no longer published after `jdk-25.0.1`, so the macOS x64 and iOS simulator
-builds use a separate `env.GRAALVM_VERSION_MACOS_X64` TeamCity parameter.
+GraalVM for macOS x64 is no longer published after `jdk-25.0.1`, so the x86_64 image of the iOS
+Simulator is built with a separate version, the `env.GRAALVM_VERSION_MACOS_X64` TeamCity parameter.
 
 The project detects the GraalVM layout during the build: if the GraalVM contains `lib/svm/builder/svm-shared.jar`
 (as GraalVM 25.4 does), the `svm-shared` Maven profile and `src/main/java-svm-shared` sources are used,
@@ -456,9 +450,8 @@ commit to GitHub with `main`.
 The build variants (`-Dsdk.variant`, see "Build variants" in the [README](../README.md); `Variant` in `Common.kt`):
 
 - `compact` (`-O2`, Serial GC), the libraries of the `DxFeed.Graal.Native` NuGet package, is built with the GraalVM CE of
-  the regular build, in its images and on its agents: Linux x64 and aarch64, macOS arm64, Windows x64, and macOS x64
-  under Rosetta with `env.GRAALVM_VERSION_MACOS_X64` (`Util.prepareMacOS()`). It is required: a release fails without
-  all its archives.
+  the regular build, in its images and on its agents: Linux x64 and aarch64, macOS arm64 and Windows x64. It is
+  required: a release fails without all its archives.
 - `oracle` and `oracle-g1` (`-O3`) are optional: a release goes on without them.
 
 The Oracle variants are built with Oracle GraalVM of the `graalvm.version` of the regular build: the `env.GRAALVM_VERSION_ORACLE` parameter,
@@ -470,8 +463,7 @@ with `env.GRAALVM_VERSION` set to the Oracle version (`oracle-graal-<graal_versi
 
 Tests (`testForLinux`, `testForMacOS`, `testForWindows` of `Common.kt` with a `TestKind`):
 
-- `Test [<platform>][compact]` for Linux x64, macOS arm64, Windows x64 and macOS x64 (under Rosetta, as
-  `Test [macOS, x64]`), `Test [<platform>][oracle]` for Linux x64, macOS arm64 and Windows x64, and
+- `Test [<platform>][compact]` and `Test [<platform>][oracle]` for Linux x64, macOS arm64 and Windows x64, and
   `Test [<platform>][oracle-g1]` for Linux x64 and macOS arm64 (`ctest -LE multi-isolate`: G1 allows one isolate per
   process) run the steps of the regular tests for every change of `main` and every night, not for the pull requests.
   `Test [Windows, x64][oracle]` runs every night only, not for every change of `main`.
