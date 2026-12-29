@@ -840,7 +840,6 @@ GeneratorSettings generatorSettings(const Options &options, const RunHooks &hook
 
     settings.batch = static_cast<std::size_t>(options.batch);
     settings.reuse = options.reuse;
-    settings.legacy = options.legacy;
     settings.publishDelay = hooks.publishDelay;
 
     return settings;

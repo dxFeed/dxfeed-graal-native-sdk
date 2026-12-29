@@ -54,8 +54,6 @@ struct GeneratorSettings {
     std::size_t batch = 100;
     // Republish the pool events in place.
     bool reuse = false;
-    // Publish through the deprecated dxfg_DXPublisher_publishEvents().
-    bool legacy = false;
     // A wait between the fill of a batch and its publishing call, for the tests (RunHooks::publishDelay).
     std::chrono::nanoseconds publishDelay{0};
 };

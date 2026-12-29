@@ -207,7 +207,7 @@ int main(int argc, char *argv[]) {
 
                                       toolsArgs.elements = toolsArgsData.data();
 
-                                      dxfg_Tools_main(mainIsolateThread, &toolsArgs);
+                                      dxfg_v4_Tools_main(mainIsolateThread, &toolsArgs);
                                   }});
 
     CommandsRegistry::addCommand(
@@ -231,8 +231,8 @@ int main(int argc, char *argv[]) {
     CommandsRegistry::COMMANDS_CONTEXT.setSystemProperties(systemProperties);
 
     for (const auto &systemPropertiesEntry : systemProperties) {
-        if (dxfg_system_set_property(mainIsolateThread, systemPropertiesEntry.first.c_str(),
-                                     systemPropertiesEntry.second.c_str()) != 0) {
+        if (dxfg_v4_system_set_property(mainIsolateThread, systemPropertiesEntry.first.c_str(),
+                                        systemPropertiesEntry.second.c_str()) != 0) {
             getException(mainIsolateThread);
             return 1;
         }

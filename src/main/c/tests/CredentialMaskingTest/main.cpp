@@ -85,24 +85,26 @@ TEST_CASE("The exception of a connect to a malformed address has the credentials
     }
 }
 
-TEST_CASE("The exception of the older dxfg_DXEndpoint_connect has the credentials masked") {
+TEST_CASE("The exception of a connect of an endpoint of dxfg_v4_DXEndpoint_create has the credentials masked") {
     const auto thread = isolateThread();
     REQUIRE(thread != nullptr);
 
     for (const auto &address : MALFORMED_ADDRESSES) {
-        dxfg_endpoint_t *endpoint = dxfg_DXEndpoint_create(thread);
+        dxfg_endpoint_t *endpoint = nullptr;
 
+        REQUIRE(dxfg_v4_DXEndpoint_create(thread, &endpoint) == DXFG_EXECUTE_SUCCESSFULLY);
         REQUIRE(endpoint != nullptr);
-        REQUIRE(dxfg_DXEndpoint_connect(thread, endpoint, address.c_str()) == DXFG_EXECUTE_FAIL);
+        REQUIRE(dxfg_v4_DXEndpoint_connect(thread, endpoint, address.c_str()) == DXFG_EXECUTE_FAIL);
 
-        dxfg_exception_t *exception = dxfg_get_and_clear_thread_exception_t(thread);
+        dxfg_exception_t *exception = nullptr;
 
+        REQUIRE(dxfg_v4_get_and_clear_thread_exception(thread, &exception) == DXFG_EXECUTE_SUCCESSFULLY);
         REQUIRE(exception != nullptr);
         checkMasked(address, texts(exception));
-        dxfg_Exception_release(thread, exception);
+        dxfg_v4_Exception_release(thread, exception);
 
-        dxfg_DXEndpoint_close(thread, endpoint);
-        dxfg_JavaObjectHandler_release(thread, &endpoint->handler);
+        dxfg_v4_DXEndpoint_close(thread, endpoint);
+        dxfg_v4_JavaObjectHandler_release(thread, &endpoint->handler);
     }
 }
 

@@ -194,26 +194,27 @@ class Feed {
     Feed(const std::string &address, const std::vector<std::string> &symbols) {
         graal_isolatethread_t *thread = isolateThread();
         REQUIRE(thread != nullptr);
-        dxfg_endpoint_builder_t *builder = dxfg_DXEndpoint_newBuilder(thread);
+        dxfg_endpoint_builder_t *builder = nullptr;
+        REQUIRE(dxfg_v4_DXEndpoint_newBuilder(thread, &builder) == 0);
         REQUIRE(builder != nullptr);
-        REQUIRE(dxfg_DXEndpoint_Builder_withRole(thread, builder, DXFG_ENDPOINT_ROLE_FEED) == 0);
-        endpoint_ = dxfg_DXEndpoint_Builder_build(thread, builder);
-        dxfg_JavaObjectHandler_release(thread, handler(builder));
+        REQUIRE(dxfg_v4_DXEndpoint_Builder_withRole(thread, builder, DXFG_ENDPOINT_ROLE_FEED) == 0);
+        REQUIRE(dxfg_v4_DXEndpoint_Builder_build(thread, builder, &endpoint_) == 0);
+        dxfg_v4_JavaObjectHandler_release(thread, handler(builder));
         REQUIRE(endpoint_ != nullptr);
-        feed_ = dxfg_DXEndpoint_getFeed(thread, endpoint_);
+        REQUIRE(dxfg_v4_DXEndpoint_getFeed(thread, endpoint_, &feed_) == 0);
         REQUIRE(feed_ != nullptr);
-        listener_ = dxfg_DXFeedEventListener_new(thread, &collectEvents, &collector);
+        REQUIRE(dxfg_v4_DXFeedEventListener_new(thread, &collectEvents, &collector, &listener_) == 0);
         REQUIRE(listener_ != nullptr);
-        subscription_ = dxfg_DXFeed_createSubscription(thread, feed_, DXFG_EVENT_QUOTE);
+        REQUIRE(dxfg_v4_DXFeed_createSubscription(thread, feed_, DXFG_EVENT_QUOTE, &subscription_) == 0);
         REQUIRE(subscription_ != nullptr);
-        REQUIRE(dxfg_DXFeedSubscription_addEventListener(thread, subscription_, listener_) == 0);
+        REQUIRE(dxfg_v4_DXFeedSubscription_addEventListener(thread, subscription_, listener_) == 0);
 
         for (const std::string &name : symbols) {
             dxfg_string_symbol_t symbol{{STRING}, name.c_str()};
-            REQUIRE(dxfg_DXFeedSubscription_addSymbol(thread, subscription_, &symbol.supper) == 0);
+            REQUIRE(dxfg_v4_DXFeedSubscription_addSymbol(thread, subscription_, &symbol.supper) == 0);
         }
 
-        REQUIRE(dxfg_DXEndpoint_connect(thread, endpoint_, address.c_str()) == 0);
+        REQUIRE(dxfg_v4_DXEndpoint_connect(thread, endpoint_, address.c_str()) == 0);
     }
 
     Feed(const Feed &) = delete;
@@ -221,11 +222,11 @@ class Feed {
 
     ~Feed() {
         graal_isolatethread_t *thread = isolateThread();
-        dxfg_DXEndpoint_closeAndAwaitTermination(thread, endpoint_);
-        dxfg_JavaObjectHandler_release(thread, handler(subscription_));
-        dxfg_JavaObjectHandler_release(thread, handler(listener_));
-        dxfg_JavaObjectHandler_release(thread, handler(feed_));
-        dxfg_JavaObjectHandler_release(thread, handler(endpoint_));
+        dxfg_v4_DXEndpoint_closeAndAwaitTermination(thread, endpoint_);
+        dxfg_v4_JavaObjectHandler_release(thread, handler(subscription_));
+        dxfg_v4_JavaObjectHandler_release(thread, handler(listener_));
+        dxfg_v4_JavaObjectHandler_release(thread, handler(feed_));
+        dxfg_v4_JavaObjectHandler_release(thread, handler(endpoint_));
     }
 
     Collector collector;

@@ -236,7 +236,7 @@ public final class GenerateTapeGolden {
     }
 
     /**
-     * Writes the table of the double conversion of QD that dxfg_v4_tape_writer_set_double() mirrors (DecimalParityTest
+     * Writes the table of the double conversion of QD that dxfg_v4_qtp_writer_set_double() mirrors (DecimalParityTest
      * of TapeWriterGoldenTest compares it): a line per double with its raw bits, {@code WideDecimal.composeWide(double)}
      * and {@code Decimal.compose(double)}, in hex. The doubles are the edge values of both conversions (the
      * thresholds of their tables, the powers of 10 and 2 and their neighbours, the rounding boundaries, the 128ths of
@@ -340,7 +340,7 @@ public final class GenerateTapeGolden {
 
         // Prices as a feed has them: every cent to $100.00, random cents to $100000.00, random sub-cent prices of 3 to
         // 8 digits after the point, and random walks of a cent per step summed in doubles (100.03000000000001 and the
-        // like). The library takes them in the check of dxfg_v4_tape_writer_set_double() too; decimal-sweeps.txt has
+        // like). The library takes them in the check of dxfg_v4_qtp_writer_set_double() too; decimal-sweeps.txt has
         // every cent to $100000.00.
         for (int cents = 1; cents <= 10_000; cents++) {
             values.add(cents / 100.0);

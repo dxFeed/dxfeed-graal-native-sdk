@@ -47,7 +47,7 @@ when `target/` has no archive of the platform, so run `mvn package` before the C
 
 ```text
 NetTest p <address> -S <symbols> [-C <n>] [-r */<rate>] [-s <period>] [-n <name>] [-c stream|ticker]
-        [--event Trade|TimeAndSale|Quote] [--role <role>] [--batch <n>] [--reuse] [--legacy] [--native]
+        [--event Trade|TimeAndSale|Quote] [--role <role>] [--batch <n>] [--reuse] [--native]
         [--duration <time>] [--warmup <time>] [--summary <file>] [--metrics-port [<host>:]<port>]
         [-D<key>=<value>...] [-Xmx<size>] [-Xms<size>] [-Xmn<size>] [-Xss<size>] [-XX:<option>...]
 NetTest c <address> -S <symbols> [-C <n>] [-s <period>] [-n <name>] [-c stream|ticker]
@@ -72,7 +72,6 @@ NetTest --help
 | `--role <role>`          | the role of the endpoints: `PUBLISHER` or `STREAM_PUBLISHER` on `p`, `FEED` or `STREAM_FEED` on `c` |
 | `--batch <n>`            | `p`: events per publishing call, default 100                                                  |
 | `--reuse`                | `p`: republish the pre-built events in place; without it every batch is copied into new events, as an application that creates its events would do |
-| `--legacy`               | `p`: publish through the deprecated `dxfg_DXPublisher_publishEvents()`                        |
 | `--native`               | `p`: publish through the native QTP writer of the SDK instead of an endpoint (see [The native publisher](#the-native-publisher)) |
 | `--delivery <how>`       | `c`: `listener` (default) takes the events in a listener, `poll` polls an event queue of the subscription (see [The consumer](#the-consumer)) |
 | `--duration <time>`      | end the run after this time; Ctrl+C (SIGINT, SIGTERM) ends it at once                         |
@@ -84,7 +83,7 @@ NetTest --help
 | `--help`, `-h`, `-help`  | print the usage text with the line `spec_version nettest/1` and exit with 0                   |
 
 A long option also takes its value after `=`: `--stat=1s`. The options of `p` (`-r`, `--batch`, `--reuse`,
-`--legacy`, `--native`) are an error on `c`, and `--delivery` is an error on `p`.
+`--native`) are an error on `c`, and `--delivery` is an error on `p`.
 
 Every event of `p` carries the current time: Trade in `time_sequence`, TimeAndSale in `index` (seconds, milliseconds
 and a 22-bit sequence per instance), the rest of the nanoseconds in `time_nano_part`. The consumer computes the e2e lag
@@ -143,7 +142,7 @@ NetTest c :7001 -S 1000 --duration 60s
   writer gets a scheme built at run time with `Sequence` and `TimeNanoPart`, as QD builds it with that property; with
   `-Ddxscheme.nanoTime=false` it uses the scheme of the SDK, without the nanosecond part.
 - A listening part (`:port`) serves one peer at a time, so a consumer of it runs with `-C 1`, and `p` rejects `-C`
-  above 1 when a part listens. `--role` and `--legacy` are endpoint options and an error with `--native`.
+  above 1 when a part listens. `--role` is an endpoint option and an error with `--native`.
 - `-r`, `--batch`, `-S`, `--event`, `--duration` and the statistics work as without `--native`; the `lag` of `p` is the
   fill and the writing of the batch.
 - A network part conflates or drops records when its peer falls behind (see the

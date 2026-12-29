@@ -29,12 +29,12 @@ inline Command loggingCase{
        const dxfg::CommandsContext & /*context*/) {
         puts("== Logging ==");
 
-        dxfg_system_set_property(isolateThread, "log.className", "com.devexperts.logging.InterceptableLogging");
-        dxfg_system_set_property(isolateThread, "log.level", "OFF");
+        dxfg_v4_system_set_property(isolateThread, "log.className", "com.devexperts.logging.InterceptableLogging");
+        dxfg_v4_system_set_property(isolateThread, "log.level", "OFF");
 
         dxfg_logging_listener_t *listener{};
 
-        dxfg_logging_listener_new(
+        dxfg_v4_logging_listener_new(
             isolateThread,
             [](graal_isolatethread_t * /* thread */, dxfg_logging_level_t /* level */, int64_t /* timestamp */,
                const char * /* threadName */, int64_t threadId, const char * /* loggerName */,
@@ -44,19 +44,20 @@ inline Command loggingCase{
             },
             nullptr, &listener);
 
-        dxfg_logging_set_listener(isolateThread, listener);
+        dxfg_v4_logging_set_listener(isolateThread, listener);
 
         getException(isolateThread); // to init com.dxfeed.sdk.NativeUtils
 
-        auto ep = dxfg_DXEndpoint_getInstance(isolateThread);
+        dxfg_endpoint_t *ep{};
+        dxfg_v4_DXEndpoint_getInstance(isolateThread, &ep);
 
         std::this_thread::sleep_for(std::chrono::milliseconds(1000));
 
-        dxfg_logging_set_log_level(isolateThread, DXFG_LOGGING_LEVEL_INFO);
+        dxfg_v4_logging_set_log_level(isolateThread, DXFG_LOGGING_LEVEL_INFO);
 
-        dxfg_DXEndpoint_close(isolateThread, ep);
+        dxfg_v4_DXEndpoint_close(isolateThread, ep);
 
-        dxfg_JavaObjectHandler_release(isolateThread, &listener->handler);
-        dxfg_JavaObjectHandler_release(isolateThread, &ep->handler);
+        dxfg_v4_JavaObjectHandler_release(isolateThread, &listener->handler);
+        dxfg_v4_JavaObjectHandler_release(isolateThread, &ep->handler);
     }};
 } // namespace dxfg

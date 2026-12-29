@@ -128,7 +128,6 @@ TEST_CASE("U1: the defaults of a minimal command line") {
     CHECK_FALSE(result.options.recordsPerSecond.has_value());
     CHECK_FALSE(result.options.durationMillis.has_value());
     CHECK_FALSE(result.options.reuse);
-    CHECK_FALSE(result.options.legacy);
     CHECK(result.options.properties.empty());
     CHECK(result.options.isolateArguments.empty());
 }
@@ -156,7 +155,7 @@ TEST_CASE("U1: every option lands in the options") {
 
     SUBCASE("period, duration, batch, event, name and the switches") {
         const auto result = parse({"p", "127.0.0.1:7000", "-S", "1", "-s", "1s", "--duration", "3s", "--batch", "1",
-                                   "--event", "TimeAndSale", "--reuse", "--legacy", "-n", "run1", "-C", "3"});
+                                   "--event", "TimeAndSale", "--reuse", "-n", "run1", "-C", "3"});
 
         REQUIRE(result.ok);
         CHECK(result.options.periodMillis == 1000);
@@ -164,7 +163,6 @@ TEST_CASE("U1: every option lands in the options") {
         CHECK(result.options.batch == 1);
         CHECK(result.options.event == EventKind::TIME_AND_SALE);
         CHECK(result.options.reuse);
-        CHECK(result.options.legacy);
         CHECK(result.options.name == "run1");
         CHECK(result.options.instances == 3);
     }
@@ -251,7 +249,7 @@ TEST_CASE("U1: the mode c, its defaults and the options of the mode p that it re
     CHECK(parse({"p", ":7000", "-S", "10"}).options.mode == Mode::PRODUCER);
 
     for (const std::vector<std::string> &flag :
-         {std::vector<std::string>{"-r", "*/1k"}, {"--rate-limit", "*/1k"}, {"--batch", "10"}, {"--reuse"}, {"--legacy"}}) {
+         {std::vector<std::string>{"-r", "*/1k"}, {"--rate-limit", "*/1k"}, {"--batch", "10"}, {"--reuse"}}) {
         std::vector<std::string> args{"c", "127.0.0.1:7000", "-S", "10"};
 
         args.insert(args.end(), flag.begin(), flag.end());
@@ -467,7 +465,7 @@ TEST_CASE("U1: the usage text names the modes and the flags") {
 
     CHECK(usage.find("Usage: NetTest p") != std::string::npos);
 
-    for (const auto *flag : {"-S", "-C", "-r", "-s", "-n", "--batch", "--event", "--reuse", "--legacy", "--native",
+    for (const auto *flag : {"-S", "-C", "-r", "-s", "-n", "--batch", "--event", "--reuse", "--native",
                              "--duration", "-D<key>=<value>", "-Xmx<size>", "-Xss<size>", "-XX:<option>"}) {
         CHECK(usage.find(flag) != std::string::npos);
     }
@@ -481,7 +479,6 @@ TEST_CASE("U7: --native is an option of p that takes any address of the writer a
     CHECK_FALSE(parse({"p", ":7000", "-S", "10"}).options.native);
 
     requireRejected({"c", "127.0.0.1:7000", "-S", "10", "--native"}, "--native is an option of the mode p");
-    requireRejected({"p", ":7000", "-S", "10", "--native", "--legacy"}, "--legacy cannot be used with --native");
     requireRejected({"p", ":7000", "-S", "10", "--native", "--role", "PUBLISHER"},
                     "--role cannot be used with --native");
 
@@ -1390,16 +1387,14 @@ TEST_CASE("U3: without -r the run has no schedule, and --warmup puts the first i
     }
 }
 
-TEST_CASE("U3: the legacy publishing call, the reuse and TimeAndSale count the same order of records") {
+TEST_CASE("U3: the reuse and TimeAndSale count the same order of records") {
     struct Variant {
         const char *name;
         std::vector<std::string> flags;
     };
 
     const std::vector<Variant> variants{
-        {"legacy", {"--legacy"}},
         {"reuse", {"--reuse"}},
-        {"legacy and reuse", {"--legacy", "--reuse"}},
         {"TimeAndSale", {"--event", "TimeAndSale"}},
         {"batch of 10", {"--batch", "10"}},
     };
@@ -2406,17 +2401,6 @@ TEST_CASE("E2E: a feed endpoint receives the published Quote events with their t
     CHECK(run.collected.staleTime == 0);
     CHECK(run.collected.badNanoPart == 0);
     CHECK(run.collected.withNanoPart > 0);
-}
-
-TEST_CASE("E2E: a feed endpoint receives the events of the legacy publishing call") {
-    const EndToEnd run(EventKind::TRADE, {"--legacy"}, "3s");
-
-    INFO("the output: " << run.outcome.output);
-    CHECK(run.outcome.result.exitCode == 0);
-    CHECK(run.feedCode == 0);
-    CHECK(run.collected.events >= 100);
-    CHECK(run.collected.foreignSymbols == 0);
-    CHECK(run.collected.staleTime == 0);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

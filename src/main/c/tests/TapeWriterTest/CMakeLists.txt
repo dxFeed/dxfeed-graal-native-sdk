@@ -37,8 +37,8 @@ file(GLOB sources CONFIGURE_DEPENDS
         "${source_path}/*.hpp"
         )
 
-# The double conversion of the tape writer, by which the test checks dxfg_v4_tape_writer_set_double() against
-# dxfg_v4_tape_writer_set_wide_decimal() (TapeWriterGoldenTest compares the conversion with QD).
+# The double conversion of the tape writer, by which the test checks dxfg_v4_qtp_writer_set_double() against
+# dxfg_v4_qtp_writer_set_wide_decimal() (TapeWriterGoldenTest compares the conversion with QD).
 set(tape_source_path "${CMAKE_CURRENT_SOURCE_DIR}/../../../cpp/tape")
 
 

@@ -42,23 +42,35 @@ inline Command txIndexedEventModelCase{
 
         std::size_t argIndex = 0;
         auto address = dxfg::CommandLineParser::parseAddress(args, argIndex, context.getDefaultAddress());
-        dxfg_endpoint_t *endpoint = dxfg_DXEndpoint_create(isolateThread);
+        dxfg_endpoint_t *endpoint{};
+        dxfg_v4_DXEndpoint_create(isolateThread, &endpoint);
 
-        dxfg_DXEndpoint_connect(isolateThread, endpoint, address.c_str());
+        dxfg_v4_DXEndpoint_connect(isolateThread, endpoint, address.c_str());
 
-        dxfg_feed_t *feed = dxfg_DXEndpoint_getFeed(isolateThread, endpoint);
+        dxfg_feed_t *feed{};
+        dxfg_v4_DXEndpoint_getFeed(isolateThread, endpoint, &feed);
         dxfg_string_symbol_t symbol;
         symbol.supper.type = STRING;
         symbol.symbol = "IBM";
 
-        dxfg_indexed_tx_model_builder_t *builder = dxfg_IndexedTxModel_newBuilder(isolateThread, DXFG_EVENT_ORDER);
-        dxfg_IndexedTxModel_Builder_withBatchProcessing(isolateThread, builder, 1);
-        dxfg_IndexedTxModel_Builder_withSnapshotProcessing(isolateThread, builder, 1);
-        dxfg_IndexedTxModel_Builder_withFeed(isolateThread, builder, feed);
-        dxfg_IndexedTxModel_Builder_withSymbol(isolateThread, builder, &symbol.supper);
-        dxfg_tx_model_listener_t *listener = dxfg_TxModelListener_new(isolateThread, &txModelListenerCallback, nullptr);
-        dxfg_IndexedTxModel_Builder_withListener(isolateThread, builder, listener);
-        dxfg_indexed_tx_model_t *model = dxfg_IndexedTxModel_Builder_build(isolateThread, builder);
+        dxfg_indexed_tx_model_builder_t *builder{};
+        dxfg_v4_IndexedTxModel_newBuilder(isolateThread, DXFG_EVENT_ORDER, &builder);
+
+        // Every with...() call returns one more handle of the same builder, which must be released too.
+        dxfg_indexed_tx_model_builder_t *withBatchProcessing{};
+        dxfg_v4_IndexedTxModel_Builder_withBatchProcessing(isolateThread, builder, 1, &withBatchProcessing);
+        dxfg_indexed_tx_model_builder_t *withSnapshotProcessing{};
+        dxfg_v4_IndexedTxModel_Builder_withSnapshotProcessing(isolateThread, builder, 1, &withSnapshotProcessing);
+        dxfg_indexed_tx_model_builder_t *withFeed{};
+        dxfg_v4_IndexedTxModel_Builder_withFeed(isolateThread, builder, feed, &withFeed);
+        dxfg_indexed_tx_model_builder_t *withSymbol{};
+        dxfg_v4_IndexedTxModel_Builder_withSymbol(isolateThread, builder, &symbol.supper, &withSymbol);
+        dxfg_tx_model_listener_t *listener{};
+        dxfg_v4_TxModelListener_new(isolateThread, &txModelListenerCallback, nullptr, &listener);
+        dxfg_indexed_tx_model_builder_t *withListener{};
+        dxfg_v4_IndexedTxModel_Builder_withListener(isolateThread, builder, listener, &withListener);
+        dxfg_indexed_tx_model_t *model{};
+        dxfg_v4_IndexedTxModel_Builder_build(isolateThread, builder, &model);
 
         std::this_thread::sleep_for(std::chrono::seconds(2));
 
@@ -76,18 +88,23 @@ inline Command txIndexedEventModelCase{
             sourceList.elements[i] = &source;
         }
 
-        dxfg_IndexedTxModel_setSources(isolateThread, model, &sourceList);
+        dxfg_v4_IndexedTxModel_setSources(isolateThread, model, &sourceList);
 
         delete[] sourceList.elements;
 
         std::this_thread::sleep_for(std::chrono::seconds(2));
 
-        dxfg_IndexedTxModel_close(isolateThread, model);
-        dxfg_DXEndpoint_close(isolateThread, endpoint);
-        dxfg_JavaObjectHandler_release(isolateThread, &builder->handler);
-        dxfg_JavaObjectHandler_release(isolateThread, &model->handler);
-        dxfg_JavaObjectHandler_release(isolateThread, &listener->handler);
-        dxfg_JavaObjectHandler_release(isolateThread, &feed->handler);
-        dxfg_JavaObjectHandler_release(isolateThread, &endpoint->handler);
+        dxfg_v4_IndexedTxModel_close(isolateThread, model);
+        dxfg_v4_DXEndpoint_close(isolateThread, endpoint);
+        dxfg_v4_JavaObjectHandler_release(isolateThread, &withListener->handler);
+        dxfg_v4_JavaObjectHandler_release(isolateThread, &withSymbol->handler);
+        dxfg_v4_JavaObjectHandler_release(isolateThread, &withFeed->handler);
+        dxfg_v4_JavaObjectHandler_release(isolateThread, &withSnapshotProcessing->handler);
+        dxfg_v4_JavaObjectHandler_release(isolateThread, &withBatchProcessing->handler);
+        dxfg_v4_JavaObjectHandler_release(isolateThread, &builder->handler);
+        dxfg_v4_JavaObjectHandler_release(isolateThread, &model->handler);
+        dxfg_v4_JavaObjectHandler_release(isolateThread, &listener->handler);
+        dxfg_v4_JavaObjectHandler_release(isolateThread, &feed->handler);
+        dxfg_v4_JavaObjectHandler_release(isolateThread, &endpoint->handler);
     }};
 } // namespace dxfg

@@ -33,34 +33,38 @@ inline Command dxLinkCase{
         std::size_t argIndex = 0;
         auto address = dxfg::CommandLineParser::parseAddress(args, argIndex, context.getDefaultWsAddress());
 
-        dxfg_system_set_property(isolateThread, "dxfeed.experimental.dxlink.enable", "true");
-        dxfg_system_set_property(isolateThread, "scheme", "ext:resource:dxlink.xml");
+        dxfg_v4_system_set_property(isolateThread, "dxfeed.experimental.dxlink.enable", "true");
+        dxfg_v4_system_set_property(isolateThread, "scheme", "ext:resource:dxlink.xml");
         getException(isolateThread);
 
-        dxfg_endpoint_t *endpoint = dxfg_DXEndpoint_create(isolateThread);
+        dxfg_endpoint_t *endpoint{};
+        dxfg_v4_DXEndpoint_create(isolateThread, &endpoint);
 
         getException(isolateThread);
-        dxfg_DXEndpoint_connect(isolateThread, endpoint, address.c_str());
+        dxfg_v4_DXEndpoint_connect(isolateThread, endpoint, address.c_str());
 
-        dxfg_feed_t *feed = dxfg_DXEndpoint_getFeed(isolateThread, endpoint);
-        dxfg_subscription_t *subscriptionQuote = dxfg_DXFeed_createSubscription(isolateThread, feed, DXFG_EVENT_QUOTE);
-        dxfg_feed_event_listener_t *listener = dxfg_DXFeedEventListener_new(isolateThread, &printEvents, nullptr);
+        dxfg_feed_t *feed{};
+        dxfg_v4_DXEndpoint_getFeed(isolateThread, endpoint, &feed);
+        dxfg_subscription_t *subscriptionQuote{};
+        dxfg_v4_DXFeed_createSubscription(isolateThread, feed, DXFG_EVENT_QUOTE, &subscriptionQuote);
+        dxfg_feed_event_listener_t *listener{};
+        dxfg_v4_DXFeedEventListener_new(isolateThread, &printEvents, nullptr, &listener);
 
-        dxfg_DXFeedSubscription_addEventListener(isolateThread, subscriptionQuote, listener);
+        dxfg_v4_DXFeedSubscription_addEventListener(isolateThread, subscriptionQuote, listener);
 
         dxfg_string_symbol_t symbolAAPL;
         symbolAAPL.supper.type = STRING;
         symbolAAPL.symbol = "AAPL";
-        dxfg_DXFeedSubscription_setSymbol(isolateThread, subscriptionQuote, &symbolAAPL.supper);
+        dxfg_v4_DXFeedSubscription_setSymbol(isolateThread, subscriptionQuote, &symbolAAPL.supper);
 
         std::this_thread::sleep_for(2s);
 
-        dxfg_DXFeedSubscription_close(isolateThread, subscriptionQuote);
-        dxfg_DXEndpoint_close(isolateThread, endpoint);
-        dxfg_JavaObjectHandler_release(isolateThread, &subscriptionQuote->handler);
-        dxfg_JavaObjectHandler_release(isolateThread, &listener->handler);
-        dxfg_JavaObjectHandler_release(isolateThread, &feed->handler);
-        dxfg_JavaObjectHandler_release(isolateThread, &endpoint->handler);
+        dxfg_v4_DXFeedSubscription_close(isolateThread, subscriptionQuote);
+        dxfg_v4_DXEndpoint_close(isolateThread, endpoint);
+        dxfg_v4_JavaObjectHandler_release(isolateThread, &subscriptionQuote->handler);
+        dxfg_v4_JavaObjectHandler_release(isolateThread, &listener->handler);
+        dxfg_v4_JavaObjectHandler_release(isolateThread, &feed->handler);
+        dxfg_v4_JavaObjectHandler_release(isolateThread, &endpoint->handler);
         puts("== DxLink::END ==");
     }};
 } // namespace dxfg

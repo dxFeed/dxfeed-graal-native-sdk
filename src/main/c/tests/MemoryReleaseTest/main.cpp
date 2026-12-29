@@ -63,16 +63,16 @@ template <typename Action> double heapGrowthPerIteration(Action action) {
 
 } // namespace
 
-TEST_CASE("dxfg_EventType_release frees the strings of a NuamOrder") {
+TEST_CASE("dxfg_v4_EventType_release frees the strings of a NuamOrder") {
     graal_isolatethread_t *thread = isolateThread();
 
     REQUIRE(thread != nullptr);
 
 #if defined(__GLIBC__)
     const auto growth = heapGrowthPerIteration([thread] {
-        dxfg_event_type_t *event = dxfg_EventType_new(thread, "SYMBOL", DXFG_EVENT_NUAM_ORDER);
+        dxfg_event_type_t *event = nullptr;
 
-        if (event == nullptr) {
+        if (dxfg_v4_EventType_new(thread, "SYMBOL", DXFG_EVENT_NUAM_ORDER, &event) != 0 || event == nullptr) {
             return false;
         }
 
@@ -85,7 +85,7 @@ TEST_CASE("dxfg_EventType_release frees the strings of a NuamOrder") {
         order->customer_info = strdup("CUSTOMER-INFO-0123456789");
         order->exchange_info = strdup("EXCHANGE-INFO-0123456789");
 
-        return dxfg_EventType_release(thread, event) == 0;
+        return dxfg_v4_EventType_release(thread, event) == 0;
     });
 
     INFO("Heap growth per released NuamOrder: " << growth << " bytes");
@@ -95,7 +95,7 @@ TEST_CASE("dxfg_EventType_release frees the strings of a NuamOrder") {
 #endif
 }
 
-TEST_CASE("dxfg_Exception_release frees the strings of the stack trace") {
+TEST_CASE("dxfg_v4_Exception_release frees the strings of the stack trace") {
     graal_isolatethread_t *thread = isolateThread();
 
     REQUIRE(thread != nullptr);
@@ -103,19 +103,17 @@ TEST_CASE("dxfg_Exception_release frees the strings of the stack trace") {
 #if defined(__GLIBC__)
     const auto growth = heapGrowthPerIteration([thread] {
         // A null key throws NullPointerException.
-        if (dxfg_system_set_property(thread, nullptr, nullptr) == 0) {
+        if (dxfg_v4_system_set_property(thread, nullptr, nullptr) != DXFG_EXECUTE_FAIL) {
             return false;
         }
 
-        dxfg_exception_t *exception = dxfg_get_and_clear_thread_exception_t(thread);
+        dxfg_exception_t *exception = nullptr;
 
-        if (exception == nullptr) {
+        if (dxfg_v4_get_and_clear_thread_exception(thread, &exception) != 0 || exception == nullptr) {
             return false;
         }
 
-        dxfg_Exception_release(thread, exception);
-
-        return true;
+        return dxfg_v4_Exception_release(thread, exception) == 0;
     });
 
     INFO("Heap growth per released exception: " << growth << " bytes");

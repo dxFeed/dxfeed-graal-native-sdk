@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // The symbols of a subscription read on one thread while another thread changes them (MDAPI-805): the list of
-// dxfg_DXFeedSubscription_getSymbols(), dxfg_DXFeedSubscription_getDecoratedSymbols() and their dxfg_v4_ twins is a
+// dxfg_v4_DXFeedSubscription_getSymbols() and of dxfg_v4_DXFeedSubscription_getDecoratedSymbols() is a
 // consistent copy, and the process does not corrupt its heap. The Java set of the symbols is a weakly consistent view,
 // and DXFeedSubscription.setSymbols() removes the old symbols and adds the new ones one by one, so a reader may see a
 // state in the middle of a change ({B}, {C}, {B, C}, ...), and a symbol removed and added again while the view is read
@@ -132,20 +132,10 @@ void check(const char *function, const dxfg_symbol_list *list, Observed &observe
     observed.state("{" + symbols + "}");
 }
 
-// Calls one of the four functions that return the symbols and checks the list.
+// Calls one of the two functions that return the symbols, each twice in a row, and checks the list.
 void readSymbols(graal_isolatethread_t *thread, dxfg_subscription_t *subscription, int call, Observed &observed) {
     switch (call % 4) {
-    case 0: {
-        dxfg_symbol_list *list = dxfg_DXFeedSubscription_getSymbols(thread, subscription);
-
-        check("dxfg_DXFeedSubscription_getSymbols", list, observed);
-
-        if (list != nullptr) {
-            dxfg_CList_symbol_release(thread, list);
-        }
-
-        break;
-    }
+    case 0:
     case 1: {
         dxfg_v4_symbol_list *list = nullptr;
 
@@ -154,17 +144,6 @@ void readSymbols(graal_isolatethread_t *thread, dxfg_subscription_t *subscriptio
         } else {
             check("dxfg_v4_DXFeedSubscription_getSymbols", list, observed);
             dxfg_v4_symbol_list_release(thread, list);
-        }
-
-        break;
-    }
-    case 2: {
-        dxfg_symbol_list *list = dxfg_DXFeedSubscription_getDecoratedSymbols(thread, subscription);
-
-        check("dxfg_DXFeedSubscription_getDecoratedSymbols", list, observed);
-
-        if (list != nullptr) {
-            dxfg_CList_symbol_release(thread, list);
         }
 
         break;
@@ -206,8 +185,9 @@ TEST_CASE("The symbols of a subscription are read while another thread changes t
 
     REQUIRE(thread != nullptr);
 
-    dxfg_subscription_t *subscription = dxfg_DXFeedSubscription_new(thread, DXFG_EVENT_QUOTE);
+    dxfg_subscription_t *subscription = nullptr;
 
+    REQUIRE(dxfg_v4_DXFeedSubscription_new(thread, DXFG_EVENT_QUOTE, &subscription) == DXFG_EXECUTE_SUCCESSFULLY);
     REQUIRE(subscription != nullptr);
 
     Symbols symbols{};
@@ -272,7 +252,7 @@ TEST_CASE("The symbols of a subscription are read while another thread changes t
 
     CHECK(failures.empty());
 
-    dxfg_JavaObjectHandler_release(thread, &subscription->handler);
+    dxfg_v4_JavaObjectHandler_release(thread, &subscription->handler);
 }
 
 } // namespace test

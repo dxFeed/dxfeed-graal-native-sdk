@@ -35,7 +35,8 @@ inline Command promisesAllOfCase{
 
         if (argIndex < args.size()) {
             // Here it is as an example of usage.
-            dxfg_string_list *symbolsList = dxfg_Tools_parseSymbols(isolateThread, args[argIndex].c_str());
+            dxfg_string_list *symbolsList{};
+            dxfg_v4_Tools_parseSymbols(isolateThread, args[argIndex].c_str(), &symbolsList);
 
             if (symbolsList == nullptr) {
                 getException(isolateThread);
@@ -50,7 +51,7 @@ inline Command promisesAllOfCase{
                     }
                 }
 
-                dxfg_CList_String_release(isolateThread, symbolsList);
+                dxfg_v4_string_list_release(isolateThread, symbolsList);
             }
         }
 
@@ -58,7 +59,8 @@ inline Command promisesAllOfCase{
             symbols = context.getDefaultSymbols();
         }
 
-        dxfg_endpoint_t *endpoint = dxfg_DXEndpoint_create(isolateThread);
+        dxfg_endpoint_t *endpoint{};
+        dxfg_v4_DXEndpoint_create(isolateThread, &endpoint);
 
         if (endpoint == nullptr) {
             getException(isolateThread);
@@ -67,10 +69,10 @@ inline Command promisesAllOfCase{
         }
 
         finally([&] {
-            dxfg_JavaObjectHandler_release(isolateThread, &endpoint->handler);
+            dxfg_v4_JavaObjectHandler_release(isolateThread, &endpoint->handler);
         });
 
-        auto result = dxfg_DXEndpoint_connect(isolateThread, endpoint, address.c_str());
+        auto result = dxfg_v4_DXEndpoint_connect(isolateThread, endpoint, address.c_str());
 
         if (result != DXFG_EXECUTE_SUCCESSFULLY) {
             getException(isolateThread);
@@ -79,10 +81,11 @@ inline Command promisesAllOfCase{
         }
 
         finally([&] {
-            dxfg_DXEndpoint_close(isolateThread, endpoint);
+            dxfg_v4_DXEndpoint_close(isolateThread, endpoint);
         });
 
-        dxfg_feed_t *feed = dxfg_DXEndpoint_getFeed(isolateThread, endpoint);
+        dxfg_feed_t *feed{};
+        dxfg_v4_DXEndpoint_getFeed(isolateThread, endpoint, &feed);
 
         if (feed == nullptr) {
             getException(isolateThread);
@@ -91,7 +94,7 @@ inline Command promisesAllOfCase{
         }
 
         finally([&] {
-            dxfg_JavaObjectHandler_release(isolateThread, &feed->handler);
+            dxfg_v4_JavaObjectHandler_release(isolateThread, &feed->handler);
         });
 
         size_t size = symbols.size();
@@ -117,8 +120,8 @@ inline Command promisesAllOfCase{
             delete symbolList.elements;
         });
 
-        dxfg_promise_list *promises =
-            dxfg_DXFeed_getLastEventsPromises(isolateThread, feed, DXFG_EVENT_QUOTE, &symbolList);
+        dxfg_promise_list *promises{};
+        dxfg_v4_DXFeed_getLastEventsPromises(isolateThread, feed, DXFG_EVENT_QUOTE, &symbolList, &promises);
 
         if (promises == nullptr) {
             getException(isolateThread);
@@ -127,10 +130,11 @@ inline Command promisesAllOfCase{
         }
 
         finally([&] {
-            dxfg_CList_JavaObjectHandler_release(isolateThread, &promises->list);
+            dxfg_v4_java_object_handler_list_release(isolateThread, &promises->list);
         });
 
-        dxfg_promise_t *all = dxfg_Promises_allOf(isolateThread, promises);
+        dxfg_promise_t *all{};
+        dxfg_v4_Promises_allOf(isolateThread, promises, &all);
 
         if (all == nullptr) {
             getException(isolateThread);
@@ -139,10 +143,10 @@ inline Command promisesAllOfCase{
         }
 
         finally([&] {
-            dxfg_JavaObjectHandler_release(isolateThread, &all->handler);
+            dxfg_v4_JavaObjectHandler_release(isolateThread, &all->handler);
         });
 
-        result = dxfg_Promise_awaitWithoutException(isolateThread, all, 30000);
+        result = dxfg_v4_Promise_awaitWithoutException(isolateThread, all, 30000);
 
         if (result == DXFG_PROMISE_AWAIT_TIMED_OUT) {
             puts("  timed out");
@@ -156,13 +160,17 @@ inline Command promisesAllOfCase{
             return;
         }
 
-        if (dxfg_Promise_hasResult(isolateThread, all) == 1) {
+        int32_t hasResult = 0;
+        dxfg_v4_Promise_hasResult(isolateThread, all, &hasResult);
+
+        if (hasResult == 1) {
             for (int i = 0; i < size; ++i) {
-                dxfg_event_type_t *event = dxfg_Promise_EventType_getResult(
-                    isolateThread, reinterpret_cast<dxfg_promise_event_t *>(promises->list.elements[i]));
+                dxfg_event_type_t *event{};
+                dxfg_v4_Promise_EventType_getResult(
+                    isolateThread, reinterpret_cast<dxfg_promise_event_t *>(promises->list.elements[i]), &event);
 
                 printEvent(isolateThread, event);
-                dxfg_EventType_release(isolateThread, event);
+                dxfg_v4_EventType_release(isolateThread, event);
             }
         }
     }};

@@ -28,16 +28,17 @@ inline std::optional<int64_t> parseGranularityAsMillis(graal_isolatethread_t *is
             const auto granularityValueIndex = granularityKeyValueIndex + 3;
             const auto granularityValueString =
                 candleSymbolString.substr(granularityValueIndex, closingCurlyBraceIndex - granularityValueIndex);
-            const auto timePeriod = dxfg_TimePeriod_valueOf2(isolateThread, granularityValueString.c_str());
+            dxfg_time_period_t *timePeriod{};
+            dxfg_v4_TimePeriod_valueOfString(isolateThread, granularityValueString.c_str(), &timePeriod);
 
             finally([&] {
-                dxfg_JavaObjectHandler_release(isolateThread, &timePeriod->handler);
+                dxfg_v4_JavaObjectHandler_release(isolateThread, &timePeriod->handler);
             });
 
             if (timePeriod) {
-                auto result = dxfg_TimePeriod_getTime(isolateThread, timePeriod);
+                int64_t result = 0;
 
-                if (result == std::numeric_limits<int64_t>::min()) {
+                if (dxfg_v4_TimePeriod_getTime(isolateThread, timePeriod, &result) != DXFG_EXECUTE_SUCCESSFULLY) {
                     return std::nullopt;
                 }
 
@@ -77,7 +78,7 @@ inline Command orcsCase{
 
         dxfg_price_level_service_t *service{};
 
-        auto result = dxfg_PriceLevelService_new(isolateThread, address.c_str(), &service);
+        auto result = dxfg_v4_PriceLevelService_new(isolateThread, address.c_str(), &service);
 
         if (result != DXFG_EXECUTE_SUCCESSFULLY) {
             getException(isolateThread);
@@ -86,13 +87,13 @@ inline Command orcsCase{
         }
 
         finally([&] {
-            dxfg_PriceLevelService_close(isolateThread, service);
-            dxfg_JavaObjectHandler_release(isolateThread, &service->handler);
+            dxfg_v4_PriceLevelService_close(isolateThread, service);
+            dxfg_v4_JavaObjectHandler_release(isolateThread, &service->handler);
         });
 
         dxfg_auth_order_source_t *authOrderSource{};
 
-        result = dxfg_PriceLevelService_getAuthOrderSource(isolateThread, service, &authOrderSource);
+        result = dxfg_v4_PriceLevelService_getAuthOrderSource(isolateThread, service, &authOrderSource);
 
         if (result != DXFG_EXECUTE_SUCCESSFULLY) {
             getException(isolateThread);
@@ -101,12 +102,12 @@ inline Command orcsCase{
         }
 
         finally([&] {
-            dxfg_JavaObjectHandler_release(isolateThread, &authOrderSource->handler);
+            dxfg_v4_JavaObjectHandler_release(isolateThread, &authOrderSource->handler);
         });
 
         dxfg_symbols_by_order_source_map_entry_list_t *symbolsByOrder{};
 
-        result = dxfg_AuthOrderSource_getByOrderSources(isolateThread, authOrderSource, &symbolsByOrder);
+        result = dxfg_v4_AuthOrderSource_getByOrderSources(isolateThread, authOrderSource, &symbolsByOrder);
 
         if (result != DXFG_EXECUTE_SUCCESSFULLY) {
             getException(isolateThread);
@@ -115,7 +116,7 @@ inline Command orcsCase{
         }
 
         finally([&] {
-            dxfg_symbols_by_order_source_map_entry_list_free(isolateThread, symbolsByOrder);
+            dxfg_v4_symbols_by_order_source_map_entry_list_release(isolateThread, symbolsByOrder);
         });
 
         printf("Authorized sources: [");
@@ -137,7 +138,8 @@ inline Command orcsCase{
             printf("]\n\n");
         }
 
-        dxfg_time_format_t *format = dxfg_TimeFormat_GMT(isolateThread);
+        dxfg_time_format_t *format{};
+        dxfg_v4_TimeFormat_GMT(isolateThread, &format);
 
         if (format == nullptr) {
             getException(isolateThread);
@@ -146,13 +148,13 @@ inline Command orcsCase{
         }
 
         finally([&] {
-            dxfg_JavaObjectHandler_release(isolateThread, &format->handler);
+            dxfg_v4_JavaObjectHandler_release(isolateThread, &format->handler);
         });
 
         dxfg_candle_symbol_t candleSymbol{.supper = {.type = CANDLE}, .symbol = candleSymbolString.c_str()};
 
-        dxfg_indexed_event_source_t *orderSource =
-            dxfg_IndexedEventSource_new(isolateThread, orderSourceString.c_str());
+        dxfg_indexed_event_source_t *orderSource{};
+        dxfg_v4_IndexedEventSource_new(isolateThread, orderSourceString.c_str(), &orderSource);
 
         if (!orderSource) {
             getException(isolateThread);
@@ -160,17 +162,17 @@ inline Command orcsCase{
             return;
         }
 
-        const int64_t from = dxfg_TimeFormat_parse(isolateThread, format, fromDateTime.c_str());
+        int64_t from = 0;
 
-        if (from == -1) {
+        if (dxfg_v4_TimeFormat_parse(isolateThread, format, fromDateTime.c_str(), &from) != DXFG_EXECUTE_SUCCESSFULLY) {
             getException(isolateThread);
 
             return;
         }
 
-        const int64_t to = dxfg_TimeFormat_parse(isolateThread, format, toDateTime.c_str());
+        int64_t to = 0;
 
-        if (to == -1) {
+        if (dxfg_v4_TimeFormat_parse(isolateThread, format, toDateTime.c_str(), &to) != DXFG_EXECUTE_SUCCESSFULLY) {
             getException(isolateThread);
 
             return;
@@ -181,8 +183,8 @@ inline Command orcsCase{
 
         dxfg_event_type_list *orders{};
 
-        result = dxfg_PriceLevelService_getOrders2(isolateThread, service, &candleSymbol.supper, orderSource, from, to,
-                                                   &orders);
+        result = dxfg_v4_PriceLevelService_getOrders(isolateThread, service, &candleSymbol.supper, orderSource, from,
+                                                     to, &orders);
 
         if (result != DXFG_EXECUTE_SUCCESSFULLY) {
             getException(isolateThread);
@@ -191,7 +193,7 @@ inline Command orcsCase{
         }
 
         finally([&] {
-            dxfg_CList_EventType_release(isolateThread, orders);
+            dxfg_v4_event_type_list_release(isolateThread, orders);
         });
 
         stopWatch.stop();
@@ -202,7 +204,7 @@ inline Command orcsCase{
 
         int32_t isValid = 0;
 
-        result = dxfg_PriceLevelChecker_validate(isolateThread, orders, timeGapBound, 0, &isValid);
+        result = dxfg_v4_PriceLevelChecker_validate(isolateThread, orders, timeGapBound, 0, &isValid);
 
         if (result != DXFG_EXECUTE_SUCCESSFULLY) {
             getException(isolateThread);
@@ -216,7 +218,7 @@ inline Command orcsCase{
 
         dxfg_event_type_list *quotes{};
 
-        result = dxfg_PriceLevelService_getQuotes2(isolateThread, service, &candleSymbol.supper, from, to, &quotes);
+        result = dxfg_v4_PriceLevelService_getQuotes(isolateThread, service, &candleSymbol.supper, from, to, &quotes);
 
         if (result != DXFG_EXECUTE_SUCCESSFULLY) {
             getException(isolateThread);
@@ -225,7 +227,7 @@ inline Command orcsCase{
         }
 
         finally([&] {
-            dxfg_CList_EventType_release(isolateThread, quotes);
+            dxfg_v4_event_type_list_release(isolateThread, quotes);
         });
 
         stopWatch.stop();

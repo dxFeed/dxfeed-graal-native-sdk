@@ -93,10 +93,10 @@ The archives of every version are attached to its
 | `graal-native-sdk-<version>-amd64-windows.zip`            | Windows x64, needs the Visual C++ Redistributable (VCRUNTIME140.dll)          |
 | `graal-native-sdk-<version>-amd64-windows-static-crt.zip` | Windows x64, linked with the static C runtime: no Visual C++ Redistributable  |
 | `graal-native-sdk-<version>-amd64-windows-static-lib.zip` | Windows x64, the static library: the SDK inside the executable, any C runtime |
-| `graal-native-sdk-<version>-x86_64-osx.zip`               | macOS x64, 11.0+; deprecated, removed in 3.22.0                               |
+| `graal-native-sdk-<version>-x86_64-osx.zip`               | macOS x64, 11.0+; deprecated, removed in 4.0.0                                |
 | `graal-native-sdk-<version>-aarch64-osx.zip`              | macOS arm64, 14.0+                                                            |
 | `graal-native-sdk-<version>-aarch64-ios.zip`              | iOS arm64, 12.0+                                                              |
-| `graal-native-sdk-<version>-ios-simulator.zip`            | iOS Simulator arm64 (14.0+) and x64 (12.0+; deprecated, removed in 3.22.0)    |
+| `graal-native-sdk-<version>-ios-simulator.zip`            | iOS Simulator arm64 (14.0+) and x64 (12.0+; deprecated, removed in 4.0.0)     |
 | `graal-native-sdk-<version>-xcframework.zip`              | `DxFeedGraalNativeSdk.xcframework` for iOS, the iOS Simulator and macOS       |
 | `graal-native-sdk-<version>-c-api-docs-html.zip`          | The C API documentation (HTML)                                                |
 
@@ -183,7 +183,7 @@ image object; `link-flags.txt` lists it.
 `graal-native-sdk-<version>-xcframework.zip` (in the GitHub release and in the Maven repository, classifier
 `xcframework`) contains `DxFeedGraalNativeSdk.xcframework` made from these archives: static frameworks for iOS (arm64)
 and the iOS Simulator (arm64, x86_64), a dynamic framework for macOS (arm64, x86_64), with the headers and the Clang
-module `DxFeedGraalNativeSdk`. The x86_64 slices are deprecated: 3.22.0 removes them, and the XCFramework becomes
+module `DxFeedGraalNativeSdk`. The x86_64 slices are deprecated: 4.0.0 removes them, and the XCFramework becomes
 arm64-only. With Swift Package Manager:
 
 ```swift
@@ -319,7 +319,7 @@ days, and at once when a fixed vulnerability is known to affect the libraries (s
 `x86_64-osx` library, the x64 library of `ios-simulator` and the macOS x64 and iOS Simulator x64 parts of the
 XCFramework are built with it. They get no security fixes of the JDK or of GraalVM made after JDK 25.0.1 (October 2025);
 only their trust store (`cacerts`, `blocked.certs`) comes from the GraalVM of the other platforms. They are deprecated
-in 3.21.0 and removed in 3.22.0: macOS 26 is the last macOS for Intel Macs, and Xcode 27 runs on Apple silicon only.
+in 3.21.0 and removed in 4.0.0: macOS 26 is the last macOS for Intel Macs, and Xcode 27 runs on Apple silicon only.
 On Apple silicon, use the arm64 libraries; on an Intel Mac, take this into account when the application connects to
 servers that you do not control.
 
@@ -366,6 +366,8 @@ library.
   empty before the headers: `#define DXFG_DEPRECATED(message)` (or disable the warning C4996 of MSVC).
   The deprecated functions are removed in 4.0.0, the next major release: keep the warnings on to find their calls and
   move each call to the function that its warning names.
+- **The 3.x releases.** 3.21 is the last minor release of 3.x. When 4.0.0 is out, the 3.21 releases get only urgent
+  fixes: an application that cannot move to 4.0.0 yet stays on the last 3.21 release.
 - **Migrate by the replacement, never by the name.** The v4 functions name an overload by what it takes, so the same
   name may stand for another overload in the two generations: `dxfg_DXEndpoint_getInstance2` is replaced by
   `dxfg_v4_DXEndpoint_createWithRole`, not by `dxfg_v4_DXEndpoint_getInstance` (the twin of

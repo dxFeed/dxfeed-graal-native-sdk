@@ -33,43 +33,46 @@ inline Command indexedEventModelCase{
         std::size_t argIndex = 0;
         auto address = dxfg::CommandLineParser::parseAddress(args, argIndex, context.getDefaultAddress());
 
-        dxfg_indexed_event_model_t *indexed_event_model =
-            dxfg_IndexedEventModel_new(isolateThread, DXFG_EVENT_TIME_AND_SALE);
+        dxfg_indexed_event_model_t *indexed_event_model{};
+        dxfg_v4_IndexedEventModel_new(isolateThread, DXFG_EVENT_TIME_AND_SALE, &indexed_event_model);
 
-        dxfg_IndexedEventModel_setSizeLimit(isolateThread, indexed_event_model, 30);
+        dxfg_v4_IndexedEventModel_setSizeLimit(isolateThread, indexed_event_model, 30);
 
-        dxfg_endpoint_t *endpoint = dxfg_DXEndpoint_create(isolateThread);
+        dxfg_endpoint_t *endpoint{};
+        dxfg_v4_DXEndpoint_create(isolateThread, &endpoint);
 
-        dxfg_DXEndpoint_connect(isolateThread, endpoint, address.c_str());
+        dxfg_v4_DXEndpoint_connect(isolateThread, endpoint, address.c_str());
 
-        dxfg_feed_t *feed = dxfg_DXEndpoint_getFeed(isolateThread, endpoint);
+        dxfg_feed_t *feed{};
+        dxfg_v4_DXEndpoint_getFeed(isolateThread, endpoint, &feed);
 
-        dxfg_IndexedEventModel_attach(isolateThread, indexed_event_model, feed);
+        dxfg_v4_IndexedEventModel_attach(isolateThread, indexed_event_model, feed);
 
-        dxfg_observable_list_model_t *observable_list_model =
-            dxfg_IndexedEventModel_getEventsList(isolateThread, indexed_event_model);
+        dxfg_observable_list_model_t *observable_list_model{};
+        dxfg_v4_IndexedEventModel_getEventsList(isolateThread, indexed_event_model, &observable_list_model);
 
         dxfg_string_symbol_t symbolAAPL;
         symbolAAPL.supper.type = STRING;
         symbolAAPL.symbol = "AAPL";
-        dxfg_IndexedEventModel_setSymbol(isolateThread, indexed_event_model, &symbolAAPL.supper);
+        dxfg_v4_IndexedEventModel_setSymbol(isolateThread, indexed_event_model, &symbolAAPL.supper);
 
-        dxfg_observable_list_model_listener_t *observable_list_model_listener =
-            dxfg_ObservableListModelListener_new(isolateThread, &observableListModelListenerCallback, nullptr);
+        dxfg_observable_list_model_listener_t *observable_list_model_listener{};
+        dxfg_v4_ObservableListModelListener_new(isolateThread, &observableListModelListenerCallback, nullptr,
+                                                &observable_list_model_listener);
 
-        dxfg_Object_finalize(isolateThread,
-                             reinterpret_cast<dxfg_java_object_handler *>(observable_list_model_listener), &finalize,
-                             nullptr);
-        dxfg_ObservableListModel_addListener(isolateThread, observable_list_model, observable_list_model_listener);
+        dxfg_v4_Object_finalize(isolateThread,
+                                reinterpret_cast<dxfg_java_object_handler *>(observable_list_model_listener), &finalize,
+                                nullptr);
+        dxfg_v4_ObservableListModel_addListener(isolateThread, observable_list_model, observable_list_model_listener);
 
         std::this_thread::sleep_for(2s);
 
-        dxfg_IndexedEventModel_close(isolateThread, indexed_event_model);
-        dxfg_DXEndpoint_close(isolateThread, endpoint);
-        dxfg_JavaObjectHandler_release(isolateThread, &indexed_event_model->handler);
-        dxfg_JavaObjectHandler_release(isolateThread, &observable_list_model->handler);
-        dxfg_JavaObjectHandler_release(isolateThread, &observable_list_model_listener->handler);
-        dxfg_JavaObjectHandler_release(isolateThread, &feed->handler);
-        dxfg_JavaObjectHandler_release(isolateThread, &endpoint->handler);
+        dxfg_v4_IndexedEventModel_close(isolateThread, indexed_event_model);
+        dxfg_v4_DXEndpoint_close(isolateThread, endpoint);
+        dxfg_v4_JavaObjectHandler_release(isolateThread, &indexed_event_model->handler);
+        dxfg_v4_JavaObjectHandler_release(isolateThread, &observable_list_model->handler);
+        dxfg_v4_JavaObjectHandler_release(isolateThread, &observable_list_model_listener->handler);
+        dxfg_v4_JavaObjectHandler_release(isolateThread, &feed->handler);
+        dxfg_v4_JavaObjectHandler_release(isolateThread, &endpoint->handler);
     }};
 } // namespace dxfg

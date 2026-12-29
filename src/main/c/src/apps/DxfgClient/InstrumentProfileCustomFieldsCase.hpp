@@ -31,30 +31,32 @@ inline Command instrumentProfileCustomFieldsCase{
 
             std::vector<const char *> data{{"field1", "value1", "numberField", "12345.89", "dateField", "2022-04-05"}};
 
+            const dxfg_string_list dataList{static_cast<std::int32_t>(data.size()), data.data()};
             dxfg_instrument_profile_custom_fields_t *customFields{};
-            auto r = dxfg_InstrumentProfileCustomFields_new2(isolateThread, data.data(),
-                                                             static_cast<std::int32_t>(data.size()), &customFields);
+            auto r =
+                dxfg_v4_InstrumentProfileCustomFields_newWithNamesAndValues(isolateThread, &dataList, &customFields);
 
             if (r != DXFG_EXECUTE_SUCCESSFULLY) {
                 getException(isolateThread);
             } else {
                 for (const auto &f : data) {
                     char *fieldValue{};
-                    r = dxfg_InstrumentProfileCustomFields_getField(isolateThread, customFields, f, &fieldValue);
+                    r = dxfg_v4_InstrumentProfileCustomFields_getField(isolateThread, customFields, f, &fieldValue);
 
                     if (r != DXFG_EXECUTE_SUCCESSFULLY) {
                         getException(isolateThread);
                     }
 
                     printf("%s -> %s\n", f, fieldValue);
-                    dxfg_String_release(isolateThread, fieldValue);
+                    dxfg_v4_String_release(isolateThread, fieldValue);
                 }
 
                 putchar('\n');
 
                 for (const auto &f : data) {
                     double numField{};
-                    r = dxfg_InstrumentProfileCustomFields_getNumericField(isolateThread, customFields, f, &numField);
+                    r = dxfg_v4_InstrumentProfileCustomFields_getNumericField(isolateThread, customFields, f,
+                                                                              &numField);
 
                     if (r != DXFG_EXECUTE_SUCCESSFULLY) {
                         getException(isolateThread);
@@ -67,7 +69,7 @@ inline Command instrumentProfileCustomFieldsCase{
 
                 for (const auto &f : data) {
                     std::int32_t dateField{};
-                    r = dxfg_InstrumentProfileCustomFields_getDateField(isolateThread, customFields, f, &dateField);
+                    r = dxfg_v4_InstrumentProfileCustomFields_getDateField(isolateThread, customFields, f, &dateField);
 
                     if (r != DXFG_EXECUTE_SUCCESSFULLY) {
                         getException(isolateThread);
@@ -76,25 +78,27 @@ inline Command instrumentProfileCustomFieldsCase{
                     printf("%s -> %d\n", f, dateField);
                 }
 
-                r = dxfg_InstrumentProfileCustomFields_setDateField(isolateThread, customFields, "dateField2", 12345);
+                r = dxfg_v4_InstrumentProfileCustomFields_setDateField(isolateThread, customFields, "dateField2",
+                                                                       12345);
 
                 if (r != DXFG_EXECUTE_SUCCESSFULLY) {
                     getException(isolateThread);
                 }
 
                 char *fieldValue{};
-                r = dxfg_InstrumentProfileCustomFields_getField(isolateThread, customFields, "dateField2", &fieldValue);
+                r = dxfg_v4_InstrumentProfileCustomFields_getField(isolateThread, customFields, "dateField2",
+                                                                   &fieldValue);
 
                 if (r != DXFG_EXECUTE_SUCCESSFULLY) {
                     getException(isolateThread);
                 }
 
                 printf("%s -> %s\n", "dateField2", fieldValue);
-                dxfg_String_release(isolateThread, fieldValue);
+                dxfg_v4_String_release(isolateThread, fieldValue);
 
                 std::int32_t dateField{};
-                r = dxfg_InstrumentProfileCustomFields_getDateField(isolateThread, customFields, "dateField2",
-                                                                    &dateField);
+                r = dxfg_v4_InstrumentProfileCustomFields_getDateField(isolateThread, customFields, "dateField2",
+                                                                       &dateField);
 
                 if (r != DXFG_EXECUTE_SUCCESSFULLY) {
                     getException(isolateThread);
@@ -104,7 +108,8 @@ inline Command instrumentProfileCustomFieldsCase{
 
                 dxfg_string_list *fieldNames{};
 
-                r = dxfg_InstrumentProfileCustomFields_getNonEmptyFieldNames(isolateThread, customFields, &fieldNames);
+                r = dxfg_v4_InstrumentProfileCustomFields_getNonEmptyFieldNames(isolateThread, customFields,
+                                                                                &fieldNames);
 
                 if (r != DXFG_EXECUTE_SUCCESSFULLY) {
                     getException(isolateThread);
@@ -115,11 +120,11 @@ inline Command instrumentProfileCustomFieldsCase{
                         printf("  %s\n", fieldNames->elements[i]);
                     }
 
-                    dxfg_CList_String_release(isolateThread, fieldNames);
+                    dxfg_v4_string_list_release(isolateThread, fieldNames);
                 }
 
-                dxfg_JavaObjectHandler_release(isolateThread,
-                                               reinterpret_cast<dxfg_java_object_handler *>(customFields));
+                dxfg_v4_JavaObjectHandler_release(isolateThread,
+                                                  reinterpret_cast<dxfg_java_object_handler *>(customFields));
             }
         }
 
@@ -132,17 +137,18 @@ inline Command instrumentProfileCustomFieldsCase{
                                                 "value",  "field5", "value",  "field6", "value",   "field7", "value",
                                                 "field8", "value",  "field9", "value",  "field10", "value"}};
 
+                const dxfg_string_list dataList{static_cast<std::int32_t>(data.size()), data.data()};
                 dxfg_instrument_profile_custom_fields_t *customFields{};
-                auto r = dxfg_InstrumentProfileCustomFields_new2(isolateThread, data.data(),
-                                                                 static_cast<std::int32_t>(data.size()), &customFields);
+                auto r = dxfg_v4_InstrumentProfileCustomFields_newWithNamesAndValues(isolateThread, &dataList,
+                                                                                     &customFields);
 
                 if (r != DXFG_EXECUTE_SUCCESSFULLY) {
                     getException(isolateThread);
                 } else {
                     dxfg_string_list *fieldNames{};
 
-                    r = dxfg_InstrumentProfileCustomFields_getNonEmptyFieldNames(isolateThread, customFields,
-                                                                                 &fieldNames);
+                    r = dxfg_v4_InstrumentProfileCustomFields_getNonEmptyFieldNames(isolateThread, customFields,
+                                                                                    &fieldNames);
 
                     if (r != DXFG_EXECUTE_SUCCESSFULLY) {
                         getException(isolateThread);
@@ -153,11 +159,11 @@ inline Command instrumentProfileCustomFieldsCase{
                             printf("      %s\n", fieldNames->elements[i]);
                         }
 
-                        dxfg_CList_String_release(isolateThread, fieldNames);
+                        dxfg_v4_string_list_release(isolateThread, fieldNames);
                     }
 
-                    dxfg_JavaObjectHandler_release(isolateThread,
-                                                   reinterpret_cast<dxfg_java_object_handler *>(customFields));
+                    dxfg_v4_JavaObjectHandler_release(isolateThread,
+                                                      reinterpret_cast<dxfg_java_object_handler *>(customFields));
                 }
             }
         }

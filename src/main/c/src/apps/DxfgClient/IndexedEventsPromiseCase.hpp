@@ -32,33 +32,40 @@ inline Command indexedEventsPromiseCase{
 
         std::size_t argIndex = 0;
         auto address = dxfg::CommandLineParser::parseAddress(args, argIndex, context.getDefaultAddress());
-        dxfg_endpoint_t *endpoint = dxfg_DXEndpoint_create(isolateThread);
+        dxfg_endpoint_t *endpoint{};
+        dxfg_v4_DXEndpoint_create(isolateThread, &endpoint);
 
-        dxfg_DXEndpoint_connect(isolateThread, endpoint, address.c_str());
+        dxfg_v4_DXEndpoint_connect(isolateThread, endpoint, address.c_str());
 
-        dxfg_feed_t *feed = dxfg_DXEndpoint_getFeed(isolateThread, endpoint);
+        dxfg_feed_t *feed{};
+        dxfg_v4_DXEndpoint_getFeed(isolateThread, endpoint, &feed);
         dxfg_string_symbol_t symbol;
         symbol.supper.type = STRING;
         symbol.symbol = "IBM";
-        dxfg_indexed_event_source_t *source = dxfg_IndexedEventSource_new(isolateThread, nullptr);
-        dxfg_promise_events_t *eventsPromise =
-            dxfg_DXFeed_getIndexedEventsPromise(isolateThread, feed, DXFG_EVENT_SERIES, &symbol.supper, source);
+        dxfg_indexed_event_source_t *source{};
+        dxfg_v4_IndexedEventSource_new(isolateThread, nullptr, &source);
+        dxfg_promise_events_t *eventsPromise{};
+        dxfg_v4_DXFeed_getIndexedEventsPromise(isolateThread, feed, DXFG_EVENT_SERIES, &symbol.supper, source,
+                                               &eventsPromise);
 
-        dxfg_IndexedEventSource_release(isolateThread, source);
-        dxfg_Promise_awaitWithoutException(isolateThread, &eventsPromise->base, 30000);
+        dxfg_v4_IndexedEventSource_release(isolateThread, source);
+        dxfg_v4_Promise_awaitWithoutException(isolateThread, &eventsPromise->base, 30000);
 
-        int hasResult = dxfg_Promise_hasResult(isolateThread, &eventsPromise->base);
+        int32_t hasResult = 0;
+        dxfg_v4_Promise_hasResult(isolateThread, &eventsPromise->base, &hasResult);
 
         printf("  hasResult = %d\n", hasResult);
 
-        int hasException = dxfg_Promise_hasException(isolateThread, &eventsPromise->base);
+        int32_t hasException = -1; // stays -1 if the call fails
+        dxfg_v4_Promise_hasException(isolateThread, &eventsPromise->base, &hasException);
 
         printf("  hasException = %d\n", hasException);
 
         if (hasException == -1) {
             getException(isolateThread);
         } else if (hasException == 1) {
-            dxfg_exception_t *exception = dxfg_Promise_getException(isolateThread, &eventsPromise->base);
+            dxfg_exception_t *exception{};
+            dxfg_v4_Promise_getException(isolateThread, &eventsPromise->base, &exception);
 
             if (exception) {
                 for (int i = 0; i < exception->stack_trace->size; ++i) {
@@ -66,17 +73,18 @@ inline Command indexedEventsPromiseCase{
                 }
             }
 
-            dxfg_Exception_release(isolateThread, exception);
+            dxfg_v4_Exception_release(isolateThread, exception);
         } else {
-            dxfg_event_type_list *events = dxfg_Promise_List_EventType_getResult(isolateThread, eventsPromise);
+            dxfg_event_type_list *events{};
+            dxfg_v4_Promise_List_EventType_getResult(isolateThread, eventsPromise, &events);
 
             printEvents(isolateThread, events, nullptr);
-            dxfg_CList_EventType_release(isolateThread, events);
+            dxfg_v4_event_type_list_release(isolateThread, events);
         }
 
-        dxfg_DXEndpoint_close(isolateThread, endpoint);
-        dxfg_JavaObjectHandler_release(isolateThread, &eventsPromise->base.handler);
-        dxfg_JavaObjectHandler_release(isolateThread, &feed->handler);
-        dxfg_JavaObjectHandler_release(isolateThread, &endpoint->handler);
+        dxfg_v4_DXEndpoint_close(isolateThread, endpoint);
+        dxfg_v4_JavaObjectHandler_release(isolateThread, &eventsPromise->base.handler);
+        dxfg_v4_JavaObjectHandler_release(isolateThread, &feed->handler);
+        dxfg_v4_JavaObjectHandler_release(isolateThread, &endpoint->handler);
     }};
 } // namespace dxfg

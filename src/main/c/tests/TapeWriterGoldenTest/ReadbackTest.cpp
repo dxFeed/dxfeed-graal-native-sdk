@@ -133,50 +133,55 @@ std::map<std::string, int64_t> readTape(const std::string &path, const std::stri
 
     REQUIRE(thread != nullptr);
 
-    dxfg_endpoint_builder_t *builder = dxfg_DXEndpoint_newBuilder(thread);
+    dxfg_endpoint_builder_t *builder = nullptr;
 
+    REQUIRE(dxfg_v4_DXEndpoint_newBuilder(thread, &builder) == 0);
     REQUIRE(builder != nullptr);
-    REQUIRE(dxfg_DXEndpoint_Builder_withRole(thread, builder, DXFG_ENDPOINT_ROLE_STREAM_FEED) == 0);
-    REQUIRE(dxfg_DXEndpoint_Builder_withProperty(thread, builder, "dxfeed.wildcard.enable", "true") == 0);
+    REQUIRE(dxfg_v4_DXEndpoint_Builder_withRole(thread, builder, DXFG_ENDPOINT_ROLE_STREAM_FEED) == 0);
+    REQUIRE(dxfg_v4_DXEndpoint_Builder_withProperty(thread, builder, "dxfeed.wildcard.enable", "true") == 0);
 
-    dxfg_endpoint_t *endpoint = dxfg_DXEndpoint_Builder_build(thread, builder);
+    dxfg_endpoint_t *endpoint = nullptr;
 
-    dxfg_JavaObjectHandler_release(thread, handler(builder));
+    REQUIRE(dxfg_v4_DXEndpoint_Builder_build(thread, builder, &endpoint) == 0);
+    dxfg_v4_JavaObjectHandler_release(thread, handler(builder));
     REQUIRE(endpoint != nullptr);
 
-    dxfg_feed_t *feed = dxfg_DXEndpoint_getFeed(thread, endpoint);
+    dxfg_feed_t *feed = nullptr;
     Collector collector{};
-    dxfg_feed_event_listener_t *listener = dxfg_DXFeedEventListener_new(thread, &collectEvents, &collector);
+    dxfg_feed_event_listener_t *listener = nullptr;
     dxfg_wildcard_symbol_t wildcard{{WILDCARD}};
     std::vector<dxfg_subscription_t *> subscriptions{};
 
+    REQUIRE(dxfg_v4_DXEndpoint_getFeed(thread, endpoint, &feed) == 0);
+    REQUIRE(dxfg_v4_DXFeedEventListener_new(thread, &collectEvents, &collector, &listener) == 0);
     REQUIRE(feed != nullptr);
     REQUIRE(listener != nullptr);
 
     for (const auto &type : EVENT_TYPES) {
-        dxfg_subscription_t *subscription = dxfg_DXFeed_createSubscription(thread, feed, type.clazz);
+        dxfg_subscription_t *subscription = nullptr;
 
+        REQUIRE(dxfg_v4_DXFeed_createSubscription(thread, feed, type.clazz, &subscription) == 0);
         REQUIRE(subscription != nullptr);
-        REQUIRE(dxfg_DXFeedSubscription_addEventListener(thread, subscription, listener) == 0);
-        REQUIRE(dxfg_DXFeedSubscription_addSymbol(thread, subscription, &wildcard.supper) == 0);
+        REQUIRE(dxfg_v4_DXFeedSubscription_addEventListener(thread, subscription, listener) == 0);
+        REQUIRE(dxfg_v4_DXFeedSubscription_addSymbol(thread, subscription, &wildcard.supper) == 0);
         subscriptions.push_back(subscription);
     }
 
     const auto address = "file:" + path + "[" + options + "]";
 
-    REQUIRE(dxfg_DXEndpoint_connect(thread, endpoint, address.c_str()) == 0);
-    REQUIRE(dxfg_DXEndpoint_awaitNotConnected(thread, endpoint) == 0);
-    REQUIRE(dxfg_DXEndpoint_awaitProcessed(thread, endpoint) == 0);
+    REQUIRE(dxfg_v4_DXEndpoint_connect(thread, endpoint, address.c_str()) == 0);
+    REQUIRE(dxfg_v4_DXEndpoint_awaitNotConnected(thread, endpoint) == 0);
+    REQUIRE(dxfg_v4_DXEndpoint_awaitProcessed(thread, endpoint) == 0);
     // Waits for the listener calls.
-    REQUIRE(dxfg_DXEndpoint_closeAndAwaitTermination(thread, endpoint) == 0);
+    REQUIRE(dxfg_v4_DXEndpoint_closeAndAwaitTermination(thread, endpoint) == 0);
 
     for (auto *subscription : subscriptions) {
-        dxfg_JavaObjectHandler_release(thread, handler(subscription));
+        dxfg_v4_JavaObjectHandler_release(thread, handler(subscription));
     }
 
-    dxfg_JavaObjectHandler_release(thread, handler(listener));
-    dxfg_JavaObjectHandler_release(thread, handler(feed));
-    dxfg_JavaObjectHandler_release(thread, handler(endpoint));
+    dxfg_v4_JavaObjectHandler_release(thread, handler(listener));
+    dxfg_v4_JavaObjectHandler_release(thread, handler(feed));
+    dxfg_v4_JavaObjectHandler_release(thread, handler(endpoint));
 
     std::lock_guard lock{collector.mutex};
 

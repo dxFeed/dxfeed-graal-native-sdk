@@ -30,16 +30,16 @@ inline Command instrumentProfileFieldCase{
 
         for (const auto n : std::vector<double>{0.0, -1234567, 19.1231236861273, 1282121}) {
             char *str{};
-            auto r = dxfg_InstrumentProfileField_formatNumber(isolateThread, n, &str);
+            auto r = dxfg_v4_InstrumentProfileField_formatNumber(isolateThread, n, &str);
 
             if (r != DXFG_EXECUTE_SUCCESSFULLY) {
                 getException(isolateThread);
             } else {
                 double n2{};
 
-                dxfg_InstrumentProfileField_parseNumber(isolateThread, str, &n2);
+                dxfg_v4_InstrumentProfileField_parseNumber(isolateThread, str, &n2);
                 printf("%f -> '%s' -> %f\n", n, str, n2);
-                dxfg_String_release(isolateThread, str);
+                dxfg_v4_String_release(isolateThread, str);
             }
         }
 
@@ -47,16 +47,16 @@ inline Command instrumentProfileFieldCase{
 
         for (const auto n : std::vector<std::int32_t>{-124, 0, 12345, 3748489}) {
             char *str{};
-            auto r = dxfg_InstrumentProfileField_formatDate(isolateThread, n, &str);
+            auto r = dxfg_v4_InstrumentProfileField_formatDate(isolateThread, n, &str);
 
             if (r != DXFG_EXECUTE_SUCCESSFULLY) {
                 getException(isolateThread);
             } else {
                 std::int32_t n2{};
 
-                dxfg_InstrumentProfileField_parseDate(isolateThread, str, &n2);
+                dxfg_v4_InstrumentProfileField_parseDate(isolateThread, str, &n2);
                 printf("%d -> '%s' -> %d\n", n, str, n2);
-                dxfg_String_release(isolateThread, str);
+                dxfg_v4_String_release(isolateThread, str);
             }
         }
     }};

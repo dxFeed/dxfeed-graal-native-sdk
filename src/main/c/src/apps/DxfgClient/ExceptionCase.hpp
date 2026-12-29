@@ -25,12 +25,12 @@ inline Command exceptionCase{"ExceptionCase",
                          const std::vector<std::string> & /*args*/, const dxfg::CommandsContext & /*context*/) {
                           puts("== Exception ==");
 
-                          dxfg_java_object_handler *object = dxfg_throw_exception(isolateThread);
+                          dxfg_java_object_handler *object{};
 
-                          if (!object) {
+                          if (dxfg_v4_throw_exception(isolateThread, &object) != DXFG_EXECUTE_SUCCESSFULLY) {
                               getException(isolateThread);
                           }
 
-                          dxfg_JavaObjectHandler_release(isolateThread, object);
+                          dxfg_v4_JavaObjectHandler_release(isolateThread, object);
                       }};
 } // namespace dxfg

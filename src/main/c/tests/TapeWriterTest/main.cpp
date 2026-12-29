@@ -1,10 +1,10 @@
 // Copyright (c) 2026 Devexperts LLC.
 // SPDX-License-Identifier: MPL-2.0
 
-// The tape writer (dxfg_v4_tape.h): C++ code of the library that runs without an isolate. Its scheme functions, the
-// addresses that open a writer, the errors and the life cycle of a writer, the records through the C API with the order
-// of the calls, a call of the writer next to an entry point of the image in one process, and the QD version in the
-// header of a tape that the QD of the image writes.
+// The QTP writer (dxfg_v4_qtp_writer.h) with tapes: C++ code of the library that runs without an isolate. Its scheme
+// functions, the addresses that open a writer, the errors and the life cycle of a writer, the records through the C API
+// with the order of the calls, a call of the writer next to an entry point of the image in one process, and the QD
+// version in the header of a tape that the QD of the image writes.
 
 #include <doctest.h>
 #include <dxfg_api.h>
@@ -65,12 +65,12 @@ std::filesystem::path toPath(const std::string &file) {
 int32_t findRecord(const char *name) {
     int32_t count = 0;
 
-    REQUIRE(dxfg_v4_tape_get_record_count(&count) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_qtp_get_record_count(&count) == DXFG_EXECUTE_SUCCESSFULLY);
 
     for (int32_t record = 0; record < count; record++) {
         const char *recordName = nullptr;
 
-        REQUIRE(dxfg_v4_tape_get_record_name(record, &recordName) == DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(dxfg_v4_qtp_get_record_name(record, &recordName) == DXFG_EXECUTE_SUCCESSFULLY);
 
         if (std::string(recordName) == name) {
             return record;
@@ -83,9 +83,9 @@ int32_t findRecord(const char *name) {
 // Opens a writer that must fail and returns the message of the failure.
 std::string openError(const char *address) {
     char error[512] = "unchanged";
-    dxfg_v4_tape_writer_t *writer = nullptr;
+    dxfg_v4_qtp_writer_t *writer = nullptr;
 
-    CHECK(dxfg_v4_tape_writer_open(address, error, sizeof(error), &writer) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_open(address, error, sizeof(error), &writer) == DXFG_EXECUTE_FAIL);
     CHECK(writer == nullptr);
 
     return error;
@@ -103,9 +103,9 @@ const Isolate &sharedIsolate() {
 TEST_CASE("The writer is available, and the feature query of the image says the same") {
     int32_t available = -1;
 
-    CHECK(dxfg_v4_tape_is_available(&available) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_qtp_is_available(&available) == DXFG_EXECUTE_SUCCESSFULLY);
     CHECK(available == 1);
-    CHECK(dxfg_v4_tape_is_available(nullptr) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_is_available(nullptr) == DXFG_EXECUTE_FAIL);
 
     const Isolate &isolate = sharedIsolate();
     int32_t supported = -1;
@@ -120,9 +120,9 @@ TEST_CASE("The scheme has the event records, and Message and Configuration with 
     const char *version = nullptr;
     int32_t count = 0;
 
-    REQUIRE(dxfg_v4_tape_get_qd_version(&version) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_qtp_get_qd_version(&version) == DXFG_EXECUTE_SUCCESSFULLY);
     CHECK(std::string(version).rfind("QDS-", 0) == 0);
-    REQUIRE(dxfg_v4_tape_get_record_count(&count) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_qtp_get_record_count(&count) == DXFG_EXECUTE_SUCCESSFULLY);
     CHECK(count > 300);
 
     for (const char *name : {"Quote", "Trade", "TimeAndSale", "Summary", "Profile", "OptionSale", "Greeks",
@@ -140,17 +140,17 @@ TEST_CASE("The scheme has the event records, and Message and Configuration with 
 
     REQUIRE(message >= 0);
     REQUIRE(configuration >= 0);
-    REQUIRE(dxfg_v4_tape_get_field_count(message, &fieldCount) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_qtp_get_field_count(message, &fieldCount) == DXFG_EXECUTE_SUCCESSFULLY);
     CHECK(fieldCount == 1);
-    REQUIRE(dxfg_v4_tape_get_field_name(message, 0, &fieldName) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_qtp_get_field_name(message, 0, &fieldName) == DXFG_EXECUTE_SUCCESSFULLY);
     CHECK(std::string(fieldName) == "Message");
-    REQUIRE(dxfg_v4_tape_get_field_serial_type(message, 0, &type) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_qtp_get_field_serial_type(message, 0, &type) == DXFG_EXECUTE_SUCCESSFULLY);
     CHECK(type == 0xF9);
-    REQUIRE(dxfg_v4_tape_get_field_count(configuration, &fieldCount) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_qtp_get_field_count(configuration, &fieldCount) == DXFG_EXECUTE_SUCCESSFULLY);
     CHECK(fieldCount == 2);
-    REQUIRE(dxfg_v4_tape_get_field_name(configuration, 1, &fieldName) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_qtp_get_field_name(configuration, 1, &fieldName) == DXFG_EXECUTE_SUCCESSFULLY);
     CHECK(std::string(fieldName) == "Configuration");
-    REQUIRE(dxfg_v4_tape_get_field_serial_type(configuration, 1, &type) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_qtp_get_field_serial_type(configuration, 1, &type) == DXFG_EXECUTE_SUCCESSFULLY);
     CHECK(type == 0xF9);
 
     int32_t decimalFields = 0;
@@ -158,22 +158,22 @@ TEST_CASE("The scheme has the event records, and Message and Configuration with 
     for (int32_t record = 0; record < count; record++) {
         int32_t fields = 0;
 
-        REQUIRE(dxfg_v4_tape_get_field_count(record, &fields) == DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(dxfg_v4_qtp_get_field_count(record, &fields) == DXFG_EXECUTE_SUCCESSFULLY);
         CHECK(fields > 0);
 
         for (int32_t field = 0; field < fields; field++) {
             const char *name = nullptr;
             int32_t serialType = -1;
 
-            REQUIRE(dxfg_v4_tape_get_field_name(record, field, &name) == DXFG_EXECUTE_SUCCESSFULLY);
-            REQUIRE(dxfg_v4_tape_get_field_serial_type(record, field, &serialType) == DXFG_EXECUTE_SUCCESSFULLY);
+            REQUIRE(dxfg_v4_qtp_get_field_name(record, field, &name) == DXFG_EXECUTE_SUCCESSFULLY);
+            REQUIRE(dxfg_v4_qtp_get_field_serial_type(record, field, &serialType) == DXFG_EXECUTE_SUCCESSFULLY);
             CAPTURE(name);
             CHECK(SUPPORTED_SERIAL_TYPES.count(serialType) == 1);
             decimalFields += serialType == 24 ? 1 : 0; // DECIMAL
         }
     }
 
-    // Every decimal of the scheme is WIDE_DECIMAL, so dxfg_v4_tape_writer_set_double() on a DECIMAL field is checked by
+    // Every decimal of the scheme is WIDE_DECIMAL, so dxfg_v4_qtp_writer_set_double() on a DECIMAL field is checked by
     // the parity table of its conversion only (TapeWriterGoldenTest). A scheme with a DECIMAL field needs a test of
     // set_double on it, like the one of WIDE_DECIMAL below.
     CHECK_MESSAGE(decimalFields == 0, "The scheme has ", decimalFields, " DECIMAL fields: test set_double on them");
@@ -185,14 +185,14 @@ TEST_CASE("The fields of Quote have the serial types of QD") {
     std::set<std::string> names;
 
     REQUIRE(quote >= 0);
-    REQUIRE(dxfg_v4_tape_get_field_count(quote, &fields) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_qtp_get_field_count(quote, &fields) == DXFG_EXECUTE_SUCCESSFULLY);
 
     for (int32_t field = 0; field < fields; field++) {
         const char *name = nullptr;
         int32_t serialType = -1;
 
-        REQUIRE(dxfg_v4_tape_get_field_name(quote, field, &name) == DXFG_EXECUTE_SUCCESSFULLY);
-        REQUIRE(dxfg_v4_tape_get_field_serial_type(quote, field, &serialType) == DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(dxfg_v4_qtp_get_field_name(quote, field, &name) == DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(dxfg_v4_qtp_get_field_serial_type(quote, field, &serialType) == DXFG_EXECUTE_SUCCESSFULLY);
         names.insert(name);
 
         const std::string text = name;
@@ -218,18 +218,18 @@ TEST_CASE("The scheme functions check their arguments") {
     const char *name = nullptr;
     int32_t value = 0;
 
-    REQUIRE(dxfg_v4_tape_get_record_count(&count) == DXFG_EXECUTE_SUCCESSFULLY);
-    CHECK(dxfg_v4_tape_get_qd_version(nullptr) == DXFG_EXECUTE_FAIL);
-    CHECK(dxfg_v4_tape_get_record_count(nullptr) == DXFG_EXECUTE_FAIL);
-    CHECK(dxfg_v4_tape_get_record_name(-1, &name) == DXFG_EXECUTE_FAIL);
-    CHECK(dxfg_v4_tape_get_record_name(count, &name) == DXFG_EXECUTE_FAIL);
-    CHECK(dxfg_v4_tape_get_record_name(0, nullptr) == DXFG_EXECUTE_FAIL);
-    CHECK(dxfg_v4_tape_get_field_count(count, &value) == DXFG_EXECUTE_FAIL);
-    CHECK(dxfg_v4_tape_get_field_count(0, nullptr) == DXFG_EXECUTE_FAIL);
-    CHECK(dxfg_v4_tape_get_field_name(0, -1, &name) == DXFG_EXECUTE_FAIL);
-    CHECK(dxfg_v4_tape_get_field_name(-1, 0, &name) == DXFG_EXECUTE_FAIL);
-    CHECK(dxfg_v4_tape_get_field_serial_type(0, 1 << 20, &value) == DXFG_EXECUTE_FAIL);
-    CHECK(dxfg_v4_tape_get_field_serial_type(0, 0, nullptr) == DXFG_EXECUTE_FAIL);
+    REQUIRE(dxfg_v4_qtp_get_record_count(&count) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_qtp_get_qd_version(nullptr) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_get_record_count(nullptr) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_get_record_name(-1, &name) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_get_record_name(count, &name) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_get_record_name(0, nullptr) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_get_field_count(count, &value) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_get_field_count(0, nullptr) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_get_field_name(0, -1, &name) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_get_field_name(-1, 0, &name) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_get_field_serial_type(0, 1 << 20, &value) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_get_field_serial_type(0, 0, nullptr) == DXFG_EXECUTE_FAIL);
     CHECK(name == nullptr);
 }
 
@@ -239,39 +239,39 @@ TEST_CASE("A writer creates an empty tape, closes it once and is released") {
     const std::string file = directory.file("\xD1\x82\xD0\xB5\xD1\x81\xD1\x82.qds");
     const std::string address = "tape:" + file + "[format=binary,time=none][saveAs=raw_data,opt=hs]";
     char error[256] = {};
-    dxfg_v4_tape_writer_t *writer = nullptr;
+    dxfg_v4_qtp_writer_t *writer = nullptr;
 
-    REQUIRE(dxfg_v4_tape_writer_open(address.c_str(), error, sizeof(error), &writer) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_qtp_writer_open(address.c_str(), error, sizeof(error), &writer) == DXFG_EXECUTE_SUCCESSFULLY);
     REQUIRE(writer != nullptr);
 
     const auto path = toPath(file);
 
     CHECK(std::filesystem::exists(path));
-    CHECK(dxfg_v4_tape_writer_close(writer) == DXFG_EXECUTE_SUCCESSFULLY);
-    CHECK(dxfg_v4_tape_writer_close(writer) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_qtp_writer_close(writer) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_qtp_writer_close(writer) == DXFG_EXECUTE_SUCCESSFULLY);
     CHECK(std::filesystem::file_size(path) == 0);
 
     int32_t code = -1;
     char message[64] = "unchanged";
 
-    CHECK(dxfg_v4_tape_writer_get_error(writer, message, sizeof(message), &code) == DXFG_EXECUTE_SUCCESSFULLY);
-    CHECK(code == DXFG_V4_TAPE_ERROR_NONE);
+    CHECK(dxfg_v4_qtp_writer_get_error(writer, message, sizeof(message), &code) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(code == DXFG_V4_QTP_ERROR_NONE);
     CHECK(std::string(message).empty());
-    CHECK(dxfg_v4_tape_writer_get_error(writer, nullptr, 0, &code) == DXFG_EXECUTE_SUCCESSFULLY);
-    CHECK(dxfg_v4_tape_writer_release(writer) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_qtp_writer_get_error(writer, nullptr, 0, &code) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_qtp_writer_release(writer) == DXFG_EXECUTE_SUCCESSFULLY);
 }
 
 TEST_CASE("A writer released without close closes its file") {
     const TempDirectory directory("dxfg-tape-writer-test-release");
     const std::string file = directory.file("released.qds");
-    dxfg_v4_tape_writer_t *writer = nullptr;
+    dxfg_v4_qtp_writer_t *writer = nullptr;
 
-    REQUIRE(dxfg_v4_tape_writer_open(file.c_str(), nullptr, 0, &writer) == DXFG_EXECUTE_SUCCESSFULLY);
-    CHECK(dxfg_v4_tape_writer_release(writer) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_qtp_writer_open(file.c_str(), nullptr, 0, &writer) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_qtp_writer_release(writer) == DXFG_EXECUTE_SUCCESSFULLY);
     // The file is closed, so it can be removed (on Windows too) and created again.
     CHECK(std::filesystem::remove(toPath(file)));
-    REQUIRE(dxfg_v4_tape_writer_open(file.c_str(), nullptr, 0, &writer) == DXFG_EXECUTE_SUCCESSFULLY);
-    CHECK(dxfg_v4_tape_writer_release(writer) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_qtp_writer_open(file.c_str(), nullptr, 0, &writer) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_qtp_writer_release(writer) == DXFG_EXECUTE_SUCCESSFULLY);
 }
 
 TEST_CASE("A malformed address or an unsupported option is an error with a message") {
@@ -302,14 +302,14 @@ TEST_CASE("saveAs takes each message type of QD in any case, and an unknown one 
                              "history_add_subscription", "ticker_remove_subscription", "rmi_request", "text_format"}) {
         for (const char *format : {"binary", "text"}) {
             const std::string address = "tape:" + file + "[saveAs=" + type + ",format=" + format + "]";
-            dxfg_v4_tape_writer_t *writer = nullptr;
+            dxfg_v4_qtp_writer_t *writer = nullptr;
             char error[256] = {};
 
             INFO(address);
-            CHECK(dxfg_v4_tape_writer_open(address.c_str(), error, sizeof(error), &writer) ==
+            CHECK(dxfg_v4_qtp_writer_open(address.c_str(), error, sizeof(error), &writer) ==
                   DXFG_EXECUTE_SUCCESSFULLY);
             CHECK(std::string(error).empty());
-            CHECK(dxfg_v4_tape_writer_release(writer) == DXFG_EXECUTE_SUCCESSFULLY);
+            CHECK(dxfg_v4_qtp_writer_release(writer) == DXFG_EXECUTE_SUCCESSFULLY);
         }
     }
 
@@ -346,18 +346,18 @@ TEST_CASE("A file that cannot be created is an error with the message of the sys
     const TempDirectory directory("dxfg-tape-writer-test-io");
     const std::string file = directory.file("missing-directory/file.qds");
     char error[512] = {};
-    dxfg_v4_tape_writer_t *writer = nullptr;
+    dxfg_v4_qtp_writer_t *writer = nullptr;
 
-    CHECK(dxfg_v4_tape_writer_open(file.c_str(), error, sizeof(error), &writer) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_open(file.c_str(), error, sizeof(error), &writer) == DXFG_EXECUTE_FAIL);
     CHECK(writer == nullptr);
     CHECK(std::string(error).find("file.qds") != std::string::npos);
 
     // A buffer of one byte gets an empty string; no buffer is no error.
     char tiny[1] = {'x'};
 
-    CHECK(dxfg_v4_tape_writer_open(file.c_str(), tiny, sizeof(tiny), &writer) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_open(file.c_str(), tiny, sizeof(tiny), &writer) == DXFG_EXECUTE_FAIL);
     CHECK(tiny[0] == '\0');
-    CHECK(dxfg_v4_tape_writer_open(file.c_str(), nullptr, 0, &writer) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_open(file.c_str(), nullptr, 0, &writer) == DXFG_EXECUTE_FAIL);
 }
 
 // Up to 3.20.0 the open of a text tape that could not be created crashed the process: the failed open finished a sink
@@ -376,22 +376,22 @@ TEST_CASE("A text or binary tape that cannot be created fails to open, with or w
 
             CHECK(openError(address.c_str()).find("Cannot create the file") != std::string::npos);
 
-            dxfg_v4_tape_writer_t *writer = nullptr;
+            dxfg_v4_qtp_writer_t *writer = nullptr;
 
-            CHECK(dxfg_v4_tape_writer_open(address.c_str(), nullptr, 0, &writer) == DXFG_EXECUTE_FAIL);
+            CHECK(dxfg_v4_qtp_writer_open(address.c_str(), nullptr, 0, &writer) == DXFG_EXECUTE_FAIL);
             CHECK(writer == nullptr);
         }
     }
 }
 
 TEST_CASE("The writer functions check their arguments") {
-    dxfg_v4_tape_writer_t *writer = nullptr;
+    dxfg_v4_qtp_writer_t *writer = nullptr;
     int32_t code = 0;
 
-    CHECK(dxfg_v4_tape_writer_open("file.qds", nullptr, 0, nullptr) == DXFG_EXECUTE_FAIL);
-    CHECK(dxfg_v4_tape_writer_close(nullptr) == DXFG_EXECUTE_FAIL);
-    CHECK(dxfg_v4_tape_writer_release(nullptr) == DXFG_EXECUTE_SUCCESSFULLY);
-    CHECK(dxfg_v4_tape_writer_get_error(nullptr, nullptr, 0, &code) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_open("file.qds", nullptr, 0, nullptr) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_close(nullptr) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_release(nullptr) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_qtp_writer_get_error(nullptr, nullptr, 0, &code) == DXFG_EXECUTE_FAIL);
     CHECK(writer == nullptr);
 }
 
@@ -399,12 +399,12 @@ namespace {
 
 // A writer of the C API released at the end of the scope.
 struct CWriter {
-    dxfg_v4_tape_writer_t *writer = nullptr;
+    dxfg_v4_qtp_writer_t *writer = nullptr;
 
     explicit CWriter(const std::string &address) {
         char error[512] = {};
 
-        REQUIRE_MESSAGE(dxfg_v4_tape_writer_open(address.c_str(), error, sizeof(error), &writer) ==
+        REQUIRE_MESSAGE(dxfg_v4_qtp_writer_open(address.c_str(), error, sizeof(error), &writer) ==
                             DXFG_EXECUTE_SUCCESSFULLY,
                         error);
     }
@@ -413,13 +413,13 @@ struct CWriter {
     CWriter &operator=(const CWriter &) = delete;
 
     ~CWriter() {
-        dxfg_v4_tape_writer_release(writer);
+        dxfg_v4_qtp_writer_release(writer);
     }
 
     int32_t code() const {
         int32_t code = -1;
 
-        REQUIRE(dxfg_v4_tape_writer_get_error(writer, nullptr, 0, &code) == DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(dxfg_v4_qtp_writer_get_error(writer, nullptr, 0, &code) == DXFG_EXECUTE_SUCCESSFULLY);
 
         return code;
     }
@@ -428,7 +428,7 @@ struct CWriter {
         char message[512] = {};
         int32_t code = -1;
 
-        REQUIRE(dxfg_v4_tape_writer_get_error(writer, message, sizeof(message), &code) == DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(dxfg_v4_qtp_writer_get_error(writer, message, sizeof(message), &code) == DXFG_EXECUTE_SUCCESSFULLY);
 
         return message;
     }
@@ -436,7 +436,7 @@ struct CWriter {
     int32_t field(int32_t record, const char *name) const {
         int32_t field = -1;
 
-        REQUIRE(dxfg_v4_tape_writer_find_field(writer, record, name, &field) == DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(dxfg_v4_qtp_writer_find_field(writer, record, name, &field) == DXFG_EXECUTE_SUCCESSFULLY);
 
         return field;
     }
@@ -456,16 +456,16 @@ TEST_CASE("Records and fields are found by name") {
     int32_t quote = -1;
     int32_t record = -1;
 
-    REQUIRE(dxfg_v4_tape_find_record("Quote", &quote) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_qtp_find_record("Quote", &quote) == DXFG_EXECUTE_SUCCESSFULLY);
     CHECK(quote == findRecord("Quote"));
-    REQUIRE(dxfg_v4_tape_find_record("Trade.1min", &record) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_qtp_find_record("Trade.1min", &record) == DXFG_EXECUTE_SUCCESSFULLY);
     CHECK(record == findRecord("Trade.1min"));
 
     record = -7;
 
-    CHECK(dxfg_v4_tape_find_record("NoSuchRecord", &record) == DXFG_EXECUTE_FAIL);
-    CHECK(dxfg_v4_tape_find_record(nullptr, &record) == DXFG_EXECUTE_FAIL);
-    CHECK(dxfg_v4_tape_find_record("Quote", nullptr) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_find_record("NoSuchRecord", &record) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_find_record(nullptr, &record) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_find_record("Quote", nullptr) == DXFG_EXECUTE_FAIL);
     CHECK(record == -7);
 
     const TempDirectory directory("dxfg-tape-writer-test-find");
@@ -478,13 +478,13 @@ TEST_CASE("Records and fields are found by name") {
     CHECK(field.field(quote, "EventTime") == 0);
     CHECK(field.field(quote, "EventSequence") == 1);
     CHECK(field.field(quote, "BidTime") == 2);
-    CHECK(dxfg_v4_tape_writer_find_field(message.writer, quote, "EventTime", &number) == DXFG_EXECUTE_FAIL);
-    CHECK(message.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(dxfg_v4_qtp_writer_find_field(message.writer, quote, "EventTime", &number) == DXFG_EXECUTE_FAIL);
+    CHECK(message.code() == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
     CHECK(message.message().find("EventTime") != std::string::npos);
-    CHECK(dxfg_v4_tape_writer_find_field(message.writer, -1, "BidTime", &number) == DXFG_EXECUTE_FAIL);
-    CHECK(dxfg_v4_tape_writer_find_field(message.writer, quote, nullptr, &number) == DXFG_EXECUTE_FAIL);
-    CHECK(dxfg_v4_tape_writer_find_field(message.writer, quote, "BidTime", nullptr) == DXFG_EXECUTE_FAIL);
-    CHECK(dxfg_v4_tape_writer_find_field(nullptr, quote, "BidTime", &number) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_find_field(message.writer, -1, "BidTime", &number) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_find_field(message.writer, quote, nullptr, &number) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_find_field(message.writer, quote, "BidTime", nullptr) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_find_field(nullptr, quote, "BidTime", &number) == DXFG_EXECUTE_FAIL);
     CHECK(number == -7);
 }
 
@@ -505,7 +505,7 @@ TEST_CASE("The serial types of a writer follow its dxscheme.bat: the Bid and Ask
 
     REQUIRE(quote >= 0);
     REQUIRE(marketMaker >= 0);
-    REQUIRE(dxfg_v4_tape_get_record_count(&count) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_qtp_get_record_count(&count) == DXFG_EXECUTE_SUCCESSFULLY);
 
     // Every field: the type of the default scheme without the option and with seconds; with millis, TIME_MILLIS for
     // the Bid and Ask times of Quote, its regional records and MarketMaker only, as QD with dxscheme.bat=millis.
@@ -513,8 +513,8 @@ TEST_CASE("The serial types of a writer follow its dxscheme.bat: the Bid and Ask
         const char *recordName = nullptr;
         int32_t fields = 0;
 
-        REQUIRE(dxfg_v4_tape_get_record_name(record, &recordName) == DXFG_EXECUTE_SUCCESSFULLY);
-        REQUIRE(dxfg_v4_tape_get_field_count(record, &fields) == DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(dxfg_v4_qtp_get_record_name(record, &recordName) == DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(dxfg_v4_qtp_get_field_count(record, &fields) == DXFG_EXECUTE_SUCCESSFULLY);
 
         for (int32_t field = 0; field < fields; field++) {
             const char *fieldName = nullptr;
@@ -523,13 +523,13 @@ TEST_CASE("The serial types of a writer follow its dxscheme.bat: the Bid and Ask
             int32_t secondsType = -1;
             int32_t millisType = -1;
 
-            REQUIRE(dxfg_v4_tape_get_field_name(record, field, &fieldName) == DXFG_EXECUTE_SUCCESSFULLY);
-            REQUIRE(dxfg_v4_tape_get_field_serial_type(record, field, &schemeType) == DXFG_EXECUTE_SUCCESSFULLY);
-            REQUIRE(dxfg_v4_tape_writer_get_field_serial_type(byDefault.writer, record, field, &defaultType) ==
+            REQUIRE(dxfg_v4_qtp_get_field_name(record, field, &fieldName) == DXFG_EXECUTE_SUCCESSFULLY);
+            REQUIRE(dxfg_v4_qtp_get_field_serial_type(record, field, &schemeType) == DXFG_EXECUTE_SUCCESSFULLY);
+            REQUIRE(dxfg_v4_qtp_writer_get_field_serial_type(byDefault.writer, record, field, &defaultType) ==
                     DXFG_EXECUTE_SUCCESSFULLY);
-            REQUIRE(dxfg_v4_tape_writer_get_field_serial_type(seconds.writer, record, field, &secondsType) ==
+            REQUIRE(dxfg_v4_qtp_writer_get_field_serial_type(seconds.writer, record, field, &secondsType) ==
                     DXFG_EXECUTE_SUCCESSFULLY);
-            REQUIRE(dxfg_v4_tape_writer_get_field_serial_type(millis.writer, record, field, &millisType) ==
+            REQUIRE(dxfg_v4_qtp_writer_get_field_serial_type(millis.writer, record, field, &millisType) ==
                     DXFG_EXECUTE_SUCCESSFULLY);
 
             const std::string name = std::string(recordName) + "." + fieldName;
@@ -561,57 +561,57 @@ TEST_CASE("The serial types of a writer follow its dxscheme.bat: the Bid and Ask
     }
 
     // The fields as the writer numbers them: the virtual time fields of time=field first.
-    CHECK(dxfg_v4_tape_writer_get_field_serial_type(millisField.writer, quote, 0, &type) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_qtp_writer_get_field_serial_type(millisField.writer, quote, 0, &type) == DXFG_EXECUTE_SUCCESSFULLY);
     CHECK(type == TIME_SECONDS);
-    CHECK(dxfg_v4_tape_writer_get_field_serial_type(millisField.writer, quote, 1, &type) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_qtp_writer_get_field_serial_type(millisField.writer, quote, 1, &type) == DXFG_EXECUTE_SUCCESSFULLY);
     CHECK(type == SEQUENCE);
-    CHECK(dxfg_v4_tape_writer_get_field_serial_type(millisField.writer, quote, millisField.field(quote, "BidTime"),
-                                                    &type) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_qtp_writer_get_field_serial_type(millisField.writer, quote, millisField.field(quote, "BidTime"),
+                                                   &type) == DXFG_EXECUTE_SUCCESSFULLY);
     CHECK(type == TIME_MILLIS);
-    CHECK(dxfg_v4_tape_writer_get_field_serial_type(millisField.writer, marketMaker,
-                                                    millisField.field(marketMaker, "AskTime"),
-                                                    &type) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_qtp_writer_get_field_serial_type(millisField.writer, marketMaker,
+                                                   millisField.field(marketMaker, "AskTime"),
+                                                   &type) == DXFG_EXECUTE_SUCCESSFULLY);
     CHECK(type == TIME_MILLIS);
 
     int32_t fields = 0;
 
-    REQUIRE(dxfg_v4_tape_get_field_count(quote, &fields) == DXFG_EXECUTE_SUCCESSFULLY);
-    CHECK(dxfg_v4_tape_writer_get_field_serial_type(millisField.writer, quote, fields + 1, &type) ==
+    REQUIRE(dxfg_v4_qtp_get_field_count(quote, &fields) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_qtp_writer_get_field_serial_type(millisField.writer, quote, fields + 1, &type) ==
           DXFG_EXECUTE_SUCCESSFULLY);
     CHECK(type != TIME_SECONDS);
 
     // The arguments: the type is written on success only, and the error is the last error of the writer.
     type = -7;
 
-    CHECK(dxfg_v4_tape_writer_get_field_serial_type(millis.writer, quote, fields, &type) == DXFG_EXECUTE_FAIL);
-    CHECK(millis.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
-    CHECK(dxfg_v4_tape_writer_get_field_serial_type(millisField.writer, quote, fields + 2, &type) ==
+    CHECK(dxfg_v4_qtp_writer_get_field_serial_type(millis.writer, quote, fields, &type) == DXFG_EXECUTE_FAIL);
+    CHECK(millis.code() == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
+    CHECK(dxfg_v4_qtp_writer_get_field_serial_type(millisField.writer, quote, fields + 2, &type) ==
           DXFG_EXECUTE_FAIL);
-    CHECK(dxfg_v4_tape_writer_get_field_serial_type(millis.writer, quote, -1, &type) == DXFG_EXECUTE_FAIL);
-    CHECK(dxfg_v4_tape_writer_get_field_serial_type(millis.writer, -1, 0, &type) == DXFG_EXECUTE_FAIL);
-    CHECK(dxfg_v4_tape_writer_get_field_serial_type(millis.writer, count, 0, &type) == DXFG_EXECUTE_FAIL);
-    CHECK(dxfg_v4_tape_writer_get_field_serial_type(millis.writer, quote, 0, nullptr) == DXFG_EXECUTE_FAIL);
-    CHECK(dxfg_v4_tape_writer_get_field_serial_type(nullptr, quote, 0, &type) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_get_field_serial_type(millis.writer, quote, -1, &type) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_get_field_serial_type(millis.writer, -1, 0, &type) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_get_field_serial_type(millis.writer, count, 0, &type) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_get_field_serial_type(millis.writer, quote, 0, nullptr) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_get_field_serial_type(nullptr, quote, 0, &type) == DXFG_EXECUTE_FAIL);
     CHECK(type == -7);
 
     // A millis time takes a long, not an int: the int fails the record. The type is told with a record open, without
     // changing the record, and after the close.
     const int32_t bidTime = millis.field(quote, "BidTime");
 
-    REQUIRE(dxfg_v4_tape_writer_begin_record(millis.writer, quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
-    CHECK(dxfg_v4_tape_writer_set_int(millis.writer, bidTime, 1796040000) == DXFG_EXECUTE_FAIL);
-    CHECK(millis.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    REQUIRE(dxfg_v4_qtp_writer_begin_record(millis.writer, quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_qtp_writer_set_int(millis.writer, bidTime, 1796040000) == DXFG_EXECUTE_FAIL);
+    CHECK(millis.code() == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
     CHECK(millis.message().find("BidTime") != std::string::npos);
-    CHECK(dxfg_v4_tape_writer_end_record(millis.writer) == DXFG_EXECUTE_FAIL);
-    REQUIRE(dxfg_v4_tape_writer_begin_record(millis.writer, quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
-    CHECK(dxfg_v4_tape_writer_set_long(millis.writer, bidTime, 1796040000123) == DXFG_EXECUTE_SUCCESSFULLY);
-    CHECK(dxfg_v4_tape_writer_get_field_serial_type(millis.writer, quote, bidTime, &type) ==
+    CHECK(dxfg_v4_qtp_writer_end_record(millis.writer) == DXFG_EXECUTE_FAIL);
+    REQUIRE(dxfg_v4_qtp_writer_begin_record(millis.writer, quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_qtp_writer_set_long(millis.writer, bidTime, 1796040000123) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_qtp_writer_get_field_serial_type(millis.writer, quote, bidTime, &type) ==
           DXFG_EXECUTE_SUCCESSFULLY);
     CHECK(type == TIME_MILLIS);
-    CHECK(dxfg_v4_tape_writer_end_record(millis.writer) == DXFG_EXECUTE_SUCCESSFULLY);
-    CHECK(dxfg_v4_tape_writer_close(millis.writer) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_qtp_writer_end_record(millis.writer) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_qtp_writer_close(millis.writer) == DXFG_EXECUTE_SUCCESSFULLY);
     type = -7;
-    CHECK(dxfg_v4_tape_writer_get_field_serial_type(millis.writer, quote, bidTime, &type) ==
+    CHECK(dxfg_v4_qtp_writer_get_field_serial_type(millis.writer, quote, bidTime, &type) ==
           DXFG_EXECUTE_SUCCESSFULLY);
     CHECK(type == TIME_MILLIS);
 }
@@ -629,26 +629,26 @@ TEST_CASE("A writer writes records into a binary tape") {
         const int32_t bidTime = tape.field(quote, "BidTime");
         const int32_t text = tape.field(textMessage, "Text");
 
-        CHECK(dxfg_v4_tape_writer_begin_record(tape.writer, quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
-        CHECK(dxfg_v4_tape_writer_set_int(tape.writer, bidTime, 1796040000) == DXFG_EXECUTE_SUCCESSFULLY);
-        CHECK(dxfg_v4_tape_writer_set_string(tape.writer, bidExchange, "Q", 1) == DXFG_EXECUTE_SUCCESSFULLY);
-        CHECK(dxfg_v4_tape_writer_set_wide_decimal(tape.writer, bidPrice, 0x123) == DXFG_EXECUTE_SUCCESSFULLY);
-        CHECK(dxfg_v4_tape_writer_set_long(tape.writer, bidPrice, 0x124) == DXFG_EXECUTE_SUCCESSFULLY);
-        CHECK(dxfg_v4_tape_writer_end_record(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_qtp_writer_begin_record(tape.writer, quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_qtp_writer_set_int(tape.writer, bidTime, 1796040000) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_qtp_writer_set_string(tape.writer, bidExchange, "Q", 1) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_qtp_writer_set_wide_decimal(tape.writer, bidPrice, 0x123) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_qtp_writer_set_long(tape.writer, bidPrice, 0x124) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_qtp_writer_end_record(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
         // NULL with the length 0 is the empty symbol and the null string.
-        CHECK(dxfg_v4_tape_writer_begin_record(tape.writer, textMessage, nullptr, 0, 0, 0) ==
+        CHECK(dxfg_v4_qtp_writer_begin_record(tape.writer, textMessage, nullptr, 0, 0, 0) ==
               DXFG_EXECUTE_SUCCESSFULLY);
-        CHECK(dxfg_v4_tape_writer_set_string(tape.writer, text, nullptr, 0) == DXFG_EXECUTE_SUCCESSFULLY);
-        CHECK(dxfg_v4_tape_writer_end_record(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
-        CHECK(dxfg_v4_tape_writer_end_batch(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
-        CHECK(dxfg_v4_tape_writer_end_batch(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY); // an empty batch
-        CHECK(dxfg_v4_tape_writer_close(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_qtp_writer_set_string(tape.writer, text, nullptr, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_qtp_writer_end_record(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_qtp_writer_end_batch(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_qtp_writer_end_batch(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY); // an empty batch
+        CHECK(dxfg_v4_qtp_writer_close(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
     }
 
     const std::string bytes = readFile(file);
     const char *version = nullptr;
 
-    REQUIRE(dxfg_v4_tape_get_qd_version(&version) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_qtp_get_qd_version(&version) == DXFG_EXECUTE_SUCCESSFULLY);
     REQUIRE(bytes.size() > 64);
     // DESCRIBE_PROTOCOL first, the version of QD in it, the end of the tape last.
     CHECK(bytes.compare(1, 5, "\x01" "DXP3") == 0);
@@ -665,63 +665,63 @@ TEST_CASE("The order of the calls: each cell of the table") {
     const std::string file = directory.file("order.qds");
     const int32_t quote = findRecord("Quote");
     const CWriter tape(file + "[time=none]");
-    dxfg_v4_tape_writer_t *writer = tape.writer;
+    dxfg_v4_qtp_writer_t *writer = tape.writer;
     const int32_t bidTime = tape.field(quote, "BidTime");
 
     // No record open: set and end fail, end batch succeeds.
-    CHECK(dxfg_v4_tape_writer_set_int(writer, bidTime, 1) == DXFG_EXECUTE_FAIL);
-    CHECK(tape.code() == DXFG_V4_TAPE_ERROR_INVALID_STATE);
-    CHECK(dxfg_v4_tape_writer_set_long(writer, bidTime, 1) == DXFG_EXECUTE_FAIL);
-    CHECK(dxfg_v4_tape_writer_set_wide_decimal(writer, bidTime, 1) == DXFG_EXECUTE_FAIL);
-    CHECK(dxfg_v4_tape_writer_set_string(writer, bidTime, "1", 1) == DXFG_EXECUTE_FAIL);
-    CHECK(dxfg_v4_tape_writer_end_record(writer) == DXFG_EXECUTE_FAIL);
-    CHECK(tape.code() == DXFG_V4_TAPE_ERROR_INVALID_STATE);
-    CHECK(dxfg_v4_tape_writer_end_batch(writer) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_qtp_writer_set_int(writer, bidTime, 1) == DXFG_EXECUTE_FAIL);
+    CHECK(tape.code() == DXFG_V4_QTP_ERROR_INVALID_STATE);
+    CHECK(dxfg_v4_qtp_writer_set_long(writer, bidTime, 1) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_set_wide_decimal(writer, bidTime, 1) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_set_string(writer, bidTime, "1", 1) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_end_record(writer) == DXFG_EXECUTE_FAIL);
+    CHECK(tape.code() == DXFG_V4_QTP_ERROR_INVALID_STATE);
+    CHECK(dxfg_v4_qtp_writer_end_batch(writer) == DXFG_EXECUTE_SUCCESSFULLY);
 
     // A record open: begin fails and the record fails at its end with that error.
-    REQUIRE(dxfg_v4_tape_writer_begin_record(writer, quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
-    CHECK(dxfg_v4_tape_writer_begin_record(writer, quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_FAIL);
-    CHECK(tape.code() == DXFG_V4_TAPE_ERROR_INVALID_STATE);
-    CHECK(dxfg_v4_tape_writer_set_int(writer, bidTime, 1) == DXFG_EXECUTE_SUCCESSFULLY);
-    CHECK(dxfg_v4_tape_writer_end_record(writer) == DXFG_EXECUTE_FAIL);
-    CHECK(tape.code() == DXFG_V4_TAPE_ERROR_INVALID_STATE);
+    REQUIRE(dxfg_v4_qtp_writer_begin_record(writer, quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_qtp_writer_begin_record(writer, quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_FAIL);
+    CHECK(tape.code() == DXFG_V4_QTP_ERROR_INVALID_STATE);
+    CHECK(dxfg_v4_qtp_writer_set_int(writer, bidTime, 1) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_qtp_writer_end_record(writer) == DXFG_EXECUTE_FAIL);
+    CHECK(tape.code() == DXFG_V4_QTP_ERROR_INVALID_STATE);
 
     // A record open: end batch fails, and so does the record.
-    REQUIRE(dxfg_v4_tape_writer_begin_record(writer, quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
-    CHECK(dxfg_v4_tape_writer_end_batch(writer) == DXFG_EXECUTE_FAIL);
-    CHECK(dxfg_v4_tape_writer_end_record(writer) == DXFG_EXECUTE_FAIL);
+    REQUIRE(dxfg_v4_qtp_writer_begin_record(writer, quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_qtp_writer_end_batch(writer) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_end_record(writer) == DXFG_EXECUTE_FAIL);
 
     // A set of the wrong type fails the record; the writer goes on with the next one.
-    REQUIRE(dxfg_v4_tape_writer_begin_record(writer, quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
-    CHECK(dxfg_v4_tape_writer_set_long(writer, bidTime, 1) == DXFG_EXECUTE_FAIL);
-    CHECK(tape.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    REQUIRE(dxfg_v4_qtp_writer_begin_record(writer, quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_qtp_writer_set_long(writer, bidTime, 1) == DXFG_EXECUTE_FAIL);
+    CHECK(tape.code() == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
     CHECK(tape.message().find("BidTime") != std::string::npos);
-    CHECK(dxfg_v4_tape_writer_set_int(writer, bidTime, 1) == DXFG_EXECUTE_SUCCESSFULLY);
-    CHECK(dxfg_v4_tape_writer_end_record(writer) == DXFG_EXECUTE_FAIL);
-    CHECK(tape.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(dxfg_v4_qtp_writer_set_int(writer, bidTime, 1) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_qtp_writer_end_record(writer) == DXFG_EXECUTE_FAIL);
+    CHECK(tape.code() == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
     CHECK(tape.message().find("BidTime") != std::string::npos);
-    REQUIRE(dxfg_v4_tape_writer_begin_record(writer, quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
-    CHECK(dxfg_v4_tape_writer_end_record(writer) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_qtp_writer_begin_record(writer, quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_qtp_writer_end_record(writer) == DXFG_EXECUTE_SUCCESSFULLY);
 
     // The symbol: a NULL with a length, a negative length and invalid UTF-8.
-    CHECK(dxfg_v4_tape_writer_begin_record(writer, quote, nullptr, 1, 0, 0) == DXFG_EXECUTE_FAIL);
-    CHECK(tape.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
-    CHECK(dxfg_v4_tape_writer_begin_record(writer, quote, "IBM", -1, 0, 0) == DXFG_EXECUTE_FAIL);
-    CHECK(dxfg_v4_tape_writer_begin_record(writer, quote, "\xC3", 1, 0, 0) == DXFG_EXECUTE_FAIL);
-    CHECK(dxfg_v4_tape_writer_begin_record(writer, -1, "IBM", 3, 0, 0) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_begin_record(writer, quote, nullptr, 1, 0, 0) == DXFG_EXECUTE_FAIL);
+    CHECK(tape.code() == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
+    CHECK(dxfg_v4_qtp_writer_begin_record(writer, quote, "IBM", -1, 0, 0) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_begin_record(writer, quote, "\xC3", 1, 0, 0) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_begin_record(writer, -1, "IBM", 3, 0, 0) == DXFG_EXECUTE_FAIL);
 
     // Close with a record open: the record is discarded; a second close returns the same.
-    REQUIRE(dxfg_v4_tape_writer_begin_record(writer, quote, "AAPL", 4, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
-    CHECK(dxfg_v4_tape_writer_close(writer) == DXFG_V4_TAPE_RECORD_DISCARDED);
-    CHECK(dxfg_v4_tape_writer_close(writer) == DXFG_V4_TAPE_RECORD_DISCARDED);
+    REQUIRE(dxfg_v4_qtp_writer_begin_record(writer, quote, "AAPL", 4, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_qtp_writer_close(writer) == DXFG_V4_QTP_RECORD_DISCARDED);
+    CHECK(dxfg_v4_qtp_writer_close(writer) == DXFG_V4_QTP_RECORD_DISCARDED);
 
     // Closed: everything fails but the close, the error and the release.
-    CHECK(dxfg_v4_tape_writer_begin_record(writer, quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_FAIL);
-    CHECK(tape.code() == DXFG_V4_TAPE_ERROR_INVALID_STATE);
+    CHECK(dxfg_v4_qtp_writer_begin_record(writer, quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_FAIL);
+    CHECK(tape.code() == DXFG_V4_QTP_ERROR_INVALID_STATE);
     CHECK(tape.message().find("closed") != std::string::npos);
-    CHECK(dxfg_v4_tape_writer_set_int(writer, bidTime, 1) == DXFG_EXECUTE_FAIL);
-    CHECK(dxfg_v4_tape_writer_end_record(writer) == DXFG_EXECUTE_FAIL);
-    CHECK(dxfg_v4_tape_writer_end_batch(writer) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_set_int(writer, bidTime, 1) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_end_record(writer) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_end_batch(writer) == DXFG_EXECUTE_FAIL);
 
     // The one good record is in the tape and the discarded one is not.
     const std::string bytes = readFile(file);
@@ -733,13 +733,13 @@ TEST_CASE("The order of the calls: each cell of the table") {
 TEST_CASE("The record functions check the writer and the text format writes records") {
     const int32_t quote = findRecord("Quote");
 
-    CHECK(dxfg_v4_tape_writer_begin_record(nullptr, quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_FAIL);
-    CHECK(dxfg_v4_tape_writer_set_int(nullptr, 0, 0) == DXFG_EXECUTE_FAIL);
-    CHECK(dxfg_v4_tape_writer_set_long(nullptr, 0, 0) == DXFG_EXECUTE_FAIL);
-    CHECK(dxfg_v4_tape_writer_set_wide_decimal(nullptr, 0, 0) == DXFG_EXECUTE_FAIL);
-    CHECK(dxfg_v4_tape_writer_set_string(nullptr, 0, "", 0) == DXFG_EXECUTE_FAIL);
-    CHECK(dxfg_v4_tape_writer_end_record(nullptr) == DXFG_EXECUTE_FAIL);
-    CHECK(dxfg_v4_tape_writer_end_batch(nullptr) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_begin_record(nullptr, quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_set_int(nullptr, 0, 0) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_set_long(nullptr, 0, 0) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_set_wide_decimal(nullptr, 0, 0) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_set_string(nullptr, 0, "", 0) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_end_record(nullptr) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_end_batch(nullptr) == DXFG_EXECUTE_FAIL);
 
     const TempDirectory directory("dxfg-tape-writer-test-text");
     const std::string file = directory.file("text.txt");
@@ -747,10 +747,10 @@ TEST_CASE("The record functions check the writer and the text format writes reco
     {
         const CWriter tape(file + "[format=text,time=none]");
 
-        CHECK(dxfg_v4_tape_writer_begin_record(tape.writer, quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
-        CHECK(dxfg_v4_tape_writer_end_record(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
-        CHECK(dxfg_v4_tape_writer_end_batch(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
-        CHECK(dxfg_v4_tape_writer_close(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_qtp_writer_begin_record(tape.writer, quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_qtp_writer_end_record(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_qtp_writer_end_batch(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_qtp_writer_close(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
     }
 
     // The header, the description of the record, its line and the footer, with the line ends of the platform.
@@ -777,7 +777,7 @@ TEST_CASE("Several fields are found in one call, and a name that is not found is
     const char *names[] = {"BidTime", "AskSize", "BidPrice"};
     int32_t fields[] = {-7, -7, -7};
 
-    CHECK(dxfg_v4_tape_writer_find_fields(message.writer, quote, names, 3, fields) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_qtp_writer_find_fields(message.writer, quote, names, 3, fields) == DXFG_EXECUTE_SUCCESSFULLY);
     CHECK(fields[0] == message.field(quote, "BidTime"));
     CHECK(fields[1] == message.field(quote, "AskSize"));
     CHECK(fields[2] == message.field(quote, "BidPrice"));
@@ -785,7 +785,7 @@ TEST_CASE("Several fields are found in one call, and a name that is not found is
     // time=field: the virtual fields come first and the others follow.
     const char *timeNames[] = {"EventSequence", "BidTime", "EventTime"};
 
-    CHECK(dxfg_v4_tape_writer_find_fields(field.writer, quote, timeNames, 3, fields) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_qtp_writer_find_fields(field.writer, quote, timeNames, 3, fields) == DXFG_EXECUTE_SUCCESSFULLY);
     CHECK(fields[0] == 1);
     CHECK(fields[1] == 2);
     CHECK(fields[2] == 0);
@@ -794,8 +794,8 @@ TEST_CASE("Several fields are found in one call, and a name that is not found is
     const char *missing[] = {"BidTime", "NoSuchField", "AskSize", nullptr, "EventTime"};
     int32_t missingFields[] = {-7, -7, -7, -7, -7};
 
-    CHECK(dxfg_v4_tape_writer_find_fields(message.writer, quote, missing, 5, missingFields) == DXFG_EXECUTE_FAIL);
-    CHECK(message.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(dxfg_v4_qtp_writer_find_fields(message.writer, quote, missing, 5, missingFields) == DXFG_EXECUTE_FAIL);
+    CHECK(message.code() == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
     CHECK(message.message().find("NoSuchField") != std::string::npos);
     CHECK(message.message().find("the name 1") != std::string::npos);
     CHECK(missingFields[0] == message.field(quote, "BidTime"));
@@ -806,8 +806,8 @@ TEST_CASE("Several fields are found in one call, and a name that is not found is
 
     const char *nullFirst[] = {"BidTime", nullptr, "NoSuchField"};
 
-    CHECK(dxfg_v4_tape_writer_find_fields(message.writer, quote, nullFirst, 3, fields) == DXFG_EXECUTE_FAIL);
-    CHECK(message.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(dxfg_v4_qtp_writer_find_fields(message.writer, quote, nullFirst, 3, fields) == DXFG_EXECUTE_FAIL);
+    CHECK(message.code() == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
     CHECK(message.message().find("NULL") != std::string::npos);
     CHECK(fields[0] == message.field(quote, "BidTime"));
     CHECK(fields[1] == -1);
@@ -816,36 +816,36 @@ TEST_CASE("Several fields are found in one call, and a name that is not found is
     // The arguments: nothing is written on these errors.
     int32_t untouched[] = {-7, -7, -7};
 
-    CHECK(dxfg_v4_tape_writer_find_fields(nullptr, quote, names, 3, untouched) == DXFG_EXECUTE_FAIL);
-    CHECK(dxfg_v4_tape_writer_find_fields(message.writer, -1, names, 3, untouched) == DXFG_EXECUTE_FAIL);
-    CHECK(message.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
-    CHECK(dxfg_v4_tape_writer_find_fields(message.writer, 1 << 20, names, 3, untouched) == DXFG_EXECUTE_FAIL);
-    CHECK(dxfg_v4_tape_writer_find_fields(message.writer, quote, names, -1, untouched) == DXFG_EXECUTE_FAIL);
-    CHECK(message.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
-    CHECK(dxfg_v4_tape_writer_find_fields(message.writer, quote, nullptr, 3, untouched) == DXFG_EXECUTE_FAIL);
-    CHECK(dxfg_v4_tape_writer_find_fields(message.writer, quote, names, 3, nullptr) == DXFG_EXECUTE_FAIL);
-    CHECK(message.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(dxfg_v4_qtp_writer_find_fields(nullptr, quote, names, 3, untouched) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_find_fields(message.writer, -1, names, 3, untouched) == DXFG_EXECUTE_FAIL);
+    CHECK(message.code() == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
+    CHECK(dxfg_v4_qtp_writer_find_fields(message.writer, 1 << 20, names, 3, untouched) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_find_fields(message.writer, quote, names, -1, untouched) == DXFG_EXECUTE_FAIL);
+    CHECK(message.code() == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
+    CHECK(dxfg_v4_qtp_writer_find_fields(message.writer, quote, nullptr, 3, untouched) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_find_fields(message.writer, quote, names, 3, nullptr) == DXFG_EXECUTE_FAIL);
+    CHECK(message.code() == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
     CHECK(untouched[0] == -7);
     CHECK(untouched[1] == -7);
     CHECK(untouched[2] == -7);
 
     // No names: success, nothing written, NULL pointers allowed.
-    CHECK(dxfg_v4_tape_writer_find_fields(message.writer, quote, nullptr, 0, nullptr) == DXFG_EXECUTE_SUCCESSFULLY);
-    CHECK(dxfg_v4_tape_writer_find_fields(message.writer, quote, names, 0, untouched) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_qtp_writer_find_fields(message.writer, quote, nullptr, 0, nullptr) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_qtp_writer_find_fields(message.writer, quote, names, 0, untouched) == DXFG_EXECUTE_SUCCESSFULLY);
     CHECK(untouched[0] == -7);
 
-    // A closed writer still finds its fields, as dxfg_v4_tape_writer_find_field() does.
-    REQUIRE(dxfg_v4_tape_writer_close(message.writer) == DXFG_EXECUTE_SUCCESSFULLY);
+    // A closed writer still finds its fields, as dxfg_v4_qtp_writer_find_field() does.
+    REQUIRE(dxfg_v4_qtp_writer_close(message.writer) == DXFG_EXECUTE_SUCCESSFULLY);
 
     int32_t closedFields[] = {-7, -7, -7};
     int32_t bidPrice = -7;
 
-    CHECK(dxfg_v4_tape_writer_find_fields(message.writer, quote, names, 3, closedFields) == DXFG_EXECUTE_SUCCESSFULLY);
-    CHECK(dxfg_v4_tape_writer_find_field(message.writer, quote, "BidPrice", &bidPrice) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_qtp_writer_find_fields(message.writer, quote, names, 3, closedFields) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_qtp_writer_find_field(message.writer, quote, "BidPrice", &bidPrice) == DXFG_EXECUTE_SUCCESSFULLY);
     CHECK(closedFields[0] == message.field(quote, "BidTime"));
     CHECK(closedFields[2] == bidPrice);
-    CHECK(dxfg_v4_tape_writer_find_fields(message.writer, quote, missing, 5, missingFields) == DXFG_EXECUTE_FAIL);
-    CHECK(message.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(dxfg_v4_qtp_writer_find_fields(message.writer, quote, missing, 5, missingFields) == DXFG_EXECUTE_FAIL);
+    CHECK(message.code() == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
 }
 
 TEST_CASE("Finding fields with a record open does not change the record") {
@@ -859,40 +859,40 @@ TEST_CASE("Finding fields with a record open does not change the record") {
         const CWriter tape(file);
         int32_t fields[2] = {};
 
-        REQUIRE(dxfg_v4_tape_writer_find_fields(tape.writer, quote, names, 2, fields) == DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(dxfg_v4_qtp_writer_find_fields(tape.writer, quote, names, 2, fields) == DXFG_EXECUTE_SUCCESSFULLY);
         const int32_t bidTime = tape.field(quote, "BidTime");
 
         // In the order of the record (the fast path of the binary format) and out of it (the stored form).
         for (const bool inOrder : {true, false}) {
-            REQUIRE(dxfg_v4_tape_writer_begin_record(tape.writer, quote, "IBM", 3, 0, 1796040000123) ==
+            REQUIRE(dxfg_v4_qtp_writer_begin_record(tape.writer, quote, "IBM", 3, 0, 1796040000123) ==
                     DXFG_EXECUTE_SUCCESSFULLY);
 
             if (inOrder) {
-                CHECK(dxfg_v4_tape_writer_set_int(tape.writer, bidTime, 1796040000) == DXFG_EXECUTE_SUCCESSFULLY);
+                CHECK(dxfg_v4_qtp_writer_set_int(tape.writer, bidTime, 1796040000) == DXFG_EXECUTE_SUCCESSFULLY);
             } else {
-                CHECK(dxfg_v4_tape_writer_set_double(tape.writer, fields[1], 7.5) == DXFG_EXECUTE_SUCCESSFULLY);
+                CHECK(dxfg_v4_qtp_writer_set_double(tape.writer, fields[1], 7.5) == DXFG_EXECUTE_SUCCESSFULLY);
             }
 
             if (find) {
                 int32_t found[2] = {};
 
-                CHECK(dxfg_v4_tape_writer_find_fields(tape.writer, quote, names, 2, found) ==
+                CHECK(dxfg_v4_qtp_writer_find_fields(tape.writer, quote, names, 2, found) ==
                       DXFG_EXECUTE_SUCCESSFULLY);
-                CHECK(dxfg_v4_tape_writer_find_fields(tape.writer, quote, wrong, 2, found) == DXFG_EXECUTE_FAIL);
-                CHECK(dxfg_v4_tape_writer_find_fields(tape.writer, -1, names, 2, found) == DXFG_EXECUTE_FAIL);
+                CHECK(dxfg_v4_qtp_writer_find_fields(tape.writer, quote, wrong, 2, found) == DXFG_EXECUTE_FAIL);
+                CHECK(dxfg_v4_qtp_writer_find_fields(tape.writer, -1, names, 2, found) == DXFG_EXECUTE_FAIL);
             }
 
-            CHECK(dxfg_v4_tape_writer_set_string(tape.writer, fields[0], "Q", 1) == DXFG_EXECUTE_SUCCESSFULLY);
-            CHECK(dxfg_v4_tape_writer_set_double(tape.writer, fields[1], 150.55) == DXFG_EXECUTE_SUCCESSFULLY);
+            CHECK(dxfg_v4_qtp_writer_set_string(tape.writer, fields[0], "Q", 1) == DXFG_EXECUTE_SUCCESSFULLY);
+            CHECK(dxfg_v4_qtp_writer_set_double(tape.writer, fields[1], 150.55) == DXFG_EXECUTE_SUCCESSFULLY);
 
             if (!inOrder) {
-                CHECK(dxfg_v4_tape_writer_set_int(tape.writer, bidTime, 1796040000) == DXFG_EXECUTE_SUCCESSFULLY);
+                CHECK(dxfg_v4_qtp_writer_set_int(tape.writer, bidTime, 1796040000) == DXFG_EXECUTE_SUCCESSFULLY);
             }
 
-            CHECK(dxfg_v4_tape_writer_end_record(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
+            CHECK(dxfg_v4_qtp_writer_end_record(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
         }
 
-        CHECK(dxfg_v4_tape_writer_close(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_qtp_writer_close(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
     };
 
     for (const char *options : {"[time=none]", "[time=field]", "[format=text,time=none]"}) {
@@ -935,7 +935,7 @@ const double TEST_DOUBLES[] = {0.0,
 // Writes Quote and Trade records whose WIDE_DECIMAL fields are each double of TEST_DOUBLES, in the order of the record
 // and out of it, by set(writer, field, value), and returns the bytes of the tape.
 std::string writeDoubles(const std::string &file, const std::string &options,
-                         const std::function<int32_t(dxfg_v4_tape_writer_t *, int32_t, double)> &set) {
+                         const std::function<int32_t(dxfg_v4_qtp_writer_t *, int32_t, double)> &set) {
     const int32_t quote = findRecord("Quote");
     const int32_t trade = findRecord("Trade");
 
@@ -947,36 +947,36 @@ std::string writeDoubles(const std::string &file, const std::string &options,
         int32_t q[8] = {};
         int32_t t[5] = {};
 
-        REQUIRE(dxfg_v4_tape_writer_find_fields(tape.writer, quote, quoteNames, 8, q) == DXFG_EXECUTE_SUCCESSFULLY);
-        REQUIRE(dxfg_v4_tape_writer_find_fields(tape.writer, trade, tradeNames, 5, t) == DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(dxfg_v4_qtp_writer_find_fields(tape.writer, quote, quoteNames, 8, q) == DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(dxfg_v4_qtp_writer_find_fields(tape.writer, trade, tradeNames, 5, t) == DXFG_EXECUTE_SUCCESSFULLY);
 
         int64_t timeMillis = 1796040000000;
 
         for (const double value : TEST_DOUBLES) {
             // In order: the fast path of the binary format.
-            REQUIRE(dxfg_v4_tape_writer_begin_record(tape.writer, quote, "IBM", 3, 0, timeMillis++) ==
+            REQUIRE(dxfg_v4_qtp_writer_begin_record(tape.writer, quote, "IBM", 3, 0, timeMillis++) ==
                     DXFG_EXECUTE_SUCCESSFULLY);
-            CHECK(dxfg_v4_tape_writer_set_int(tape.writer, q[0], 1796040000) == DXFG_EXECUTE_SUCCESSFULLY);
-            CHECK(dxfg_v4_tape_writer_set_string(tape.writer, q[1], "Q", 1) == DXFG_EXECUTE_SUCCESSFULLY);
+            CHECK(dxfg_v4_qtp_writer_set_int(tape.writer, q[0], 1796040000) == DXFG_EXECUTE_SUCCESSFULLY);
+            CHECK(dxfg_v4_qtp_writer_set_string(tape.writer, q[1], "Q", 1) == DXFG_EXECUTE_SUCCESSFULLY);
             CHECK(set(tape.writer, q[2], value) == DXFG_EXECUTE_SUCCESSFULLY);
             CHECK(set(tape.writer, q[3], -value) == DXFG_EXECUTE_SUCCESSFULLY);
-            CHECK(dxfg_v4_tape_writer_set_int(tape.writer, q[4], 1796040001) == DXFG_EXECUTE_SUCCESSFULLY);
-            CHECK(dxfg_v4_tape_writer_set_string(tape.writer, q[5], "Z", 1) == DXFG_EXECUTE_SUCCESSFULLY);
+            CHECK(dxfg_v4_qtp_writer_set_int(tape.writer, q[4], 1796040001) == DXFG_EXECUTE_SUCCESSFULLY);
+            CHECK(dxfg_v4_qtp_writer_set_string(tape.writer, q[5], "Z", 1) == DXFG_EXECUTE_SUCCESSFULLY);
             CHECK(set(tape.writer, q[6], value * 7) == DXFG_EXECUTE_SUCCESSFULLY);
             CHECK(set(tape.writer, q[7], value / 3) == DXFG_EXECUTE_SUCCESSFULLY);
-            CHECK(dxfg_v4_tape_writer_end_record(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
+            CHECK(dxfg_v4_qtp_writer_end_record(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
 
             // Out of order and a field set twice: the stored form.
-            REQUIRE(dxfg_v4_tape_writer_begin_record(tape.writer, trade, "AAPL", 4, 0, timeMillis++) ==
+            REQUIRE(dxfg_v4_qtp_writer_begin_record(tape.writer, trade, "AAPL", 4, 0, timeMillis++) ==
                     DXFG_EXECUTE_SUCCESSFULLY);
             CHECK(set(tape.writer, t[4], value) == DXFG_EXECUTE_SUCCESSFULLY);
             CHECK(set(tape.writer, t[0], value + 0.25) == DXFG_EXECUTE_SUCCESSFULLY);
             CHECK(set(tape.writer, t[2], -value) == DXFG_EXECUTE_SUCCESSFULLY);
             CHECK(set(tape.writer, t[0], value * 1e-3) == DXFG_EXECUTE_SUCCESSFULLY);
-            CHECK(dxfg_v4_tape_writer_end_record(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
+            CHECK(dxfg_v4_qtp_writer_end_record(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
         }
 
-        CHECK(dxfg_v4_tape_writer_close(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_qtp_writer_close(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
     }
 
     return readFile(file);
@@ -998,11 +998,11 @@ TEST_CASE("A double sets a WIDE_DECIMAL field to the WideDecimal of QD, in both 
         CAPTURE(options);
 
         const std::string byDouble =
-            writeDoubles(directory.file("double.qds"), options, &dxfg_v4_tape_writer_set_double);
+            writeDoubles(directory.file("double.qds"), options, &dxfg_v4_qtp_writer_set_double);
         const std::string byRaw =
-            writeDoubles(directory.file("raw.qds"), options, [](dxfg_v4_tape_writer_t *writer, int32_t field,
+            writeDoubles(directory.file("raw.qds"), options, [](dxfg_v4_qtp_writer_t *writer, int32_t field,
                                                                  double value) {
-                return dxfg_v4_tape_writer_set_wide_decimal(writer, field, dxfg::tape::decimal::composeWide(value));
+                return dxfg_v4_qtp_writer_set_wide_decimal(writer, field, dxfg::tape::decimal::composeWide(value));
             });
 
         CHECK(byDouble.size() > 1000);
@@ -1015,29 +1015,29 @@ TEST_CASE("A double on a field that is not decimal fails the record at its end")
     const int32_t quote = findRecord("Quote");
     const int32_t textMessage = findRecord("TextMessage");
 
-    CHECK(dxfg_v4_tape_writer_set_double(nullptr, 0, 1.5) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_set_double(nullptr, 0, 1.5) == DXFG_EXECUTE_FAIL);
 
     for (const char *options : {"[time=field]", "[format=text,time=field]"}) {
         CAPTURE(options);
         const CWriter tape(directory.file("type.qds") + options);
-        dxfg_v4_tape_writer_t *writer = tape.writer;
+        dxfg_v4_qtp_writer_t *writer = tape.writer;
         const int32_t bidTime = tape.field(quote, "BidTime");
         const int32_t bidExchange = tape.field(quote, "BidExchangeCode");
         const int32_t bidPrice = tape.field(quote, "BidPrice");
         const int32_t text = tape.field(textMessage, "Text");
 
         // No record open.
-        CHECK(dxfg_v4_tape_writer_set_double(writer, bidPrice, 1.5) == DXFG_EXECUTE_FAIL);
-        CHECK(tape.code() == DXFG_V4_TAPE_ERROR_INVALID_STATE);
+        CHECK(dxfg_v4_qtp_writer_set_double(writer, bidPrice, 1.5) == DXFG_EXECUTE_FAIL);
+        CHECK(tape.code() == DXFG_V4_QTP_ERROR_INVALID_STATE);
 
         // A TIME_SECONDS, a UTF_CHAR, a virtual time field (EventTime) and a field out of range: each fails the
         // record with INVALID_ARGUMENT, and the record fails at its end with the first of the errors.
         for (const int32_t field : {bidTime, bidExchange, 0, 1 << 20, -1}) {
             CAPTURE(field);
-            REQUIRE(dxfg_v4_tape_writer_begin_record(writer, quote, "IBM", 3, 0, 1796040000123) ==
+            REQUIRE(dxfg_v4_qtp_writer_begin_record(writer, quote, "IBM", 3, 0, 1796040000123) ==
                     DXFG_EXECUTE_SUCCESSFULLY);
-            CHECK(dxfg_v4_tape_writer_set_double(writer, field, 1.5) == DXFG_EXECUTE_FAIL);
-            CHECK(tape.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+            CHECK(dxfg_v4_qtp_writer_set_double(writer, field, 1.5) == DXFG_EXECUTE_FAIL);
+            CHECK(tape.code() == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
 
             const std::string message = tape.message();
 
@@ -1046,29 +1046,29 @@ TEST_CASE("A double on a field that is not decimal fails the record at its end")
                 CHECK(message.find("a double") != std::string::npos);
             }
 
-            CHECK(dxfg_v4_tape_writer_set_double(writer, bidPrice, 2.5) == DXFG_EXECUTE_SUCCESSFULLY);
-            CHECK(dxfg_v4_tape_writer_end_record(writer) == DXFG_EXECUTE_FAIL);
-            CHECK(tape.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+            CHECK(dxfg_v4_qtp_writer_set_double(writer, bidPrice, 2.5) == DXFG_EXECUTE_SUCCESSFULLY);
+            CHECK(dxfg_v4_qtp_writer_end_record(writer) == DXFG_EXECUTE_FAIL);
+            CHECK(tape.code() == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
             CHECK(tape.message() == message);
         }
 
         // A UTF_CHAR_ARRAY field.
-        REQUIRE(dxfg_v4_tape_writer_begin_record(writer, textMessage, "IBM", 3, 0, 1796040000123) ==
+        REQUIRE(dxfg_v4_qtp_writer_begin_record(writer, textMessage, "IBM", 3, 0, 1796040000123) ==
                 DXFG_EXECUTE_SUCCESSFULLY);
-        CHECK(dxfg_v4_tape_writer_set_double(writer, text, 1.5) == DXFG_EXECUTE_FAIL);
+        CHECK(dxfg_v4_qtp_writer_set_double(writer, text, 1.5) == DXFG_EXECUTE_FAIL);
         CHECK(tape.message().find("Text") != std::string::npos);
-        CHECK(dxfg_v4_tape_writer_end_record(writer) == DXFG_EXECUTE_FAIL);
+        CHECK(dxfg_v4_qtp_writer_end_record(writer) == DXFG_EXECUTE_FAIL);
 
         // The writer goes on with the next record.
-        REQUIRE(dxfg_v4_tape_writer_begin_record(writer, quote, "IBM", 3, 0, 1796040000123) ==
+        REQUIRE(dxfg_v4_qtp_writer_begin_record(writer, quote, "IBM", 3, 0, 1796040000123) ==
                 DXFG_EXECUTE_SUCCESSFULLY);
-        CHECK(dxfg_v4_tape_writer_set_double(writer, bidPrice, 2.5) == DXFG_EXECUTE_SUCCESSFULLY);
-        CHECK(dxfg_v4_tape_writer_end_record(writer) == DXFG_EXECUTE_SUCCESSFULLY);
-        CHECK(dxfg_v4_tape_writer_close(writer) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_qtp_writer_set_double(writer, bidPrice, 2.5) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_qtp_writer_end_record(writer) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_qtp_writer_close(writer) == DXFG_EXECUTE_SUCCESSFULLY);
 
         // Closed.
-        CHECK(dxfg_v4_tape_writer_set_double(writer, bidPrice, 2.5) == DXFG_EXECUTE_FAIL);
-        CHECK(tape.code() == DXFG_V4_TAPE_ERROR_INVALID_STATE);
+        CHECK(dxfg_v4_qtp_writer_set_double(writer, bidPrice, 2.5) == DXFG_EXECUTE_FAIL);
+        CHECK(tape.code() == DXFG_V4_QTP_ERROR_INVALID_STATE);
     }
 }
 
@@ -1079,61 +1079,61 @@ TEST_CASE("An error of the file is sticky: the next call and the close return it
     const CWriter tape("/dev/full[time=none]");
     int32_t result = DXFG_EXECUTE_SUCCESSFULLY;
 
-    REQUIRE(dxfg_v4_tape_writer_begin_record(tape.writer, quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
-    REQUIRE(dxfg_v4_tape_writer_end_record(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_qtp_writer_begin_record(tape.writer, quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_qtp_writer_end_record(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
     // The end of a batch hands the bytes to the file thread some time after the last hand-over.
     std::this_thread::sleep_for(std::chrono::milliseconds(150));
-    REQUIRE(dxfg_v4_tape_writer_end_batch(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_qtp_writer_end_batch(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
 
     for (int i = 0; i < 1000 && result == DXFG_EXECUTE_SUCCESSFULLY; i++) {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        result = dxfg_v4_tape_writer_end_batch(tape.writer);
+        result = dxfg_v4_qtp_writer_end_batch(tape.writer);
     }
 
     CHECK(result == DXFG_EXECUTE_FAIL);
-    CHECK(tape.code() == DXFG_V4_TAPE_ERROR_IO);
-    CHECK(dxfg_v4_tape_writer_begin_record(tape.writer, quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_FAIL);
-    CHECK(dxfg_v4_tape_writer_set_int(tape.writer, 0, 1) == DXFG_EXECUTE_FAIL);
-    CHECK(tape.code() == DXFG_V4_TAPE_ERROR_IO);
+    CHECK(tape.code() == DXFG_V4_QTP_ERROR_IO);
+    CHECK(dxfg_v4_qtp_writer_begin_record(tape.writer, quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_set_int(tape.writer, 0, 1) == DXFG_EXECUTE_FAIL);
+    CHECK(tape.code() == DXFG_V4_QTP_ERROR_IO);
 
     // A batch: every record fails with the error of the file.
-    dxfg_v4_tape_record_t records[2] = {};
+    dxfg_v4_qtp_record_t records[2] = {};
     int32_t errors[2] = {-1, -1};
     int32_t failed = -1;
 
     for (auto &record : records) {
-        record.struct_size = sizeof(dxfg_v4_tape_record_t);
+        record.struct_size = sizeof(dxfg_v4_qtp_record_t);
         record.record = quote;
     }
 
-    CHECK(dxfg_v4_tape_writer_write_batch(tape.writer, records, 2, errors, &failed) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_write_batch(tape.writer, records, 2, errors, &failed) == DXFG_EXECUTE_FAIL);
     CHECK(failed == 2);
-    CHECK(errors[0] == DXFG_V4_TAPE_ERROR_IO);
-    CHECK(errors[1] == DXFG_V4_TAPE_ERROR_IO);
-    CHECK(tape.code() == DXFG_V4_TAPE_ERROR_IO);
-    CHECK(dxfg_v4_tape_writer_close(tape.writer) == DXFG_EXECUTE_FAIL);
-    CHECK(tape.code() == DXFG_V4_TAPE_ERROR_IO);
+    CHECK(errors[0] == DXFG_V4_QTP_ERROR_IO);
+    CHECK(errors[1] == DXFG_V4_QTP_ERROR_IO);
+    CHECK(tape.code() == DXFG_V4_QTP_ERROR_IO);
+    CHECK(dxfg_v4_qtp_writer_close(tape.writer) == DXFG_EXECUTE_FAIL);
+    CHECK(tape.code() == DXFG_V4_QTP_ERROR_IO);
     CHECK(tape.message().find("Cannot write") != std::string::npos);
-    CHECK(dxfg_v4_tape_writer_close(tape.writer) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_close(tape.writer) == DXFG_EXECUTE_FAIL);
 }
 #endif
 
 namespace {
 
-dxfg_v4_tape_value_t number(int64_t value) {
+dxfg_v4_qtp_value_t number(int64_t value) {
     return {value, nullptr};
 }
 
-dxfg_v4_tape_value_t text(const char *value) {
+dxfg_v4_qtp_value_t text(const char *value) {
     return {static_cast<int64_t>(std::strlen(value)), value};
 }
 
 // A record of a batch: the values are borrowed from the vector, which must outlive the call.
-dxfg_v4_tape_record_t batchRecord(int32_t record, const char *symbol, const std::vector<dxfg_v4_tape_value_t> &values,
-                                  int32_t eventFlags = 0, int64_t timeMillis = 0) {
-    dxfg_v4_tape_record_t result{};
+dxfg_v4_qtp_record_t batchRecord(int32_t record, const char *symbol, const std::vector<dxfg_v4_qtp_value_t> &values,
+                                 int32_t eventFlags = 0, int64_t timeMillis = 0) {
+    dxfg_v4_qtp_record_t result{};
 
-    result.struct_size = sizeof(dxfg_v4_tape_record_t);
+    result.struct_size = sizeof(dxfg_v4_qtp_record_t);
     result.record = record;
     result.symbol = symbol;
     result.symbol_length = symbol == nullptr ? 0 : static_cast<int32_t>(std::strlen(symbol));
@@ -1146,15 +1146,15 @@ dxfg_v4_tape_record_t batchRecord(int32_t record, const char *symbol, const std:
 }
 
 // Writes a Quote (time=none) with the calls of a record: the symbol, then BidTime, BidExchangeCode, BidPrice.
-void writeQuote(dxfg_v4_tape_writer_t *writer, int32_t quote, const char *symbol, int32_t bidTime,
+void writeQuote(dxfg_v4_qtp_writer_t *writer, int32_t quote, const char *symbol, int32_t bidTime,
                 const char *exchange, int64_t bidPrice) {
-    REQUIRE(dxfg_v4_tape_writer_begin_record(writer, quote, symbol, static_cast<int32_t>(std::strlen(symbol)), 0, 0) ==
+    REQUIRE(dxfg_v4_qtp_writer_begin_record(writer, quote, symbol, static_cast<int32_t>(std::strlen(symbol)), 0, 0) ==
             DXFG_EXECUTE_SUCCESSFULLY);
-    REQUIRE(dxfg_v4_tape_writer_set_int(writer, 0, bidTime) == DXFG_EXECUTE_SUCCESSFULLY);
-    REQUIRE(dxfg_v4_tape_writer_set_string(writer, 1, exchange, static_cast<int32_t>(std::strlen(exchange))) ==
+    REQUIRE(dxfg_v4_qtp_writer_set_int(writer, 0, bidTime) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_qtp_writer_set_string(writer, 1, exchange, static_cast<int32_t>(std::strlen(exchange))) ==
             DXFG_EXECUTE_SUCCESSFULLY);
-    REQUIRE(dxfg_v4_tape_writer_set_wide_decimal(writer, 2, bidPrice) == DXFG_EXECUTE_SUCCESSFULLY);
-    REQUIRE(dxfg_v4_tape_writer_end_record(writer) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_qtp_writer_set_wide_decimal(writer, 2, bidPrice) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_qtp_writer_end_record(writer) == DXFG_EXECUTE_SUCCESSFULLY);
 }
 
 } // namespace
@@ -1163,28 +1163,28 @@ TEST_CASE("The batch call checks its arguments and fails as a whole") {
     const TempDirectory directory("dxfg-tape-writer-test-batch-arguments");
     const std::string file = directory.file("arguments.qds");
     const int32_t quote = findRecord("Quote");
-    const std::vector<dxfg_v4_tape_value_t> values = {number(1796040000), text("Q"), number(0x5DC82)};
-    dxfg_v4_tape_record_t records[2] = {batchRecord(quote, "IBM", values), batchRecord(quote, "AAPL", values)};
+    const std::vector<dxfg_v4_qtp_value_t> values = {number(1796040000), text("Q"), number(0x5DC82)};
+    dxfg_v4_qtp_record_t records[2] = {batchRecord(quote, "IBM", values), batchRecord(quote, "AAPL", values)};
     int32_t errors[2] = {-1, -1};
     int32_t failed = -1;
 
     // No writer: each record fails with a wrong argument.
-    CHECK(dxfg_v4_tape_writer_write_batch(nullptr, records, 2, errors, &failed) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_write_batch(nullptr, records, 2, errors, &failed) == DXFG_EXECUTE_FAIL);
     CHECK(failed == 2);
-    CHECK(errors[0] == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
-    CHECK(errors[1] == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(errors[0] == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
+    CHECK(errors[1] == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
 
     {
         const CWriter tape(file + "[time=none]");
-        dxfg_v4_tape_writer_t *writer = tape.writer;
+        dxfg_v4_qtp_writer_t *writer = tape.writer;
 
         // NULL records with a count, a negative count.
-        CHECK(dxfg_v4_tape_writer_write_batch(writer, nullptr, 2, errors, &failed) == DXFG_EXECUTE_FAIL);
-        CHECK(tape.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+        CHECK(dxfg_v4_qtp_writer_write_batch(writer, nullptr, 2, errors, &failed) == DXFG_EXECUTE_FAIL);
+        CHECK(tape.code() == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
         CHECK(failed == 2);
-        CHECK(errors[1] == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
-        CHECK(dxfg_v4_tape_writer_write_batch(writer, records, -1, nullptr, &failed) == DXFG_EXECUTE_FAIL);
-        CHECK(tape.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+        CHECK(errors[1] == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
+        CHECK(dxfg_v4_qtp_writer_write_batch(writer, records, -1, nullptr, &failed) == DXFG_EXECUTE_FAIL);
+        CHECK(tape.code() == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
         CHECK(failed == 0);
 
         // The struct_size of the first record: less than 8 or not a multiple of 8.
@@ -1193,36 +1193,36 @@ TEST_CASE("The batch call checks its arguments and fails as a whole") {
             records[0].struct_size = size;
             errors[0] = errors[1] = -1;
 
-            CHECK(dxfg_v4_tape_writer_write_batch(writer, records, 2, errors, &failed) == DXFG_EXECUTE_FAIL);
-            CHECK(tape.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+            CHECK(dxfg_v4_qtp_writer_write_batch(writer, records, 2, errors, &failed) == DXFG_EXECUTE_FAIL);
+            CHECK(tape.code() == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
             CHECK(tape.message().find("struct_size") != std::string::npos);
             CHECK(failed == 2);
-            CHECK(errors[0] == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
-            CHECK(errors[1] == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+            CHECK(errors[0] == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
+            CHECK(errors[1] == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
         }
 
-        records[0].struct_size = sizeof(dxfg_v4_tape_record_t);
+        records[0].struct_size = sizeof(dxfg_v4_qtp_record_t);
 
         // NULL records without a count: only the end of the batch; no output is fine too.
-        CHECK(dxfg_v4_tape_writer_write_batch(writer, nullptr, 0, nullptr, nullptr) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_qtp_writer_write_batch(writer, nullptr, 0, nullptr, nullptr) == DXFG_EXECUTE_SUCCESSFULLY);
 
         // A record open: the call fails, writes nothing, and the open record fails at its end.
-        REQUIRE(dxfg_v4_tape_writer_begin_record(writer, quote, "MSFT", 4, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
-        CHECK(dxfg_v4_tape_writer_write_batch(writer, records, 2, errors, &failed) == DXFG_EXECUTE_FAIL);
-        CHECK(tape.code() == DXFG_V4_TAPE_ERROR_INVALID_STATE);
+        REQUIRE(dxfg_v4_qtp_writer_begin_record(writer, quote, "MSFT", 4, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_qtp_writer_write_batch(writer, records, 2, errors, &failed) == DXFG_EXECUTE_FAIL);
+        CHECK(tape.code() == DXFG_V4_QTP_ERROR_INVALID_STATE);
         CHECK(failed == 2);
-        CHECK(errors[0] == DXFG_V4_TAPE_ERROR_INVALID_STATE);
-        CHECK(errors[1] == DXFG_V4_TAPE_ERROR_INVALID_STATE);
-        CHECK(dxfg_v4_tape_writer_end_record(writer) == DXFG_EXECUTE_FAIL);
-        CHECK(tape.code() == DXFG_V4_TAPE_ERROR_INVALID_STATE);
+        CHECK(errors[0] == DXFG_V4_QTP_ERROR_INVALID_STATE);
+        CHECK(errors[1] == DXFG_V4_QTP_ERROR_INVALID_STATE);
+        CHECK(dxfg_v4_qtp_writer_end_record(writer) == DXFG_EXECUTE_FAIL);
+        CHECK(tape.code() == DXFG_V4_QTP_ERROR_INVALID_STATE);
 
         // Closed: the call fails.
-        CHECK(dxfg_v4_tape_writer_close(writer) == DXFG_EXECUTE_SUCCESSFULLY);
-        CHECK(dxfg_v4_tape_writer_write_batch(writer, records, 2, errors, &failed) == DXFG_EXECUTE_FAIL);
-        CHECK(tape.code() == DXFG_V4_TAPE_ERROR_INVALID_STATE);
+        CHECK(dxfg_v4_qtp_writer_close(writer) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_qtp_writer_write_batch(writer, records, 2, errors, &failed) == DXFG_EXECUTE_FAIL);
+        CHECK(tape.code() == DXFG_V4_QTP_ERROR_INVALID_STATE);
         CHECK(tape.message().find("closed") != std::string::npos);
         CHECK(failed == 2);
-        CHECK(errors[0] == DXFG_V4_TAPE_ERROR_INVALID_STATE);
+        CHECK(errors[0] == DXFG_V4_QTP_ERROR_INVALID_STATE);
     }
 
     // Nothing was written: no record, so no byte.
@@ -1242,39 +1242,39 @@ TEST_CASE("A record of a batch that fails is not written, the others are") {
 
         writeQuote(tape.writer, quote, "IBM", 1796040000, "Q", 0x5DC82);
         writeQuote(tape.writer, quote, "AAPL", 1796040001, "", 0x5DC83);
-        REQUIRE(dxfg_v4_tape_writer_begin_record(tape.writer, textMessage, nullptr, 0, 0, 0) ==
+        REQUIRE(dxfg_v4_qtp_writer_begin_record(tape.writer, textMessage, nullptr, 0, 0, 0) ==
                 DXFG_EXECUTE_SUCCESSFULLY);
-        REQUIRE(dxfg_v4_tape_writer_set_string(tape.writer, textField, "", 0) == DXFG_EXECUTE_SUCCESSFULLY);
-        REQUIRE(dxfg_v4_tape_writer_end_record(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(dxfg_v4_qtp_writer_set_string(tape.writer, textField, "", 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(dxfg_v4_qtp_writer_end_record(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
         writeQuote(tape.writer, quote, "MSFT", 1796040002, "\xC3\xA9", 0x5DC84);
-        REQUIRE(dxfg_v4_tape_writer_end_batch(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(dxfg_v4_qtp_writer_end_batch(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
         writeQuote(tape.writer, quote, "SPY", 1796040003, "A", 0x5DC85);
-        REQUIRE(dxfg_v4_tape_writer_end_batch(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
-        REQUIRE(dxfg_v4_tape_writer_close(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(dxfg_v4_qtp_writer_end_batch(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(dxfg_v4_qtp_writer_close(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
     }
 
     {
         const CWriter tape(actualFile + "[time=none]");
         const int32_t textField = tape.field(textMessage, "Text");
-        const std::vector<dxfg_v4_tape_value_t> ibm = {number(1796040000), text("Q"), number(0x5DC82)};
+        const std::vector<dxfg_v4_qtp_value_t> ibm = {number(1796040000), text("Q"), number(0x5DC82)};
         // The exchange code as the empty string, which is 0.
-        const std::vector<dxfg_v4_tape_value_t> aapl = {number(1796040001), text(""), number(0x5DC83)};
-        const std::vector<dxfg_v4_tape_value_t> msft = {number(1796040002), number(0xE9), number(0x5DC84)};
+        const std::vector<dxfg_v4_qtp_value_t> aapl = {number(1796040001), text(""), number(0x5DC83)};
+        const std::vector<dxfg_v4_qtp_value_t> msft = {number(1796040002), number(0xE9), number(0x5DC84)};
         // A string for BidTime, a number out of the range of an int, a number for a UTF_CHAR_ARRAY field, a string
         // longer than an int, a negative length, a code point out of range.
-        const std::vector<dxfg_v4_tape_value_t> stringForInt = {text("1"), text("Q"), number(1)};
-        const std::vector<dxfg_v4_tape_value_t> outOfInt = {number(int64_t{1} << 31)};
-        const std::vector<dxfg_v4_tape_value_t> tooLong = {number(0), {int64_t{1} << 31, "Q"}};
-        const std::vector<dxfg_v4_tape_value_t> negativeLength = {number(0), {-1, "Q"}};
-        const std::vector<dxfg_v4_tape_value_t> badCodePoint = {number(0), number(0x110000)};
-        std::vector<dxfg_v4_tape_value_t> textValues(static_cast<size_t>(textField + 1), number(0));
-        std::vector<dxfg_v4_tape_value_t> textNumber = textValues;
+        const std::vector<dxfg_v4_qtp_value_t> stringForInt = {text("1"), text("Q"), number(1)};
+        const std::vector<dxfg_v4_qtp_value_t> outOfInt = {number(int64_t{1} << 31)};
+        const std::vector<dxfg_v4_qtp_value_t> tooLong = {number(0), {int64_t{1} << 31, "Q"}};
+        const std::vector<dxfg_v4_qtp_value_t> negativeLength = {number(0), {-1, "Q"}};
+        const std::vector<dxfg_v4_qtp_value_t> badCodePoint = {number(0), number(0x110000)};
+        std::vector<dxfg_v4_qtp_value_t> textValues(static_cast<size_t>(textField + 1), number(0));
+        std::vector<dxfg_v4_qtp_value_t> textNumber = textValues;
         textValues[static_cast<size_t>(textField)] = text("");
         textNumber[static_cast<size_t>(textField)] = number(3);
         // One value more than the fields of Quote.
-        const std::vector<dxfg_v4_tape_value_t> tooMany(9, number(0));
+        const std::vector<dxfg_v4_qtp_value_t> tooMany(9, number(0));
 
-        std::vector<dxfg_v4_tape_record_t> records = {
+        std::vector<dxfg_v4_qtp_record_t> records = {
             batchRecord(quote, "IBM", ibm),            // 0: written
             batchRecord(quote, nullptr, ibm),          // 1: a NULL symbol with a length (set below)
             batchRecord(quote, "AAPL", aapl),          // 2: written
@@ -1302,31 +1302,31 @@ TEST_CASE("A record of a batch that fails is not written, the others are") {
         std::vector<int32_t> errors(records.size(), -1);
         int32_t failed = -1;
 
-        CHECK(dxfg_v4_tape_writer_write_batch(tape.writer, records.data(), static_cast<int32_t>(records.size()),
-                                              errors.data(), &failed) == DXFG_EXECUTE_FAIL);
+        CHECK(dxfg_v4_qtp_writer_write_batch(tape.writer, records.data(), static_cast<int32_t>(records.size()),
+                                             errors.data(), &failed) == DXFG_EXECUTE_FAIL);
         CHECK(failed == 13);
 
         for (size_t i = 0; i < records.size(); i++) {
             CAPTURE(i);
             const bool written = i == 0 || i == 2 || i == 4 || i == 16;
 
-            CHECK(errors[i] == (written ? DXFG_V4_TAPE_ERROR_NONE : DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT));
+            CHECK(errors[i] == (written ? DXFG_V4_QTP_ERROR_NONE : DXFG_V4_QTP_ERROR_INVALID_ARGUMENT));
         }
 
         // The error of the first record that failed, with its index.
-        CHECK(tape.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+        CHECK(tape.code() == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
         CHECK(tape.message().find("record 1 of the batch") != std::string::npos);
         CHECK(tape.message().find("symbol") != std::string::npos);
 
         // The writer goes on: the next batch is written.
-        const std::vector<dxfg_v4_tape_value_t> spy = {number(1796040003), number('A'), number(0x5DC85)};
-        const dxfg_v4_tape_record_t next = batchRecord(quote, "SPY", spy);
+        const std::vector<dxfg_v4_qtp_value_t> spy = {number(1796040003), number('A'), number(0x5DC85)};
+        const dxfg_v4_qtp_record_t next = batchRecord(quote, "SPY", spy);
 
-        CHECK(dxfg_v4_tape_writer_write_batch(tape.writer, &next, 1, errors.data(), &failed) ==
+        CHECK(dxfg_v4_qtp_writer_write_batch(tape.writer, &next, 1, errors.data(), &failed) ==
               DXFG_EXECUTE_SUCCESSFULLY);
         CHECK(failed == 0);
-        CHECK(errors[0] == DXFG_V4_TAPE_ERROR_NONE);
-        REQUIRE(dxfg_v4_tape_writer_close(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(errors[0] == DXFG_V4_QTP_ERROR_NONE);
+        REQUIRE(dxfg_v4_qtp_writer_close(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
     }
 
     CHECK(readFile(actualFile) == readFile(expectedFile));
@@ -1345,80 +1345,80 @@ TEST_CASE("A SERIAL_OBJECT field takes the bytes of an object in a binary tape, 
 
     REQUIRE(message >= 0);
     REQUIRE(configuration >= 0);
-    CHECK(dxfg_v4_tape_writer_set_bytes(nullptr, 0, OBJECT, objectSize) == DXFG_EXECUTE_FAIL);
+    CHECK(dxfg_v4_qtp_writer_set_bytes(nullptr, 0, OBJECT, objectSize) == DXFG_EXECUTE_FAIL);
 
     {
         const CWriter tape(expectedFile + "[time=none]");
-        dxfg_v4_tape_writer_t *writer = tape.writer;
+        dxfg_v4_qtp_writer_t *writer = tape.writer;
         const int32_t object = tape.field(message, "Message");
         const int32_t version = tape.field(configuration, "Version");
         const int32_t config = tape.field(configuration, "Configuration");
         const int32_t bidPrice = tape.field(quote, "BidPrice");
 
         // No record open.
-        CHECK(dxfg_v4_tape_writer_set_bytes(writer, object, OBJECT, objectSize) == DXFG_EXECUTE_FAIL);
-        CHECK(tape.code() == DXFG_V4_TAPE_ERROR_INVALID_STATE);
+        CHECK(dxfg_v4_qtp_writer_set_bytes(writer, object, OBJECT, objectSize) == DXFG_EXECUTE_FAIL);
+        CHECK(tape.code() == DXFG_V4_QTP_ERROR_INVALID_STATE);
 
         // The bytes, the null object (NULL, or not set) and the empty array.
-        REQUIRE(dxfg_v4_tape_writer_begin_record(writer, message, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
-        CHECK(dxfg_v4_tape_writer_set_bytes(writer, object, OBJECT, objectSize) == DXFG_EXECUTE_SUCCESSFULLY);
-        CHECK(dxfg_v4_tape_writer_end_record(writer) == DXFG_EXECUTE_SUCCESSFULLY);
-        REQUIRE(dxfg_v4_tape_writer_begin_record(writer, message, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
-        CHECK(dxfg_v4_tape_writer_set_bytes(writer, object, nullptr, 0) == DXFG_EXECUTE_SUCCESSFULLY);
-        CHECK(dxfg_v4_tape_writer_end_record(writer) == DXFG_EXECUTE_SUCCESSFULLY);
-        REQUIRE(dxfg_v4_tape_writer_begin_record(writer, message, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
-        CHECK(dxfg_v4_tape_writer_end_record(writer) == DXFG_EXECUTE_SUCCESSFULLY);
-        REQUIRE(dxfg_v4_tape_writer_begin_record(writer, message, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
-        CHECK(dxfg_v4_tape_writer_set_bytes(writer, object, "", 0) == DXFG_EXECUTE_SUCCESSFULLY);
-        CHECK(dxfg_v4_tape_writer_end_record(writer) == DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(dxfg_v4_qtp_writer_begin_record(writer, message, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_qtp_writer_set_bytes(writer, object, OBJECT, objectSize) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_qtp_writer_end_record(writer) == DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(dxfg_v4_qtp_writer_begin_record(writer, message, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_qtp_writer_set_bytes(writer, object, nullptr, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_qtp_writer_end_record(writer) == DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(dxfg_v4_qtp_writer_begin_record(writer, message, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_qtp_writer_end_record(writer) == DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(dxfg_v4_qtp_writer_begin_record(writer, message, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_qtp_writer_set_bytes(writer, object, "", 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_qtp_writer_end_record(writer) == DXFG_EXECUTE_SUCCESSFULLY);
         // Out of order: the stored form.
-        REQUIRE(dxfg_v4_tape_writer_begin_record(writer, configuration, "IBM", 3, 0, 0) ==
+        REQUIRE(dxfg_v4_qtp_writer_begin_record(writer, configuration, "IBM", 3, 0, 0) ==
                 DXFG_EXECUTE_SUCCESSFULLY);
-        CHECK(dxfg_v4_tape_writer_set_bytes(writer, config, OBJECT, objectSize) == DXFG_EXECUTE_SUCCESSFULLY);
-        CHECK(dxfg_v4_tape_writer_set_int(writer, version, 7) == DXFG_EXECUTE_SUCCESSFULLY);
-        CHECK(dxfg_v4_tape_writer_end_record(writer) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_qtp_writer_set_bytes(writer, config, OBJECT, objectSize) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_qtp_writer_set_int(writer, version, 7) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_qtp_writer_end_record(writer) == DXFG_EXECUTE_SUCCESSFULLY);
 
         // Wrong bytes, bytes for another field and another setter for the object: each fails the record.
         const std::vector<std::pair<const char *, std::function<int32_t()>>> failures = {
-            {"Wrong bytes", [&] { return dxfg_v4_tape_writer_set_bytes(writer, object, nullptr, 3); }},
-            {"Wrong bytes", [&] { return dxfg_v4_tape_writer_set_bytes(writer, object, OBJECT, -1); }},
-            {"from a string", [&] { return dxfg_v4_tape_writer_set_string(writer, object, "a", 1); }},
-            {"from an int", [&] { return dxfg_v4_tape_writer_set_int(writer, object, 0); }},
+            {"Wrong bytes", [&] { return dxfg_v4_qtp_writer_set_bytes(writer, object, nullptr, 3); }},
+            {"Wrong bytes", [&] { return dxfg_v4_qtp_writer_set_bytes(writer, object, OBJECT, -1); }},
+            {"from a string", [&] { return dxfg_v4_qtp_writer_set_string(writer, object, "a", 1); }},
+            {"from an int", [&] { return dxfg_v4_qtp_writer_set_int(writer, object, 0); }},
         };
 
         for (const auto &[part, call] : failures) {
             CAPTURE(part);
-            REQUIRE(dxfg_v4_tape_writer_begin_record(writer, message, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+            REQUIRE(dxfg_v4_qtp_writer_begin_record(writer, message, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
             CHECK(call() == DXFG_EXECUTE_FAIL);
-            CHECK(tape.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+            CHECK(tape.code() == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
             CHECK(tape.message().find(part) != std::string::npos);
-            CHECK(dxfg_v4_tape_writer_end_record(writer) == DXFG_EXECUTE_FAIL);
+            CHECK(dxfg_v4_qtp_writer_end_record(writer) == DXFG_EXECUTE_FAIL);
         }
 
-        REQUIRE(dxfg_v4_tape_writer_begin_record(writer, quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
-        CHECK(dxfg_v4_tape_writer_set_bytes(writer, bidPrice, OBJECT, objectSize) == DXFG_EXECUTE_FAIL);
+        REQUIRE(dxfg_v4_qtp_writer_begin_record(writer, quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_qtp_writer_set_bytes(writer, bidPrice, OBJECT, objectSize) == DXFG_EXECUTE_FAIL);
         CHECK(tape.message().find("BidPrice") != std::string::npos);
         CHECK(tape.message().find("from bytes") != std::string::npos);
-        CHECK(dxfg_v4_tape_writer_end_record(writer) == DXFG_EXECUTE_FAIL);
+        CHECK(dxfg_v4_qtp_writer_end_record(writer) == DXFG_EXECUTE_FAIL);
 
-        CHECK(dxfg_v4_tape_writer_end_batch(writer) == DXFG_EXECUTE_SUCCESSFULLY);
-        REQUIRE(dxfg_v4_tape_writer_close(writer) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_qtp_writer_end_batch(writer) == DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(dxfg_v4_qtp_writer_close(writer) == DXFG_EXECUTE_SUCCESSFULLY);
     }
 
     {
         const CWriter tape(actualFile + "[time=none]");
         const int32_t version = tape.field(configuration, "Version");
-        const std::vector<dxfg_v4_tape_value_t> bytes = {{objectSize, OBJECT}};
-        const std::vector<dxfg_v4_tape_value_t> null = {number(0)};
-        const std::vector<dxfg_v4_tape_value_t> empty = {text("")};
-        std::vector<dxfg_v4_tape_value_t> config(static_cast<size_t>(version + 2), number(0));
+        const std::vector<dxfg_v4_qtp_value_t> bytes = {{objectSize, OBJECT}};
+        const std::vector<dxfg_v4_qtp_value_t> null = {number(0)};
+        const std::vector<dxfg_v4_qtp_value_t> empty = {text("")};
+        std::vector<dxfg_v4_qtp_value_t> config(static_cast<size_t>(version + 2), number(0));
         config[static_cast<size_t>(version)] = number(7);
         config[static_cast<size_t>(version + 1)] = {objectSize, OBJECT};
         // A number other than 0 for the object, and a negative length.
-        const std::vector<dxfg_v4_tape_value_t> numberForObject = {number(5)};
-        const std::vector<dxfg_v4_tape_value_t> negativeLength = {{-1, OBJECT}};
+        const std::vector<dxfg_v4_qtp_value_t> numberForObject = {number(5)};
+        const std::vector<dxfg_v4_qtp_value_t> negativeLength = {{-1, OBJECT}};
 
-        std::vector<dxfg_v4_tape_record_t> records = {
+        std::vector<dxfg_v4_qtp_record_t> records = {
             batchRecord(message, "IBM", bytes),            // 0: written
             batchRecord(message, "IBM", null),             // 1: written, the null object
             batchRecord(message, "IBM", {}),               // 2: written, not set
@@ -1430,17 +1430,17 @@ TEST_CASE("A SERIAL_OBJECT field takes the bytes of an object in a binary tape, 
         std::vector<int32_t> errors(records.size(), -1);
         int32_t failed = -1;
 
-        CHECK(dxfg_v4_tape_writer_write_batch(tape.writer, records.data(), static_cast<int32_t>(records.size()),
-                                              errors.data(), &failed) == DXFG_EXECUTE_FAIL);
+        CHECK(dxfg_v4_qtp_writer_write_batch(tape.writer, records.data(), static_cast<int32_t>(records.size()),
+                                             errors.data(), &failed) == DXFG_EXECUTE_FAIL);
         CHECK(failed == 2);
 
         for (size_t i = 0; i < records.size(); i++) {
             CAPTURE(i);
-            CHECK(errors[i] == (i == 3 || i == 5 ? DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT : DXFG_V4_TAPE_ERROR_NONE));
+            CHECK(errors[i] == (i == 3 || i == 5 ? DXFG_V4_QTP_ERROR_INVALID_ARGUMENT : DXFG_V4_QTP_ERROR_NONE));
         }
 
         CHECK(tape.message().find("an object") != std::string::npos);
-        REQUIRE(dxfg_v4_tape_writer_close(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(dxfg_v4_qtp_writer_close(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
     }
 
     const std::string expected = readFile(expectedFile);
@@ -1461,7 +1461,7 @@ TEST_CASE("A text or csv tape rejects the records with a SERIAL_OBJECT field, by
         CAPTURE(tapeName);
         const TempDirectory directory("dxfg-tape-writer-test-bytes-text");
         const CWriter tape(directory.file(tapeName));
-        dxfg_v4_tape_writer_t *writer = tape.writer;
+        dxfg_v4_qtp_writer_t *writer = tape.writer;
         // A symbol that the fast path takes and one that it leaves to the slow path.
         const std::string longSymbol(100, 'S');
 
@@ -1469,31 +1469,31 @@ TEST_CASE("A text or csv tape rejects the records with a SERIAL_OBJECT field, by
             for (const std::string &symbol : {std::string("IBM"), longSymbol}) {
                 CAPTURE(record);
                 CAPTURE(symbol);
-                CHECK(dxfg_v4_tape_writer_begin_record(writer, record, symbol.data(),
-                                                       static_cast<int32_t>(symbol.size()), 0, 0) == DXFG_EXECUTE_FAIL);
-                CHECK(tape.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+                CHECK(dxfg_v4_qtp_writer_begin_record(writer, record, symbol.data(),
+                                                      static_cast<int32_t>(symbol.size()), 0, 0) == DXFG_EXECUTE_FAIL);
+                CHECK(tape.code() == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
                 CHECK(tape.message().find("SERIAL_OBJECT") != std::string::npos);
                 CHECK(tape.message().find("binary") != std::string::npos);
                 CHECK(tape.message().find("text and csv formats") != std::string::npos);
                 // No record is open.
-                CHECK(dxfg_v4_tape_writer_end_record(writer) == DXFG_EXECUTE_FAIL);
-                CHECK(tape.code() == DXFG_V4_TAPE_ERROR_INVALID_STATE);
+                CHECK(dxfg_v4_qtp_writer_end_record(writer) == DXFG_EXECUTE_FAIL);
+                CHECK(tape.code() == DXFG_V4_QTP_ERROR_INVALID_STATE);
             }
         }
 
-        const std::vector<dxfg_v4_tape_value_t> none = {};
-        const std::vector<dxfg_v4_tape_value_t> ibm = {number(1796040000), text("Q"), number(0x5DC82)};
-        const dxfg_v4_tape_record_t records[] = {batchRecord(message, "IBM", none), batchRecord(quote, "IBM", ibm)};
+        const std::vector<dxfg_v4_qtp_value_t> none = {};
+        const std::vector<dxfg_v4_qtp_value_t> ibm = {number(1796040000), text("Q"), number(0x5DC82)};
+        const dxfg_v4_qtp_record_t records[] = {batchRecord(message, "IBM", none), batchRecord(quote, "IBM", ibm)};
         int32_t errors[2] = {-1, -1};
         int32_t failed = -1;
 
-        CHECK(dxfg_v4_tape_writer_write_batch(writer, records, 2, errors, &failed) == DXFG_EXECUTE_FAIL);
+        CHECK(dxfg_v4_qtp_writer_write_batch(writer, records, 2, errors, &failed) == DXFG_EXECUTE_FAIL);
         const std::string batchError = tape.message();
         CAPTURE(batchError);
         CHECK(failed == 1);
-        CHECK(errors[0] == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
-        CHECK(errors[1] == DXFG_V4_TAPE_ERROR_NONE);
-        CHECK(dxfg_v4_tape_writer_close(writer) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(errors[0] == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
+        CHECK(errors[1] == DXFG_V4_QTP_ERROR_NONE);
+        CHECK(dxfg_v4_qtp_writer_close(writer) == DXFG_EXECUTE_SUCCESSFULLY);
     }
 }
 
@@ -1511,7 +1511,7 @@ struct ShortRecord {
 
 // The struct of a later release: two more members.
 struct LongRecord {
-    dxfg_v4_tape_record_t record;
+    dxfg_v4_qtp_record_t record;
     int64_t more[2];
 };
 
@@ -1519,7 +1519,7 @@ struct LongRecord {
 
 TEST_CASE("A batch reads the members that struct_size covers") {
     static_assert(sizeof(ShortRecord) == 32, "the short struct");
-    static_assert(sizeof(LongRecord) == sizeof(dxfg_v4_tape_record_t) + 16, "the long struct");
+    static_assert(sizeof(LongRecord) == sizeof(dxfg_v4_qtp_record_t) + 16, "the long struct");
 
     const TempDirectory directory("dxfg-tape-writer-test-batch-size");
     const std::string expectedFile = directory.file("expected.qds");
@@ -1532,14 +1532,14 @@ TEST_CASE("A batch reads the members that struct_size covers") {
     {
         const CWriter tape(expectedFile);
 
-        REQUIRE(dxfg_v4_tape_writer_begin_record(tape.writer, quote, "IBM", 3, 0, 1796040000123) ==
+        REQUIRE(dxfg_v4_qtp_writer_begin_record(tape.writer, quote, "IBM", 3, 0, 1796040000123) ==
                 DXFG_EXECUTE_SUCCESSFULLY);
-        REQUIRE(dxfg_v4_tape_writer_end_record(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
-        REQUIRE(dxfg_v4_tape_writer_begin_record(tape.writer, timeAndSale, "AAPL", 4, 0x02, 1796040000124) ==
+        REQUIRE(dxfg_v4_qtp_writer_end_record(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(dxfg_v4_qtp_writer_begin_record(tape.writer, timeAndSale, "AAPL", 4, 0x02, 1796040000124) ==
                 DXFG_EXECUTE_SUCCESSFULLY);
-        REQUIRE(dxfg_v4_tape_writer_end_record(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
-        REQUIRE(dxfg_v4_tape_writer_end_batch(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
-        REQUIRE(dxfg_v4_tape_writer_close(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(dxfg_v4_qtp_writer_end_record(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(dxfg_v4_qtp_writer_end_batch(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(dxfg_v4_qtp_writer_close(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
     }
 
     // A shorter struct: the missing members (value_count and values) are 0.
@@ -1549,10 +1549,10 @@ TEST_CASE("A batch reads the members that struct_size covers") {
                                         {32, timeAndSale, "AAPL", 4, 0x02, 1796040000124}};
         int32_t failed = -1;
 
-        CHECK(dxfg_v4_tape_writer_write_batch(tape.writer, reinterpret_cast<const dxfg_v4_tape_record_t *>(records),
-                                              2, nullptr, &failed) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_qtp_writer_write_batch(tape.writer, reinterpret_cast<const dxfg_v4_qtp_record_t *>(records),
+                                             2, nullptr, &failed) == DXFG_EXECUTE_SUCCESSFULLY);
         CHECK(failed == 0);
-        REQUIRE(dxfg_v4_tape_writer_close(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(dxfg_v4_qtp_writer_close(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
     }
 
     CHECK(readFile(shortFile) == readFile(expectedFile));
@@ -1562,7 +1562,7 @@ TEST_CASE("A batch reads the members that struct_size covers") {
     {
         const CWriter tape(longFile);
         LongRecord records[4] = {};
-        const std::vector<dxfg_v4_tape_value_t> none{};
+        const std::vector<dxfg_v4_qtp_value_t> none{};
 
         records[0].record = batchRecord(quote, "IBM", none, 0, 1796040000123);
         records[1].record = batchRecord(quote, "BAD", none, 0, 1796040000123);
@@ -1574,20 +1574,20 @@ TEST_CASE("A batch reads the members that struct_size covers") {
             record.record.struct_size = sizeof(LongRecord);
         }
 
-        records[2].record.struct_size = sizeof(dxfg_v4_tape_record_t);
+        records[2].record.struct_size = sizeof(dxfg_v4_qtp_record_t);
 
         int32_t errors[4] = {-1, -1, -1, -1};
         int32_t failed = -1;
 
-        CHECK(dxfg_v4_tape_writer_write_batch(tape.writer, &records[0].record, 4, errors, &failed) ==
+        CHECK(dxfg_v4_qtp_writer_write_batch(tape.writer, &records[0].record, 4, errors, &failed) ==
               DXFG_EXECUTE_FAIL);
         CHECK(failed == 2);
-        CHECK(errors[0] == DXFG_V4_TAPE_ERROR_NONE);
-        CHECK(errors[1] == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
-        CHECK(errors[2] == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
-        CHECK(errors[3] == DXFG_V4_TAPE_ERROR_NONE);
+        CHECK(errors[0] == DXFG_V4_QTP_ERROR_NONE);
+        CHECK(errors[1] == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
+        CHECK(errors[2] == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
+        CHECK(errors[3] == DXFG_V4_QTP_ERROR_NONE);
         CHECK(tape.message().find("record 1 of the batch") != std::string::npos);
-        REQUIRE(dxfg_v4_tape_writer_close(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(dxfg_v4_qtp_writer_close(tape.writer) == DXFG_EXECUTE_SUCCESSFULLY);
     }
 
     CHECK(readFile(longFile) == readFile(expectedFile));
@@ -1602,7 +1602,7 @@ TEST_CASE("The writer and the entry points of the image are in one library") {
     REQUIRE(dxfg_v4_system_get_build_info(isolate.thread, DXFG_V4_BUILD_INFO_QD_VERSION, &buildQdVersion) ==
             DXFG_EXECUTE_SUCCESSFULLY);
     REQUIRE(buildQdVersion != nullptr);
-    REQUIRE(dxfg_v4_tape_get_qd_version(&tapeQdVersion) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_qtp_get_qd_version(&tapeQdVersion) == DXFG_EXECUTE_SUCCESSFULLY);
     // The tape header names the QD of the scheme tables, which is the QD of the image.
     CHECK(std::string(tapeQdVersion) == "QDS-" + std::string(buildQdVersion));
     CHECK(dxfg_v4_String_release(isolate.thread, buildQdVersion) == DXFG_EXECUTE_SUCCESSFULLY);
@@ -1620,7 +1620,7 @@ TEST_CASE("The QD of the image writes the QD version of the writer into the head
     dxfg_v4_publisher_t *publisher = nullptr;
 
     REQUIRE(isolate.thread != nullptr);
-    REQUIRE(dxfg_v4_tape_get_qd_version(&tapeQdVersion) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_qtp_get_qd_version(&tapeQdVersion) == DXFG_EXECUTE_SUCCESSFULLY);
     REQUIRE(dxfg_v4_DXEndpoint_newBuilder(isolate.thread, &builder) == DXFG_EXECUTE_SUCCESSFULLY);
     CHECK(dxfg_v4_DXEndpoint_Builder_withRole(isolate.thread, builder, DXFG_ENDPOINT_ROLE_PUBLISHER) ==
           DXFG_EXECUTE_SUCCESSFULLY);
@@ -1664,16 +1664,17 @@ TEST_CASE("The QD of the image writes the QD version of the writer into the head
     CHECK(header.substr(valueStart, header.find('\t', valueStart) - valueStart) == std::string(tapeQdVersion));
 }
 
-TEST_CASE("The QTP functions of an address of several parts, and the tape ones give the same bytes") {
+TEST_CASE("The QTP functions of an address of several parts, and a writer of one tape gives the same bytes") {
     const TempDirectory directory("dxfg-tape-writer-test-qtp");
     const std::string qtpTape = "tape:" + directory.file("qtp.qds") + "[time=none]";
-    const std::string tapeTape = "tape:" + directory.file("tape.qds") + "[time=none]";
+    const std::string singleTape = "tape:" + directory.file("single.qds") + "[time=none]";
     char message[256] = "";
     dxfg_v4_qtp_writer_t *qtp = nullptr;
     REQUIRE(dxfg_v4_qtp_writer_open(("(" + qtpTape + ")(:0)").c_str(), message, sizeof(message), &qtp) ==
             DXFG_EXECUTE_SUCCESSFULLY);
-    dxfg_v4_tape_writer_t *tape = nullptr;
-    REQUIRE(dxfg_v4_tape_writer_open(tapeTape.c_str(), message, sizeof(message), &tape) == DXFG_EXECUTE_SUCCESSFULLY);
+    dxfg_v4_qtp_writer_t *single = nullptr;
+    REQUIRE(dxfg_v4_qtp_writer_open(singleTape.c_str(), message, sizeof(message), &single) ==
+            DXFG_EXECUTE_SUCCESSFULLY);
 
     int32_t count = 0;
     REQUIRE(dxfg_v4_qtp_writer_get_part_count(qtp, &count) == DXFG_EXECUTE_SUCCESSFULLY);
@@ -1696,24 +1697,21 @@ TEST_CASE("The QTP functions of an address of several parts, and the tape ones g
     REQUIRE(dxfg_v4_qtp_writer_get_error(qtp, message, sizeof(message), &code) == DXFG_EXECUTE_SUCCESSFULLY);
     CHECK(code == DXFG_V4_QTP_ERROR_NONE);
 
-    // The same batch through write_batch, in the types of each group.
+    // The same batch through write_batch into both writers.
     int32_t quote = -1;
     REQUIRE(dxfg_v4_qtp_find_record("Quote", &quote) == DXFG_EXECUTE_SUCCESSFULLY);
     int32_t fieldCount = 0;
     REQUIRE(dxfg_v4_qtp_get_field_count(quote, &fieldCount) == DXFG_EXECUTE_SUCCESSFULLY);
-    int32_t tapeFieldCount = 0;
-    REQUIRE(dxfg_v4_tape_get_field_count(quote, &tapeFieldCount) == DXFG_EXECUTE_SUCCESSFULLY);
-    CHECK(tapeFieldCount == fieldCount);
+    int32_t singleFieldCount = 0;
+    REQUIRE(dxfg_v4_qtp_writer_get_field_count(single, quote, &singleFieldCount) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(singleFieldCount == fieldCount);
     std::vector<dxfg_v4_qtp_value_t> qtpValues(static_cast<std::size_t>(fieldCount));
-    std::vector<dxfg_v4_tape_value_t> tapeValues(static_cast<std::size_t>(fieldCount));
 
     for (int32_t i = 0; i < fieldCount; i++) {
         qtpValues[static_cast<std::size_t>(i)].value = i;
-        tapeValues[static_cast<std::size_t>(i)].value = i;
     }
 
     dxfg_v4_qtp_record_t qtpRecords[2] = {};
-    dxfg_v4_tape_record_t tapeRecords[2] = {};
     const char *symbols[2] = {"AAPL", "IBM"};
 
     for (int i = 0; i < 2; i++) {
@@ -1724,25 +1722,18 @@ TEST_CASE("The QTP functions of an address of several parts, and the tape ones g
         qtpRecords[i].event_flags = i == 1 ? 0x02 /* REMOVE_EVENT */ : 0;
         qtpRecords[i].value_count = fieldCount;
         qtpRecords[i].values = qtpValues.data();
-        tapeRecords[i].struct_size = sizeof(dxfg_v4_tape_record_t);
-        tapeRecords[i].record = quote;
-        tapeRecords[i].symbol = symbols[i];
-        tapeRecords[i].symbol_length = qtpRecords[i].symbol_length;
-        tapeRecords[i].event_flags = qtpRecords[i].event_flags;
-        tapeRecords[i].value_count = fieldCount;
-        tapeRecords[i].values = tapeValues.data();
     }
 
     int32_t failed = -1;
     CHECK(dxfg_v4_qtp_writer_write_batch(qtp, qtpRecords, 2, nullptr, &failed) == DXFG_EXECUTE_SUCCESSFULLY);
     CHECK(failed == 0);
-    CHECK(dxfg_v4_tape_writer_write_batch(tape, tapeRecords, 2, nullptr, &failed) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_qtp_writer_write_batch(single, qtpRecords, 2, nullptr, &failed) == DXFG_EXECUTE_SUCCESSFULLY);
     CHECK(failed == 0);
     CHECK(dxfg_v4_qtp_writer_close(qtp) == DXFG_EXECUTE_SUCCESSFULLY);
-    CHECK(dxfg_v4_tape_writer_close(tape) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_qtp_writer_close(single) == DXFG_EXECUTE_SUCCESSFULLY);
     CHECK(dxfg_v4_qtp_writer_release(qtp) == DXFG_EXECUTE_SUCCESSFULLY);
-    CHECK(dxfg_v4_tape_writer_release(tape) == DXFG_EXECUTE_SUCCESSFULLY);
-    CHECK(readFile(directory.file("qtp.qds")) == readFile(directory.file("tape.qds")));
+    CHECK(dxfg_v4_qtp_writer_release(single) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(readFile(directory.file("qtp.qds")) == readFile(directory.file("single.qds")));
 }
 
 namespace {

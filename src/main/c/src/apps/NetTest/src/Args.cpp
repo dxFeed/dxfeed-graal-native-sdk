@@ -94,10 +94,9 @@ constexpr OptionSpec OPTIONS[] = {
     {"-c", Option::COLLECTOR, true, false},       {"--collector", Option::COLLECTOR, true, false},
     {"--event", Option::EVENT, true, false},      {"--batch", Option::BATCH, true, true},
     {"--reuse", Option::REUSE, false, true},      {"--role", Option::ROLE, true, false},
-    {"--duration", Option::DURATION, true, false}, {"--legacy", Option::LEGACY, false, true},
-    {"--warmup", Option::WARMUP, true, false},     {"--summary", Option::SUMMARY, true, false},
-    {"--metrics-port", Option::METRICS_PORT, true, false},
-    {"--native", Option::NATIVE, false, true},
+    {"--duration", Option::DURATION, true, false}, {"--warmup", Option::WARMUP, true, false},
+    {"--summary", Option::SUMMARY, true, false},   {"--metrics-port", Option::METRICS_PORT, true, false},
+    {"--legacy", Option::LEGACY, false, true},   {"--native", Option::NATIVE, false, true},
     {"--delivery", Option::DELIVERY, true, false, true},
     {"--help", Option::HELP, false, false},       {"-h", Option::HELP, false, false},
     {"-help", Option::HELP, false, false},        {"-w", Option::WILDCARD, false, false},
@@ -401,9 +400,8 @@ struct Parser {
         case Option::METRICS_PORT:
             return parseMetricsPort(flag, value);
         case Option::LEGACY:
-            options.legacy = true;
-
-            return true;
+            // An optional feature of the specification that this tool does not have.
+            return fail("unsupported option: " + flag);
         case Option::NATIVE:
             options.native = true;
 
@@ -445,11 +443,7 @@ struct Parser {
                         options.address + "': every instance would bind the same port");
         }
 
-        // The native writer has no endpoint: no role and no publishing function of one.
-        if (options.native && options.legacy) {
-            return fail("--legacy cannot be used with --native: the native writer has no endpoint");
-        }
-
+        // The native writer has no endpoint, so no role of one.
         if (options.native && options.role.has_value()) {
             return fail("--role cannot be used with --native: the native writer has no endpoint");
         }
@@ -810,7 +804,6 @@ std::string usageText() {
                        "  --role <role>        PUBLISHER or STREAM_PUBLISHER on p, FEED or STREAM_FEED on c\n"
                        "  --batch <n>          p: the events per publishing call, default 100\n"
                        "  --reuse              p: republish the pre-built events in place instead of copying them\n"
-                       "  --legacy             p: publish through the deprecated dxfg_DXPublisher_publishEvents\n"
                        "  --native             p: publish through the QTP writer of the SDK (dxfg_v4_qtp_writer),\n"
                        "                       without an endpoint; the address may have several parts:\n"
                        "                       (127.0.0.1:7001)(:7002)(tape:out.qds)\n"

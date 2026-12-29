@@ -120,16 +120,19 @@ void writeFile(const std::string &path, const std::string &content) {
 }
 
 dxfg_endpoint_t *buildEndpoint(graal_isolatethread_t *thread, dxfg_endpoint_role_t role) {
-    dxfg_endpoint_builder_t *builder = dxfg_DXEndpoint_newBuilder(thread);
+    dxfg_endpoint_builder_t *builder = nullptr;
 
+    REQUIRE(dxfg_v4_DXEndpoint_newBuilder(thread, &builder) == DXFG_EXECUTE_SUCCESSFULLY);
     REQUIRE(builder != nullptr);
-    REQUIRE(dxfg_DXEndpoint_Builder_withRole(thread, builder, role) == 0);
+    REQUIRE(dxfg_v4_DXEndpoint_Builder_withRole(thread, builder, role) == 0);
     // The tape connector subscribes to everything with the wildcard.
-    REQUIRE(dxfg_DXEndpoint_Builder_withProperty(thread, builder, "dxfeed.wildcard.enable", "true") == 0);
+    REQUIRE(dxfg_v4_DXEndpoint_Builder_withProperty(thread, builder, "dxfeed.wildcard.enable", "true") == 0);
 
-    dxfg_endpoint_t *endpoint = dxfg_DXEndpoint_Builder_build(thread, builder);
+    dxfg_endpoint_t *endpoint = nullptr;
+    const auto built = dxfg_v4_DXEndpoint_Builder_build(thread, builder, &endpoint);
 
-    dxfg_JavaObjectHandler_release(thread, handler(builder));
+    dxfg_v4_JavaObjectHandler_release(thread, handler(builder));
+    REQUIRE(built == DXFG_EXECUTE_SUCCESSFULLY);
     REQUIRE(endpoint != nullptr);
 
     return endpoint;
@@ -166,39 +169,43 @@ void collectEvents(graal_isolatethread_t *, dxfg_event_type_list *events, void *
 std::map<std::string, ReceivedEvent> readTape(const std::string &path) {
     graal_isolatethread_t *thread = isolateThread();
     dxfg_endpoint_t *endpoint = buildEndpoint(thread, DXFG_ENDPOINT_ROLE_STREAM_FEED);
-    dxfg_feed_t *feed = dxfg_DXEndpoint_getFeed(thread, endpoint);
+    dxfg_feed_t *feed = nullptr;
     Collector collector{};
-    dxfg_feed_event_listener_t *listener = dxfg_DXFeedEventListener_new(thread, &collectEvents, &collector);
+    dxfg_feed_event_listener_t *listener = nullptr;
     dxfg_wildcard_symbol_t wildcard{{WILDCARD}};
     std::vector<dxfg_subscription_t *> subscriptions{};
 
+    REQUIRE(dxfg_v4_DXEndpoint_getFeed(thread, endpoint, &feed) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_DXFeedEventListener_new(thread, &collectEvents, &collector, &listener) ==
+            DXFG_EXECUTE_SUCCESSFULLY);
     REQUIRE(feed != nullptr);
     REQUIRE(listener != nullptr);
 
     for (const auto clazz : {DXFG_EVENT_MESSAGE, DXFG_EVENT_CONFIGURATION}) {
-        dxfg_subscription_t *subscription = dxfg_DXFeed_createSubscription(thread, feed, clazz);
+        dxfg_subscription_t *subscription = nullptr;
 
+        REQUIRE(dxfg_v4_DXFeed_createSubscription(thread, feed, clazz, &subscription) == DXFG_EXECUTE_SUCCESSFULLY);
         REQUIRE(subscription != nullptr);
-        REQUIRE(dxfg_DXFeedSubscription_addEventListener(thread, subscription, listener) == 0);
-        REQUIRE(dxfg_DXFeedSubscription_addSymbol(thread, subscription, &wildcard.supper) == 0);
+        REQUIRE(dxfg_v4_DXFeedSubscription_addEventListener(thread, subscription, listener) == 0);
+        REQUIRE(dxfg_v4_DXFeedSubscription_addSymbol(thread, subscription, &wildcard.supper) == 0);
         subscriptions.push_back(subscription);
     }
 
     const auto address = "file:" + path + "[speed=max]";
 
-    REQUIRE(dxfg_DXEndpoint_connect(thread, endpoint, address.c_str()) == 0);
-    REQUIRE(dxfg_DXEndpoint_awaitNotConnected(thread, endpoint) == 0);
-    REQUIRE(dxfg_DXEndpoint_awaitProcessed(thread, endpoint) == 0);
+    REQUIRE(dxfg_v4_DXEndpoint_connect(thread, endpoint, address.c_str()) == 0);
+    REQUIRE(dxfg_v4_DXEndpoint_awaitNotConnected(thread, endpoint) == 0);
+    REQUIRE(dxfg_v4_DXEndpoint_awaitProcessed(thread, endpoint) == 0);
     // Waits for the listener calls.
-    REQUIRE(dxfg_DXEndpoint_closeAndAwaitTermination(thread, endpoint) == 0);
+    REQUIRE(dxfg_v4_DXEndpoint_closeAndAwaitTermination(thread, endpoint) == 0);
 
     for (auto *subscription : subscriptions) {
-        dxfg_JavaObjectHandler_release(thread, handler(subscription));
+        dxfg_v4_JavaObjectHandler_release(thread, handler(subscription));
     }
 
-    dxfg_JavaObjectHandler_release(thread, handler(listener));
-    dxfg_JavaObjectHandler_release(thread, handler(feed));
-    dxfg_JavaObjectHandler_release(thread, handler(endpoint));
+    dxfg_v4_JavaObjectHandler_release(thread, handler(listener));
+    dxfg_v4_JavaObjectHandler_release(thread, handler(feed));
+    dxfg_v4_JavaObjectHandler_release(thread, handler(endpoint));
 
     std::lock_guard lock{collector.mutex};
     std::map<std::string, ReceivedEvent> result{};
@@ -220,18 +227,19 @@ void writeTape(const std::string &path, std::vector<dxfg_event_type_t *> events)
     dxfg_endpoint_t *endpoint = buildEndpoint(thread, DXFG_ENDPOINT_ROLE_PUBLISHER);
     const auto address = "tape:" + path + "[format=text]";
 
-    REQUIRE(dxfg_DXEndpoint_connect(thread, endpoint, address.c_str()) == 0);
+    REQUIRE(dxfg_v4_DXEndpoint_connect(thread, endpoint, address.c_str()) == 0);
 
-    dxfg_publisher_t *publisher = dxfg_DXEndpoint_getPublisher(thread, endpoint);
+    dxfg_publisher_t *publisher = nullptr;
     dxfg_event_type_list list{static_cast<int32_t>(events.size()), events.data()};
 
+    REQUIRE(dxfg_v4_DXEndpoint_getPublisher(thread, endpoint, &publisher) == DXFG_EXECUTE_SUCCESSFULLY);
     REQUIRE(publisher != nullptr);
-    REQUIRE(dxfg_DXPublisher_publishEvents(thread, publisher, &list) == 0);
-    REQUIRE(dxfg_DXEndpoint_awaitProcessed(thread, endpoint) == 0);
-    REQUIRE(dxfg_DXEndpoint_closeAndAwaitTermination(thread, endpoint) == 0);
+    REQUIRE(dxfg_v4_DXPublisher_publishEvents(thread, publisher, &list) == 0);
+    REQUIRE(dxfg_v4_DXEndpoint_awaitProcessed(thread, endpoint) == 0);
+    REQUIRE(dxfg_v4_DXEndpoint_closeAndAwaitTermination(thread, endpoint) == 0);
 
-    dxfg_JavaObjectHandler_release(thread, handler(publisher));
-    dxfg_JavaObjectHandler_release(thread, handler(endpoint));
+    dxfg_v4_JavaObjectHandler_release(thread, handler(publisher));
+    dxfg_v4_JavaObjectHandler_release(thread, handler(endpoint));
 }
 
 // Returns the last column (the attachment) of the data lines of the tape by the key "<record>:<symbol>".
@@ -386,15 +394,16 @@ TEST_CASE("The attachment of an event created by the SDK is freed by the SDK") {
     REQUIRE(thread != nullptr);
 
     for (const auto clazz : {DXFG_EVENT_MESSAGE, DXFG_EVENT_CONFIGURATION}) {
-        dxfg_event_type_t *event = dxfg_EventType_new(thread, "SYMBOL", clazz);
+        dxfg_event_type_t *event = nullptr;
 
+        REQUIRE(dxfg_v4_EventType_new(thread, "SYMBOL", clazz, &event) == DXFG_EXECUTE_SUCCESSFULLY);
         REQUIRE(event != nullptr);
 
         void *attachment = clazz == DXFG_EVENT_MESSAGE ? reinterpret_cast<dxfg_message_t *>(event)->attachment
                                                        : reinterpret_cast<dxfg_configuration_t *>(event)->attachment;
 
         CHECK(attachment == nullptr);
-        CHECK(dxfg_EventType_release(thread, event) == 0);
+        CHECK(dxfg_v4_EventType_release(thread, event) == 0);
     }
 }
 

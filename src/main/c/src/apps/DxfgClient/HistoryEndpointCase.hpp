@@ -45,17 +45,17 @@ inline Command historyEndpointCase{
         }
 
         dxfg_history_endpoint_builder_t *builder{};
-        auto result = dxfg_HistoryEndpoint_newBuilder(isolateThread, &builder);
+        auto result = dxfg_v4_HistoryEndpoint_newBuilder(isolateThread, &builder);
 
         if (result != DXFG_EXECUTE_SUCCESSFULLY) {
             getException(isolateThread);
 
             return;
         }
-        result = dxfg_HistoryEndpoint_Builder_withAddress(isolateThread, builder, address.c_str());
+        result = dxfg_v4_HistoryEndpoint_Builder_withAddress(isolateThread, builder, address.c_str());
 
         finally([&] {
-            dxfg_JavaObjectHandler_release(isolateThread, &builder->handler);
+            dxfg_v4_JavaObjectHandler_release(isolateThread, &builder->handler);
         });
 
         if (result != DXFG_EXECUTE_SUCCESSFULLY) {
@@ -64,7 +64,7 @@ inline Command historyEndpointCase{
             return;
         }
 
-        result = dxfg_HistoryEndpoint_Builder_withUserName(isolateThread, builder, user.c_str());
+        result = dxfg_v4_HistoryEndpoint_Builder_withUserName(isolateThread, builder, user.c_str());
 
         if (result != DXFG_EXECUTE_SUCCESSFULLY) {
             getException(isolateThread);
@@ -72,7 +72,7 @@ inline Command historyEndpointCase{
             return;
         }
 
-        result = dxfg_HistoryEndpoint_Builder_withPassword(isolateThread, builder, password.c_str());
+        result = dxfg_v4_HistoryEndpoint_Builder_withPassword(isolateThread, builder, password.c_str());
 
         if (result != DXFG_EXECUTE_SUCCESSFULLY) {
             getException(isolateThread);
@@ -82,7 +82,7 @@ inline Command historyEndpointCase{
 
         dxfg_history_endpoint_t *endpoint{};
 
-        result = dxfg_HistoryEndpoint_Builder_build(isolateThread, builder, &endpoint);
+        result = dxfg_v4_HistoryEndpoint_Builder_build(isolateThread, builder, &endpoint);
 
         if (result != DXFG_EXECUTE_SUCCESSFULLY) {
             getException(isolateThread);
@@ -91,10 +91,11 @@ inline Command historyEndpointCase{
         }
 
         finally([&] {
-            dxfg_JavaObjectHandler_release(isolateThread, &endpoint->handler);
+            dxfg_v4_JavaObjectHandler_release(isolateThread, &endpoint->handler);
         });
 
-        dxfg_time_format_t *format = dxfg_TimeFormat_DEFAULT(isolateThread);
+        dxfg_time_format_t *format{};
+        dxfg_v4_TimeFormat_DEFAULT(isolateThread, &format);
 
         if (format == nullptr) {
             getException(isolateThread);
@@ -103,20 +104,22 @@ inline Command historyEndpointCase{
         }
 
         finally([&] {
-            dxfg_JavaObjectHandler_release(isolateThread, &format->handler);
+            dxfg_v4_JavaObjectHandler_release(isolateThread, &format->handler);
         });
 
-        const int64_t from = dxfg_TimeFormat_parse(isolateThread, format, fromDateTime.c_str());
+        int64_t from = 0;
+        result = dxfg_v4_TimeFormat_parse(isolateThread, format, fromDateTime.c_str(), &from);
 
-        if (from == -1) {
+        if (result != DXFG_EXECUTE_SUCCESSFULLY) {
             getException(isolateThread);
 
             return;
         }
 
-        const int64_t to = dxfg_TimeFormat_parse(isolateThread, format, toDateTime.c_str());
+        int64_t to = 0;
+        result = dxfg_v4_TimeFormat_parse(isolateThread, format, toDateTime.c_str(), &to);
 
-        if (to == -1) {
+        if (result != DXFG_EXECUTE_SUCCESSFULLY) {
             getException(isolateThread);
 
             return;
@@ -129,8 +132,8 @@ inline Command historyEndpointCase{
 
         dxfg_event_type_list *events{};
 
-        result = dxfg_HistoryEndpoint_getTimeSeries(isolateThread, endpoint, DXFG_EVENT_CANDLE,
-                                                    (dxfg_symbol_t *)&symbolAAPLd, from, to, &events);
+        result = dxfg_v4_HistoryEndpoint_getTimeSeries(isolateThread, endpoint, DXFG_EVENT_CANDLE,
+                                                       (dxfg_symbol_t *)&symbolAAPLd, from, to, &events);
 
         if (result != DXFG_EXECUTE_SUCCESSFULLY) {
             getException(isolateThread);
@@ -139,7 +142,7 @@ inline Command historyEndpointCase{
         }
 
         finally([&] {
-            dxfg_CList_EventType_release(isolateThread, events);
+            dxfg_v4_event_type_list_release(isolateThread, events);
         });
 
         printEvents(isolateThread, events, nullptr);

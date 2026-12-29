@@ -29,19 +29,21 @@ inline Command readerIpfCase{
         std::size_t argIndex = 0;
         const auto address = dxfg::CommandLineParser::parseAddress(args, argIndex, context.getDefaultIpfFilePath());
 
-        dxfg_instrument_profile_reader_t *reader = dxfg_InstrumentProfileReader_new(isolateThread);
-        dxfg_instrument_profile_list *profiles =
-            dxfg_InstrumentProfileReader_readFromFile(isolateThread, reader, address.c_str());
+        dxfg_instrument_profile_reader_t *reader{};
+        dxfg_v4_InstrumentProfileReader_new(isolateThread, &reader);
+        dxfg_instrument_profile_list *profiles{};
+        dxfg_v4_InstrumentProfileReader_readFromFileAsHandles(isolateThread, reader, address.c_str(), &profiles);
 
         for (int i = 0; i < profiles->size; ++i) {
-            const auto s = dxfg_InstrumentProfile_getSymbol(isolateThread, profiles->elements[i]);
+            const char *s{};
+            dxfg_v4_InstrumentProfile_getSymbol(isolateThread, profiles->elements[i], &s);
 
             printf("  profile %s\n", s);
 
-            dxfg_String_release(isolateThread, s);
+            dxfg_v4_String_release(isolateThread, s);
         }
 
-        dxfg_CList_InstrumentProfile_release(isolateThread, profiles);
-        dxfg_JavaObjectHandler_release(isolateThread, &reader->handler);
+        dxfg_v4_instrument_profile_list_release(isolateThread, profiles);
+        dxfg_v4_JavaObjectHandler_release(isolateThread, &reader->handler);
     }};
 } // namespace dxfg

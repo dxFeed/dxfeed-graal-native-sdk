@@ -23,37 +23,69 @@ namespace dxfg {
 inline std::size_t getHash(graal_isolatethread_t *isolateThread, dxfg_instrument_profile_t *profile) {
     std::size_t result = 0;
 
-    auto type = dxfg_InstrumentProfile_getType(isolateThread, profile);
-    auto symbol = dxfg_InstrumentProfile_getSymbol(isolateThread, profile);
-    auto description = dxfg_InstrumentProfile_getDescription(isolateThread, profile);
-    auto local_symbol = dxfg_InstrumentProfile_getLocalSymbol(isolateThread, profile);
-    auto local_description = dxfg_InstrumentProfile_getLocalDescription(isolateThread, profile);
-    auto country = dxfg_InstrumentProfile_getCountry(isolateThread, profile);
-    auto opol = dxfg_InstrumentProfile_getOPOL(isolateThread, profile);
-    auto exchange_data = dxfg_InstrumentProfile_getExchangeData(isolateThread, profile);
-    auto exchanges = dxfg_InstrumentProfile_getExchanges(isolateThread, profile);
-    auto currency = dxfg_InstrumentProfile_getCurrency(isolateThread, profile);
-    auto base_currency = dxfg_InstrumentProfile_getBaseCurrency(isolateThread, profile);
-    auto cfi = dxfg_InstrumentProfile_getCFI(isolateThread, profile);
-    auto isin = dxfg_InstrumentProfile_getISIN(isolateThread, profile);
-    auto sedol = dxfg_InstrumentProfile_getSEDOL(isolateThread, profile);
-    auto cusip = dxfg_InstrumentProfile_getCUSIP(isolateThread, profile);
-    auto icb = dxfg_InstrumentProfile_getICB(isolateThread, profile);
-    auto sic = dxfg_InstrumentProfile_getSIC(isolateThread, profile);
-    auto multiplier = dxfg_InstrumentProfile_getMultiplier(isolateThread, profile);
-    auto product = dxfg_InstrumentProfile_getProduct(isolateThread, profile);
-    auto underlying = dxfg_InstrumentProfile_getUnderlying(isolateThread, profile);
-    auto spc = dxfg_InstrumentProfile_getSPC(isolateThread, profile);
-    auto additional_underlyings = dxfg_InstrumentProfile_getAdditionalUnderlyings(isolateThread, profile);
-    auto mmy = dxfg_InstrumentProfile_getMMY(isolateThread, profile);
-    auto expiration = dxfg_InstrumentProfile_getExpiration(isolateThread, profile);
-    auto last_trade = dxfg_InstrumentProfile_getLastTrade(isolateThread, profile);
-    auto strike = dxfg_InstrumentProfile_getStrike(isolateThread, profile);
-    auto option_type = dxfg_InstrumentProfile_getOptionType(isolateThread, profile);
-    auto expiration_style = dxfg_InstrumentProfile_getExpirationStyle(isolateThread, profile);
-    auto settlement_style = dxfg_InstrumentProfile_getSettlementStyle(isolateThread, profile);
-    auto price_increments = dxfg_InstrumentProfile_getPriceIncrements(isolateThread, profile);
-    auto trading_hours = dxfg_InstrumentProfile_getTradingHours(isolateThread, profile);
+    const char *type{};
+    const char *symbol{};
+    const char *description{};
+    const char *local_symbol{};
+    const char *local_description{};
+    const char *country{};
+    const char *opol{};
+    const char *exchange_data{};
+    const char *exchanges{};
+    const char *currency{};
+    const char *base_currency{};
+    const char *cfi{};
+    const char *isin{};
+    const char *sedol{};
+    const char *cusip{};
+    int32_t icb{};
+    int32_t sic{};
+    double multiplier{};
+    const char *product{};
+    const char *underlying{};
+    double spc{};
+    const char *additional_underlyings{};
+    const char *mmy{};
+    int32_t expiration{};
+    int32_t last_trade{};
+    double strike{};
+    const char *option_type{};
+    const char *expiration_style{};
+    const char *settlement_style{};
+    const char *price_increments{};
+    const char *trading_hours{};
+
+    dxfg_v4_InstrumentProfile_getType(isolateThread, profile, &type);
+    dxfg_v4_InstrumentProfile_getSymbol(isolateThread, profile, &symbol);
+    dxfg_v4_InstrumentProfile_getDescription(isolateThread, profile, &description);
+    dxfg_v4_InstrumentProfile_getLocalSymbol(isolateThread, profile, &local_symbol);
+    dxfg_v4_InstrumentProfile_getLocalDescription(isolateThread, profile, &local_description);
+    dxfg_v4_InstrumentProfile_getCountry(isolateThread, profile, &country);
+    dxfg_v4_InstrumentProfile_getOPOL(isolateThread, profile, &opol);
+    dxfg_v4_InstrumentProfile_getExchangeData(isolateThread, profile, &exchange_data);
+    dxfg_v4_InstrumentProfile_getExchanges(isolateThread, profile, &exchanges);
+    dxfg_v4_InstrumentProfile_getCurrency(isolateThread, profile, &currency);
+    dxfg_v4_InstrumentProfile_getBaseCurrency(isolateThread, profile, &base_currency);
+    dxfg_v4_InstrumentProfile_getCFI(isolateThread, profile, &cfi);
+    dxfg_v4_InstrumentProfile_getISIN(isolateThread, profile, &isin);
+    dxfg_v4_InstrumentProfile_getSEDOL(isolateThread, profile, &sedol);
+    dxfg_v4_InstrumentProfile_getCUSIP(isolateThread, profile, &cusip);
+    dxfg_v4_InstrumentProfile_getICB(isolateThread, profile, &icb);
+    dxfg_v4_InstrumentProfile_getSIC(isolateThread, profile, &sic);
+    dxfg_v4_InstrumentProfile_getMultiplier(isolateThread, profile, &multiplier);
+    dxfg_v4_InstrumentProfile_getProduct(isolateThread, profile, &product);
+    dxfg_v4_InstrumentProfile_getUnderlying(isolateThread, profile, &underlying);
+    dxfg_v4_InstrumentProfile_getSPC(isolateThread, profile, &spc);
+    dxfg_v4_InstrumentProfile_getAdditionalUnderlyings(isolateThread, profile, &additional_underlyings);
+    dxfg_v4_InstrumentProfile_getMMY(isolateThread, profile, &mmy);
+    dxfg_v4_InstrumentProfile_getExpiration(isolateThread, profile, &expiration);
+    dxfg_v4_InstrumentProfile_getLastTrade(isolateThread, profile, &last_trade);
+    dxfg_v4_InstrumentProfile_getStrike(isolateThread, profile, &strike);
+    dxfg_v4_InstrumentProfile_getOptionType(isolateThread, profile, &option_type);
+    dxfg_v4_InstrumentProfile_getExpirationStyle(isolateThread, profile, &expiration_style);
+    dxfg_v4_InstrumentProfile_getSettlementStyle(isolateThread, profile, &settlement_style);
+    dxfg_v4_InstrumentProfile_getPriceIncrements(isolateThread, profile, &price_increments);
+    dxfg_v4_InstrumentProfile_getTradingHours(isolateThread, profile, &trading_hours);
 
     hashCombine(result, type);
     hashCombine(result, symbol);
@@ -87,30 +119,30 @@ inline std::size_t getHash(graal_isolatethread_t *isolateThread, dxfg_instrument
     hashCombine(result, price_increments);
     hashCombine(result, trading_hours);
 
-    dxfg_String_release(isolateThread, trading_hours);
-    dxfg_String_release(isolateThread, price_increments);
-    dxfg_String_release(isolateThread, settlement_style);
-    dxfg_String_release(isolateThread, expiration_style);
-    dxfg_String_release(isolateThread, option_type);
-    dxfg_String_release(isolateThread, mmy);
-    dxfg_String_release(isolateThread, additional_underlyings);
-    dxfg_String_release(isolateThread, underlying);
-    dxfg_String_release(isolateThread, product);
-    dxfg_String_release(isolateThread, cusip);
-    dxfg_String_release(isolateThread, sedol);
-    dxfg_String_release(isolateThread, isin);
-    dxfg_String_release(isolateThread, cfi);
-    dxfg_String_release(isolateThread, base_currency);
-    dxfg_String_release(isolateThread, currency);
-    dxfg_String_release(isolateThread, exchanges);
-    dxfg_String_release(isolateThread, exchange_data);
-    dxfg_String_release(isolateThread, opol);
-    dxfg_String_release(isolateThread, country);
-    dxfg_String_release(isolateThread, local_description);
-    dxfg_String_release(isolateThread, local_symbol);
-    dxfg_String_release(isolateThread, description);
-    dxfg_String_release(isolateThread, symbol);
-    dxfg_String_release(isolateThread, type);
+    dxfg_v4_String_release(isolateThread, trading_hours);
+    dxfg_v4_String_release(isolateThread, price_increments);
+    dxfg_v4_String_release(isolateThread, settlement_style);
+    dxfg_v4_String_release(isolateThread, expiration_style);
+    dxfg_v4_String_release(isolateThread, option_type);
+    dxfg_v4_String_release(isolateThread, mmy);
+    dxfg_v4_String_release(isolateThread, additional_underlyings);
+    dxfg_v4_String_release(isolateThread, underlying);
+    dxfg_v4_String_release(isolateThread, product);
+    dxfg_v4_String_release(isolateThread, cusip);
+    dxfg_v4_String_release(isolateThread, sedol);
+    dxfg_v4_String_release(isolateThread, isin);
+    dxfg_v4_String_release(isolateThread, cfi);
+    dxfg_v4_String_release(isolateThread, base_currency);
+    dxfg_v4_String_release(isolateThread, currency);
+    dxfg_v4_String_release(isolateThread, exchanges);
+    dxfg_v4_String_release(isolateThread, exchange_data);
+    dxfg_v4_String_release(isolateThread, opol);
+    dxfg_v4_String_release(isolateThread, country);
+    dxfg_v4_String_release(isolateThread, local_description);
+    dxfg_v4_String_release(isolateThread, local_symbol);
+    dxfg_v4_String_release(isolateThread, description);
+    dxfg_v4_String_release(isolateThread, symbol);
+    dxfg_v4_String_release(isolateThread, type);
 
     return result;
 }
@@ -159,7 +191,7 @@ inline Command instrumentProfileReaderBench{
     {"ipf"},
     "",
     "ipf [<properties>] <version> <pathToIpf>",
-    {"ipf 1 ./options.ipf", "ipf 2 ./options.ipf", "ipf 2c ./options.ipf", "ipf 3 ./options.ipf"},
+    {"ipf 1 ./options.ipf", "ipf 2 ./options.ipf"},
     [](const Command & /*self*/, graal_isolatethread_t *isolateThread, const std::vector<std::string> &args,
        const dxfg::CommandsContext &) {
         using namespace std::chrono_literals;
@@ -167,7 +199,8 @@ inline Command instrumentProfileReaderBench{
         puts("== InstrumentProfileReaderBench ==");
 
         if (args.size() >= 2) {
-            auto reader = dxfg_InstrumentProfileReader_new(isolateThread);
+            dxfg_instrument_profile_reader_t *reader{};
+            dxfg_v4_InstrumentProfileReader_new(isolateThread, &reader);
 
             if (reader == nullptr) {
                 getException(isolateThread);
@@ -179,12 +212,14 @@ inline Command instrumentProfileReaderBench{
 
             if (args[0] == "1") {
                 stopWatch.start();
-                auto profileList = dxfg_InstrumentProfileReader_readFromFile(isolateThread, reader, args[1].c_str());
+                dxfg_instrument_profile_list *profileList{};
+                dxfg_v4_InstrumentProfileReader_readFromFileAsHandles(isolateThread, reader, args[1].c_str(),
+                                                                      &profileList);
                 stopWatch.stop();
 
                 if (profileList == nullptr) {
                     getException(isolateThread);
-                    dxfg_JavaObjectHandler_release(isolateThread, &reader->handler);
+                    dxfg_v4_JavaObjectHandler_release(isolateThread, &reader->handler);
 
                     return;
                 }
@@ -206,43 +241,14 @@ inline Command instrumentProfileReaderBench{
                     printf("elapsed = %lldms\n", stopWatch.elapsed().count());
                 }
 
-                dxfg_CList_InstrumentProfile_release(isolateThread, profileList);
+                dxfg_v4_instrument_profile_list_release(isolateThread, profileList);
 
             } else if (args[0] == "2") {
-                dxfg_instrument_profile2_t *profiles{};
-                std::int32_t size{};
+                dxfg_v4_instrument_profile_data_list *profiles{};
 
                 stopWatch.start();
-                auto r = dxfg_InstrumentProfileReader_readFromFile4(isolateThread, reader, args[1].c_str(), &profiles,
-                                                                      &size);
-                stopWatch.stop();
-
-                if (r == DXFG_EXECUTE_SUCCESSFULLY) {
-                    printf("IPF loading in %lldms\n", stopWatch.elapsed().count());
-                    printf("Instrument count: %d\n", size);
-
-                    for (int t = 0; t < 15; ++t) {
-                        printf("Rehashing...\n");
-                        stopWatch.restart();
-
-                        std::size_t hash = 0;
-                        for (std::int32_t i = 0; i < size; i++) {
-                            hashCombine(hash, getHash(profiles[i]));
-                        }
-
-                        stopWatch.stop();
-                        printf("hash = %zu\n", hash);
-                        printf("elapsed = %lldms\n", stopWatch.elapsed().count());
-                    }
-
-                    dxfg_instrument_profiles_array_free(isolateThread, profiles, size);
-                }
-
-            } else if (args[0] == "3") {
-                dxfg_instrument_profile2_list_t *profiles{};
-
-                stopWatch.start();
-                auto r = dxfg_InstrumentProfileReader_readFromFile7(isolateThread, reader, args[1].c_str(), &profiles);
+                auto r =
+                    dxfg_v4_InstrumentProfileReader_readFromFile(isolateThread, reader, args[1].c_str(), &profiles);
                 stopWatch.stop();
 
                 if (r == DXFG_EXECUTE_SUCCESSFULLY) {
@@ -263,11 +269,11 @@ inline Command instrumentProfileReaderBench{
                         printf("elapsed = %lldms\n", stopWatch.elapsed().count());
                     }
 
-                    dxfg_instrument_profile2_list_free(isolateThread, profiles);
+                    dxfg_v4_instrument_profile_data_list_release(isolateThread, profiles);
                 }
             }
 
-            dxfg_JavaObjectHandler_release(isolateThread, &reader->handler);
+            dxfg_v4_JavaObjectHandler_release(isolateThread, &reader->handler);
         }
     }};
 } // namespace dxfg

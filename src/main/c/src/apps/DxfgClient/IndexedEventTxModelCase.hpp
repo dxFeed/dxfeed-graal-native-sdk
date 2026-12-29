@@ -48,7 +48,8 @@ inline Command indexedEventTxModelCase{
 
         std::size_t argIndex = 0;
         auto address = dxfg::CommandLineParser::parseAddress(args, argIndex, context.getDefaultAddress());
-        dxfg_endpoint_t *endpoint = dxfg_DXEndpoint_create(isolateThread);
+        dxfg_endpoint_t *endpoint{};
+        dxfg_v4_DXEndpoint_create(isolateThread, &endpoint);
 
         if (nullptr == endpoint) {
             getException(isolateThread);
@@ -57,10 +58,10 @@ inline Command indexedEventTxModelCase{
         }
 
         finally([&] {
-            dxfg_JavaObjectHandler_release(isolateThread, &endpoint->handler);
+            dxfg_v4_JavaObjectHandler_release(isolateThread, &endpoint->handler);
         });
 
-        auto result = dxfg_DXEndpoint_connect(isolateThread, endpoint, address.c_str());
+        auto result = dxfg_v4_DXEndpoint_connect(isolateThread, endpoint, address.c_str());
 
         if (result != DXFG_EXECUTE_SUCCESSFULLY) {
             getException(isolateThread);
@@ -69,10 +70,11 @@ inline Command indexedEventTxModelCase{
         }
 
         finally([&] {
-            dxfg_DXEndpoint_close(isolateThread, endpoint);
+            dxfg_v4_DXEndpoint_close(isolateThread, endpoint);
         });
 
-        dxfg_feed_t *feed = dxfg_DXEndpoint_getFeed(isolateThread, endpoint);
+        dxfg_feed_t *feed{};
+        dxfg_v4_DXEndpoint_getFeed(isolateThread, endpoint, &feed);
 
         if (nullptr == feed) {
             getException(isolateThread);
@@ -81,12 +83,12 @@ inline Command indexedEventTxModelCase{
         }
 
         finally([&] {
-            dxfg_JavaObjectHandler_release(isolateThread, &feed->handler);
+            dxfg_v4_JavaObjectHandler_release(isolateThread, &feed->handler);
         });
 
         dxfg_indexed_event_tx_model_builder_t *builder{};
 
-        result = dxfg_IndexedEventTxModel_newBuilder(isolateThread, DXFG_EVENT_ORDER, &builder);
+        result = dxfg_v4_IndexedEventTxModel_newBuilder(isolateThread, DXFG_EVENT_ORDER, &builder);
 
         if (result != DXFG_EXECUTE_SUCCESSFULLY) {
             getException(isolateThread);
@@ -95,10 +97,10 @@ inline Command indexedEventTxModelCase{
         }
 
         finally([&] {
-            dxfg_JavaObjectHandler_release(isolateThread, &builder->handler);
+            dxfg_v4_JavaObjectHandler_release(isolateThread, &builder->handler);
         });
 
-        result = dxfg_IndexedEventTxModel_Builder_withFeed(isolateThread, builder, feed);
+        result = dxfg_v4_IndexedEventTxModel_Builder_withFeed(isolateThread, builder, feed);
 
         if (result != DXFG_EXECUTE_SUCCESSFULLY) {
             getException(isolateThread);
@@ -106,7 +108,7 @@ inline Command indexedEventTxModelCase{
             return;
         }
 
-        result = dxfg_IndexedEventTxModel_Builder_withSymbol2(isolateThread, builder, "AAPL");
+        result = dxfg_v4_IndexedEventTxModel_Builder_withStringSymbol(isolateThread, builder, "AAPL");
 
         if (result != DXFG_EXECUTE_SUCCESSFULLY) {
             getException(isolateThread);
@@ -114,7 +116,8 @@ inline Command indexedEventTxModelCase{
             return;
         }
 
-        const auto source = dxfg_IndexedEventSource_new(isolateThread, "ntv");
+        dxfg_indexed_event_source_t *source{};
+        dxfg_v4_IndexedEventSource_new(isolateThread, "ntv", &source);
 
         if (nullptr == source) {
             getException(isolateThread);
@@ -123,10 +126,10 @@ inline Command indexedEventTxModelCase{
         }
 
         finally([&] {
-            dxfg_IndexedEventSource_release(isolateThread, source);
+            dxfg_v4_IndexedEventSource_release(isolateThread, source);
         });
 
-        result = dxfg_IndexedEventTxModel_Builder_withSource(isolateThread, builder, source);
+        result = dxfg_v4_IndexedEventTxModel_Builder_withSource(isolateThread, builder, source);
 
         if (result != DXFG_EXECUTE_SUCCESSFULLY) {
             getException(isolateThread);
@@ -136,7 +139,8 @@ inline Command indexedEventTxModelCase{
 
         dxfg_indexed_event_tx_model_listener_t *listener{};
 
-        result = dxfg_IndexedEventTxModel_Listener_new(isolateThread, &indexedEventTxModelListenerCallback, nullptr, &listener);
+        result = dxfg_v4_IndexedEventTxModel_Listener_new(isolateThread, &indexedEventTxModelListenerCallback, nullptr,
+                                                          &listener);
 
         if (result != DXFG_EXECUTE_SUCCESSFULLY) {
             getException(isolateThread);
@@ -145,10 +149,10 @@ inline Command indexedEventTxModelCase{
         }
 
         finally([&] {
-            dxfg_JavaObjectHandler_release(isolateThread, &listener->handler);
+            dxfg_v4_JavaObjectHandler_release(isolateThread, &listener->handler);
         });
 
-        result = dxfg_IndexedEventTxModel_Builder_withListener(isolateThread, builder, listener);
+        result = dxfg_v4_IndexedEventTxModel_Builder_withListener(isolateThread, builder, listener);
 
         if (result != DXFG_EXECUTE_SUCCESSFULLY) {
             getException(isolateThread);
@@ -158,7 +162,7 @@ inline Command indexedEventTxModelCase{
 
         dxfg_indexed_event_tx_model_t *model{};
 
-        result = dxfg_IndexedEventTxModel_Builder_build(isolateThread, builder, &model);
+        result = dxfg_v4_IndexedEventTxModel_Builder_build(isolateThread, builder, &model);
 
         if (result != DXFG_EXECUTE_SUCCESSFULLY) {
             getException(isolateThread);
@@ -167,8 +171,8 @@ inline Command indexedEventTxModelCase{
         }
 
         finally([&] {
-            dxfg_IndexedEventTxModel_close(isolateThread, model);
-            dxfg_JavaObjectHandler_release(isolateThread, &model->handler);
+            dxfg_v4_IndexedEventTxModel_close(isolateThread, model);
+            dxfg_v4_JavaObjectHandler_release(isolateThread, &model->handler);
         });
 
         std::this_thread::sleep_for(std::chrono::seconds(10));

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // IndexedTxModel, TimeSeriesTxModel and TxModelListener through the C API: the models get the events published with
-// dxfg_DXPublisher_publishEvents to a LOCAL_HUB endpoint.
+// dxfg_v4_DXPublisher_publishEvents to a LOCAL_HUB endpoint.
 
 #include <doctest.h>
 #include <dxfg_api.h>
@@ -36,15 +36,16 @@ std::string text(const char *value) {
 
 // The Java exception of the failed call, as text.
 std::string takeException(graal_isolatethread_t *thread) {
-    dxfg_exception_t *exception = dxfg_get_and_clear_thread_exception_t(thread);
+    dxfg_exception_t *exception = nullptr;
 
-    if (exception == nullptr) {
+    if (dxfg_v4_get_and_clear_thread_exception(thread, &exception) != DXFG_EXECUTE_SUCCESSFULLY ||
+        exception == nullptr) {
         return "<no exception>";
     }
 
     std::string result = text(exception->class_name) + ": " + text(exception->message);
 
-    dxfg_Exception_release(thread, exception);
+    dxfg_v4_Exception_release(thread, exception);
 
     return result;
 }
@@ -133,26 +134,34 @@ graal_isolatethread_t *isolateThread() {
 // Releases the handle of the result of a call that returns a handle (every builder function returns a new one).
 template <typename Handle> void release(graal_isolatethread_t *thread, Handle *handle) {
     REQUIRE(handle != nullptr);
-    dxfg_JavaObjectHandler_release(thread, &handle->handler);
+    dxfg_v4_JavaObjectHandler_release(thread, &handle->handler);
+}
+
+// Requires the call to succeed, then releases the handle that it wrote.
+template <typename Handle> void release(graal_isolatethread_t *thread, int32_t result, Handle *&handle) {
+    REQUIRE(result == DXFG_EXECUTE_SUCCESSFULLY);
+    release(thread, handle);
+    handle = nullptr;
 }
 
 // A LOCAL_HUB endpoint: its feed for the models and its publisher for the events.
 struct Hub {
     graal_isolatethread_t *thread;
-    dxfg_endpoint_t *endpoint;
-    dxfg_feed_t *feed;
-    dxfg_publisher_t *publisher;
+    dxfg_endpoint_t *endpoint = nullptr;
+    dxfg_feed_t *feed = nullptr;
+    dxfg_publisher_t *publisher = nullptr;
 
-    explicit Hub(graal_isolatethread_t *thread)
-        : thread(thread), endpoint(dxfg_DXEndpoint_create2(thread, DXFG_ENDPOINT_ROLE_LOCAL_HUB)),
-          feed(dxfg_DXEndpoint_getFeed(thread, endpoint)), publisher(dxfg_DXEndpoint_getPublisher(thread, endpoint)) {
+    explicit Hub(graal_isolatethread_t *thread) : thread(thread) {
+        dxfg_v4_DXEndpoint_createWithRole(thread, DXFG_ENDPOINT_ROLE_LOCAL_HUB, &endpoint);
+        dxfg_v4_DXEndpoint_getFeed(thread, endpoint, &feed);
+        dxfg_v4_DXEndpoint_getPublisher(thread, endpoint, &publisher);
     }
 
     ~Hub() {
-        dxfg_DXEndpoint_close(thread, endpoint);
-        dxfg_JavaObjectHandler_release(thread, &publisher->handler);
-        dxfg_JavaObjectHandler_release(thread, &feed->handler);
-        dxfg_JavaObjectHandler_release(thread, &endpoint->handler);
+        dxfg_v4_DXEndpoint_close(thread, endpoint);
+        dxfg_v4_JavaObjectHandler_release(thread, &publisher->handler);
+        dxfg_v4_JavaObjectHandler_release(thread, &feed->handler);
+        dxfg_v4_JavaObjectHandler_release(thread, &endpoint->handler);
     }
 
     template <typename Event> void publish(std::vector<Event> &events) {
@@ -164,7 +173,7 @@ struct Hub {
 
         dxfg_event_type_list list{static_cast<int32_t>(elements.size()), elements.data()};
 
-        if (dxfg_DXPublisher_publishEvents(thread, publisher, &list) != 0) {
+        if (dxfg_v4_DXPublisher_publishEvents(thread, publisher, &list) != 0) {
             FAIL(takeException(thread));
         }
     }
@@ -204,10 +213,11 @@ dxfg_time_and_sale_t timeAndSale(int64_t index, double size, int32_t eventFlags)
     return result;
 }
 
-// The source of the name, created by the SDK (release it with dxfg_IndexedEventSource_release).
+// The source of the name, created by the SDK (release it with dxfg_v4_IndexedEventSource_release).
 dxfg_indexed_event_source_t *newSource(graal_isolatethread_t *thread, const char *name) {
-    dxfg_indexed_event_source_t *source = dxfg_IndexedEventSource_new(thread, name);
+    dxfg_indexed_event_source_t *source = nullptr;
 
+    REQUIRE(dxfg_v4_IndexedEventSource_new(thread, name, &source) == DXFG_EXECUTE_SUCCESSFULLY);
     REQUIRE(source != nullptr);
 
     return source;
@@ -239,32 +249,42 @@ TEST_CASE("IndexedTxModel delivers the snapshot and the updates of its source to
     dxfg_indexed_event_source_t *dex = newSource(thread, "DEX");
     dxfg_string_symbol_t symbol{{STRING}, SYMBOL};
 
-    dxfg_tx_model_listener_t *listener = dxfg_TxModelListener_new(thread, &onEventsReceived, &calls);
+    dxfg_tx_model_listener_t *listener = nullptr;
 
+    REQUIRE(dxfg_v4_TxModelListener_new(thread, &onEventsReceived, &calls, &listener) == DXFG_EXECUTE_SUCCESSFULLY);
     REQUIRE(listener != nullptr);
 
-    dxfg_indexed_tx_model_builder_t *builder = dxfg_IndexedTxModel_newBuilder(thread, DXFG_EVENT_ORDER);
+    dxfg_indexed_tx_model_builder_t *builder = nullptr;
+    dxfg_indexed_tx_model_builder_t *next = nullptr; // Each step of the builder returns a handle of its own.
 
+    REQUIRE(dxfg_v4_IndexedTxModel_newBuilder(thread, DXFG_EVENT_ORDER, &builder) == DXFG_EXECUTE_SUCCESSFULLY);
     REQUIRE(builder != nullptr);
 
     {
         dxfg_indexed_event_source_t *elements[] = {ntv};
         dxfg_indexed_event_source_list sources{1, elements};
 
-        release(thread, dxfg_IndexedTxModel_Builder_withSources(thread, builder, &sources));
+        release(thread, dxfg_v4_IndexedTxModel_Builder_withSources(thread, builder, &sources, &next), next);
     }
 
-    release(thread, dxfg_IndexedTxModel_Builder_withBatchProcessing(thread, builder, 0));
-    release(thread, dxfg_IndexedTxModel_Builder_withSnapshotProcessing(thread, builder, 1));
-    release(thread, dxfg_IndexedTxModel_Builder_withFeed(thread, builder, hub.feed));
-    release(thread, dxfg_IndexedTxModel_Builder_withSymbol(thread, builder, &symbol.supper));
-    release(thread, dxfg_IndexedTxModel_Builder_withListener(thread, builder, listener));
+    release(thread, dxfg_v4_IndexedTxModel_Builder_withBatchProcessing(thread, builder, 0, &next), next);
+    release(thread, dxfg_v4_IndexedTxModel_Builder_withSnapshotProcessing(thread, builder, 1, &next), next);
+    release(thread, dxfg_v4_IndexedTxModel_Builder_withFeed(thread, builder, hub.feed, &next), next);
+    release(thread, dxfg_v4_IndexedTxModel_Builder_withSymbol(thread, builder, &symbol.supper, &next), next);
+    release(thread, dxfg_v4_IndexedTxModel_Builder_withListener(thread, builder, listener, &next), next);
 
-    dxfg_indexed_tx_model_t *model = dxfg_IndexedTxModel_Builder_build(thread, builder);
+    dxfg_indexed_tx_model_t *model = nullptr;
 
+    REQUIRE(dxfg_v4_IndexedTxModel_Builder_build(thread, builder, &model) == DXFG_EXECUTE_SUCCESSFULLY);
     REQUIRE(model != nullptr);
-    CHECK(dxfg_IndexedTxModel_isBatchProcessing(thread, model) == 0);
-    CHECK(dxfg_IndexedTxModel_isSnapshotProcessing(thread, model) == 1);
+
+    int32_t batchProcessing = -1;
+    int32_t snapshotProcessing = -1;
+
+    CHECK(dxfg_v4_IndexedTxModel_isBatchProcessing(thread, model, &batchProcessing) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(batchProcessing == 0);
+    CHECK(dxfg_v4_IndexedTxModel_isSnapshotProcessing(thread, model, &snapshotProcessing) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(snapshotProcessing == 1);
 
     // The snapshot of three orders comes in one call (QD requires the snapshot to end with index 0).
     std::vector<dxfg_order_t> snapshot{order(ntv->id, 2, 30.0, SNAPSHOT_BEGIN), order(ntv->id, 1, 20.0, 0),
@@ -305,22 +325,23 @@ TEST_CASE("IndexedTxModel delivers the snapshot and the updates of its source to
 
     // The sources are replaced.
     {
-        dxfg_indexed_event_source_list *sources = dxfg_IndexedTxModel_getSources(thread, model);
+        dxfg_indexed_event_source_list *sources = nullptr;
 
+        REQUIRE(dxfg_v4_IndexedTxModel_getSources(thread, model, &sources) == DXFG_EXECUTE_SUCCESSFULLY);
         REQUIRE(sources != nullptr);
         CHECK(sourceNames(sources) == std::vector<std::string>{"ntv"});
-        dxfg_CList_IndexedEventSource_release(thread, sources);
+        dxfg_v4_indexed_event_source_list_release(thread, sources);
 
         dxfg_indexed_event_source_t *elements[] = {ntv, dex};
         dxfg_indexed_event_source_list newSources{2, elements};
 
-        CHECK(dxfg_IndexedTxModel_setSources(thread, model, &newSources) == 0);
+        CHECK(dxfg_v4_IndexedTxModel_setSources(thread, model, &newSources) == 0);
 
-        sources = dxfg_IndexedTxModel_getSources(thread, model);
-
+        sources = nullptr;
+        REQUIRE(dxfg_v4_IndexedTxModel_getSources(thread, model, &sources) == DXFG_EXECUTE_SUCCESSFULLY);
         REQUIRE(sources != nullptr);
         CHECK(sourceNames(sources) == std::vector<std::string>{"DEX", "ntv"});
-        dxfg_CList_IndexedEventSource_release(thread, sources);
+        dxfg_v4_indexed_event_source_list_release(thread, sources);
     }
 
     // The events of the new source come with that source.
@@ -341,20 +362,20 @@ TEST_CASE("IndexedTxModel delivers the snapshot and the updates of its source to
     }
 
     // Nothing comes after close; closing again does nothing.
-    CHECK(dxfg_IndexedTxModel_close(thread, model) == 0);
+    CHECK(dxfg_v4_IndexedTxModel_close(thread, model) == 0);
 
     std::vector<dxfg_order_t> afterClose{order(ntv->id, 1, 15.0, 0)};
 
     hub.publish(afterClose);
 
     CHECK_FALSE(calls.waitFor(4, NO_CALL_TIMEOUT));
-    CHECK(dxfg_IndexedTxModel_close(thread, model) == 0);
+    CHECK(dxfg_v4_IndexedTxModel_close(thread, model) == 0);
 
     release(thread, model);
     release(thread, builder);
     release(thread, listener);
-    dxfg_IndexedEventSource_release(thread, dex);
-    dxfg_IndexedEventSource_release(thread, ntv);
+    dxfg_v4_IndexedEventSource_release(thread, dex);
+    dxfg_v4_IndexedEventSource_release(thread, ntv);
 }
 
 TEST_CASE("TimeSeriesTxModel delivers the snapshot from its time and the updates to the listener") {
@@ -367,28 +388,42 @@ TEST_CASE("TimeSeriesTxModel delivers the snapshot from its time and the updates
     Hub hub(thread);
     dxfg_string_symbol_t symbol{{STRING}, SYMBOL};
 
-    dxfg_tx_model_listener_t *listener = dxfg_TxModelListener_new(thread, &onEventsReceived, &calls);
+    dxfg_tx_model_listener_t *listener = nullptr;
 
+    REQUIRE(dxfg_v4_TxModelListener_new(thread, &onEventsReceived, &calls, &listener) == DXFG_EXECUTE_SUCCESSFULLY);
     REQUIRE(listener != nullptr);
 
-    dxfg_time_series_tx_model_builder_t *builder = dxfg_TimeSeriesTxModel_newBuilder(thread, DXFG_EVENT_TIME_AND_SALE);
+    dxfg_time_series_tx_model_builder_t *builder = nullptr;
+    dxfg_time_series_tx_model_builder_t *next = nullptr; // Each step of the builder returns a handle of its own.
 
+    REQUIRE(dxfg_v4_TimeSeriesTxModel_newBuilder(thread, DXFG_EVENT_TIME_AND_SALE, &builder) ==
+            DXFG_EXECUTE_SUCCESSFULLY);
     REQUIRE(builder != nullptr);
 
-    release(thread, dxfg_TimeSeriesTxModel_Builder_withFromTime(thread, builder, 0));
-    release(thread, dxfg_TimeSeriesTxModel_Builder_withSorting(thread, builder, ASCENDING));
-    release(thread, dxfg_TimeSeriesTxModel_Builder_withSnapshotProcessing(thread, builder, 1));
-    release(thread, dxfg_TimeSeriesTxModel_Builder_withEventPeek(thread, builder, nullptr));
-    release(thread, dxfg_TimeSeriesTxModel_Builder_withFeed(thread, builder, hub.feed));
-    release(thread, dxfg_TimeSeriesTxModel_Builder_withSymbol(thread, builder, &symbol.supper));
-    release(thread, dxfg_TimeSeriesTxModel_Builder_withListener(thread, builder, listener));
+    release(thread, dxfg_v4_TimeSeriesTxModel_Builder_withFromTime(thread, builder, 0, &next), next);
+    release(thread, dxfg_v4_TimeSeriesTxModel_Builder_withSorting(thread, builder, ASCENDING, &next), next);
+    release(thread, dxfg_v4_TimeSeriesTxModel_Builder_withSnapshotProcessing(thread, builder, 1, &next), next);
+    release(thread, dxfg_v4_TimeSeriesTxModel_Builder_withEventPeek(thread, builder, nullptr, &next), next);
+    release(thread, dxfg_v4_TimeSeriesTxModel_Builder_withFeed(thread, builder, hub.feed, &next), next);
+    release(thread, dxfg_v4_TimeSeriesTxModel_Builder_withSymbol(thread, builder, &symbol.supper, &next), next);
+    release(thread, dxfg_v4_TimeSeriesTxModel_Builder_withListener(thread, builder, listener, &next), next);
 
-    dxfg_time_series_tx_model_t *model = dxfg_TimeSeriesTxModel_Builder_build(thread, builder);
+    dxfg_time_series_tx_model_t *model = nullptr;
 
+    REQUIRE(dxfg_v4_TimeSeriesTxModel_Builder_build(thread, builder, &model) == DXFG_EXECUTE_SUCCESSFULLY);
     REQUIRE(model != nullptr);
-    CHECK(dxfg_TimeSeriesTxModel_getFromTime(thread, model) == 0);
-    CHECK(dxfg_TimeSeriesTxModel_isBatchProcessing(thread, model) == 1);
-    CHECK(dxfg_TimeSeriesTxModel_isSnapshotProcessing(thread, model) == 1);
+
+    int64_t fromTime = -1;
+    int32_t batchProcessing = -1;
+    int32_t snapshotProcessing = -1;
+
+    CHECK(dxfg_v4_TimeSeriesTxModel_getFromTime(thread, model, &fromTime) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(fromTime == 0);
+    CHECK(dxfg_v4_TimeSeriesTxModel_isBatchProcessing(thread, model, &batchProcessing) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(batchProcessing == 1);
+    CHECK(dxfg_v4_TimeSeriesTxModel_isSnapshotProcessing(thread, model, &snapshotProcessing) ==
+          DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(snapshotProcessing == 1);
 
     // The snapshot comes in one call, sorted by index; the removed event at the end of the snapshot is dropped.
     std::vector<dxfg_time_and_sale_t> snapshot{timeAndSale(3, 30.0, SNAPSHOT_BEGIN), timeAndSale(2, 20.0, 0),
@@ -423,18 +458,19 @@ TEST_CASE("TimeSeriesTxModel delivers the snapshot from its time and the updates
     }
 
     // Nothing comes after close; closing again does nothing.
-    CHECK(dxfg_TimeSeriesTxModel_close(thread, model) == 0);
+    CHECK(dxfg_v4_TimeSeriesTxModel_close(thread, model) == 0);
 
     std::vector<dxfg_time_and_sale_t> afterClose{timeAndSale(5, 50.0, 0)};
 
     hub.publish(afterClose);
 
     CHECK_FALSE(calls.waitFor(3, NO_CALL_TIMEOUT));
-    CHECK(dxfg_TimeSeriesTxModel_close(thread, model) == 0);
+    CHECK(dxfg_v4_TimeSeriesTxModel_close(thread, model) == 0);
 
     // The time is changed after close: a new time of an open model would subscribe again and bring a new snapshot.
-    CHECK(dxfg_TimeSeriesTxModel_setFromTime(thread, model, 1000) == 0);
-    CHECK(dxfg_TimeSeriesTxModel_getFromTime(thread, model) == 1000);
+    CHECK(dxfg_v4_TimeSeriesTxModel_setFromTime(thread, model, 1000) == 0);
+    CHECK(dxfg_v4_TimeSeriesTxModel_getFromTime(thread, model, &fromTime) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(fromTime == 1000);
 
     release(thread, model);
     release(thread, builder);
@@ -525,23 +561,26 @@ struct PeekModel {
 
     template <typename Configure>
     PeekModel(Hub &hub, PeekLog &log, dxfg_executor_t *executor, Configure configure) : thread(hub.thread) {
-        listener = dxfg_TxModelListener_new(thread, &onEventsLogged, &log);
+        dxfg_time_series_tx_model_builder_t *next = nullptr; // Each step of the builder returns a handle of its own.
+
+        REQUIRE(dxfg_v4_TxModelListener_new(thread, &onEventsLogged, &log, &listener) == DXFG_EXECUTE_SUCCESSFULLY);
         REQUIRE(listener != nullptr);
-        builder = dxfg_TimeSeriesTxModel_newBuilder(thread, DXFG_EVENT_TIME_AND_SALE);
+        REQUIRE(dxfg_v4_TimeSeriesTxModel_newBuilder(thread, DXFG_EVENT_TIME_AND_SALE, &builder) ==
+                DXFG_EXECUTE_SUCCESSFULLY);
         REQUIRE(builder != nullptr);
-        release(thread, dxfg_TimeSeriesTxModel_Builder_withFromTime(thread, builder, 0));
-        release(thread, dxfg_TimeSeriesTxModel_Builder_withSorting(thread, builder, ASCENDING));
-        release(thread, dxfg_TimeSeriesTxModel_Builder_withSnapshotProcessing(thread, builder, 1));
-        release(thread, dxfg_TimeSeriesTxModel_Builder_withFeed(thread, builder, hub.feed));
-        release(thread, dxfg_TimeSeriesTxModel_Builder_withSymbol(thread, builder, &symbol.supper));
-        release(thread, dxfg_TimeSeriesTxModel_Builder_withListener(thread, builder, listener));
+        release(thread, dxfg_v4_TimeSeriesTxModel_Builder_withFromTime(thread, builder, 0, &next), next);
+        release(thread, dxfg_v4_TimeSeriesTxModel_Builder_withSorting(thread, builder, ASCENDING, &next), next);
+        release(thread, dxfg_v4_TimeSeriesTxModel_Builder_withSnapshotProcessing(thread, builder, 1, &next), next);
+        release(thread, dxfg_v4_TimeSeriesTxModel_Builder_withFeed(thread, builder, hub.feed, &next), next);
+        release(thread, dxfg_v4_TimeSeriesTxModel_Builder_withSymbol(thread, builder, &symbol.supper, &next), next);
+        release(thread, dxfg_v4_TimeSeriesTxModel_Builder_withListener(thread, builder, listener, &next), next);
 
         if (executor != nullptr) {
-            release(thread, dxfg_TimeSeriesTxModel_Builder_withExecutor(thread, builder, executor));
+            release(thread, dxfg_v4_TimeSeriesTxModel_Builder_withExecutor(thread, builder, executor, &next), next);
         }
 
         configure(builder);
-        model = dxfg_TimeSeriesTxModel_Builder_build(thread, builder);
+        REQUIRE(dxfg_v4_TimeSeriesTxModel_Builder_build(thread, builder, &model) == DXFG_EXECUTE_SUCCESSFULLY);
         REQUIRE(model != nullptr);
     }
 
@@ -550,16 +589,16 @@ struct PeekModel {
 
     ~PeekModel() {
         if (model != nullptr) {
-            dxfg_TimeSeriesTxModel_close(thread, model);
-            dxfg_JavaObjectHandler_release(thread, &model->handler);
+            dxfg_v4_TimeSeriesTxModel_close(thread, model);
+            dxfg_v4_JavaObjectHandler_release(thread, &model->handler);
         }
 
         if (builder != nullptr) {
-            dxfg_JavaObjectHandler_release(thread, &builder->handler);
+            dxfg_v4_JavaObjectHandler_release(thread, &builder->handler);
         }
 
         if (listener != nullptr) {
-            dxfg_JavaObjectHandler_release(thread, &listener->handler);
+            dxfg_v4_JavaObjectHandler_release(thread, &listener->handler);
         }
     }
 };
@@ -694,9 +733,11 @@ TEST_CASE("dxfg_v4_TimeSeriesTxModel_Builder_withEventPeekFunction fails on NULL
 
     REQUIRE(thread != nullptr);
 
-    dxfg_time_series_tx_model_builder_t *builder = dxfg_TimeSeriesTxModel_newBuilder(thread, DXFG_EVENT_TIME_AND_SALE);
+    dxfg_time_series_tx_model_builder_t *builder = nullptr;
     dxfg_v4_time_series_tx_model_builder_t *result = nullptr;
 
+    REQUIRE(dxfg_v4_TimeSeriesTxModel_newBuilder(thread, DXFG_EVENT_TIME_AND_SALE, &builder) ==
+            DXFG_EXECUTE_SUCCESSFULLY);
     REQUIRE(builder != nullptr);
     CHECK(dxfg_v4_TimeSeriesTxModel_Builder_withEventPeekFunction(thread, builder, &onEventPeek, nullptr, nullptr) ==
           DXFG_EXECUTE_FAIL);

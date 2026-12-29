@@ -302,8 +302,9 @@ std::string kitValueText(const kit::Json &value) {
     }
 }
 
-// The tool has the isolate arguments and the legacy publishing call, so an entry that needs their absence is skipped.
-bool needsAbsentFeature(const kit::Json &entry) {
+// The tool has every optional feature of the specification but `legacy`, so an entry that needs `legacy` or the absence
+// of another feature is skipped.
+bool needsOtherFeatures(const kit::Json &entry) {
     if (!entry.has("requires")) {
         return false;
     }
@@ -311,10 +312,11 @@ bool needsAbsentFeature(const kit::Json &entry) {
     const auto &features = entry["requires"].array;
 
     return std::any_of(features.begin(), features.end(), [](const kit::Json &feature) {
-        return !feature.asString().empty() && feature.asString()[0] == '!';
+        const auto &name = feature.asString();
+
+        return name == "legacy" || (!name.empty() && name[0] == '!' && name != "!legacy");
     });
 }
-
 } // namespace
 
 TEST_CASE("Kit: the parser gives the settings and the errors of cli-vectors.json") {
@@ -323,7 +325,7 @@ TEST_CASE("Kit: the parser gives the settings and the errors of cli-vectors.json
     const auto vectors = kitFile("cli-vectors.json");
 
     for (const auto &entry : nonEmpty(vectors["vectors"])) {
-        if (needsAbsentFeature(entry)) {
+        if (needsOtherFeatures(entry)) {
             ++skipped;
 
             continue;
@@ -370,7 +372,7 @@ TEST_CASE("Kit: the parser gives the settings and the errors of cli-vectors.json
         ++checked;
     }
 
-    MESSAGE("cli-vectors.json: " << checked << " checked, " << skipped << " skipped (!features)");
+    MESSAGE("cli-vectors.json: " << checked << " checked, " << skipped << " skipped (other features)");
     CHECK(checked >= 68);
 }
 

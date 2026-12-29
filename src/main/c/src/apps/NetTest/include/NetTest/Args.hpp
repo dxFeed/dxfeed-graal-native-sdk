@@ -73,8 +73,6 @@ struct Options {
     std::optional<dxfg_v4_endpoint_role_t> role{};
     // Republish the pre-built events in place instead of copying them (--reuse).
     bool reuse = false;
-    // Publish through the deprecated function (--legacy).
-    bool legacy = false;
     // Publish through the QTP writer of the SDK instead of an endpoint (--native): the address goes to the writer as it
     // is, so it may have several parts.
     bool native = false;

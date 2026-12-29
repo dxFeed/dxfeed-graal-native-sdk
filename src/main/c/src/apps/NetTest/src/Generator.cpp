@@ -64,8 +64,7 @@ GeneratorResult runGenerator(graal_isolatethread_t *thread, dxfg_v4_publisher_t 
             published = native->publish(batch, result.error);
         } else {
             dxfg_v4_event_type_list *list = batch.list();
-            const auto code = settings.legacy ? dxfg_DXPublisher_publishEvents(thread, publisher, list)
-                                              : dxfg_v4_DXPublisher_publishEvents(thread, publisher, list);
+            const auto code = dxfg_v4_DXPublisher_publishEvents(thread, publisher, list);
 
             published = code == DXFG_EXECUTE_SUCCESSFULLY;
 

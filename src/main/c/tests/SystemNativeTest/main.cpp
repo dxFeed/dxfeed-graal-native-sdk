@@ -29,10 +29,12 @@ TEST_CASE("Check reads unset property") {
     REQUIRE(graal_result == 0);
 
     // On getting an unset property, returns nullptr.
-    auto prop = dxfg_system_get_property(thread, "first_prop");
+    // A non-NULL value shows that the function writes NULL.
+    const char *prop = "not written";
+    REQUIRE(dxfg_v4_system_get_property(thread, "first_prop", &prop) == DXFG_EXECUTE_SUCCESSFULLY);
     REQUIRE(prop == nullptr);
     // Frees nullptr does not result in an error.
-    dxfg_system_release_property(thread, prop);
+    dxfg_v4_system_release_property(thread, prop);
 
     // Tear down graal.
     // graal_result = graal_detach_all_threads_and_tear_down_isolate(thread);
@@ -54,7 +56,7 @@ TEST_CASE("Check write/read property") {
     for (size_t i = 0; i < count; ++i) {
         auto currentKey = std::string(key + std::to_string(i));
         auto currentVal = std::string(val + std::to_string(i));
-        auto res = dxfg_system_set_property(thread, currentKey.c_str(), currentVal.c_str());
+        auto res = dxfg_v4_system_set_property(thread, currentKey.c_str(), currentVal.c_str());
         REQUIRE(res == 0);
     }
 
@@ -62,10 +64,11 @@ TEST_CASE("Check write/read property") {
     for (size_t i = 0; i < count; ++i) {
         auto currentKey = std::string(key + std::to_string(i));
         auto expectedVal = std::string(val + std::to_string(i));
-        auto currentVal = dxfg_system_get_property(thread, currentKey.c_str());
+        const char *currentVal = nullptr;
+        REQUIRE(dxfg_v4_system_get_property(thread, currentKey.c_str(), &currentVal) == DXFG_EXECUTE_SUCCESSFULLY);
         REQUIRE(currentVal != nullptr);
         REQUIRE(std::string(currentVal) == expectedVal);
-        dxfg_system_release_property(thread, currentVal);
+        dxfg_v4_system_release_property(thread, currentVal);
     }
 
     // Tear down graal.
@@ -94,9 +97,9 @@ TEST_CASE("Check in different isolate") {
         auto currentKey = std::string(key + std::to_string(i));
         auto currentValFirst = std::string(valFirst + std::to_string(i));
         auto currentValSecond = std::string(valSecond + std::to_string(i));
-        auto res = dxfg_system_set_property(threadFirst, currentKey.c_str(), currentValFirst.c_str());
+        auto res = dxfg_v4_system_set_property(threadFirst, currentKey.c_str(), currentValFirst.c_str());
         REQUIRE(res == 0);
-        res = dxfg_system_set_property(threadSecond, currentKey.c_str(), currentValSecond.c_str());
+        res = dxfg_v4_system_set_property(threadSecond, currentKey.c_str(), currentValSecond.c_str());
         REQUIRE(res == 0);
     }
 
@@ -106,15 +109,19 @@ TEST_CASE("Check in different isolate") {
         auto expectedValFirst = std::string(valFirst + std::to_string(i));
         auto expectedValSecond = std::string(valSecond + std::to_string(i));
 
-        auto currentVal = dxfg_system_get_property(threadFirst, currentKey.c_str());
+        const char *currentVal = nullptr;
+        REQUIRE(dxfg_v4_system_get_property(threadFirst, currentKey.c_str(), &currentVal) ==
+                DXFG_EXECUTE_SUCCESSFULLY);
         REQUIRE(currentVal != nullptr);
         REQUIRE(std::string(currentVal) == expectedValFirst);
-        dxfg_system_release_property(threadFirst, currentVal);
+        dxfg_v4_system_release_property(threadFirst, currentVal);
 
-        currentVal = dxfg_system_get_property(threadSecond, currentKey.c_str());
+        currentVal = nullptr;
+        REQUIRE(dxfg_v4_system_get_property(threadSecond, currentKey.c_str(), &currentVal) ==
+                DXFG_EXECUTE_SUCCESSFULLY);
         REQUIRE(currentVal != nullptr);
         REQUIRE(std::string(currentVal) == expectedValSecond);
-        dxfg_system_release_property(threadFirst, currentVal);
+        dxfg_v4_system_release_property(threadSecond, currentVal);
     }
 
     // Tear down graal.
@@ -359,7 +366,7 @@ static dxfg_v4_runtime_stats_t allocateUntilYoungGc(graal_isolatethread_t *threa
 
     for (int round = 0; std::chrono::steady_clock::now() < deadline; ++round) {
         for (int i = 0; i < 10000; ++i) {
-            REQUIRE(dxfg_system_set_property(thread, "runtime_statistics_test", value.c_str()) == 0);
+            REQUIRE(dxfg_v4_system_set_property(thread, "runtime_statistics_test", value.c_str()) == 0);
         }
 
         after = readRuntimeStatistics(thread);

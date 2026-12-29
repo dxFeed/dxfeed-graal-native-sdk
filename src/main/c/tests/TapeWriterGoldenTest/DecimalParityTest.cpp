@@ -1,11 +1,11 @@
 // Copyright (c) 2026 Devexperts LLC.
 // SPDX-License-Identifier: MPL-2.0
 
-// The double conversion of the tape writer (src/main/cpp/tape/decimal.cpp, dxfg_v4_tape_writer_set_double()) is bit
+// The double conversion of the tape writer (src/main/cpp/tape/decimal.cpp, dxfg_v4_qtp_writer_set_double()) is bit
 // for bit that of QD: WideDecimal.composeWide(double) and Decimal.compose(double) of QD 3.359, on the table that the
 // Maven build writes with the QD of the build next to the golden tapes (src/build/GenerateTapeGolden.java): edge values
 // and a few hundred thousand random doubles and prices, each as its raw bits. The conversion is checked twice: compiled
-// into this test, and in the library as it ships, through dxfg_v4_tape_writer_set_double(), since the flags of the two
+// into this test, and in the library as it ships, through dxfg_v4_qtp_writer_set_double(), since the flags of the two
 // builds differ and a fused multiply-add in one of them would change the bits. The test also recomputes the hashes of
 // the conversions by QD of 13 million prices (decimal-sweeps.txt: every cent to $100000.00 and sub-cent steps).
 
@@ -125,12 +125,12 @@ std::vector<Row> readTable() {
 int32_t findRecord(const char *name) {
     int32_t count = 0;
 
-    REQUIRE(dxfg_v4_tape_get_record_count(&count) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_qtp_get_record_count(&count) == DXFG_EXECUTE_SUCCESSFULLY);
 
     for (int32_t record = 0; record < count; record++) {
         const char *recordName = nullptr;
 
-        REQUIRE(dxfg_v4_tape_get_record_name(record, &recordName) == DXFG_EXECUTE_SUCCESSFULLY);
+        REQUIRE(dxfg_v4_qtp_get_record_name(record, &recordName) == DXFG_EXECUTE_SUCCESSFULLY);
 
         if (std::string(recordName) == name) {
             return record;
@@ -148,37 +148,37 @@ std::string writeRows(const std::vector<Row> &rows, std::size_t begin, std::size
     const std::string address = std::string(file) + "[time=none]";
     const int32_t quote = findRecord("Quote");
     char error[512] = "";
-    dxfg_v4_tape_writer_t *writer = nullptr;
+    dxfg_v4_qtp_writer_t *writer = nullptr;
 
-    REQUIRE_MESSAGE(dxfg_v4_tape_writer_open(address.c_str(), error, sizeof(error), &writer) ==
+    REQUIRE_MESSAGE(dxfg_v4_qtp_writer_open(address.c_str(), error, sizeof(error), &writer) ==
                         DXFG_EXECUTE_SUCCESSFULLY,
                     error);
 
     int32_t bidPrice = -1;
     int32_t askPrice = -1;
 
-    REQUIRE(dxfg_v4_tape_writer_find_field(writer, quote, "BidPrice", &bidPrice) == DXFG_EXECUTE_SUCCESSFULLY);
-    REQUIRE(dxfg_v4_tape_writer_find_field(writer, quote, "AskPrice", &askPrice) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_qtp_writer_find_field(writer, quote, "BidPrice", &bidPrice) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_qtp_writer_find_field(writer, quote, "AskPrice", &askPrice) == DXFG_EXECUTE_SUCCESSFULLY);
 
     bool ok = true;
 
     for (std::size_t i = begin; i < end && ok; i++) {
         const Row &row = rows[i];
 
-        ok = dxfg_v4_tape_writer_begin_record(writer, quote, "A", 1, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY;
+        ok = dxfg_v4_qtp_writer_begin_record(writer, quote, "A", 1, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY;
 
         for (const int32_t field : {askPrice, bidPrice}) {
-            ok = ok && (asDouble ? dxfg_v4_tape_writer_set_double(writer, field, fromBits(row.bits))
-                                 : dxfg_v4_tape_writer_set_wide_decimal(writer, field, row.wide)) ==
+            ok = ok && (asDouble ? dxfg_v4_qtp_writer_set_double(writer, field, fromBits(row.bits))
+                                 : dxfg_v4_qtp_writer_set_wide_decimal(writer, field, row.wide)) ==
                            DXFG_EXECUTE_SUCCESSFULLY;
         }
 
-        ok = ok && dxfg_v4_tape_writer_end_record(writer) == DXFG_EXECUTE_SUCCESSFULLY;
+        ok = ok && dxfg_v4_qtp_writer_end_record(writer) == DXFG_EXECUTE_SUCCESSFULLY;
     }
 
     CHECK(ok);
-    CHECK(dxfg_v4_tape_writer_close(writer) == DXFG_EXECUTE_SUCCESSFULLY);
-    dxfg_v4_tape_writer_release(writer);
+    CHECK(dxfg_v4_qtp_writer_close(writer) == DXFG_EXECUTE_SUCCESSFULLY);
+    dxfg_v4_qtp_writer_release(writer);
 
     std::string bytes;
 
@@ -317,7 +317,7 @@ TEST_CASE("The library sets a double as the WideDecimal of QD bit for bit") {
                 mismatches++;
 
                 char text[200];
-                std::snprintf(text, sizeof(text), "dxfg_v4_tape_writer_set_double(%.17g, bits %016" PRIx64
+                std::snprintf(text, sizeof(text), "dxfg_v4_qtp_writer_set_double(%.17g, bits %016" PRIx64
                               ") differs from the WideDecimal of QD %016" PRIx64,
                               fromBits(rows[i].bits), rows[i].bits, static_cast<uint64_t>(rows[i].wide));
                 FAIL_CHECK(text);

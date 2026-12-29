@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Devexperts LLC.
 // SPDX-License-Identifier: MPL-2.0
 
-// dxfg_Schedule_getDefinition returns the string that defines the schedule (QDS 3.326), and the library carries the
+// dxfg_v4_Schedule_getDefinition returns the string that defines the schedule (QDS 3.326), and the library carries the
 // default schedules of its QDS version: the US equities trading 23/5 from 2026-12-06 and the Canadian exchanges of
 // QDS 3.359.
 
@@ -129,29 +129,31 @@ TEST_CASE("The definition of a schedule") {
 
     REQUIRE(thread != nullptr);
 
-    dxfg_schedule_t *schedule = dxfg_Schedule_getInstance2(thread, DEFINITION);
+    dxfg_schedule_t *schedule = nullptr;
 
+    REQUIRE(dxfg_v4_Schedule_getInstanceByDefinition(thread, DEFINITION, &schedule) == DXFG_EXECUTE_SUCCESSFULLY);
     REQUIRE(schedule != nullptr);
 
-    SUBCASE("Is the string given to dxfg_Schedule_getInstance2") {
+    SUBCASE("Is the string given to dxfg_v4_Schedule_getInstanceByDefinition") {
         char *definition = nullptr;
 
-        REQUIRE(dxfg_Schedule_getDefinition(thread, schedule, &definition) == 0);
+        REQUIRE(dxfg_v4_Schedule_getDefinition(thread, schedule, &definition) == 0);
         REQUIRE(definition != nullptr);
         CHECK(std::string(definition) == DEFINITION);
-        dxfg_String_release(thread, definition);
+        dxfg_v4_String_release(thread, definition);
     }
 
     SUBCASE("A NULL out pointer is an error") {
-        CHECK(dxfg_Schedule_getDefinition(thread, schedule, nullptr) == -1);
+        CHECK(dxfg_v4_Schedule_getDefinition(thread, schedule, nullptr) == DXFG_EXECUTE_FAIL);
 
-        dxfg_exception_t *exception = dxfg_get_and_clear_thread_exception_t(thread);
+        dxfg_exception_t *exception = nullptr;
 
+        CHECK(dxfg_v4_get_and_clear_thread_exception(thread, &exception) == DXFG_EXECUTE_SUCCESSFULLY);
         CHECK(exception != nullptr);
-        dxfg_Exception_release(thread, exception);
+        dxfg_v4_Exception_release(thread, exception);
     }
 
-    dxfg_JavaObjectHandler_release(thread, &schedule->handler);
+    dxfg_v4_JavaObjectHandler_release(thread, &schedule->handler);
 }
 
 TEST_CASE("The default schedules of US equities trade 23/5 from 2026-12-06") {

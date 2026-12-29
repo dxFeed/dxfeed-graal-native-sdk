@@ -471,8 +471,6 @@ TEST_CASE("The executor of a subscription with a queue cannot be changed") {
 
     CHECK(dxfg_v4_DXFeedSubscription_setExecutor(thread, queued.subscription, executor) == DXFG_EXECUTE_FAIL);
     CHECK(takeExceptionClassName(thread) == "java.lang.IllegalStateException");
-    CHECK(dxfg_DXFeedSubscription_setExecutor(thread, queued.subscription, executor) == DXFG_EXECUTE_FAIL);
-    CHECK(takeExceptionClassName(thread) == "java.lang.IllegalStateException");
     CHECK(dxfg_v4_SubscriptionController_setExecutor(thread, controller, executor) == DXFG_EXECUTE_FAIL);
     CHECK(takeExceptionClassName(thread) == "java.lang.IllegalStateException");
 

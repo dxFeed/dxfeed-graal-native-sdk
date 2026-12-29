@@ -650,4 +650,4 @@ README of each tool lists how it differs from this page until then.
 | @ref wrapper_nettest_summary | 3.18.0; `qd_version` and the values of `build` since 3.19.0; `runtime.cpu_ns` since 3.19.1 | 3.18.0; `runtime.cpu_ns` since 3.19.1 |
 | @ref wrapper_nettest_metrics | 3.18.0 | 3.18.0 |
 | @ref wrapper_nettest_exit | 3.18.0 | 3.18.0 |
-| optional features | `isolate`, `legacy`; `quote` and `delivery` since 3.19.1; `native` and `timer` since 3.21.0 | `quote` since 3.19.1 |
+| optional features | `isolate`; `legacy` before 4.0.0; `quote` and `delivery` since 3.19.1; `native` and `timer` since 3.21.0 | `quote` since 3.19.1 |

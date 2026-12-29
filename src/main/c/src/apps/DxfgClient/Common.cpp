@@ -27,10 +27,11 @@ void printException(dxfg_exception_t *exception) { // NOLINT(*-no-recursion)
 }
 
 void getException(graal_isolatethread_t *isolateThread) {
-    dxfg_exception_t *exception = dxfg_get_and_clear_thread_exception_t(isolateThread);
+    dxfg_exception_t *exception{};
+    dxfg_v4_get_and_clear_thread_exception(isolateThread, &exception);
 
     printException(exception);
-    dxfg_Exception_release(isolateThread, exception);
+    dxfg_v4_Exception_release(isolateThread, exception);
 }
 
 void printEvent(graal_isolatethread_t *isolateThread, const dxfg_event_type_t *event) {
@@ -142,14 +143,14 @@ void printEvent(graal_isolatethread_t *isolateThread, const dxfg_event_type_t *e
     //     break;
     case DXFG_EVENT_ORDER: {
         auto *order = (dxfg_order_t *)event;
-        dxfg_indexed_event_source_t *source =
-            dxfg_IndexedEvent_getSource(isolateThread, &order->order_base.market_event.event_type);
+        dxfg_indexed_event_source_t *source{};
+        dxfg_v4_IndexedEvent_getSource(isolateThread, &order->order_base.market_event.event_type, &source);
 
         printf("  Order{event_symbol=%s, src=%s, side=%s, price=%f, size=%f, mm='%s', flags=0x%X, e.Flags=0x%X}\n",
                order->order_base.market_event.event_symbol, source->name, getOrderSide(order->order_base.flags),
                order->order_base.price, order->order_base.size, order->market_maker, order->order_base.flags,
                order->order_base.event_flags);
-        dxfg_IndexedEventSource_release(isolateThread, source);
+        dxfg_v4_IndexedEventSource_release(isolateThread, source);
     } break;
     case DXFG_EVENT_ANALYTIC_ORDER: {
         auto *analytic_order = (dxfg_analytic_order_t *)event;
@@ -209,8 +210,9 @@ void printEvent(graal_isolatethread_t *isolateThread, const dxfg_event_type_t *e
     case DXFG_EVENT_NUAM_ORDER: {
         auto *nuam_order = (dxfg_nuam_order_t *)event;
 
-        dxfg_indexed_event_source_t *source =
-            dxfg_IndexedEvent_getSource(isolateThread, &nuam_order->order_base.order_base.market_event.event_type);
+        dxfg_indexed_event_source_t *source{};
+        dxfg_v4_IndexedEvent_getSource(isolateThread, &nuam_order->order_base.order_base.market_event.event_type,
+                                       &source);
 
         printf("  NUAM_ORDER{event_symbol=%s, src=%s, side=%s, price=%f, size=%f, mm='%s', flags=0x%X, e.Flags=0x%X, "
                "nuamFlags=0x%X}\n",
@@ -243,7 +245,7 @@ void printEvent(graal_isolatethread_t *isolateThread, const dxfg_event_type_t *e
 
         dxfg_indexed_event_source_t *source{};
 
-        if (auto result = dxfg_IndexedEventSource_new2(isolateThread, order_imbalance->source_id, &source);
+        if (auto result = dxfg_v4_IndexedEventSource_newWithId(isolateThread, order_imbalance->source_id, &source);
             result != DXFG_EXECUTE_SUCCESSFULLY) {
             getException(isolateThread);
 
@@ -253,7 +255,7 @@ void printEvent(graal_isolatethread_t *isolateThread, const dxfg_event_type_t *e
         printf("  ORDER_IMBALANCE{event_symbol=%s, order_source=%s, flags=0x%X}\n",
                order_imbalance->market_event.event_symbol, source->name, order_imbalance->flags);
 
-        dxfg_IndexedEventSource_release(isolateThread, source);
+        dxfg_v4_IndexedEventSource_release(isolateThread, source);
     }
 
     default:

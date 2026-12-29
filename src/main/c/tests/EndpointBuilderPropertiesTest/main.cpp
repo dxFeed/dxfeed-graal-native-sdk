@@ -1,9 +1,9 @@
 // Copyright (c) 2026 Devexperts LLC.
 // SPDX-License-Identifier: MPL-2.0
 
-// The properties file of dxfg_v4_DXEndpoint_Builder_withProperties() (and of the deprecated
-// dxfg_DXEndpoint_Builder_withProperties()) is closed when the call returns, also when it fails (MDAPI-514). Before
-// 3.16.0 the file stayed open until the garbage collection: on Windows it could not be deleted meanwhile.
+// The properties file of dxfg_v4_DXEndpoint_Builder_withProperties() is closed when the call returns, also when it
+// fails (MDAPI-514). Before 3.16.0 the file stayed open until the garbage collection: on Windows it could not be
+// deleted meanwhile.
 
 #include <doctest.h>
 #include <dxfg_api.h>
@@ -117,18 +117,20 @@ TEST_CASE("dxfg_v4_DXEndpoint_Builder_withProperties fails for a missing file") 
     dxfg_v4_JavaObjectHandler_release(thread, &builder->handler);
 }
 
-TEST_CASE("The deprecated dxfg_DXEndpoint_Builder_withProperties closes the file before it returns") {
+TEST_CASE("dxfg_v4_DXEndpoint_Builder_withProperties leaves no open file behind a successful call") {
     const auto thread = isolateThread();
     REQUIRE(thread != nullptr);
 
     const PropertiesFile file("dxfeed.aggregationPeriod=1s\n");
-    dxfg_endpoint_builder_t *builder = dxfg_DXEndpoint_newBuilder(thread);
+    dxfg_endpoint_builder_t *builder = nullptr;
 
+    REQUIRE(dxfg_v4_DXEndpoint_newBuilder(thread, &builder) == DXFG_EXECUTE_SUCCESSFULLY);
     REQUIRE(builder != nullptr);
-    CHECK(dxfg_DXEndpoint_Builder_withProperties(thread, builder, file.utf8().c_str()) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_DXEndpoint_Builder_withProperties(thread, builder, file.utf8().c_str()) ==
+          DXFG_EXECUTE_SUCCESSFULLY);
     CHECK(file.remove());
 
-    dxfg_JavaObjectHandler_release(thread, &builder->handler);
+    dxfg_v4_JavaObjectHandler_release(thread, &builder->handler);
 }
 
 namespace {
