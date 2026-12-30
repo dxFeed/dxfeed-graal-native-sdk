@@ -19,8 +19,13 @@
   * NetTest `p` no longer has the option `--legacy`: it published through `dxfg_DXPublisher_publishEvents()`, one of the
     functions that 4.0.0 removes. The option is now an error.
   * The older functions of `dxfg_ondemand.h`, `dxfg_candlewebservice.h`, `dxfg_orcs.h`, `dxfg_glossary.h`,
-    `dxfg_schedule.h` and `dxfg_ipf.h` are removed (291 functions); these headers keep the types. The functions are in
-    the `dxfg_v4_<area>.h` headers.
+    `dxfg_schedule.h`, `dxfg_ipf.h`, `dxfg_endpoint.h`, `dxfg_feed.h`, `dxfg_subscription.h`,
+    `dxfg_subscription_controller.h`, `dxfg_publisher.h`, `dxfg_events.h`, `dxfg_event_model.h` and
+    `dxfg_indexed_event_tx_model.h` are removed (539 functions); these headers keep the types. The functions are in the
+    `dxfg_v4_<area>.h` headers.
+  * The header `dxfg_qds.h`, which had only 2 older functions, is removed: include `dxfg_v4_qds.h`.
+  * `dxfg_v4_DXEndpoint_getInstanceWithRole()`, deprecated in 3.16, is removed: use
+    `dxfg_v4_DXEndpoint_createWithRole()`.
   * The page "Migrating to 4.0.0" of the wrapper guide has the replacement of every removed function.
 
 ### For integrators

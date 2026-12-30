@@ -13,7 +13,7 @@ class QdsDirectives implements CContext.Directives {
     @Override
     public List<String> getHeaderFiles() {
         return Collections.singletonList(
-                "\"" + Path.of(System.getProperty("project.path"), "/src/main/c/api/dxfg_qds.h").toAbsolutePath()
+                "\"" + Path.of(System.getProperty("project.path"), "/src/main/c/api/dxfg_v4_qds.h").toAbsolutePath()
                         + "\"");
     }
 }

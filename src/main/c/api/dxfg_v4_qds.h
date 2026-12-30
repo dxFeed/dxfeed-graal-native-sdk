@@ -3,13 +3,14 @@
 
 /**
  * @file
- * @brief The v4 functions of dxfg_qds.h and the v4 names of its types (see the group @ref V4_Qds).
+ * @brief The v4 functions of the QDS Tools (see the group @ref V4_Qds).
  */
 
 #ifndef DXFG_V4_QDS_H
 #define DXFG_V4_QDS_H
 
-#include "dxfg_qds.h"
+#include "dxfg_common.h"
+#include "dxfg_javac.h"
 #include "dxfg_v4_common.h"
 #include "dxfg_v4_javac.h"
 
@@ -18,9 +19,9 @@ extern "C" {
 #endif
 
 /** @defgroup V4_Qds Qds (v4)
- *  @brief The v4 functions and type names of the group @ref Qds. Every function returns
- *  #DXFG_EXECUTE_SUCCESSFULLY or #DXFG_EXECUTE_FAIL and writes its result to a #DXFG_OUT parameter,
- *  see @ref V4_Conventions.
+ *  @brief The functions of the QDS Tools of the Java library: the parser of symbol lists and the command line of the
+ *  tools. Every function returns #DXFG_EXECUTE_SUCCESSFULLY or #DXFG_EXECUTE_FAIL and writes its result to a #DXFG_OUT
+ *  parameter, see @ref V4_Conventions.
  *  @{
  */
 
@@ -62,12 +63,12 @@ int32_t dxfg_v4_Tools_parseSymbols(graal_isolatethread_t *thread, const char* sy
  * on. The drops show up only in the log, as "Stream buffer overflow - N records skipped" and as a non-zero `Dropped:`
  * in the statistics of `-s`; the tool does not fail. The system property
  * `com.devexperts.qd.impl.matrix.Agent.MaxBufferSize` sets the size of the buffer: a `-D` argument before the name of
- * the tool (`-Dcom.devexperts.qd.impl.matrix.Agent.MaxBufferSize=5000000 connect ...`) or dxfg_system_set_property()
- * before the call. Each buffered record takes about 250 to 350 bytes of memory (a full buffer of 1000000 records
- * added about 320 MB to the process in a measurement), and a larger buffer only rides out bursts: a tape slower than
- * the feed fills any buffer. The default ticker contract has no such buffer: it
- * keeps the latest value of each record by design. A text tape (`[format=text]`) is formatted several times slower in
- * the library than on the JVM, so it falls behind at a much lower feed rate than the Java QDS tools.
+ * the tool (`-Dcom.devexperts.qd.impl.matrix.Agent.MaxBufferSize=5000000 connect ...`) or
+ * dxfg_v4_system_set_property() before the call. Each buffered record takes about 250 to 350 bytes of memory (a full
+ * buffer of 1000000 records added about 320 MB to the process in a measurement), and a larger buffer only rides out
+ * bursts: a tape slower than the feed fills any buffer. The default ticker contract has no such buffer: it keeps the
+ * latest value of each record by design. A text tape (`[format=text]`) is formatted several times slower in the library
+ * than on the JVM, so it falls behind at a much lower feed rate than the Java QDS tools.
  *
  * Two tools record without losses: they write on the reading thread of the connection, so a tape that falls behind
  * holds the reading instead of dropping records.

@@ -1,4 +1,4 @@
-// Copyright (c) 2025 Devexperts LLC.
+// Copyright (c) 2026 Devexperts LLC.
 // SPDX-License-Identifier: MPL-2.0
 
 package com.dxfeed.sdk.subscriptioncontroller;
@@ -20,12 +20,25 @@ import org.graalvm.nativeimage.c.CContext;
 import org.graalvm.nativeimage.c.function.CEntryPoint;
 import org.graalvm.nativeimage.c.type.CLongPointer;
 
+/**
+ * The entry points of dxfg_v4_subscription_controller.h. Each one returns a status and its result through an out
+ * parameter (see dxfg_v4_api.h).
+ */
 @CContext(SubscriptionControllerDirectives.class)
-public class SubscriptionControllerNative {
+public final class SubscriptionControllerNative {
 
-    @CEntryPoint(name = "dxfg_SubscriptionController_attach", exceptionHandler = ExceptionHandlerReturnMinusOne.class)
-    public static int dxfg_SubscriptionController_attach(final IsolateThread ignoredThread,
-            final DxfgSubscriptionControllerHandle subscriptionController, final DxfgFeed feed) {
+    private SubscriptionControllerNative() {
+    }
+
+    @CEntryPoint(
+            name = "dxfg_v4_SubscriptionController_attach",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_SubscriptionController_attach(
+            final IsolateThread ignoredThread,
+            final DxfgSubscriptionControllerHandle subscriptionController,
+            final DxfgFeed feed
+    ) {
         //noinspection DataFlowIssue
         NativeUtils.MAPPER_SUBSCRIPTION_CONTROLLER.toJava(subscriptionController)
                 .attach(NativeUtils.MAPPER_FEED.toJava(feed));
@@ -33,9 +46,15 @@ public class SubscriptionControllerNative {
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
-    @CEntryPoint(name = "dxfg_SubscriptionController_detach", exceptionHandler = ExceptionHandlerReturnMinusOne.class)
-    public static int dxfg_SubscriptionController_detach(final IsolateThread ignoredThread,
-            final DxfgSubscriptionControllerHandle subscriptionController, final DxfgFeed feed) {
+    @CEntryPoint(
+            name = "dxfg_v4_SubscriptionController_detach",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_SubscriptionController_detach(
+            final IsolateThread ignoredThread,
+            final DxfgSubscriptionControllerHandle subscriptionController,
+            final DxfgFeed feed
+    ) {
         //noinspection DataFlowIssue
         NativeUtils.MAPPER_SUBSCRIPTION_CONTROLLER.toJava(subscriptionController)
                 .detach(NativeUtils.MAPPER_FEED.toJava(feed));
@@ -43,10 +62,15 @@ public class SubscriptionControllerNative {
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
-    @CEntryPoint(name = "dxfg_SubscriptionController_getEventsBatchLimit", exceptionHandler = ExceptionHandlerReturnMinusOne.class)
-    public static int dxfg_SubscriptionController_getEventsBatchLimit(final IsolateThread ignoredThread,
+    @CEntryPoint(
+            name = "dxfg_v4_SubscriptionController_getEventsBatchLimit",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_SubscriptionController_getEventsBatchLimit(
+            final IsolateThread ignoredThread,
             final DxfgSubscriptionControllerHandle subscriptionController,
-            @DxfgOut final CInt32Pointer eventsBatchLimit) {
+            @DxfgOut final CInt32Pointer eventsBatchLimit
+    ) {
         if (eventsBatchLimit.isNull()) {
             throw new IllegalArgumentException("The `eventsBatchLimit` pointer is null");
         }
@@ -58,10 +82,15 @@ public class SubscriptionControllerNative {
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
-    @CEntryPoint(name = "dxfg_SubscriptionController_setEventsBatchLimit", exceptionHandler = ExceptionHandlerReturnMinusOne.class)
-    public static int dxfg_SubscriptionController_setEventsBatchLimit(final IsolateThread ignoredThread,
+    @CEntryPoint(
+            name = "dxfg_v4_SubscriptionController_setEventsBatchLimit",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_SubscriptionController_setEventsBatchLimit(
+            final IsolateThread ignoredThread,
             final DxfgSubscriptionControllerHandle subscriptionController,
-            final int eventsBatchLimit) {
+            final int eventsBatchLimit
+    ) {
         //noinspection DataFlowIssue
         NativeUtils.MAPPER_SUBSCRIPTION_CONTROLLER.toJava(subscriptionController)
                 .setEventsBatchLimit(eventsBatchLimit);
@@ -69,10 +98,15 @@ public class SubscriptionControllerNative {
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
-    @CEntryPoint(name = "dxfg_SubscriptionController_getAggregationPeriod", exceptionHandler = ExceptionHandlerReturnMinusOne.class)
-    public static int dxfg_SubscriptionController_getAggregationPeriod(final IsolateThread ignoredThread,
+    @CEntryPoint(
+            name = "dxfg_v4_SubscriptionController_getAggregationPeriod",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_SubscriptionController_getAggregationPeriod(
+            final IsolateThread ignoredThread,
             final DxfgSubscriptionControllerHandle subscriptionController,
-            @DxfgOut final DxfgTimePeriodHandlePointer aggregationPeriod) {
+            @DxfgOut final DxfgTimePeriodHandlePointer aggregationPeriod
+    ) {
         if (aggregationPeriod.isNull()) {
             throw new IllegalArgumentException("The `aggregationPeriod` pointer is null");
         }
@@ -85,10 +119,15 @@ public class SubscriptionControllerNative {
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
-    @CEntryPoint(name = "dxfg_SubscriptionController_getAggregationPeriodMillis", exceptionHandler = ExceptionHandlerReturnMinusOne.class)
-    public static int dxfg_SubscriptionController_getAggregationPeriodMillis(final IsolateThread ignoredThread,
+    @CEntryPoint(
+            name = "dxfg_v4_SubscriptionController_getAggregationPeriodMillis",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_SubscriptionController_getAggregationPeriodMillis(
+            final IsolateThread ignoredThread,
             final DxfgSubscriptionControllerHandle subscriptionController,
-            @DxfgOut final CLongPointer aggregationPeriod) {
+            @DxfgOut final CLongPointer aggregationPeriod
+    ) {
         if (aggregationPeriod.isNull()) {
             throw new IllegalArgumentException("The `aggregationPeriod` pointer is null");
         }
@@ -100,10 +139,15 @@ public class SubscriptionControllerNative {
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
-    @CEntryPoint(name = "dxfg_SubscriptionController_setAggregationPeriod", exceptionHandler = ExceptionHandlerReturnMinusOne.class)
-    public static int dxfg_SubscriptionController_setAggregationPeriod(final IsolateThread ignoredThread,
+    @CEntryPoint(
+            name = "dxfg_v4_SubscriptionController_setAggregationPeriod",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_SubscriptionController_setAggregationPeriod(
+            final IsolateThread ignoredThread,
             final DxfgSubscriptionControllerHandle subscriptionController,
-            final DxfgTimePeriodHandle aggregationPeriod) {
+            final DxfgTimePeriodHandle aggregationPeriod
+    ) {
         //noinspection DataFlowIssue
         NativeUtils.MAPPER_SUBSCRIPTION_CONTROLLER.toJava(subscriptionController)
                 .setAggregationPeriod(NativeUtils.MAPPER_TIME_PERIOD.toJava(aggregationPeriod));
@@ -111,10 +155,15 @@ public class SubscriptionControllerNative {
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
-    @CEntryPoint(name = "dxfg_SubscriptionController_setAggregationPeriodMillis", exceptionHandler = ExceptionHandlerReturnMinusOne.class)
-    public static int dxfg_SubscriptionController_setAggregationPeriodMillis(final IsolateThread ignoredThread,
+    @CEntryPoint(
+            name = "dxfg_v4_SubscriptionController_setAggregationPeriodMillis",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_SubscriptionController_setAggregationPeriodMillis(
+            final IsolateThread ignoredThread,
             final DxfgSubscriptionControllerHandle subscriptionController,
-            final long aggregationPeriod) {
+            final long aggregationPeriod
+    ) {
         //noinspection DataFlowIssue
         NativeUtils.MAPPER_SUBSCRIPTION_CONTROLLER.toJava(subscriptionController)
                 .setAggregationPeriod(TimePeriod.valueOf(aggregationPeriod));
@@ -122,10 +171,15 @@ public class SubscriptionControllerNative {
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
-    @CEntryPoint(name = "dxfg_SubscriptionController_getExecutor", exceptionHandler = ExceptionHandlerReturnMinusOne.class)
-    public static int dxfg_SubscriptionController_getExecutor(final IsolateThread ignoredThread,
+    @CEntryPoint(
+            name = "dxfg_v4_SubscriptionController_getExecutor",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_SubscriptionController_getExecutor(
+            final IsolateThread ignoredThread,
             final DxfgSubscriptionControllerHandle subscriptionController,
-            @DxfgOut final DxfgExecutorHandlePointer executor) {
+            @DxfgOut final DxfgExecutorHandlePointer executor
+    ) {
         if (executor.isNull()) {
             throw new IllegalArgumentException("The `executor` pointer is null");
         }
@@ -138,10 +192,15 @@ public class SubscriptionControllerNative {
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
-    @CEntryPoint(name = "dxfg_SubscriptionController_setExecutor", exceptionHandler = ExceptionHandlerReturnMinusOne.class)
-    public static int dxfg_SubscriptionController_setExecutor(final IsolateThread ignoredThread,
+    @CEntryPoint(
+            name = "dxfg_v4_SubscriptionController_setExecutor",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_SubscriptionController_setExecutor(
+            final IsolateThread ignoredThread,
             final DxfgSubscriptionControllerHandle subscriptionController,
-            final DxfgExecutorHandle executor) {
+            final DxfgExecutorHandle executor
+    ) {
         final SubscriptionController controller =
                 NativeUtils.MAPPER_SUBSCRIPTION_CONTROLLER.toJava(subscriptionController);
 

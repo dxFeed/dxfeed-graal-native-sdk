@@ -87,9 +87,9 @@ int32_t dxfg_system_release_property(graal_isolatethread_t *thread, const char *
  * @brief Closes all the endpoints and instrument profile connections created through the SDK in this isolate
  * and waits for the termination of the endpoints.
  *
- * It includes the default endpoints of dxfg_DXEndpoint_getInstance(), dxfg_DXFeed_getInstance(),
- * dxfg_DXPublisher_getInstance() and dxfg_v4_OnDemandService_getInstance(). The handles of the objects stay valid
- * and must be released as usual.
+ * It includes the default endpoints of dxfg_v4_DXEndpoint_getInstance(), dxfg_v4_DXFeed_getInstance(),
+ * dxfg_v4_DXPublisher_getInstance() and dxfg_v4_OnDemandService_getInstance(). The handles of the objects stay
+ * valid and must be released as usual.
  *
  * Call it before graal_tear_down_isolate() (or before the process exits): the threads of an open endpoint
  * ("DXEndpoint-DXExecutorThread-N", etc.) do not stop on `Thread.interrupt()`, so graal_tear_down_isolate()

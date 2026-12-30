@@ -483,9 +483,27 @@ std::set<std::string> stringSymbols(const dxfg_v4_symbol_list *symbols) {
     return result;
 }
 
+std::set<int> eventTypesOf(graal_isolatethread_t *thread, dxfg_v4_subscription_t *subscription) {
+    dxfg_v4_event_clazz_list *eventTypes = nullptr;
+
+    REQUIRE(dxfg_v4_DXFeedSubscription_getEventTypes(thread, subscription, &eventTypes) ==
+            DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(eventTypes != nullptr);
+
+    std::set<int> result{};
+
+    for (int32_t i = 0; i < eventTypes->size; ++i) {
+        result.insert(*eventTypes->elements[i]);
+    }
+
+    CHECK(dxfg_v4_event_clazz_list_release(thread, eventTypes) == DXFG_EXECUTE_SUCCESSFULLY);
+
+    return result;
+}
+
 } // namespace
 
-TEST_CASE("The symbols of a subscription are written as symbol lists") {
+TEST_CASE("The symbols and the event types of a subscription are written as lists") {
     REQUIRE(hub().ready);
 
     graal_isolatethread_t *thread = hub().thread;
@@ -515,6 +533,41 @@ TEST_CASE("The symbols of a subscription are written as symbol lists") {
     REQUIRE(symbols != nullptr);
     CHECK(stringSymbols(symbols) == expected);
     CHECK(dxfg_v4_symbol_list_release(thread, symbols) == DXFG_EXECUTE_SUCCESSFULLY);
+
+    dxfg_v4_event_clazz_list *eventTypes = nullptr;
+
+    REQUIRE(dxfg_v4_DXFeedSubscription_getEventTypes(thread, subscription, &eventTypes) ==
+            DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(eventTypes != nullptr);
+    REQUIRE(eventTypes->size == 1);
+    CHECK(*eventTypes->elements[0] == DXFG_EVENT_QUOTE);
+    CHECK(dxfg_v4_event_clazz_list_release(thread, eventTypes) == DXFG_EXECUTE_SUCCESSFULLY);
+
+    // A list of event types is taken by the three functions that make a subscription with several types.
+    dxfg_event_clazz_t quote = DXFG_EVENT_QUOTE;
+    dxfg_event_clazz_t candle = DXFG_EVENT_CANDLE;
+    dxfg_event_clazz_t timeAndSale = DXFG_EVENT_TIME_AND_SALE;
+    dxfg_event_clazz_t *anyElements[] = {&quote, &timeAndSale};
+    dxfg_event_clazz_t *timeSeriesElements[] = {&candle, &timeAndSale};
+    dxfg_v4_event_clazz_list anyTypes{2, anyElements};
+    dxfg_v4_event_clazz_list timeSeriesTypes{2, timeSeriesElements};
+    dxfg_v4_subscription_t *detached = nullptr;
+    dxfg_v4_subscription_t *attached = nullptr;
+    dxfg_v4_time_series_subscription_t *timeSeries = nullptr;
+
+    REQUIRE(dxfg_v4_DXFeedSubscription_newWithEventTypes(thread, &anyTypes, &detached) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_DXFeed_createSubscriptionWithEventTypes(thread, hub().feed, &anyTypes, &attached) ==
+            DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_DXFeed_createTimeSeriesSubscriptionWithEventTypes(thread, hub().feed, &timeSeriesTypes,
+                                                                      &timeSeries) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(eventTypesOf(thread, detached) == std::set<int>{DXFG_EVENT_QUOTE, DXFG_EVENT_TIME_AND_SALE});
+    CHECK(eventTypesOf(thread, attached) == std::set<int>{DXFG_EVENT_QUOTE, DXFG_EVENT_TIME_AND_SALE});
+    CHECK(eventTypesOf(thread, &timeSeries->sub) == std::set<int>{DXFG_EVENT_CANDLE, DXFG_EVENT_TIME_AND_SALE});
+
+    for (dxfg_v4_subscription_t *made : {detached, attached, &timeSeries->sub}) {
+        CHECK(dxfg_v4_DXFeedSubscription_close(thread, made) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_JavaObjectHandler_release(thread, &made->handler) == DXFG_EXECUTE_SUCCESSFULLY);
+    }
 
     CHECK(dxfg_v4_DXFeedSubscription_close(thread, subscription) == DXFG_EXECUTE_SUCCESSFULLY);
     CHECK(dxfg_v4_JavaObjectHandler_release(thread, &subscription->handler) == DXFG_EXECUTE_SUCCESSFULLY);
@@ -601,6 +654,89 @@ TEST_CASE("A listener made with the v4 functions receives a published event") {
     CHECK(dxfg_v4_JavaObjectHandler_release(thread, &listener->handler) == DXFG_EXECUTE_SUCCESSFULLY);
     CHECK(dxfg_v4_JavaObjectHandler_release(thread, &subscription->handler) == DXFG_EXECUTE_SUCCESSFULLY);
     CHECK(dxfg_v4_JavaObjectHandler_release(thread, &publisher->handler) == DXFG_EXECUTE_SUCCESSFULLY);
+}
+
+namespace {
+
+// A listener that calls a failing function and leaves its exception in the thread, which the conventions allow.
+void failInListener(graal_isolatethread_t *thread, dxfg_v4_event_type_list * /*events*/, void *userData) {
+    dxfg_v4_time_period_t *period = nullptr;
+
+    dxfg_v4_TimePeriod_valueOfString(thread, "not a period", &period);
+    static_cast<std::atomic<int> *>(userData)->fetch_add(1);
+}
+
+} // namespace
+
+TEST_CASE("A function succeeds when a callback that it runs leaves an exception") {
+    graal_isolatethread_t *thread = isolateThread();
+
+    REQUIRE(thread != nullptr);
+    takeExceptionClassName(thread); // Left by an earlier test.
+
+    // The executor runs the calls of the listener on the thread that calls processAllPendingTasks.
+    dxfg_v4_executor_t *executor = nullptr;
+    dxfg_v4_endpoint_builder_t *builder = nullptr;
+    dxfg_v4_endpoint_t *endpoint = nullptr;
+
+    REQUIRE(dxfg_v4_ExecutorBaseOnConcurrentLinkedQueue_new(thread, &executor) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_DXEndpoint_newBuilder(thread, &builder) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_DXEndpoint_Builder_withRole(thread, builder, DXFG_ENDPOINT_ROLE_LOCAL_HUB) ==
+            DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_DXEndpoint_Builder_withExecutor(thread, builder, executor) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_DXEndpoint_Builder_build(thread, builder, &endpoint) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_JavaObjectHandler_release(thread, &builder->handler) == DXFG_EXECUTE_SUCCESSFULLY);
+
+    std::atomic<int> calls{0};
+    dxfg_v4_feed_t *feed = nullptr;
+    dxfg_v4_publisher_t *publisher = nullptr;
+    dxfg_v4_subscription_t *subscription = nullptr;
+    dxfg_v4_feed_event_listener_t *listener = nullptr;
+
+    REQUIRE(dxfg_v4_DXEndpoint_getFeed(thread, endpoint, &feed) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_DXEndpoint_getPublisher(thread, endpoint, &publisher) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_DXFeed_createSubscription(thread, feed, DXFG_EVENT_QUOTE, &subscription) ==
+            DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_DXFeedEventListener_new(thread, &failInListener, &calls, &listener) == DXFG_EXECUTE_SUCCESSFULLY);
+    REQUIRE(dxfg_v4_DXFeedSubscription_addEventListener(thread, subscription, listener) == DXFG_EXECUTE_SUCCESSFULLY);
+
+    dxfg_v4_string_symbol_t symbol{{STRING}, "V4-API-TEST"};
+
+    REQUIRE(dxfg_v4_DXFeedSubscription_addSymbol(thread, subscription, &symbol.supper) == DXFG_EXECUTE_SUCCESSFULLY);
+
+    dxfg_v4_quote_t quote{};
+
+    quote.market_event.event_type.clazz = DXFG_EVENT_QUOTE;
+    quote.market_event.event_symbol = symbol.symbol;
+
+    dxfg_v4_event_type_t *events[] = {&quote.market_event.event_type};
+    dxfg_v4_event_type_list list{1, events};
+
+    REQUIRE(dxfg_v4_DXPublisher_publishEvents(thread, publisher, &list) == DXFG_EXECUTE_SUCCESSFULLY);
+
+    int32_t status = DXFG_EXECUTE_SUCCESSFULLY;
+
+    for (int i = 0; i < 500 && calls.load() == 0 && status == DXFG_EXECUTE_SUCCESSFULLY; ++i) {
+        status = dxfg_v4_ExecutorBaseOnConcurrentLinkedQueue_processAllPendingTasks(thread, executor);
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+
+    CHECK(calls.load() > 0);
+    CHECK(status == DXFG_EXECUTE_SUCCESSFULLY);
+
+    // The exception that the listener left stays stored.
+    CHECK(!takeExceptionClassName(thread).empty());
+
+    CHECK(dxfg_v4_DXFeedSubscription_removeEventListener(thread, subscription, listener) ==
+          DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_JavaObjectHandler_release(thread, &listener->handler) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_DXFeedSubscription_close(thread, subscription) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_JavaObjectHandler_release(thread, &subscription->handler) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_JavaObjectHandler_release(thread, &publisher->handler) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_JavaObjectHandler_release(thread, &feed->handler) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_DXEndpoint_close(thread, endpoint) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_JavaObjectHandler_release(thread, &endpoint->handler) == DXFG_EXECUTE_SUCCESSFULLY);
+    CHECK(dxfg_v4_JavaObjectHandler_release(thread, &executor->handler) == DXFG_EXECUTE_SUCCESSFULLY);
 }
 
 namespace {

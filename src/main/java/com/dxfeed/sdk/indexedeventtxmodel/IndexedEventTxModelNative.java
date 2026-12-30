@@ -1,4 +1,4 @@
-// Copyright (c) 2025 Devexperts LLC.
+// Copyright (c) 2026 Devexperts LLC.
 // SPDX-License-Identifier: MPL-2.0
 
 package com.dxfeed.sdk.indexedeventtxmodel;
@@ -14,13 +14,13 @@ import com.dxfeed.sdk.common.CInt32Pointer;
 import com.dxfeed.sdk.common.DxfgOut;
 import com.dxfeed.sdk.events.DxfgEventClazz;
 import com.dxfeed.sdk.events.DxfgEventTypeListPointer;
-import com.dxfeed.sdk.source.DxfgIndexedEventSourcePointer;
-import com.dxfeed.sdk.source.DxfgIndexedEventSourcePointerPointer;
 import com.dxfeed.sdk.exception.ExceptionHandlerReturnMinusOne;
 import com.dxfeed.sdk.feed.DxfgFeed;
 import com.dxfeed.sdk.javac.DxfgExecutorHandle;
 import com.dxfeed.sdk.javac.DxfgTimePeriodHandle;
 import com.dxfeed.sdk.javac.NativeListener;
+import com.dxfeed.sdk.source.DxfgIndexedEventSourcePointer;
+import com.dxfeed.sdk.source.DxfgIndexedEventSourcePointerPointer;
 import com.dxfeed.sdk.subscriptioncontroller.DxfgSubscriptionControllerHandlePointer;
 import com.dxfeed.sdk.symbol.DxfgSymbol;
 import com.dxfeed.sdk.symbol.DxfgSymbolPointer;
@@ -34,21 +34,35 @@ import org.graalvm.nativeimage.c.type.CCharPointerPointer;
 import org.graalvm.nativeimage.c.type.CConst;
 import org.graalvm.nativeimage.c.type.VoidPointer;
 
+/**
+ * The entry points of dxfg_v4_indexed_event_tx_model.h. Each one returns a status and its result through an out
+ * parameter (see dxfg_v4_api.h).
+ */
 @CContext(IndexedEventTxModelDirectives.class)
-public class IndexedEventTxModelNative {
+public final class IndexedEventTxModelNative {
 
     /**
-     * The listener for a model of the events of type {@code E}. The listeners of dxfg_IndexedEventTxModel_Listener_new
-     * take the events of any type (they pass them to the C code), so they fit a model of any events.
+     * The listener for a model of the events of type {@code E}. The listeners of
+     * dxfg_v4_IndexedEventTxModel_Listener_new take the events of any type (they pass them to the C code), so they fit
+     * a model of any events.
      */
     @SuppressWarnings("unchecked")
     private static <E extends IndexedEvent<?>> Listener<E> forModel(final Listener<IndexedEvent<?>> listener) {
         return (Listener<E>) (Listener<?>) listener;
     }
 
-    @CEntryPoint(name = "dxfg_IndexedEventTxModel_newBuilder", exceptionHandler = ExceptionHandlerReturnMinusOne.class)
-    public static int dxfg_IndexedEventTxModel_newBuilder(final IsolateThread ignoredThread, DxfgEventClazz eventType,
-            @DxfgOut final DxfgIndexedEventTxModelBuilderHandlePointer builder) {
+    private IndexedEventTxModelNative() {
+    }
+
+    @CEntryPoint(
+            name = "dxfg_v4_IndexedEventTxModel_newBuilder",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_IndexedEventTxModel_newBuilder(
+            final IsolateThread ignoredThread,
+            final DxfgEventClazz eventType,
+            @DxfgOut final DxfgIndexedEventTxModelBuilderHandlePointer builder
+    ) {
         if (builder.isNull()) {
             throw new IllegalArgumentException("The `builder` pointer is null");
         }
@@ -59,9 +73,15 @@ public class IndexedEventTxModelNative {
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
-    @CEntryPoint(name = "dxfg_IndexedEventTxModel_getIndexedEventSubscriptionSymbol", exceptionHandler = ExceptionHandlerReturnMinusOne.class)
-    public static int dxfg_IndexedEventTxModel_getIndexedEventSubscriptionSymbol(final IsolateThread ignoredThread,
-            DxfgIndexedEventTxModelHandle model, @DxfgOut final DxfgSymbolPointer symbol) {
+    @CEntryPoint(
+            name = "dxfg_v4_IndexedEventTxModel_getIndexedEventSubscriptionSymbol",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_IndexedEventTxModel_getIndexedEventSubscriptionSymbol(
+            final IsolateThread ignoredThread,
+            final DxfgIndexedEventTxModelHandle model,
+            @DxfgOut final DxfgSymbolPointer symbol
+    ) {
         if (symbol.isNull()) {
             throw new IllegalArgumentException("The `symbol` pointer is null");
         }
@@ -73,9 +93,15 @@ public class IndexedEventTxModelNative {
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
-    @CEntryPoint(name = "dxfg_IndexedEventTxModel_getSymbol", exceptionHandler = ExceptionHandlerReturnMinusOne.class)
-    public static int dxfg_IndexedEventTxModel_getSymbol(final IsolateThread ignoredThread,
-            DxfgIndexedEventTxModelHandle model, @DxfgOut final CCharPointerPointer symbol) {
+    @CEntryPoint(
+            name = "dxfg_v4_IndexedEventTxModel_getSymbol",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_IndexedEventTxModel_getSymbol(
+            final IsolateThread ignoredThread,
+            final DxfgIndexedEventTxModelHandle model,
+            @DxfgOut final CCharPointerPointer symbol
+    ) {
         if (symbol.isNull()) {
             throw new IllegalArgumentException("The `symbol` pointer is null");
         }
@@ -87,9 +113,15 @@ public class IndexedEventTxModelNative {
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
-    @CEntryPoint(name = "dxfg_IndexedEventTxModel_getSource", exceptionHandler = ExceptionHandlerReturnMinusOne.class)
-    public static int dxfg_IndexedEventTxModel_getSource(final IsolateThread ignoredThread,
-            DxfgIndexedEventTxModelHandle model, @DxfgOut final DxfgIndexedEventSourcePointerPointer source) {
+    @CEntryPoint(
+            name = "dxfg_v4_IndexedEventTxModel_getSource",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_IndexedEventTxModel_getSource(
+            final IsolateThread ignoredThread,
+            final DxfgIndexedEventTxModelHandle model,
+            @DxfgOut final DxfgIndexedEventSourcePointerPointer source
+    ) {
         if (source.isNull()) {
             throw new IllegalArgumentException("The `source` pointer is null");
         }
@@ -101,10 +133,15 @@ public class IndexedEventTxModelNative {
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
-    @CEntryPoint(name = "dxfg_IndexedEventTxModel_getSubscriptionController", exceptionHandler = ExceptionHandlerReturnMinusOne.class)
-    public static int dxfg_IndexedEventTxModel_getSubscriptionController(final IsolateThread ignoredThread,
-            DxfgIndexedEventTxModelHandle model,
-            @DxfgOut final DxfgSubscriptionControllerHandlePointer subscriptionController) {
+    @CEntryPoint(
+            name = "dxfg_v4_IndexedEventTxModel_getSubscriptionController",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_IndexedEventTxModel_getSubscriptionController(
+            final IsolateThread ignoredThread,
+            final DxfgIndexedEventTxModelHandle model,
+            @DxfgOut final DxfgSubscriptionControllerHandlePointer subscriptionController
+    ) {
         if (subscriptionController.isNull()) {
             throw new IllegalArgumentException("The `subscriptionController` pointer is null");
         }
@@ -116,9 +153,15 @@ public class IndexedEventTxModelNative {
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
-    @CEntryPoint(name = "dxfg_IndexedEventTxModel_isClosed", exceptionHandler = ExceptionHandlerReturnMinusOne.class)
-    public static int dxfg_IndexedEventTxModel_isClosed(final IsolateThread ignoredThread,
-            DxfgIndexedEventTxModelHandle model, @DxfgOut final CInt32Pointer isClosed) {
+    @CEntryPoint(
+            name = "dxfg_v4_IndexedEventTxModel_isClosed",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_IndexedEventTxModel_isClosed(
+            final IsolateThread ignoredThread,
+            final DxfgIndexedEventTxModelHandle model,
+            @DxfgOut final CInt32Pointer isClosed
+    ) {
         if (isClosed.isNull()) {
             throw new IllegalArgumentException("The `isClosed` pointer is null");
         }
@@ -129,18 +172,29 @@ public class IndexedEventTxModelNative {
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
-    @CEntryPoint(name = "dxfg_IndexedEventTxModel_close", exceptionHandler = ExceptionHandlerReturnMinusOne.class)
-    public static int dxfg_IndexedEventTxModel_close(final IsolateThread ignoredThread,
-            DxfgIndexedEventTxModelHandle model) {
+    @CEntryPoint(
+            name = "dxfg_v4_IndexedEventTxModel_close",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_IndexedEventTxModel_close(
+            final IsolateThread ignoredThread,
+            final DxfgIndexedEventTxModelHandle model
+    ) {
         //noinspection DataFlowIssue
         NativeUtils.MAPPER_INDEXED_EVENT_TX_MODEL.toJava(model).close();
 
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
-    @CEntryPoint(name = "dxfg_IndexedEventTxModel_Builder_new", exceptionHandler = ExceptionHandlerReturnMinusOne.class)
-    public static int dxfg_IndexedEventTxModel_Builder_new(final IsolateThread ignoredThread, DxfgEventClazz eventType,
-            @DxfgOut final DxfgIndexedEventTxModelBuilderHandlePointer builder) {
+    @CEntryPoint(
+            name = "dxfg_v4_IndexedEventTxModel_Builder_new",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_IndexedEventTxModel_Builder_new(
+            final IsolateThread ignoredThread,
+            final DxfgEventClazz eventType,
+            @DxfgOut final DxfgIndexedEventTxModelBuilderHandlePointer builder
+    ) {
         if (builder.isNull()) {
             throw new IllegalArgumentException("The `builder` pointer is null");
         }
@@ -151,9 +205,15 @@ public class IndexedEventTxModelNative {
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
-    @CEntryPoint(name = "dxfg_IndexedEventTxModel_Builder_withFeed", exceptionHandler = ExceptionHandlerReturnMinusOne.class)
-    public static int dxfg_IndexedEventTxModel_Builder_withFeed(final IsolateThread ignoredThread,
-            DxfgIndexedEventTxModelBuilderHandle builder, DxfgFeed feed) {
+    @CEntryPoint(
+            name = "dxfg_v4_IndexedEventTxModel_Builder_withFeed",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_IndexedEventTxModel_Builder_withFeed(
+            final IsolateThread ignoredThread,
+            final DxfgIndexedEventTxModelBuilderHandle builder,
+            final DxfgFeed feed
+    ) {
         //noinspection DataFlowIssue
         NativeUtils.MAPPER_INDEXED_EVENT_TX_MODEL_BUILDER.toJava(builder)
                 .withFeed(NativeUtils.MAPPER_FEED.toJava(feed));
@@ -161,9 +221,15 @@ public class IndexedEventTxModelNative {
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
-    @CEntryPoint(name = "dxfg_IndexedEventTxModel_Builder_withSymbol", exceptionHandler = ExceptionHandlerReturnMinusOne.class)
-    public static int dxfg_IndexedEventTxModel_Builder_withSymbol(final IsolateThread ignoredThread,
-            DxfgIndexedEventTxModelBuilderHandle builder, DxfgSymbol symbol) {
+    @CEntryPoint(
+            name = "dxfg_v4_IndexedEventTxModel_Builder_withSymbol",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_IndexedEventTxModel_Builder_withSymbol(
+            final IsolateThread ignoredThread,
+            final DxfgIndexedEventTxModelBuilderHandle builder,
+            final DxfgSymbol symbol
+    ) {
         //noinspection DataFlowIssue
         NativeUtils.MAPPER_INDEXED_EVENT_TX_MODEL_BUILDER.toJava(builder)
                 .withSymbol((IndexedEventSubscriptionSymbol<?>) NativeUtils.MAPPER_SYMBOL.toJava(symbol));
@@ -171,9 +237,15 @@ public class IndexedEventTxModelNative {
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
-    @CEntryPoint(name = "dxfg_IndexedEventTxModel_Builder_withSymbol2", exceptionHandler = ExceptionHandlerReturnMinusOne.class)
-    public static int dxfg_IndexedEventTxModel_Builder_withSymbol(final IsolateThread ignoredThread,
-            DxfgIndexedEventTxModelBuilderHandle builder, @CConst final CCharPointer symbol) {
+    @CEntryPoint(
+            name = "dxfg_v4_IndexedEventTxModel_Builder_withStringSymbol",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_IndexedEventTxModel_Builder_withStringSymbol(
+            final IsolateThread ignoredThread,
+            final DxfgIndexedEventTxModelBuilderHandle builder,
+            @CConst final CCharPointer symbol
+    ) {
         //noinspection DataFlowIssue
         NativeUtils.MAPPER_INDEXED_EVENT_TX_MODEL_BUILDER.toJava(builder)
                 .withSymbol(NativeUtils.MAPPER_STRING.toJava(symbol));
@@ -181,9 +253,15 @@ public class IndexedEventTxModelNative {
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
-    @CEntryPoint(name = "dxfg_IndexedEventTxModel_Builder_withSource", exceptionHandler = ExceptionHandlerReturnMinusOne.class)
-    public static int dxfg_IndexedEventTxModel_Builder_withSource(final IsolateThread ignoredThread,
-            DxfgIndexedEventTxModelBuilderHandle builder, DxfgIndexedEventSourcePointer source) {
+    @CEntryPoint(
+            name = "dxfg_v4_IndexedEventTxModel_Builder_withSource",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_IndexedEventTxModel_Builder_withSource(
+            final IsolateThread ignoredThread,
+            final DxfgIndexedEventTxModelBuilderHandle builder,
+            final DxfgIndexedEventSourcePointer source
+    ) {
         //noinspection DataFlowIssue
         NativeUtils.MAPPER_INDEXED_EVENT_TX_MODEL_BUILDER.toJava(builder)
                 .withSource(NativeUtils.MAPPER_INDEXED_EVENT_SOURCE.toJava(source));
@@ -191,10 +269,16 @@ public class IndexedEventTxModelNative {
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
-    @CEntryPoint(name = "dxfg_IndexedEventTxModel_Listener_new", exceptionHandler = ExceptionHandlerReturnMinusOne.class)
-    public static int dxfg_IndexedEventTxModel_Listener_new(final IsolateThread ignoredThread,
-            DxfgIndexedEventTxModelListenerEventsReceivedFunctionPointer eventsReceived, VoidPointer userData,
-            @DxfgOut final DxfgIndexedEventTxModelListenerHandlePointer listener) {
+    @CEntryPoint(
+            name = "dxfg_v4_IndexedEventTxModel_Listener_new",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_IndexedEventTxModel_Listener_new(
+            final IsolateThread ignoredThread,
+            final DxfgIndexedEventTxModelListenerEventsReceivedFunctionPointer eventsReceived,
+            final VoidPointer userData,
+            @DxfgOut final DxfgIndexedEventTxModelListenerHandlePointer listener
+    ) {
         if (listener.isNull()) {
             throw new IllegalArgumentException("The `listener` pointer is null");
         }
@@ -221,9 +305,15 @@ public class IndexedEventTxModelNative {
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
-    @CEntryPoint(name = "dxfg_IndexedEventTxModel_Builder_withListener", exceptionHandler = ExceptionHandlerReturnMinusOne.class)
-    public static int dxfg_IndexedEventTxModel_Builder_withListener(final IsolateThread ignoredThread,
-            DxfgIndexedEventTxModelBuilderHandle builder, DxfgIndexedEventTxModelListenerHandle listener) {
+    @CEntryPoint(
+            name = "dxfg_v4_IndexedEventTxModel_Builder_withListener",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_IndexedEventTxModel_Builder_withListener(
+            final IsolateThread ignoredThread,
+            final DxfgIndexedEventTxModelBuilderHandle builder,
+            final DxfgIndexedEventTxModelListenerHandle listener
+    ) {
         //noinspection DataFlowIssue
         NativeUtils.MAPPER_INDEXED_EVENT_TX_MODEL_BUILDER.toJava(builder)
                 .withListener(forModel(NativeUtils.MAPPER_INDEXED_EVENT_TX_MODEL_LISTENER.toJava(listener)));
@@ -231,9 +321,15 @@ public class IndexedEventTxModelNative {
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
-    @CEntryPoint(name = "dxfg_IndexedEventTxModel_Builder_withEventsBatchLimit", exceptionHandler = ExceptionHandlerReturnMinusOne.class)
-    public static int dxfg_IndexedEventTxModel_Builder_withEventsBatchLimit(final IsolateThread ignoredThread,
-            DxfgIndexedEventTxModelBuilderHandle builder, int eventsBatchLimit) {
+    @CEntryPoint(
+            name = "dxfg_v4_IndexedEventTxModel_Builder_withEventsBatchLimit",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_IndexedEventTxModel_Builder_withEventsBatchLimit(
+            final IsolateThread ignoredThread,
+            final DxfgIndexedEventTxModelBuilderHandle builder,
+            final int eventsBatchLimit
+    ) {
         //noinspection DataFlowIssue
         NativeUtils.MAPPER_INDEXED_EVENT_TX_MODEL_BUILDER.toJava(builder)
                 .withEventsBatchLimit(eventsBatchLimit);
@@ -241,9 +337,15 @@ public class IndexedEventTxModelNative {
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
-    @CEntryPoint(name = "dxfg_IndexedEventTxModel_Builder_withAggregationPeriod", exceptionHandler = ExceptionHandlerReturnMinusOne.class)
-    public static int dxfg_IndexedEventTxModel_Builder_withAggregationPeriod(final IsolateThread ignoredThread,
-            DxfgIndexedEventTxModelBuilderHandle builder, DxfgTimePeriodHandle aggregationPeriod) {
+    @CEntryPoint(
+            name = "dxfg_v4_IndexedEventTxModel_Builder_withAggregationPeriod",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_IndexedEventTxModel_Builder_withAggregationPeriod(
+            final IsolateThread ignoredThread,
+            final DxfgIndexedEventTxModelBuilderHandle builder,
+            final DxfgTimePeriodHandle aggregationPeriod
+    ) {
         //noinspection DataFlowIssue
         NativeUtils.MAPPER_INDEXED_EVENT_TX_MODEL_BUILDER.toJava(builder)
                 .withAggregationPeriod(NativeUtils.MAPPER_TIME_PERIOD.toJava(aggregationPeriod));
@@ -251,9 +353,15 @@ public class IndexedEventTxModelNative {
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
-    @CEntryPoint(name = "dxfg_IndexedEventTxModel_Builder_withAggregationPeriodMillis", exceptionHandler = ExceptionHandlerReturnMinusOne.class)
-    public static int dxfg_IndexedEventTxModel_Builder_withAggregationPeriod(final IsolateThread ignoredThread,
-            DxfgIndexedEventTxModelBuilderHandle builder, long aggregationPeriod) {
+    @CEntryPoint(
+            name = "dxfg_v4_IndexedEventTxModel_Builder_withAggregationPeriodMillis",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_IndexedEventTxModel_Builder_withAggregationPeriodMillis(
+            final IsolateThread ignoredThread,
+            final DxfgIndexedEventTxModelBuilderHandle builder,
+            final long aggregationPeriod
+    ) {
         //noinspection DataFlowIssue
         NativeUtils.MAPPER_INDEXED_EVENT_TX_MODEL_BUILDER.toJava(builder)
                 .withAggregationPeriod(TimePeriod.valueOf(aggregationPeriod));
@@ -261,9 +369,15 @@ public class IndexedEventTxModelNative {
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
-    @CEntryPoint(name = "dxfg_IndexedEventTxModel_Builder_withExecutor", exceptionHandler = ExceptionHandlerReturnMinusOne.class)
-    public static int dxfg_IndexedEventTxModel_Builder_withExecutor(final IsolateThread ignoredThread,
-            DxfgIndexedEventTxModelBuilderHandle builder, DxfgExecutorHandle executor) {
+    @CEntryPoint(
+            name = "dxfg_v4_IndexedEventTxModel_Builder_withExecutor",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_IndexedEventTxModel_Builder_withExecutor(
+            final IsolateThread ignoredThread,
+            final DxfgIndexedEventTxModelBuilderHandle builder,
+            final DxfgExecutorHandle executor
+    ) {
         //noinspection DataFlowIssue
         NativeUtils.MAPPER_INDEXED_EVENT_TX_MODEL_BUILDER.toJava(builder)
                 .withExecutor(NativeUtils.MAPPER_EXECUTOR.toJava(executor));
@@ -271,9 +385,15 @@ public class IndexedEventTxModelNative {
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
-    @CEntryPoint(name = "dxfg_IndexedEventTxModel_Builder_build", exceptionHandler = ExceptionHandlerReturnMinusOne.class)
-    public static int dxfg_IndexedEventTxModel_Builder_build(final IsolateThread ignoredThread,
-            DxfgIndexedEventTxModelBuilderHandle builder, @DxfgOut final DxfgIndexedEventTxModelHandlePointer model) {
+    @CEntryPoint(
+            name = "dxfg_v4_IndexedEventTxModel_Builder_build",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_IndexedEventTxModel_Builder_build(
+            final IsolateThread ignoredThread,
+            final DxfgIndexedEventTxModelBuilderHandle builder,
+            @DxfgOut final DxfgIndexedEventTxModelHandlePointer model
+    ) {
         if (model.isNull()) {
             throw new IllegalArgumentException("The `model` pointer is null");
         }
@@ -285,5 +405,4 @@ public class IndexedEventTxModelNative {
 
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
-
 }

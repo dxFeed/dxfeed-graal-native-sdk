@@ -1,4 +1,4 @@
-// Copyright (c) 2025 Devexperts LLC.
+// Copyright (c) 2026 Devexperts LLC.
 // SPDX-License-Identifier: MPL-2.0
 
 package com.dxfeed.sdk.events;
@@ -11,7 +11,6 @@ import com.dxfeed.event.market.OrderSource;
 import com.dxfeed.sdk.NativeUtils;
 import com.dxfeed.sdk.common.DxfgOut;
 import com.dxfeed.sdk.exception.ExceptionHandlerReturnMinusOne;
-import com.dxfeed.sdk.exception.ExceptionHandlerReturnNullWord;
 import com.dxfeed.sdk.source.DxfgIndexedEventSourcePointer;
 import com.dxfeed.sdk.source.DxfgIndexedEventSourcePointerPointer;
 import com.dxfeed.sdk.symbol.DxfgSymbol;
@@ -21,126 +20,202 @@ import org.graalvm.nativeimage.IsolateThread;
 import org.graalvm.nativeimage.c.CContext;
 import org.graalvm.nativeimage.c.function.CEntryPoint;
 import org.graalvm.nativeimage.c.type.CCharPointer;
+import org.graalvm.nativeimage.c.type.WordPointer;
 
+/**
+ * The entry points of dxfg_v4_events.h. Each one returns a status and its result through an out parameter (see
+ * dxfg_v4_api.h).
+ */
 @CContext(EventsDirectives.class)
-public class EventsNative {
+public final class EventsNative {
 
-    @CEntryPoint(
-            name = "dxfg_Symbol_new",
-            exceptionHandler = ExceptionHandlerReturnNullWord.class
-    )
-    public static DxfgSymbol dxfg_Symbol_new(
-            final IsolateThread ignoredThread,
-            final CCharPointer symbol,
-            final DxfgSymbolType symbolType
-    ) {
-        return switch (symbolType) {
-            case STRING -> NativeUtils.MAPPER_SYMBOL.toNative(
-                    NativeUtils.MAPPER_STRING.toJava(symbol)
-            );
-            case CANDLE -> NativeUtils.MAPPER_SYMBOL.toNative(
-                    CandleSymbol.valueOf(NativeUtils.MAPPER_STRING.toJava(symbol))
-            );
-            case WILDCARD -> NativeUtils.MAPPER_SYMBOL.toNative(WildcardSymbol.ALL);
-            default -> throw new IllegalStateException();
-        };
+    private EventsNative() {
     }
 
     @CEntryPoint(
-            name = "dxfg_Symbol_release",
+            name = "dxfg_v4_Symbol_new",
             exceptionHandler = ExceptionHandlerReturnMinusOne.class
     )
-    public static int dxfg_Symbol_release(
+    public static int dxfg_v4_Symbol_new(
+            final IsolateThread ignoredThread,
+            final CCharPointer symbol,
+            final DxfgSymbolType symbolType,
+            @DxfgOut final WordPointer newSymbol
+    ) {
+        if (newSymbol.isNull()) {
+            throw new IllegalArgumentException("The `newSymbol` pointer is null");
+        }
+
+        final Object javaSymbol = switch (symbolType) {
+            case STRING -> NativeUtils.MAPPER_STRING.toJava(symbol);
+            case CANDLE -> CandleSymbol.valueOf(NativeUtils.MAPPER_STRING.toJava(symbol));
+            case WILDCARD -> WildcardSymbol.ALL;
+            default -> throw new IllegalStateException();
+        };
+
+        newSymbol.write(NativeUtils.MAPPER_SYMBOL.toNative(javaSymbol));
+
+        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
+    }
+
+    @CEntryPoint(
+            name = "dxfg_v4_Symbol_release",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_Symbol_release(
             final IsolateThread ignoredThread,
             final DxfgSymbol symbol
     ) {
         NativeUtils.MAPPER_SYMBOL.release(symbol);
+
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
     @CEntryPoint(
-            name = "dxfg_EventType_new",
-            exceptionHandler = ExceptionHandlerReturnNullWord.class
+            name = "dxfg_v4_EventType_new",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
     )
-    public static DxfgEventType dxfg_EventType_new(
+    public static int dxfg_v4_EventType_new(
             final IsolateThread ignoredThread,
             final CCharPointer symbol,
-            final DxfgEventClazz dxfgEventClazz
+            final DxfgEventClazz dxfgEventClazz,
+            @DxfgOut final WordPointer event
     ) {
-        return ((EventMappers) NativeUtils.MAPPER_EVENT).createNativeEvent(dxfgEventClazz, symbol);
+        if (event.isNull()) {
+            throw new IllegalArgumentException("The `event` pointer is null");
+        }
+
+        event.write(((EventMappers) NativeUtils.MAPPER_EVENT).createNativeEvent(dxfgEventClazz, symbol));
+
+        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
     @CEntryPoint(
-            name = "dxfg_EventType_release",
+            name = "dxfg_v4_EventType_release",
             exceptionHandler = ExceptionHandlerReturnMinusOne.class
     )
-    public static int releaseEvent(
+    public static int dxfg_v4_EventType_release(
             final IsolateThread ignoredThread,
             final DxfgEventType dxfgEventType
     ) {
         NativeUtils.MAPPER_EVENT.release(dxfgEventType);
+
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
     @CEntryPoint(
-            name = "dxfg_CList_EventType_release",
+            name = "dxfg_v4_event_type_list_release",
             exceptionHandler = ExceptionHandlerReturnMinusOne.class
     )
-    public static int dxfg_CList_EventType_release(
+    public static int dxfg_v4_event_type_list_release(
             final IsolateThread ignoredThread,
             final DxfgEventTypeListPointer events
     ) {
         NativeUtils.MAPPER_EVENTS.release(events);
+
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
     @CEntryPoint(
-            name = "dxfg_CList_EventClazz_release",
+            name = "dxfg_v4_event_clazz_list_release",
             exceptionHandler = ExceptionHandlerReturnMinusOne.class
     )
-    public static int dxfg_CList_EventClazz_release(
+    public static int dxfg_v4_event_clazz_list_release(
             final IsolateThread ignoredThread,
             final DxfgEventClazzList eventClazzList
     ) {
         NativeUtils.MAPPER_EVENT_TYPES.release(eventClazzList);
+
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
     @CEntryPoint(
-            name = "dxfg_CList_symbol_release",
+            name = "dxfg_v4_symbol_list_release",
             exceptionHandler = ExceptionHandlerReturnMinusOne.class
     )
-    public static int dxfg_CList_symbol_release(
+    public static int dxfg_v4_symbol_list_release(
             final IsolateThread ignoredThread,
             final DxfgSymbolList symbolList
     ) {
         NativeUtils.MAPPER_SYMBOLS.release(symbolList);
+
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
     @CEntryPoint(
-            name = "dxfg_IndexedEventSource_new",
-            exceptionHandler = ExceptionHandlerReturnNullWord.class
+            name = "dxfg_v4_IndexedEvent_getSource",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
     )
-    public static DxfgIndexedEventSourcePointer dxfg_IndexedEventSource_new(
+    public static int dxfg_v4_IndexedEvent_getSource(
             final IsolateThread ignoredThread,
-            final CCharPointer source
+            final DxfgEventType event,
+            @DxfgOut final WordPointer source
     ) {
-        return NativeUtils.MAPPER_INDEXED_EVENT_SOURCE.toNative(
-                source.isNull()
-                        ? IndexedEventSource.DEFAULT
-                        : OrderSource.valueOf(NativeUtils.MAPPER_STRING.toJava(source))
-        );
+        if (source.isNull()) {
+            throw new IllegalArgumentException("The `source` pointer is null");
+        }
+
+        final DxfgEventClazz eventClazz = DxfgEventClazz.fromCValue(event.getClazz());
+        final IndexedEventSource javaSource = switch (eventClazz) {
+            case DXFG_EVENT_GREEKS,
+                 DXFG_EVENT_CANDLE,
+                 DXFG_EVENT_DAILY_CANDLE,
+                 DXFG_EVENT_TIME_AND_SALE,
+                 DXFG_EVENT_UNDERLYING,
+                 DXFG_EVENT_THEO_PRICE,
+                 DXFG_EVENT_SERIES -> IndexedEventSource.DEFAULT;
+            case DXFG_EVENT_ORDER_BASE,
+                 DXFG_EVENT_SPREAD_ORDER,
+                 DXFG_EVENT_ORDER,
+                 DXFG_EVENT_ANALYTIC_ORDER -> {
+                final long index = ((DxfgOrderBase) event).getIndex();
+                int sourceId = (int) (index >> 48);
+
+                if (!OrderSource.isSpecialSourceId(sourceId)) {
+                    sourceId = (int) (index >> 32);
+                }
+
+                yield OrderSource.valueOf(sourceId);
+            }
+            default -> throw new ClassCastException(
+                    eventClazz.clazz.getCanonicalName() + " is not Class<? extends IndexedEvent>");
+        };
+
+        source.write(NativeUtils.MAPPER_INDEXED_EVENT_SOURCE.toNative(javaSource));
+
+        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
     @CEntryPoint(
-            name = "dxfg_IndexedEventSource_new2",
+            name = "dxfg_v4_IndexedEventSource_new",
             exceptionHandler = ExceptionHandlerReturnMinusOne.class
     )
-    public static int dxfg_IndexedEventSource_new2(
+    public static int dxfg_v4_IndexedEventSource_new(
             final IsolateThread ignoredThread,
-            int sourceId,
-            @DxfgOut DxfgIndexedEventSourcePointerPointer source
+            final CCharPointer source,
+            @DxfgOut final WordPointer newSource
+    ) {
+        if (newSource.isNull()) {
+            throw new IllegalArgumentException("The `newSource` pointer is null");
+        }
+
+        newSource.write(NativeUtils.MAPPER_INDEXED_EVENT_SOURCE.toNative(
+                source.isNull()
+                        ? IndexedEventSource.DEFAULT
+                        : OrderSource.valueOf(NativeUtils.MAPPER_STRING.toJava(source))
+        ));
+
+        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
+    }
+
+    @CEntryPoint(
+            name = "dxfg_v4_IndexedEventSource_newWithId",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_IndexedEventSource_newWithId(
+            final IsolateThread ignoredThread,
+            final int sourceId,
+            @DxfgOut final DxfgIndexedEventSourcePointerPointer source
     ) {
         if (source.isNull()) {
             throw new IllegalArgumentException("The `source` pointer is null");
@@ -153,61 +228,28 @@ public class EventsNative {
     }
 
     @CEntryPoint(
-            name = "dxfg_IndexedEventSource_release",
+            name = "dxfg_v4_IndexedEventSource_release",
             exceptionHandler = ExceptionHandlerReturnMinusOne.class
     )
-    public static int dxfg_IndexedEventSource_release(
+    public static int dxfg_v4_IndexedEventSource_release(
             final IsolateThread ignoredThread,
             final DxfgIndexedEventSourcePointer source
     ) {
         NativeUtils.MAPPER_INDEXED_EVENT_SOURCE.release(source);
+
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
     @CEntryPoint(
-            name = "dxfg_CList_IndexedEventSource_release",
+            name = "dxfg_v4_indexed_event_source_list_release",
             exceptionHandler = ExceptionHandlerReturnMinusOne.class
     )
-    public static int dxfg_CList_IndexedEventSource_release(
+    public static int dxfg_v4_indexed_event_source_list_release(
             final IsolateThread ignoredThread,
             final DxfgIndexedEventSourceList list
     ) {
         NativeUtils.MAPPER_INDEXED_EVENT_SOURCES.release(list);
-        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
-    }
 
-    @CEntryPoint(
-            name = "dxfg_IndexedEvent_getSource",
-            exceptionHandler = ExceptionHandlerReturnNullWord.class
-    )
-    public static DxfgIndexedEventSourcePointer dxfg_IndexedEvent_getSource(
-            final IsolateThread ignoredThread,
-            final DxfgEventType event
-    ) {
-        switch (DxfgEventClazz.fromCValue(event.getClazz())) {
-            case DXFG_EVENT_GREEKS:
-            case DXFG_EVENT_CANDLE:
-            case DXFG_EVENT_DAILY_CANDLE:
-            case DXFG_EVENT_TIME_AND_SALE:
-            case DXFG_EVENT_UNDERLYING:
-            case DXFG_EVENT_THEO_PRICE:
-            case DXFG_EVENT_SERIES:
-                return NativeUtils.MAPPER_INDEXED_EVENT_SOURCE.toNative(IndexedEventSource.DEFAULT);
-            case DXFG_EVENT_ORDER_BASE:
-            case DXFG_EVENT_SPREAD_ORDER:
-            case DXFG_EVENT_ORDER:
-            case DXFG_EVENT_ANALYTIC_ORDER:
-                final long index = ((DxfgOrderBase) event).getIndex();
-                int sourceId = (int) (index >> 48);
-                if (!OrderSource.isSpecialSourceId(sourceId)) {
-                    sourceId = (int) (index >> 32);
-                }
-                return NativeUtils.MAPPER_INDEXED_EVENT_SOURCE.toNative(OrderSource.valueOf(sourceId));
-            default:
-                throw new ClassCastException(
-                        DxfgEventClazz.fromCValue(event.getClazz()).clazz.getCanonicalName()
-                                + " is not Class<? extends IndexedEvent>"
-                );
-        }
+        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 }

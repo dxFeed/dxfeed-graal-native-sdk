@@ -436,7 +436,7 @@ int32_t dxfg_Object_finalize(graal_isolatethread_t *thread, dxfg_java_object_han
  * `dxfg_*Listener_new` function, the listener is deactivated (see dxfg_NativeListener_deactivate()): the function
  * waits for the listener's callbacks that are in progress on other threads and after it returns the listener's
  * function is not called anymore, so its user data can be freed. Remove the listener (e.g.
- * dxfg_DXFeedSubscription_removeEventListener()) before releasing it, otherwise it stays added and does nothing.
+ * dxfg_v4_DXFeedSubscription_removeEventListener()) before releasing it, otherwise it stays added and does nothing.
  *
  * Do not hold the locks that the listener's function may take while releasing the listener: it may deadlock.
  * Releasing a listener from its own callback is allowed (the function does not wait for that call).
@@ -452,10 +452,11 @@ DXFG_DEPRECATED("use dxfg_v4_JavaObjectHandler_release()")
 int32_t dxfg_JavaObjectHandler_release(graal_isolatethread_t *thread, dxfg_java_object_handler *handler);
 
 /**
- * Deactivates a listener created by a `dxfg_*Listener_new` function (e.g. dxfg_DXFeedEventListener_new(),
- * dxfg_PropertyChangeListener_new()) regardless of the number of its handles: waits for the listener's callbacks
- * that are in progress on other threads, after that the listener's function is not called anymore, so its user data
- * can be freed. The listener stays added where it was added, but does nothing, and cannot be activated again.
+ * Deactivates a listener created by a `dxfg_*Listener_new` function (e.g.
+ * dxfg_v4_DXFeedEventListener_new(), dxfg_v4_PropertyChangeListener_new()) regardless of the number of its handles:
+ * waits for the listener's callbacks that are in progress on other threads, after that the listener's function is not
+ * called anymore, so its user data can be freed. The listener stays added where it was added, but does nothing, and
+ * cannot be activated again.
  *
  * Releasing the last handle of the listener with dxfg_JavaObjectHandler_release() deactivates it as well.
  * Do not hold the locks that the listener's function may take while deactivating the listener: it may deadlock.

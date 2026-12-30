@@ -142,8 +142,6 @@ int32_t dxfg_v4_DXEndpoint_Builder_withProperties(graal_isolatethread_t *thread,
  * @brief Sets the executor of the notifications of the endpoints built by this builder: event processing, state
  * changes, etc.
  *
- * Use it instead of the deprecated dxfg_DXEndpoint_executor().
- *
  * By default, the endpoint uses a thread pool with the size equal to the number of available processors
  * (the `dxfeed.threadPoolSize` property for the feed roles and `dxpublisher.threadPoolSize` for the publisher).
  * The executor must not reject the submitted tasks.
@@ -225,32 +223,6 @@ int32_t dxfg_v4_DXEndpoint_Builder_build(graal_isolatethread_t *thread, dxfg_v4_
  * dxfg_v4_get_and_clear_thread_exception() to determine if an exception was thrown.
  */
 int32_t dxfg_v4_DXEndpoint_getInstance(graal_isolatethread_t *thread, DXFG_OUT dxfg_v4_endpoint_t **endpoint);
-
-/**
- * @brief Creates a <b>new</b> endpoint with the given role on every call, the same as
- * dxfg_v4_DXEndpoint_createWithRole().
- *
- * Unlike the Java `DXEndpoint.getInstance(Role)`, this function does not return a singleton: the SDK calls
- * `DXEndpoint.create(Role)`. Prefer dxfg_v4_DXEndpoint_newBuilder() (or dxfg_v4_DXEndpoint_createWithRole()) in the new
- * code.
- *
- * Java: `DXEndpoint.create(DXEndpoint.Role)`.
- *
- * @deprecated Use dxfg_v4_DXEndpoint_createWithRole(), which does the same: the name of this function promises the
- * singleton of the Java `DXEndpoint.getInstance(Role)`, which it does not return. Deprecated since 3.16.0, removed in
- * 4.0.0.
- *
- * @param[in] thread The current GraalVM Isolate's thread.
- * @param[in] role The role of the endpoint.
- * @param[out] endpoint The pointer to the variable that receives the new endpoint. The caller owns the endpoint: close
- * it with dxfg_v4_DXEndpoint_close() or dxfg_v4_DXEndpoint_closeAndAwaitTermination() and free its handle with
- * dxfg_v4_JavaObjectHandler_release(); must not be NULL.
- * @return #DXFG_EXECUTE_SUCCESSFULLY (0) on successful function execution or #DXFG_EXECUTE_FAIL (-1) on error. Use
- * dxfg_v4_get_and_clear_thread_exception() to determine if an exception was thrown.
- */
-DXFG_DEPRECATED("use dxfg_v4_DXEndpoint_createWithRole()")
-int32_t dxfg_v4_DXEndpoint_getInstanceWithRole(graal_isolatethread_t *thread, dxfg_v4_endpoint_role_t role,
-                                               DXFG_OUT dxfg_v4_endpoint_t **endpoint);
 
 /**
  * @brief Creates a new endpoint with the #DXFG_ENDPOINT_ROLE_FEED role.

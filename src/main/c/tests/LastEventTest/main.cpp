@@ -299,6 +299,21 @@ TEST_CASE("dxfg_v4_DXFeed_getLastEvent and dxfg_v4_DXFeed_getLastEvents fail on 
         CHECK(clearException(thread));
         CHECK(lastEvents == nullptr);
 
+        // An event that is not a lasting one fails the whole list.
+        dxfg_profile_t given = callerProfile(WITH_DATA);
+        dxfg_time_and_sale_t timeAndSale{};
+
+        timeAndSale.market_event.event_type.clazz = DXFG_EVENT_TIME_AND_SALE;
+        timeAndSale.market_event.event_symbol = WITH_DATA;
+
+        dxfg_event_type_t *mixed[] = {&given.market_event.event_type, &timeAndSale.market_event.event_type};
+        const dxfg_event_type_list withWrongType{2, mixed};
+
+        lastEvents = notSetList;
+        CHECK(dxfg_v4_DXFeed_getLastEvents(thread, feed, &withWrongType, &lastEvents) == DXFG_EXECUTE_FAIL);
+        CHECK(clearException(thread));
+        CHECK(lastEvents == nullptr);
+
         const dxfg_event_type_list empty{0, nullptr};
 
         CHECK(dxfg_v4_DXFeed_getLastEvents(thread, feed, &empty, nullptr) == DXFG_EXECUTE_FAIL);

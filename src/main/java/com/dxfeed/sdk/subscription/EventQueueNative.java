@@ -23,13 +23,13 @@ import org.graalvm.word.WordFactory;
  * The functions of dxfg_v4_event_queue.h: the {@link EventQueue} of subscriptions.
  */
 @CContext(EventQueueDirectives.class)
-public final class EventQueueV4Native {
+public final class EventQueueNative {
 
     // DXFG_EVENT_QUEUE_NO_EVENTS and DXFG_EVENT_QUEUE_CLOSED of dxfg_v4_event_queue.h.
     public static final int NO_EVENTS = 1;
     public static final int CLOSED = 2;
 
-    private EventQueueV4Native() {
+    private EventQueueNative() {
     }
 
     @CEntryPoint(
@@ -96,7 +96,8 @@ public final class EventQueueV4Native {
             throw new IllegalArgumentException("The `executor` pointer is null");
         }
 
-        executor.write(NativeUtils.MAPPER_EXECUTOR.toNative(NativeUtils.MAPPER_EVENT_QUEUE.toJava(queue).getExecutor()));
+        executor.write(
+                NativeUtils.MAPPER_EXECUTOR.toNative(NativeUtils.MAPPER_EVENT_QUEUE.toJava(queue).getExecutor()));
 
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }

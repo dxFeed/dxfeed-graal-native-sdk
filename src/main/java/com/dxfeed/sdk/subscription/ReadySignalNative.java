@@ -16,7 +16,7 @@ import org.graalvm.word.UnsignedWord;
 import org.graalvm.word.WordFactory;
 
 /**
- * The ready signals of the OS for {@link EventQueueV4Native#dxfg_v4_EventQueue_setReadySignal}: the
+ * The ready signals of the OS for {@link EventQueueNative#dxfg_v4_EventQueue_setReadySignal}: the
  * {@link EventQueue.Signaller}s that write to a file descriptor (Linux, macOS, iOS) or set a Windows event, with the
  * checks of the object at the time it is set (see {@code dxfg_v4_ready_signal_kind_t} of dxfg_v4_event_queue.h).
  *

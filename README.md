@@ -325,10 +325,10 @@ library.
 
 ### Conventions
 
-- **Names.** A function is named `dxfg_<Java class>_<method>` after the class and the method of the
+- **Names.** A function is named `dxfg_v4_<Java class>_<method>` after the class and the method of the
   [dxFeed Java API](https://docs.dxfeed.com/dxfeed/api/overview-summary.html) that it calls, so the Java API
-  documentation describes what it does. A number at the end tells the overloads apart (`dxfg_DXFeed_getLastEvent2`).
-  The functions of the SDK itself have lower-case names (`dxfg_system_set_property`).
+  documentation describes what it does. An overload is named by what it takes (`dxfg_v4_TimePeriod_valueOfString`).
+  The functions of the SDK itself have lower-case names (`dxfg_v4_system_set_property`).
 - **Threads.** Every function takes the `graal_isolatethread_t *` of the calling thread first, see
   [Isolates](#isolates).
 - **Handles.** The structures with the `handler` field (`dxfg_endpoint_t`, `dxfg_subscription_t`, the listeners, etc.)
@@ -1105,8 +1105,8 @@ values and exceptions. An attachment of another class is NULL in C, an ORCS resu
 reads the list itself into its default deserialization context (since QD 3.358; QD 3.357 did not find it and the SDK
 installed it by reflection).
 
-The endpoint property `jmx.rmi.port` (set with `dxfg_DXEndpoint_Builder_withProperty`, `withProperties` or the
-properties file of the endpoint) starts a JMX RMI connector and an RMI registry on that port. They listen on all
+The endpoint property `jmx.rmi.port` (set with `dxfg_v4_DXEndpoint_Builder_withProperty`, `withProperties` or
+the properties file of the endpoint) starts a JMX RMI connector and an RMI registry on that port. They listen on all
 network interfaces, with no authentication and no TLS: whoever reaches the port can call the operations of the QD
 MBeans and sends serialized Java objects that the allow-list does not cover. The property is not set by default. Do not
 set it in production; if you need it, open the port only on a trusted network behind a firewall.

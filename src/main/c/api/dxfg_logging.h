@@ -159,11 +159,13 @@ typedef void (*dxfg_logging_listener_function_t)(graal_isolatethread_t *thread, 
  * dxfg_logging_listener_new(isolate_thread, &callback, NULL, &listener);
  * dxfg_logging_set_listener(isolate_thread, listener);
  *
- * dxfg_endpoint_t* ep = dxfg_DXEndpoint_getInstance(isolate_thread);
+ * dxfg_endpoint_t *ep = NULL;
+ *
+ * dxfg_v4_DXEndpoint_getInstance(isolate_thread, &ep);
  *
  * // Turn on logging
  * dxfg_logging_set_log_level(isolate_thread, DXFG_LOGGING_LEVEL_INFO);
- * dxfg_DXEndpoint_close(isolate_thread, ep);
+ * dxfg_v4_DXEndpoint_close(isolate_thread, ep);
  * dxfg_JavaObjectHandler_release(isolate_thread, &listener->handler);
  * dxfg_JavaObjectHandler_release(isolate_thread, &ep->handler);
  * ```

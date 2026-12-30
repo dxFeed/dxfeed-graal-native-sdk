@@ -168,7 +168,7 @@ int32_t dxfg_free_strings(graal_isolatethread_t *thread, char** strings, int32_t
  *    #DXFG_PROMISE_AWAIT_TIMED_OUT, #DXFG_EVENT_QUEUE_NO_EVENTS).
  *  - It writes its result to the last parameter, marked #DXFG_OUT: the caller passes the address of its own variable.
  *    The variable is written only if the function succeeds (dxfg_v4_DXFeed_getLastEvent() and
- *    dxfg_v4_DXFeed_getLastEvents() write NULL on error, as their older functions do); after an error its value must
+ *    dxfg_v4_DXFeed_getLastEvents() write NULL on error); after an error its value must
  *    not be used. A NULL out pointer is an error (`IllegalArgumentException`), unless the parameter is documented as
  *    optional.
  *  - A NULL handle, string or list written to the out variable means "no value" (e.g. no session is found), it is
