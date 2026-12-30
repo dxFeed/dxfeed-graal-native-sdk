@@ -1510,6 +1510,17 @@ TEST_CASE("U3: the public signal of a failed server socket bind is a connector t
 }
 
 TEST_CASE("U3: the stop request before the duration ends the run with 0 and the last statistics") {
+    // The period of the run is an hour, and its ticks are the hours of the wall clock. The run must cross none: the tool
+    // prints neither the partial period before the first tick nor a last block of less than a second.
+    using WallClock = std::chrono::system_clock;
+
+    const auto sinceEpoch = WallClock::now().time_since_epoch();
+    const auto untilHour = std::chrono::hours(1) - sinceEpoch % std::chrono::hours(1);
+
+    if (untilHour < std::chrono::seconds(15)) {
+        std::this_thread::sleep_for(untilHour + std::chrono::milliseconds(100));
+    }
+
     StopControl stop;
     std::thread stopper([&] {
         std::this_thread::sleep_for(std::chrono::milliseconds(2500));
@@ -1523,8 +1534,7 @@ TEST_CASE("U3: the stop request before the duration ends the run with 0 and the 
     CHECK(outcome.result.exitCode == 0);
     CHECK(outcome.seconds < 10);
     CHECK(outcome.result.records > 0);
-    // No tick of the hour period came (the wall clock rarely crosses an hour in the run), so the last statistics cover
-    // the whole run of more than one second.
+    // No tick of the hour period came, so the last statistics cover the whole run of more than one second.
     CHECK(summaryLines(outcome.output).size() == 1);
 
     // The runtime line of the isolate closes the block; the heap is given on every GC.

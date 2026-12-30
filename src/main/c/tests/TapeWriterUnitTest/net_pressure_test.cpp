@@ -105,6 +105,27 @@ struct PressureRig {
         }
     }
 
+    // For a peer that has read little so far (its receive window has not grown) and reads nothing meanwhile: pushes more
+    // keys than the socket buffers of both ends hold, so that the table cannot leave. The pressure alone does not tell
+    // that: the ring also fills while the sender waits for a processor, and then the sender may still send all of it.
+    void fillTheSocket() {
+        for (int i = 0; i < 300000; i++) {
+            std::string symbol = "G";
+
+            for (int value = i, j = 0; j < 4; j++, value /= 26) {
+                symbol += static_cast<char>('A' + value % 26);
+            }
+
+            rig.push(symbol, 0);
+
+            if (i % 256 == 255) {
+                rig.part.endBatch();
+            }
+        }
+
+        rig.part.endBatch();
+    }
+
     // The peer reads until the part has counted every record pushed through the rig (nothing is left in its ring or
     // table) and has every record that the part sent.
     void drain() {
@@ -174,6 +195,7 @@ TEST_CASE("pressure: it ends once the table is sent and the ring is at most half
     PressureRig rig(std::size_t{64} << 10);
     int k = 0;
     rig.fillUntilPressure(k);
+    rig.fillTheSocket();
     CHECK(rig.rig.part.underPressure());
     // The table size counter rises under pressure and returns to 0 once the table is sent.
     CHECK(rig.counters().conflationTableSize > 0);
@@ -307,21 +329,7 @@ TEST_CASE("pressure: a part closed under pressure counts the keys of its table a
     int k = 0;
     rig.fillUntilPressure(k);
 
-    // More keys than the socket buffers of both ends hold, so that the table cannot leave while the peer reads nothing.
-    for (int i = 0; i < 300000; i++) {
-        std::string symbol = "G";
-
-        for (int value = i, j = 0; j < 4; j++, value /= 26) {
-            symbol += static_cast<char>('A' + value % 26);
-        }
-
-        rig.rig.push(symbol, 0);
-
-        if (i % 256 == 255) {
-            rig.rig.part.endBatch();
-        }
-    }
-
+    rig.fillTheSocket();
     REQUIRE(rig.counters().conflationTableSize > 0);
     const std::uint64_t droppedBefore = rig.counters().droppedNoConnection;
 
@@ -340,6 +348,7 @@ TEST_CASE("pressure: a peer that goes away under pressure leaves no table and no
     PressureRig rig(std::size_t{64} << 10);
     int k = 0;
     rig.fillUntilPressure(k);
+    rig.fillTheSocket();
     REQUIRE(rig.counters().conflationTableSize > 0);
     const std::uint64_t droppedBefore = rig.counters().droppedNoConnection;
 
