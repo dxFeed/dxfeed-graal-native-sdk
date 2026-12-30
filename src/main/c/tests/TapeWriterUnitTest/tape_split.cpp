@@ -8,7 +8,7 @@
 
 #include <doctest.h>
 
-#include "dxfg_v4_tape.h"
+#include "dxfg_v4_qtp_writer.h"
 #include "platform.hpp"
 #include "scheme.hpp"
 #include "tape_files.hpp"
@@ -601,7 +601,7 @@ TEST_CASE("split: a file that cannot be created fails the writer, and the close 
 
         const std::int32_t closed = writer->close();
         CHECK(closed == DXFG_EXECUTE_FAIL);
-        CHECK(writer->error().code == DXFG_V4_TAPE_ERROR_IO);
+        CHECK(writer->error().code == DXFG_V4_QTP_ERROR_IO);
         CHECK(has(writer->error().message, "x-20261130-083001-0330.qds"));
         CHECK(writer->close() == DXFG_EXECUTE_FAIL);
         CHECK(writeAt(writer.writer, NOON + 2000) == DXFG_EXECUTE_FAIL);
@@ -636,7 +636,7 @@ TEST_CASE("split: a file that cannot move from tmpDir fails the writer, and stay
             }
 
             CHECK(writer->close() == DXFG_EXECUTE_FAIL);
-            CHECK(writer->error().code == DXFG_V4_TAPE_ERROR_IO);
+            CHECK(writer->error().code == DXFG_V4_QTP_ERROR_IO);
             CHECK(has(writer->error().message, first.c_str()));
             CHECK(writer->close() == DXFG_EXECUTE_FAIL);
             CHECK(writeAt(writer.writer, NOON + 2000) == DXFG_EXECUTE_FAIL);

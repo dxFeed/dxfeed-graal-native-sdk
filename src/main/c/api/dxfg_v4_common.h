@@ -3,7 +3,7 @@
 
 /**
  * @file
- * @brief The v4 functions of dxfg_common.h and the v4 names of its types (see the group @ref V4_Common).
+ * @brief The functions of the group @ref V4_Common and the v4 names of the types of dxfg_common.h.
  */
 
 #ifndef DXFG_V4_COMMON_H
@@ -16,7 +16,7 @@ extern "C" {
 #endif
 
 /** @defgroup V4_Common Common (v4)
- *  @brief The v4 functions and type names of the group @ref Common. Every function returns
+ *  @brief The functions of the group @ref Common and the v4 names of its types. Every function returns
  *  #DXFG_EXECUTE_SUCCESSFULLY or #DXFG_EXECUTE_FAIL and writes its result to a #DXFG_OUT parameter,
  *  see @ref V4_Conventions.
  *  @{

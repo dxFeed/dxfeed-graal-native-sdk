@@ -75,6 +75,24 @@ A wrapper generator follows the rule by construction when it takes the `replacem
 the `dxfg-api.json` of 3.21 and never derives a `dxfg_v4_` name from an older one. The description of 4.0.0 does not
 have the removed functions.
 
+## The removed headers {#wrapper_migration_4_headers}
+
+<!-- dxfg-deprecated:begin -->
+A program that includes `dxfg_api.h` has nothing to change: it includes every header that is left. The headers
+`dxfg_<area>.h` stay with the types and the enumerations; the functions are in the `dxfg_v4_<area>.h` headers. Three
+headers had nothing but removed functions and their types, and are removed:
+
+| Header of 3.x | Include instead |
+| --- | --- |
+| dxfg_qds.h | dxfg_v4_qds.h |
+| dxfg_system.h | dxfg_v4_system.h |
+| dxfg_v4_tape.h | dxfg_v4_qtp_writer.h, see @ref wrapper_tape_migration |
+<!-- dxfg-deprecated:end -->
+
+The advanced revision (#DXFG_V4_ADVANCED_REVISION) is 2, since experimental functions are removed: a wrapper that is
+built with the headers of 3.x treats the experimental functions of 4.0.0 as missing (@ref wrapper_versioning_check), so
+build it with the headers of 4.0.0.
+
 ## The removed functions {#wrapper_migration_4_table}
 
 The functions are grouped by the header that declares them in 3.21. The notes mark the replacements that a migration by

@@ -10,7 +10,7 @@
 //   --exit-before-hello <n>  exits with the code at once
 //   --caps <list>            the capabilities in hello (default publisher,async_poll)
 //   --absent <feature>       answers absent for the feature (repeatable); every other feature is present
-//   --revision <n>           the advanced revision of the "SDK" (default 1)
+//   --revision <n>           the advanced revision of the "SDK" (default 2)
 //   --dropped <n>            the first poll of a scenario reports dropped=<n>, the later ones dropped=0 (default 0)
 //
 // Requests besides the handshake: feature, publish, poll, reset, teardown, and
@@ -60,7 +60,7 @@ int main(int argc, char **argv) {
     std::string proto = "1";
     std::string caps = "publisher,async_poll";
     std::set<std::string> absent;
-    long revision = 1;
+    long revision = 2;
     std::string firstDropped = "0";
 
     for (int i = 1; i + 1 < argc; i += 2) {
@@ -88,7 +88,7 @@ int main(int argc, char **argv) {
 
     respond("hello proto=" + proto + " adapter=mock caps=" + caps);
 
-    long expectedRevision = 1;
+    long expectedRevision = 2;
     std::deque<std::string> stored;
     std::string dropped = firstDropped;
     std::string line;

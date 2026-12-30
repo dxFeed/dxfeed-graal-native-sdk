@@ -3,7 +3,7 @@
 
 #include "tape_files.hpp"
 
-#include "dxfg_v4_tape.h"
+#include "dxfg_v4_qtp_writer.h"
 #include "platform.hpp"
 
 #include <cstdlib>
@@ -555,7 +555,7 @@ bool SplitFiles::init(const char *path, Compression kind, bool timeFile, Error &
     timePath_ = static_cast<char *>(std::malloc(pathCapacity_));
 
     if (directory_ == nullptr || path_ == nullptr || timePath_ == nullptr) {
-        error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the names of the split tape");
+        error.set(DXFG_V4_QTP_ERROR_OUT_OF_MEMORY, "No memory for the names of the split tape");
         return false;
     }
 

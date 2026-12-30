@@ -11,8 +11,8 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 /**
- * The executor of {@code dxfg_ExecutorBaseOnConcurrentLinkedQueue_new}: it only queues the tasks, and they run on the
- * thread that calls {@link #processAllPendingTasks()}.
+ * The executor of {@code dxfg_v4_ExecutorBaseOnConcurrentLinkedQueue_new}: it only queues the tasks, and they run on
+ * the thread that calls {@link #processAllPendingTasks()}.
  */
 public final class InPlaceExecutor implements Executor {
 

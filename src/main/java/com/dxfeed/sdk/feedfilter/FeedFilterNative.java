@@ -32,9 +32,9 @@ import org.graalvm.word.PointerBase;
  * The functions of dxfg_v4_feed_filter.h: {@link DXFeedFilter}, its builder, tracker and listener (experimental).
  */
 @CContext(FeedFilterDirectives.class)
-public final class FeedFilterV4Native {
+public final class FeedFilterNative {
 
-    private FeedFilterV4Native() {
+    private FeedFilterNative() {
     }
 
     @CEntryPoint(

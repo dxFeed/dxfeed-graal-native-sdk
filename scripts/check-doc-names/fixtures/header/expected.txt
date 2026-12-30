@@ -1,1 +1,4 @@
-api.h:14: unknown name dxfg_v4_free_string_list
+api.h:6: dxfg_EventQueue_poll is removed: use dxfg_v4_EventQueue_poll
+api.h:6: unknown name dxfg_v4_EventQueue_pol
+api.h:7: no name starts with dxfg_v4_EventQueue_pu
+api.h:16: unknown name dxfg_v4_free_string_list

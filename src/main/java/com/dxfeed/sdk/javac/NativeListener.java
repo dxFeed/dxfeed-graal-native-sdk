@@ -13,10 +13,10 @@ import java.util.WeakHashMap;
 
 /**
  * Base class of the Java objects that call a native (C) function with the user data
- * (the listeners created by the {@code dxfg_*Listener_new} functions).
+ * (the listeners created by the {@code dxfg_v4_*Listener_new} functions).
  *
- * <p>A listener is deactivated when the last of its handles is released ({@code dxfg_JavaObjectHandler_release})
- * or explicitly ({@code dxfg_NativeListener_deactivate}). After the deactivation returns, the native function
+ * <p>A listener is deactivated when the last of its handles is released ({@code dxfg_v4_JavaObjectHandler_release})
+ * or explicitly ({@code dxfg_v4_NativeListener_deactivate}). After the deactivation returns, the native function
  * is not called anymore and none of its calls is in progress (except the call on the deactivating thread itself,
  * if it deactivates the listener from its own callback), so the user data can be freed.
  * A deactivated listener that is still added somewhere stays there, but does nothing.

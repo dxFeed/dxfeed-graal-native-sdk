@@ -218,7 +218,7 @@ public:
                std::size_t maxPendingChanges = UNLIMITED);
 
     /// Parses the bytes that arrived; appends what they report to events. False with the error when the stream is
-    /// not valid QTP (the code is DXFG_V4_TAPE_ERROR_IO).
+    /// not valid QTP (the code is DXFG_V4_QTP_ERROR_IO).
     bool feed(const unsigned char *data, std::size_t size, QtpEvents &events, Error &error);
 
     /// What the peer described about itself.

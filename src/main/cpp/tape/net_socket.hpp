@@ -46,7 +46,7 @@ struct NetAddress {
     /// 0 to 65535; 0 asks listen() for a free port, and is invalid for connect().
     std::int32_t port = 0;
 
-    /// Splits an address; false with the error (DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT and the reason) when it has another
+    /// Splits an address; false with the error (DXFG_V4_QTP_ERROR_INVALID_ARGUMENT and the reason) when it has another
     /// form. A host is required when forConnect is true.
     static bool parse(const char *address, bool forConnect, NetAddress &result, Error &error);
 };

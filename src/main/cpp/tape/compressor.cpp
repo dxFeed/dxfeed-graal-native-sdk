@@ -3,7 +3,7 @@
 
 #include "compressor.hpp"
 
-#include "dxfg_v4_tape.h"
+#include "dxfg_v4_qtp_writer.h"
 #include "platform.hpp"
 
 // zlib with its global names prefixed (z_deflate...), as the build compiles it: see zlib/README.md.
@@ -158,7 +158,7 @@ bool Compressor::open(const CompressionSettings &settings, Reallocate allocator,
     release();
 
     if (settings.kind == Compression::ZIP && settings.entryNameSize > MAX_ENTRY_NAME) {
-        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The name of the zip entry is too long (%zu bytes, at most %zu)",
+        error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The name of the zip entry is too long (%zu bytes, at most %zu)",
                   settings.entryNameSize, MAX_ENTRY_NAME);
         return false;
     }
@@ -203,9 +203,9 @@ bool Compressor::open(const CompressionSettings &settings, Reallocate allocator,
         entryName_ = nullptr;
 
         if (status == Z_MEM_ERROR) {
-            error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the compression of the tape");
+            error.set(DXFG_V4_QTP_ERROR_OUT_OF_MEMORY, "No memory for the compression of the tape");
         } else {
-            error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "zlib cannot compress at the level %d (error %d)",
+            error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "zlib cannot compress at the level %d (error %d)",
                       settings.level, status);
         }
 
@@ -274,7 +274,7 @@ bool Compressor::run(const unsigned char *data, std::size_t size, int flush, Err
 
             // Z_BUF_ERROR: nothing to do, as a sync flush right after another one.
             if (status != Z_OK && status != Z_STREAM_END && status != Z_BUF_ERROR) {
-                error.set(DXFG_V4_TAPE_ERROR_IO, "zlib failed to compress the tape (error %d)", status);
+                error.set(DXFG_V4_QTP_ERROR_IO, "zlib failed to compress the tape (error %d)", status);
                 return false;
             }
 
@@ -287,7 +287,7 @@ bool Compressor::run(const unsigned char *data, std::size_t size, int flush, Err
         } while (stream->avail_out == 0);
 
         if (chunkFlush == Z_FINISH && status != Z_STREAM_END) {
-            error.set(DXFG_V4_TAPE_ERROR_IO, "zlib did not end the compressed stream (error %d)", status);
+            error.set(DXFG_V4_QTP_ERROR_IO, "zlib did not end the compressed stream (error %d)", status);
             return false;
         }
 

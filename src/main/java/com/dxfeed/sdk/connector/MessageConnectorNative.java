@@ -28,14 +28,14 @@ import org.graalvm.word.WordFactory;
  * of their state changes (experimental).
  */
 @CContext(MessageConnectorDirectives.class)
-public final class MessageConnectorV4Native {
+public final class MessageConnectorNative {
 
     // DXFG_V4_MESSAGE_CONNECTOR_STATE_*: the ordinals of MessageConnectorState.
     private static final int STATE_CONNECTING = 0;
     private static final int STATE_CONNECTED = 1;
     private static final int STATE_DISCONNECTED = 2;
 
-    private MessageConnectorV4Native() {
+    private MessageConnectorNative() {
     }
 
     @CEntryPoint(

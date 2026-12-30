@@ -6,7 +6,7 @@
 
 #include <cstdint>
 
-/// The decimal values of QD from a double, rounded bit for bit as QD rounds them (dxfg_v4_tape_writer_set_double()):
+/// The decimal values of QD from a double, rounded bit for bit as QD rounds them (dxfg_v4_qtp_writer_set_double()):
 /// a port of WideDecimal.composeWide(double) (com.devexperts.util) and Decimal.compose(double)
 /// (com.devexperts.qd.util) of QD 3.359 (decimal.cpp says what to do when QD changes them). Java's semantics are kept
 /// explicitly: the casts of a double to a long or an int saturate and take NaN to 0, the integer arithmetic wraps, and

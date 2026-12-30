@@ -8,7 +8,7 @@
 #include <doctest.h>
 
 #include "binary_encoder.hpp"
-#include "dxfg_v4_tape.h"
+#include "dxfg_v4_qtp_writer.h"
 #include "encoding.hpp"
 #include "qd_constants.hpp"
 #include "qtp_session.hpp"

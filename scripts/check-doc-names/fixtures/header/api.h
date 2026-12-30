@@ -1,8 +1,10 @@
-#ifndef API_H
-#define API_H
+#ifndef DXFG_FIXTURE_H
+#define DXFG_FIXTURE_H
 
 /**
- * Outside the blocks a header names deprecated functions anyway: dxfg_free_strings(), dxfg_Schedule_getInstance().
+ * A header names the deprecated functions that it declares: dxfg_free_strings(), dxfg_Schedule_getInstance(). A removed
+ * function, such as dxfg_EventQueue_poll(), and an unknown one, dxfg_v4_EventQueue_pol(), are errors. The start of the
+ * names dxfg_v4_EventQueue_po*() is not one, the start of no name, dxfg_v4_EventQueue_pu*(), is.
  *
  * <!-- dxfg-renamed:begin -->
  *  - dxfg_Schedule_getInstance() ->
@@ -15,5 +17,6 @@
  * <!-- dxfg-alternatives:end -->
  */
 void dxfg_free_strings(void);
+// A comment that is not documentation is not checked: dxfg_v4_EventQueue_pol().
 
 #endif

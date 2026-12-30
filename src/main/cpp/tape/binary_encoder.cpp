@@ -3,7 +3,7 @@
 
 #include "binary_encoder.hpp"
 
-#include "dxfg_v4_tape.h"
+#include "dxfg_v4_qtp_writer.h"
 #include "encoding.hpp"
 #include "qtp_session.hpp"
 
@@ -102,7 +102,7 @@ bool BinaryEncoder::init(const Config &config, Error &error) {
             blobSymbol_ = static_cast<unsigned char *>(std::malloc(1 + enc::MAX_COMPACT_INT + measure.bytes));
 
             if (blobSymbol_ == nullptr) {
-                error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the encoder");
+                error.set(DXFG_V4_QTP_ERROR_OUT_OF_MEMORY, "No memory for the encoder");
                 return false;
             }
 
@@ -131,7 +131,7 @@ bool BinaryEncoder::init(const Config &config, Error &error) {
     described_ = static_cast<unsigned char *>(std::calloc(static_cast<std::size_t>(config_.recordCount), 1));
 
     if (described_ == nullptr || !reserve(INITIAL_CAPACITY)) {
-        error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the encoder");
+        error.set(DXFG_V4_QTP_ERROR_OUT_OF_MEMORY, "No memory for the encoder");
         return false;
     }
 

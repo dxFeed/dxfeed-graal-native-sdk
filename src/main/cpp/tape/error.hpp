@@ -10,7 +10,7 @@
 
 namespace dxfg::tape {
 
-/// The error of a call: a DXFG_V4_TAPE_ERROR_ code and a message in a fixed buffer, so that reporting an error
+/// The error of a call: a DXFG_V4_QTP_ERROR_ code and a message in a fixed buffer, so that reporting an error
 /// allocates nothing.
 struct Error {
     static constexpr int MESSAGE_SIZE = 512;

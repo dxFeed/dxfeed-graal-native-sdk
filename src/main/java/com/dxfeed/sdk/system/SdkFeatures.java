@@ -24,7 +24,7 @@ public final class SdkFeatures {
     public static final String VERSION = requireVersion();
 
     /** The revision of the experimental functions: {@code DXFG_V4_ADVANCED_REVISION} of dxfg_v4_system.h. */
-    public static final int ADVANCED_REVISION = 1;
+    public static final int ADVANCED_REVISION = 2;
 
     /** {@code DXFG_V4_FEATURE_EVENT_QUEUE}: the event queue of one subscription (MDAPI-466). */
     public static final String EVENT_QUEUE = "event_queue";
@@ -76,9 +76,9 @@ public final class SdkFeatures {
     public static final String BUILD_INFO = "build_info";
 
     /**
-     * {@code DXFG_V4_FEATURE_TAPE_WRITER}: the writer of dxfg_v4_qtp_writer.h (and of the deprecated dxfg_v4_tape.h),
-     * which needs no isolate ({@code dxfg_v4_qtp_is_available} gives the same answer). Every build of the library has
-     * it, the iOS ones included (where a network part fails to open).
+     * {@code DXFG_V4_FEATURE_TAPE_WRITER}: the writer of dxfg_v4_qtp_writer.h, which needs no isolate
+     * ({@code dxfg_v4_qtp_is_available} gives the same answer). Every build of the library has it, the iOS ones included
+     * (where a network part fails to open).
      *
      * @since 3.20.0
      */

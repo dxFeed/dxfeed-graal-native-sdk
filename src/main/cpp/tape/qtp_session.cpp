@@ -3,7 +3,7 @@
 
 #include "qtp_session.hpp"
 
-#include "dxfg_v4_tape.h"
+#include "dxfg_v4_qtp_writer.h"
 #include "encoding.hpp"
 
 #include <cstring>
@@ -149,14 +149,14 @@ std::int32_t QtpInbound::localRecordOf(std::int32_t peerRecordId) const {
 
 bool QtpInbound::failMemory(Error &error) {
     failed_ = true;
-    failure_.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the QTP messages of the peer");
+    failure_.set(DXFG_V4_QTP_ERROR_OUT_OF_MEMORY, "No memory for the QTP messages of the peer");
     error = failure_;
     return false;
 }
 
 bool QtpInbound::failLimit(Error &error, std::int32_t type) {
     failed_ = true;
-    failure_.set(DXFG_V4_TAPE_ERROR_IO, "QTP message of type %d is beyond the limit of %zu pending subscription changes",
+    failure_.set(DXFG_V4_QTP_ERROR_IO, "QTP message of type %d is beyond the limit of %zu pending subscription changes",
                  static_cast<int>(type), maxPendingChanges_);
     error = failure_;
     return false;
@@ -164,14 +164,14 @@ bool QtpInbound::failLimit(Error &error, std::int32_t type) {
 
 bool QtpInbound::fail(Error &error, const char *text) {
     failed_ = true;
-    failure_.set(DXFG_V4_TAPE_ERROR_IO, "Invalid QTP stream: %s", text);
+    failure_.set(DXFG_V4_QTP_ERROR_IO, "Invalid QTP stream: %s", text);
     error = failure_;
     return false;
 }
 
 bool QtpInbound::failMessage(Error &error, std::int32_t type, const char *text) {
     failed_ = true;
-    failure_.set(DXFG_V4_TAPE_ERROR_IO, "Corrupted QTP message of type %d: %s", static_cast<int>(type), text);
+    failure_.set(DXFG_V4_QTP_ERROR_IO, "Corrupted QTP message of type %d: %s", static_cast<int>(type), text);
     error = failure_;
     return false;
 }
@@ -229,7 +229,7 @@ bool QtpInbound::feed(const unsigned char *data, std::size_t size, QtpEvents &ev
 
             if (frame == Frame::INVALID) {
                 failed_ = true;
-                failure_.set(DXFG_V4_TAPE_ERROR_IO, "Invalid QTP stream: message length is beyond %zu bytes",
+                failure_.set(DXFG_V4_QTP_ERROR_IO, "Invalid QTP stream: message length is beyond %zu bytes",
                              maxMessageSize_);
                 error = failure_;
                 return false;
@@ -268,7 +268,7 @@ bool QtpInbound::feed(const unsigned char *data, std::size_t size, QtpEvents &ev
 
         if (frame == Frame::INVALID) {
             failed_ = true;
-            failure_.set(DXFG_V4_TAPE_ERROR_IO, "Invalid QTP stream: message length is beyond %zu bytes",
+            failure_.set(DXFG_V4_QTP_ERROR_IO, "Invalid QTP stream: message length is beyond %zu bytes",
                          maxMessageSize_);
             error = failure_;
             return false;

@@ -340,36 +340,30 @@ library.
   `dxfg_v4_event_type_list_release` for events, `dxfg_v4_String_release` for strings, etc. What the caller passes
   stays the caller's: the SDK copies what it needs during the call. The data passed to a callback (the events of a
   listener) belongs to the SDK and is released when the callback returns, so copy what is needed later.
-- **Errors.** A function that returns a pointer returns `NULL` on error, the functions that return `int32_t` return
-  `DXFG_EXECUTE_SUCCESSFULLY` (0) or `DXFG_EXECUTE_FAIL` (-1), and the ones that return `int64_t` return -1 on error.
-  A boolean is an `int32_t`: 1 is true, 0 is false, -1 is an error. Results that are not returned are written to the
-  parameters marked `DXFG_OUT`. A failed call stores the Java exception in the calling thread:
-  `dxfg_v4_get_and_clear_thread_exception` writes it (the class, the message, the stack trace and the cause) to its
-  out parameter and clears it, `dxfg_v4_Exception_release` releases it.
-- **Deprecation.** The deprecated functions are marked `DXFG_DEPRECATED`: the compilers warn where they are used, and
-  their descriptions name the replacements. To build code that still uses them without the warnings, define the macro
-  empty before the headers: `#define DXFG_DEPRECATED(message)` (or disable the warning C4996 of MSVC).
-  The deprecated functions are removed in 4.0.0, the next major release: keep the warnings on to find their calls and
-  move each call to the function that its warning names.
-- **The 3.x releases.** 3.21 is the last minor release of 3.x. When 4.0.0 is out, the 3.21 releases get only urgent
-  fixes: an application that cannot move to 4.0.0 yet stays on the last 3.21 release.
-- **Migrate by the replacement, never by the name.** The v4 functions name an overload by what it takes, so the same
-  name may stand for another overload in the two generations: `dxfg_DXEndpoint_getInstance2` is replaced by
-  `dxfg_v4_DXEndpoint_createWithRole`, not by `dxfg_v4_DXEndpoint_getInstance` (the twin of
-  `dxfg_DXEndpoint_getInstance`). Take the replacement from the deprecation message, from the `replacements` of the
-  function in the `dxfg-api.json` of 3.21 (see [API description](#api-description)) or from
-  [Migrating to 4.0.0](docs/wrapper-guide/migration-to-4.md) of the wrapper guide: it has the replacement of every
-  removed function, the 11 older functions whose `dxfg_v4_` name is another overload and the replacements that are
-  alternatives of another shape (`dxfg_DXEndpoint_executor` -> `dxfg_v4_DXEndpoint_Builder_withExecutor`).
-- **The v4 functions.** The `dxfg_v4_` functions (`dxfg_v4_<area>.h`, included by `dxfg_api.h`) do what the older
-  functions do in one form: they return the `int32_t` status only, write the result to the last parameter, marked
-  `DXFG_OUT`, take the exception with `dxfg_v4_get_and_clear_thread_exception`, return collections as
-  `dxfg_v4_<element>_list` and have no digit suffixes. An older function that has a v4 twin is deprecated. The rules
-  are in the "The v4 functions" group of the C API reference. The older and the v4 functions can be mixed.
+- **Results and errors.** Every function returns an `int32_t` status, `DXFG_EXECUTE_SUCCESSFULLY` (0) or
+  `DXFG_EXECUTE_FAIL` (-1), and writes its result to the last parameter, marked `DXFG_OUT`. A `NULL`, 0 or -1 written
+  there is an ordinary value, not an error; a boolean is an `int32_t`, 1 or 0. A failed call stores the Java exception
+  in the calling thread: `dxfg_v4_get_and_clear_thread_exception` writes it (the class, the message, the stack trace
+  and the cause) to its out parameter and clears it, `dxfg_v4_Exception_release` releases it. The functions that wait
+  may also return documented positive codes for outcomes that are not errors.
+- **Collections.** A function returns a collection as a `dxfg_v4_<element>_list`, released with its
+  `dxfg_v4_<element>_list_release`.
+- **Headers.** The functions are in the `dxfg_v4_<area>.h` headers, the types in the `dxfg_<area>.h` ones;
+  `dxfg_api.h` includes all of them. The rules of the functions are in the "The v4 functions" group of the C API
+  reference.
 - **The v4 generation.** The `dxfg_v4_` prefix names a generation of the C API, not a release of the SDK: later
   releases, major ones included, add functions with the same prefix. A new generation appears only when the rules of
-  the v4 functions change. It is named after the major release in which it becomes the only one: the v4 functions
-  become the only ones in 4.0.0.
+  the v4 functions change. It is named after the major release in which it becomes the only one: the v4 functions are
+  the only ones since 4.0.0.
+- **Moving from 3.x.** 4.0.0 removes the functions that 3.21 marks as deprecated, among them all the functions without
+  the `dxfg_v4_` prefix. [Migrating to 4.0.0](docs/wrapper-guide/migration-to-4.md) of the wrapper guide names the
+  replacement of each of them: migrate by the replacement, never by the name, since the same name may stand for another
+  overload in the two generations. The 3.21 releases get only urgent fixes: an application that cannot move to 4.0.0 yet
+  stays on the last 3.21 release.
+- **Deprecation.** A deprecated function is marked `DXFG_DEPRECATED`: the compilers warn where it is used, and the
+  warning names the replacement. It is removed only in a major release. To build code that still uses it without the
+  warnings, define the macro empty before the headers: `#define DXFG_DEPRECATED(message)` (or disable the warning C4996
+  of MSVC).
 - **Stable and experimental functions.** A stable function changes only by deprecation and is removed only in a major
   release. An experimental function is marked `DXFG_EXPERIMENTAL` and says so in its description (the "Experimental
   declarations" page of the C API reference lists them): it may change or be removed in a minor release, and an
@@ -625,7 +619,7 @@ if (graal_create_isolate(&params, &isolate, &thread) != 0) {
 }
 ```
 
-- `-D<name>=<value>`: a system property, as `dxfg_system_set_property` sets it after the creation.
+- `-D<name>=<value>`: a system property, as `dxfg_v4_system_set_property` sets it after the creation.
 - `-Xmx`, `-Xms`, `-Xmn`: the maximum, the initial and the young generation sizes of the heap.
 - `-XX:` options of the isolate: `-XX:TearDownWarningSeconds=<seconds>` (see [Shutdown](#shutdown)),
   `-XX:-EnableSignalHandling` (on Linux and macOS the isolate does not install its no-op handlers of `SIGPIPE` and
@@ -1094,7 +1088,7 @@ For the sanitizer tests of an application or a wrapper, either:
 The QD monitoring started with the first endpoint includes the MARS plugin `TimeSyncTracker`, which sends UDP multicast
 packets (`239.192.51.45:5145` by default) from every process to compare the clocks of the hosts. The SDK disables it
 by default. To enable it, set the system property `com.dxfeed.sdk.TimeSyncTracker.enable` to `true` with
-`dxfg_system_set_property` before creating the first endpoint.
+`dxfg_v4_system_set_property` before creating the first endpoint.
 
 ### Deserialization
 
@@ -1451,7 +1445,7 @@ test, install and pack the project from the command line, as the CI does.
 | `scripts/windows-static-runtime/Test-StaticLibrary.ps1`        | Checks the `-static-lib` archive before the deploy: a program links with it with `/MT`, `/MTd`, `/MD` and `/MDd`, with and without `/DEBUG`, without linker warnings, exports nothing and works.                                                                               |
 | `scripts/windows-static-runtime/Test-StaticRuntime.ps1`        | Checks the `-static-crt` archive before the deploy: its DLL and a program built with `/MT` against it do not import the dynamic C runtime, and the program works, also in a Windows container without the Visual C++ Redistributable (`-Dwindows.static.runtime.check.image`). |
 | `src/main/c/build.cmd`, `src/main/c/build.sh`                  | Configure, build, test (ctest), install and pack the C/C++ samples (`DxfgClient`) and tests against the library in `target/native-image`.                                                                                                                                      |
-| `scripts/check-doc-names/CheckDocNames.java`                   | Checks in the `package` phase that the wrapper guide and the conformance kit name only what `dxfg-api.json` has: every `dxfg_`/`DXFG_` name exists and is not deprecated, the features and event fields of the scenarios exist, the migration table names a replacement for every function removed since 3.21.2 (skip: `-Ddoc.names.check.skip`).               |
+| `scripts/check-doc-names/CheckDocNames.java`                   | Checks in the `package` phase that the wrapper guide, the conformance kit, the headers and this file name only what `dxfg-api.json` has: every `dxfg_`/`DXFG_` name exists and is not deprecated, the features and event fields of the scenarios exist, the migration table names a replacement for every function removed since 3.21.2 (skip: `-Ddoc.names.check.skip`).               |
 | `jre-ios/build.py`                                             | Builds the JRE libraries for iOS, declares the platform of the iOS images, checks that they link and assembles the XCFramework, see [jre-ios](jre-ios/README.MD).                                                                                                              |
 
 **CI (`.teamcity`)**, see also [.teamcity/README.MD](.teamcity/README.MD)

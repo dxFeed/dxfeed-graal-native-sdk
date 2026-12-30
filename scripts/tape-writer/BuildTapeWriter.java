@@ -46,8 +46,8 @@ import java.util.stream.Stream;
  *   image object: native-image links nothing there, the application links the image object with the libraries (see
  *   jre-ios/build.py). Network parts are not supported on iOS (DXFG_TAPE_NO_NETWORK, which net_socket.hpp defines
  *   there);</li>
- *   <li>{@code exports.txt}: the writer functions, one per line (the ones of src/main/c/api/dxfg_v4_qtp_writer.h and
- *   of the deprecated src/main/c/api/dxfg_v4_tape.h).</li>
+ *   <li>{@code exports.txt}: the writer functions, one per line (the ones of
+ *   src/main/c/api/dxfg_v4_qtp_writer.h).</li>
  * </ul>
  *
  * <p>{@code check} fails the build unless the library exports every writer function and every function of the header
@@ -218,7 +218,6 @@ public final class BuildTapeWriter {
         Files.createDirectories(output);
 
         final Set<String> exports = exports(apiDirectory.resolve("dxfg_v4_qtp_writer.h"));
-        exports.addAll(exports(apiDirectory.resolve("dxfg_v4_tape.h")));
         Files.writeString(output.resolve("exports.txt"), String.join("\n", exports) + "\n", StandardCharsets.UTF_8);
         final List<String> extra = new ArrayList<>();
 
@@ -1108,14 +1107,14 @@ public final class BuildTapeWriter {
     private static void selfTest() {
         final List<String> failures = new ArrayList<>();
         final List<String> cases = new ArrayList<>();
-        final Set<String> writer = Set.of("dxfg_v4_tape_writer_open");
+        final Set<String> writer = Set.of("dxfg_v4_qtp_writer_open");
         final Set<String> entryPoints = Set.of("dxfg_v4_system_get_build_info");
 
         // check, Windows: dumpbin /exports and /dependents.
         final String windowsExports = lines(
                 "    ordinal hint RVA      name",
                 "",
-                "       3026  BD1 01A1BC40 dxfg_v4_tape_writer_open",
+                "       3026  BD1 01A1BC40 dxfg_v4_qtp_writer_open",
                 "       3027  BD2 006C0CA0 dxfg_v4_system_get_build_info",
                 "       3032  BD7 006C0CB0 graal_create_isolate");
         final String windowsDependents = lines(
@@ -1135,7 +1134,7 @@ public final class BuildTapeWriter {
                         + "       3041  BE0 01A1BD80 ??0Writer@tape@dxfg@@AEAA@XZ\n"), problems));
         expect(cases, failures, "check, Windows: a writer function not exported", true, problems ->
                 exportProblems(writer, entryPoints, windowsExports(windowsExports
-                        .replace("dxfg_v4_tape_writer_open", "dxfg_v4_tape_writer_close")), problems));
+                        .replace("dxfg_v4_qtp_writer_open", "dxfg_v4_qtp_writer_close")), problems));
         expect(cases, failures, "check, Windows: an entry point not exported", true, problems ->
                 exportProblems(writer, entryPoints, windowsExports(windowsExports
                         .replace("dxfg_v4_system_get_build_info", "dxfg_v4_system_other")), problems));
@@ -1148,7 +1147,7 @@ public final class BuildTapeWriter {
                 "   Num:    Value          Size Type    Bind   Vis      Ndx Name",
                 "     0: 0000000000000000     0 NOTYPE  LOCAL  DEFAULT  UND ",
                 "     1: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND free@GLIBC_2.2.5 (2)",
-                "     2: 00000000001a2b30   120 FUNC    GLOBAL DEFAULT   12 dxfg_v4_tape_writer_open",
+                "     2: 00000000001a2b30   120 FUNC    GLOBAL DEFAULT   12 dxfg_v4_qtp_writer_open",
                 "     3: 00000000001a2c00    64 FUNC    GLOBAL DEFAULT   12 dxfg_v4_system_get_build_info");
         final String linuxSections = lines(
                 "  [ 5] .gnu.version      VERSYM          0000000000004a1c 004a1c 0016aa 02   A  3   0  2",
@@ -1168,7 +1167,7 @@ public final class BuildTapeWriter {
             exportProblems(writer, entryPoints, exported, problems);
         });
         expect(cases, failures, "check, Linux: an export with a symbol version", true, problems ->
-                linuxSymbols(linuxSymbols.replace(" dxfg_v4_tape_writer_open", " dxfg_v4_tape_writer_open@@DXFG_1"),
+                linuxSymbols(linuxSymbols.replace(" dxfg_v4_qtp_writer_open", " dxfg_v4_qtp_writer_open@@DXFG_1"),
                         new TreeSet<>(), problems, problems));
         final String linuxGlibcxx =
                 "     4: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND _ZdlPvm@GLIBCXX_3.4.9 (3)\n";
@@ -1193,8 +1192,8 @@ public final class BuildTapeWriter {
                     }
                 });
         expect(cases, failures, "check, Linux: the C++ runtime allowed, an export with a symbol version", true,
-                problems -> linuxSymbols(linuxSymbols.replace(" dxfg_v4_tape_writer_open",
-                        " dxfg_v4_tape_writer_open@@DXFG_1") + linuxGlibcxx, new TreeSet<>(), problems,
+                problems -> linuxSymbols(linuxSymbols.replace(" dxfg_v4_qtp_writer_open",
+                        " dxfg_v4_qtp_writer_open@@DXFG_1") + linuxGlibcxx, new TreeSet<>(), problems,
                         new ArrayList<>()));
         expect(cases, failures, "check, Linux: symbol version definitions", true, problems -> linuxSections(
                 linuxSections + "  [ 7] .gnu.version_d    VERDEF          0000000000006168 006168 000038 00   A  4"
@@ -1228,12 +1227,12 @@ public final class BuildTapeWriter {
             exportProblems(writer, entryPoints, exported, problems);
         });
         expect(cases, failures, "check, Linux: an exported const method of the writer", true, problems ->
-                exportProblems(writer, entryPoints, Set.of("dxfg_v4_tape_writer_open", "dxfg_v4_system_get_build_info",
+                exportProblems(writer, entryPoints, Set.of("dxfg_v4_qtp_writer_open", "dxfg_v4_system_get_build_info",
                         "_ZNK4dxfg4tape6Writer6activeEv"), problems));
 
         // check, macOS: nm -gU and otool -L.
         final String macosSymbols = lines(
-                "0000000000012340 T _dxfg_v4_tape_writer_open",
+                "0000000000012340 T _dxfg_v4_qtp_writer_open",
                 "0000000000012400 T _dxfg_v4_system_get_build_info");
         final String macosDependencies = lines(
                 "libDxFeedGraalNativeSdk.dylib:",
@@ -1254,7 +1253,7 @@ public final class BuildTapeWriter {
         final String iosArchive = lines(
                 "",
                 "/build/tape-writer/libdxfg_v4_tape.a(writer.o):",
-                "0000000000000000 T _dxfg_v4_tape_writer_open",
+                "0000000000000000 T _dxfg_v4_qtp_writer_open",
                 "                 U __ZN4dxfg4tape4FileD1Ev",
                 "                 U _memcpy",
                 "",
@@ -1274,11 +1273,11 @@ public final class BuildTapeWriter {
                 archiveProblems("arm64", writer, thinArchive + "0000000000000400 T _deflateInit2_\n", problems,
                         problems));
         expect(cases, failures, "check, iOS: a missing writer function", true, problems ->
-                archiveProblems("arm64", writer, iosArchive.replace("_dxfg_v4_tape_writer_open", "_other"), problems,
+                archiveProblems("arm64", writer, iosArchive.replace("_dxfg_v4_qtp_writer_open", "_other"), problems,
                         problems));
         expect(cases, failures, "check, iOS: an undeclared dxfg_ function", true, problems ->
                 archiveProblems("arm64", writer, iosArchive.replace("(file.o):", "(file.o):\n"
-                        + "0000000000000180 T _dxfg_v4_tape_internal"), problems, problems));
+                        + "0000000000000180 T _dxfg_v4_qtp_internal"), problems, problems));
         expect(cases, failures, "check, iOS: an unprefixed zlib name", true, problems ->
                 archiveProblems("arm64", writer, iosArchive + "0000000000000400 T _deflateInit2_\n", problems,
                         problems));
@@ -1340,7 +1339,7 @@ public final class BuildTapeWriter {
                 "                 U open");
         final String unixDefined = lines(
                 "0000000000000000 T _ZN4dxfg4tape4FileD1Ev",
-                "0000000000000630 T dxfg_v4_tape_writer_open");
+                "0000000000000630 T dxfg_v4_qtp_writer_open");
         expect(cases, failures, "build, Linux: clean objects", false, problems ->
                 problems.addAll(runtimeSymbols(nmUndefined(unixUndefined), nmDefined(unixDefined), UNIX_CXX_RUNTIME)));
         for (final String symbol : List.of("_Znwm", "__cxa_guard_acquire", "__gxx_personality_v0", "_Unwind_Resume",

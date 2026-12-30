@@ -12,7 +12,7 @@ The rules of the `dxfg_v4_` functions themselves are in @ref V4_Conventions.
 - @subpage wrapper_migration_4 &ndash; the replacement of every function that 4.0.0 removes.
 - @subpage wrapper_delivery &ndash; which delivery of data to use for what.
 - @subpage wrapper_tape &ndash; the QTP writer of tapes and network parts: binding it without an isolate, per-record
-  or batch calls by language, the state of network parts, threads and lifetime, moving from the deprecated tape
+  or batch calls by language, the state of network parts, threads and lifetime, moving from the removed tape
   functions.
 - @subpage wrapper_kit &ndash; what the conformance kit proves about a wrapper, and what it cannot.
 - @subpage wrapper_nettest &ndash; the NetTest specification: the benchmark tool that every API built on the wrappers

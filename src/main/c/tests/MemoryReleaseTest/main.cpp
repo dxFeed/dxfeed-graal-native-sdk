@@ -11,7 +11,9 @@
 #include <dxfg_api.h>
 
 #if defined(__GLIBC__)
+#include <algorithm>
 #include <cstring>
+#include <limits>
 #include <malloc.h>
 #endif
 
@@ -33,13 +35,16 @@ graal_isolatethread_t *isolateThread() {
 
 #if defined(__GLIBC__)
 constexpr int WARM_UP_ITERATIONS = 1'000;
+constexpr int ROUNDS = 4;
 constexpr int ITERATIONS = 20'000;
 
 // Less than one leaked string per iteration.
 constexpr double MAX_GROWTH_PER_ITERATION = 8.0;
 
 // Runs the action (it returns false on a failure) after warming up and returns the growth of the heap in use, in bytes
-// per iteration. No assertions in the loop: they may allocate.
+// per iteration: the least one of several rounds. A leak grows the heap in every round, while the garbage collector
+// allocates its own structures in some of them (G1: about 8 bytes per iteration in the first round, less than 2 after
+// the second one). No assertions in the loop: they may allocate.
 template <typename Action> double heapGrowthPerIteration(Action action) {
     bool succeeded = true;
 
@@ -47,17 +52,23 @@ template <typename Action> double heapGrowthPerIteration(Action action) {
         succeeded = action() && succeeded;
     }
 
-    const auto before = mallinfo2().uordblks;
+    double leastGrowth = std::numeric_limits<double>::max();
 
-    for (int i = 0; i < ITERATIONS; ++i) {
-        succeeded = action() && succeeded;
+    for (int round = 0; round < ROUNDS; ++round) {
+        const auto before = mallinfo2().uordblks;
+
+        for (int i = 0; i < ITERATIONS; ++i) {
+            succeeded = action() && succeeded;
+        }
+
+        const auto after = mallinfo2().uordblks;
+
+        leastGrowth = std::min(leastGrowth, (static_cast<double>(after) - static_cast<double>(before)) / ITERATIONS);
     }
-
-    const auto after = mallinfo2().uordblks;
 
     REQUIRE(succeeded);
 
-    return (static_cast<double>(after) - static_cast<double>(before)) / ITERATIONS;
+    return leastGrowth;
 }
 #endif
 

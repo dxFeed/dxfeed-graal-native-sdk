@@ -1,4 +1,4 @@
-// Copyright (c) 2025 Devexperts LLC.
+// Copyright (c) 2026 Devexperts LLC.
 // SPDX-License-Identifier: MPL-2.0
 
 package com.dxfeed.sdk.logging;
@@ -17,8 +17,12 @@ import org.graalvm.nativeimage.c.CContext;
 import org.graalvm.nativeimage.c.function.CEntryPoint;
 import org.graalvm.nativeimage.c.type.VoidPointer;
 
+/**
+ * The entry points of dxfg_v4_logging.h. Each one returns a status and its result through an out parameter (see
+ * dxfg_v4_api.h).
+ */
 @CContext(LoggingDirectives.class)
-public class LoggingNative {
+public final class LoggingNative {
 
     private static final AtomicBoolean LISTENER_FAILURE_REPORTED = new AtomicBoolean();
 
@@ -30,19 +34,21 @@ public class LoggingNative {
         }
     }
 
+    private LoggingNative() {
+    }
+
     @CEntryPoint(
-            name = "dxfg_logging_listener_new",
+            name = "dxfg_v4_logging_listener_new",
             exceptionHandler = ExceptionHandlerReturnMinusOne.class
     )
-    public static int DxfgInterceptableLoggingListenerNew(
-            final IsolateThread ignoredThread,
+    public static int dxfg_v4_logging_listener_new(
+            final IsolateThread thread,
             final DxfgInterceptableLoggingListenerFunction userFunc,
             final VoidPointer userData,
             @DxfgOut final DxfgInterceptableLoggingListenerHandlePointer listener
-
     ) {
         if (listener.isNull()) {
-            throw new IllegalArgumentException("The `listener` pointer is null.");
+            throw new IllegalArgumentException("The `listener` pointer is null");
         }
 
         final class Listener extends NativeListener implements InterceptableLoggingListener {
@@ -93,11 +99,13 @@ public class LoggingNative {
     }
 
     @CEntryPoint(
-            name = "dxfg_logging_set_listener",
+            name = "dxfg_v4_logging_set_listener",
             exceptionHandler = ExceptionHandlerReturnMinusOne.class
     )
-    public static int DxfgInterceptableLoggingSetListener(final IsolateThread ignoredThread,
-            final DxfgInterceptableLoggingListenerHandle listener) {
+    public static int dxfg_v4_logging_set_listener(
+            final IsolateThread ignoredThread,
+            final DxfgInterceptableLoggingListenerHandle listener
+    ) {
         var javaListener = NativeUtils.MAPPER_INTERCEPTABLE_LOGGING_LISTENER.toJava(listener);
 
         if (javaListener != null) {
@@ -108,25 +116,28 @@ public class LoggingNative {
     }
 
     @CEntryPoint(
-            name = "dxfg_logging_set_log_level",
+            name = "dxfg_v4_logging_set_log_level",
             exceptionHandler = ExceptionHandlerReturnMinusOne.class
     )
-    public static int DxfgInterceptableLoggingSetLogLevel(final IsolateThread ignoredThread,
-            final DxfgLoggingLevel level) {
+    public static int dxfg_v4_logging_set_log_level(
+            final IsolateThread ignoredThread,
+            final DxfgLoggingLevel level
+    ) {
         InterceptableLogging.setLogLevel(level.getLevel());
 
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
     @CEntryPoint(
-            name = "dxfg_logging_set_err_level",
+            name = "dxfg_v4_logging_set_err_level",
             exceptionHandler = ExceptionHandlerReturnMinusOne.class
     )
-    public static int DxfgInterceptableLoggingSetErrLevel(final IsolateThread ignoredThread,
-            final DxfgLoggingLevel level) {
+    public static int dxfg_v4_logging_set_err_level(
+            final IsolateThread ignoredThread,
+            final DxfgLoggingLevel level
+    ) {
         InterceptableLogging.setErrLevel(level.getLevel());
 
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
-
 }

@@ -3,7 +3,7 @@
 
 #include "file_sink.hpp"
 
-#include "dxfg_v4_tape.h"
+#include "dxfg_v4_qtp_writer.h"
 #include "scheme.hpp"
 #include "text_frames.hpp"
 
@@ -125,7 +125,7 @@ bool FileSink::open(const char *path, const SinkConfig &config, Error &error) {
         tmpDir_ = copyText(config.tmpDir);
 
         if (tmpDir_ == nullptr) {
-            error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the name of tmpDir");
+            error.set(DXFG_V4_QTP_ERROR_OUT_OF_MEMORY, "No memory for the name of tmpDir");
             return false;
         }
     }
@@ -170,7 +170,7 @@ bool FileSink::open(const char *path, const SinkConfig &config, Error &error) {
     }
 
     if (!allocated) {
-        error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the buffers of the file (%d x %zu bytes)",
+        error.set(DXFG_V4_QTP_ERROR_OUT_OF_MEMORY, "No memory for the buffers of the file (%d x %zu bytes)",
                   encoder_ != nullptr ? 3 : 2, bufferSize_);
     } else if (split_ == 0 && !openCompressors(config.compression, config.timeCompression, error)) {
         // The error of a compressor; it writes nothing before data comes.
@@ -201,7 +201,7 @@ bool FileSink::createFiles(const char *path, const char *timePath, Error &error)
     finalTimePath_ = timePath != nullptr ? copyText(timePath) : nullptr;
 
     if (finalPath_ == nullptr || (timePath != nullptr && finalTimePath_ == nullptr)) {
-        error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the name of the file %s", path);
+        error.set(DXFG_V4_QTP_ERROR_OUT_OF_MEMORY, "No memory for the name of the file %s", path);
         freePaths();
         return false;
     }
@@ -237,7 +237,7 @@ bool FileSink::createFile(File &file, const char *path, char *&openPath, Error &
     openPath = static_cast<char *>(std::malloc(size));
 
     if (openPath == nullptr) {
-        error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the name of a temporary file of %s", path);
+        error.set(DXFG_V4_QTP_ERROR_OUT_OF_MEMORY, "No memory for the name of a temporary file of %s", path);
         return false;
     }
 
@@ -253,7 +253,7 @@ bool FileSink::createFile(File &file, const char *path, char *&openPath, Error &
     }
 
     if (exists) {
-        error.set(DXFG_V4_TAPE_ERROR_IO, "No new name for a temporary file of %s in %s", name, tmpDir_);
+        error.set(DXFG_V4_QTP_ERROR_IO, "No new name for a temporary file of %s in %s", name, tmpDir_);
     }
 
     std::free(openPath);
@@ -931,7 +931,7 @@ bool FileSink::formatFrame(const unsigned char *frame) {
 #else
         if (!encoder_->writeRecord(record)) {
 #endif
-            failFormat(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory to format a record of %s",
+            failFormat(DXFG_V4_QTP_ERROR_OUT_OF_MEMORY, "No memory to format a record of %s",
                        encoder_->records()[record.record].name);
             return false;
         }
@@ -960,7 +960,7 @@ bool FileSink::reserveCarry(std::size_t size) {
     auto *grown = static_cast<unsigned char *>(reallocate(reallocate_, carry_, capacity));
 
     if (grown == nullptr) {
-        failFormat(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for a record of %zu bytes on the file thread", size);
+        failFormat(DXFG_V4_QTP_ERROR_OUT_OF_MEMORY, "No memory for a record of %zu bytes on the file thread", size);
         return false;
     }
 

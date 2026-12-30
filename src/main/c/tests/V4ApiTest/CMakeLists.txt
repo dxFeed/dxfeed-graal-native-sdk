@@ -106,19 +106,9 @@ target_compile_definitions(${target}
 # Compile options
 #
 
-# The test calls only the dxfg_v4_ functions, so a call of a deprecated function is an error. parity.cpp calls the
-# older functions to compare them with the v4 ones: it defines DXFG_DEPRECATED empty.
-set(compile_options ${DEFAULT_COMPILE_OPTIONS})
-list(REMOVE_ITEM compile_options ${DXFG_NO_DEPRECATION_WARNINGS})
-if (MSVC)
-    list(APPEND compile_options /we4996)
-else ()
-    list(APPEND compile_options -Werror=deprecated-declarations)
-endif ()
-
 target_compile_options(${target}
         PRIVATE
-        ${compile_options}
+        ${DEFAULT_COMPILE_OPTIONS}
         )
 
 

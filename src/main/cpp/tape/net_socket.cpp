@@ -3,7 +3,7 @@
 
 #include "net_socket.hpp"
 
-#include "dxfg_v4_tape.h"
+#include "dxfg_v4_qtp_writer.h"
 #include "platform.hpp"
 
 // The socket headers come first: winsock2.h must precede windows.h.
@@ -47,7 +47,7 @@ namespace {
 #ifdef DXFG_TAPE_NO_NETWORK
 
 bool unsupported(Error &error) {
-    error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "Network parts are not supported on iOS");
+    error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "Network parts are not supported on iOS");
     return false;
 }
 
@@ -125,7 +125,7 @@ bool startup(Error &error) {
     if (startupCode != 0) {
         char reason[256];
         describe(startupCode, reason, sizeof(reason));
-        error.set(DXFG_V4_TAPE_ERROR_IO, "Cannot start Winsock: %s (%d)", reason, startupCode);
+        error.set(DXFG_V4_QTP_ERROR_IO, "Cannot start Winsock: %s (%d)", reason, startupCode);
         return false;
     }
 
@@ -433,7 +433,7 @@ bool NetAddress::parse(const char *address, bool forConnect, NetAddress &result,
     result.port = 0;
 
     if (address == nullptr) {
-        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The address must not be NULL");
+        error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The address must not be NULL");
         return false;
     }
 
@@ -447,7 +447,7 @@ bool NetAddress::parse(const char *address, bool forConnect, NetAddress &result,
         const char *close = std::strchr(address, ']');
 
         if (close == nullptr || close[1] != ':') {
-            error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The address \"%.100s\" is not of the form [IPv6 address]:port",
+            error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The address \"%.100s\" is not of the form [IPv6 address]:port",
                       address);
             return false;
         }
@@ -457,7 +457,7 @@ bool NetAddress::parse(const char *address, bool forConnect, NetAddress &result,
         portStart = close + 2;
 
         if (hostLength == 0 || std::memchr(hostStart, ':', hostLength) == nullptr) {
-            error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The address \"%.100s\" has no IPv6 address in brackets",
+            error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The address \"%.100s\" has no IPv6 address in brackets",
                       address);
             return false;
         }
@@ -465,7 +465,7 @@ bool NetAddress::parse(const char *address, bool forConnect, NetAddress &result,
         const char *colon = std::strrchr(address, ':');
 
         if (colon == nullptr) {
-            error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The address \"%.100s\" has no port: use %s", address, form);
+            error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The address \"%.100s\" has no port: use %s", address, form);
             return false;
         }
 
@@ -473,25 +473,25 @@ bool NetAddress::parse(const char *address, bool forConnect, NetAddress &result,
         portStart = colon + 1;
 
         if (std::memchr(address, ':', hostLength) != nullptr) {
-            error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+            error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT,
                       "The address \"%.100s\" has more than one colon: put an IPv6 address in square brackets", address);
             return false;
         }
     }
 
     if (forConnect && hostLength == 0) {
-        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The address \"%.100s\" has no host: use %s", address, form);
+        error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The address \"%.100s\" has no host: use %s", address, form);
         return false;
     }
 
     if (hostLength >= static_cast<std::size_t>(HOST_SIZE)) {
-        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The host of the address \"%.100s\" is longer than %d bytes",
+        error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The host of the address \"%.100s\" is longer than %d bytes",
                   address, HOST_SIZE - 1);
         return false;
     }
 
     if (*portStart == '\0') {
-        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The address \"%.100s\" has no port after the colon", address);
+        error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The address \"%.100s\" has no port after the colon", address);
         return false;
     }
 
@@ -499,7 +499,7 @@ bool NetAddress::parse(const char *address, bool forConnect, NetAddress &result,
 
     for (const char *symbol = portStart; *symbol != '\0'; ++symbol) {
         if (!isDigit(*symbol) || port > 65535) {
-            error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The port of the address \"%.100s\" is not a number from %d to 65535",
+            error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The port of the address \"%.100s\" is not a number from %d to 65535",
                       address, forConnect ? 1 : 0);
             return false;
         }
@@ -508,7 +508,7 @@ bool NetAddress::parse(const char *address, bool forConnect, NetAddress &result,
     }
 
     if (port > 65535 || (forConnect && port == 0)) {
-        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The port of the address \"%.100s\" is not a number from %d to 65535",
+        error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The port of the address \"%.100s\" is not a number from %d to 65535",
                   address, forConnect ? 1 : 0);
         return false;
     }
@@ -664,7 +664,7 @@ NetSocket::Wait NetSocket::waitFor(bool forWrite, std::int64_t deadline, Error &
         if (status > 0) {
             char reason[256];
             describe(status, reason, sizeof(reason));
-            error.set(DXFG_V4_TAPE_ERROR_IO, "Cannot wait for the socket: %s (%d)", reason, status);
+            error.set(DXFG_V4_QTP_ERROR_IO, "Cannot wait for the socket: %s (%d)", reason, status);
             return Wait::FAILED;
         }
     }
@@ -836,13 +836,13 @@ int resolve(const NetAddress &parsed, std::int64_t deadline, addrinfo *&list, bo
 
 bool NetSocket::connect(const char *address, std::int32_t timeoutMillis, Error &error) {
     if (isOpen()) {
-        error.set(DXFG_V4_TAPE_ERROR_INVALID_STATE, "The socket is already open");
+        error.set(DXFG_V4_QTP_ERROR_INVALID_STATE, "The socket is already open");
         return false;
     }
 
     if (isShutDown()) {
         // A request that came before the call: nothing is tried.
-        error.set(DXFG_V4_TAPE_ERROR_IO, "The socket is shut down");
+        error.set(DXFG_V4_QTP_ERROR_IO, "The socket is shut down");
         return false;
     }
 
@@ -859,12 +859,12 @@ bool NetSocket::connect(const char *address, std::int32_t timeoutMillis, Error &
     const int resolved = resolve(parsed, deadline, list, lookupTimedOut, lookupShut, [this] { return isShutDown(); });
 
     if (lookupShut) {
-        error.set(DXFG_V4_TAPE_ERROR_IO, "The socket is shut down");
+        error.set(DXFG_V4_QTP_ERROR_IO, "The socket is shut down");
         return false;
     }
 
     if (lookupTimedOut) {
-        error.set(DXFG_V4_TAPE_ERROR_IO, "Cannot resolve the host \"%s\" in %d ms", parsed.host,
+        error.set(DXFG_V4_QTP_ERROR_IO, "Cannot resolve the host \"%s\" in %d ms", parsed.host,
                   static_cast<int>(timeoutMillis));
         return false;
     }
@@ -876,7 +876,7 @@ bool NetSocket::connect(const char *address, std::int32_t timeoutMillis, Error &
 #    else
         const char *reason = gai_strerror(resolved);
 #    endif
-        error.set(DXFG_V4_TAPE_ERROR_IO, "Cannot resolve the host \"%s\": %s", parsed.host, reason);
+        error.set(DXFG_V4_QTP_ERROR_IO, "Cannot resolve the host \"%s\": %s", parsed.host, reason);
         return false;
     }
 
@@ -991,12 +991,12 @@ bool NetSocket::connect(const char *address, std::int32_t timeoutMillis, Error &
     }
 
     if (shut) {
-        error.set(DXFG_V4_TAPE_ERROR_IO, "The socket is shut down");
+        error.set(DXFG_V4_QTP_ERROR_IO, "The socket is shut down");
         return false;
     }
 
     if (!connected) {
-        error.set(DXFG_V4_TAPE_ERROR_IO, "Cannot connect to %s:%d: %s", parsed.host, static_cast<int>(parsed.port),
+        error.set(DXFG_V4_QTP_ERROR_IO, "Cannot connect to %s:%d: %s", parsed.host, static_cast<int>(parsed.port),
                   reason);
         return false;
     }
@@ -1007,7 +1007,7 @@ bool NetSocket::connect(const char *address, std::int32_t timeoutMillis, Error &
 
 bool NetSocket::listen(const char *address, Error &error) {
     if (isOpen()) {
-        error.set(DXFG_V4_TAPE_ERROR_INVALID_STATE, "The socket is already open");
+        error.set(DXFG_V4_QTP_ERROR_INVALID_STATE, "The socket is already open");
         return false;
     }
 
@@ -1072,7 +1072,7 @@ bool NetSocket::listen(const char *address, Error &error) {
 #    else
             std::snprintf(reason, sizeof(reason), "%s", gai_strerror(resolved));
 #    endif
-            error.set(DXFG_V4_TAPE_ERROR_IO, "Cannot resolve the host \"%s\": %s", parsed.host, reason);
+            error.set(DXFG_V4_QTP_ERROR_IO, "Cannot resolve the host \"%s\": %s", parsed.host, reason);
             return false;
         }
 
@@ -1098,7 +1098,7 @@ bool NetSocket::listen(const char *address, Error &error) {
     }
 
     if (socket == NO_SOCKET) {
-        error.set(DXFG_V4_TAPE_ERROR_IO, "Cannot listen on %s:%d: %s", parsed.host, static_cast<int>(parsed.port),
+        error.set(DXFG_V4_QTP_ERROR_IO, "Cannot listen on %s:%d: %s", parsed.host, static_cast<int>(parsed.port),
                   reason);
         return false;
     }
@@ -1124,7 +1124,7 @@ bool NetSocket::listen(const char *address, Error &error) {
 
 NetResult NetSocket::accept(NetSocket &accepted, std::int32_t timeoutMillis, Error &error) {
     if (!isOpen() || accepted.isOpen()) {
-        error.set(DXFG_V4_TAPE_ERROR_INVALID_STATE, isOpen() ? "The socket to accept into is already open"
+        error.set(DXFG_V4_QTP_ERROR_INVALID_STATE, isOpen() ? "The socket to accept into is already open"
                                                               : "The socket is not open");
         return NetResult::FAILED;
     }
@@ -1133,7 +1133,7 @@ NetResult NetSocket::accept(NetSocket &accepted, std::int32_t timeoutMillis, Err
 
     for (;;) {
         if (isShutDown()) {
-            error.set(DXFG_V4_TAPE_ERROR_IO, "The socket is shut down");
+            error.set(DXFG_V4_QTP_ERROR_IO, "The socket is shut down");
             return NetResult::CLOSED;
         }
 
@@ -1144,7 +1144,7 @@ NetResult NetSocket::accept(NetSocket &accepted, std::int32_t timeoutMillis, Err
                 char reason[256];
                 describe(lastError(), reason, sizeof(reason));
                 closeNative(socket);
-                error.set(DXFG_V4_TAPE_ERROR_IO, "Cannot set up the accepted connection: %s", reason);
+                error.set(DXFG_V4_QTP_ERROR_IO, "Cannot set up the accepted connection: %s", reason);
                 return NetResult::FAILED;
             }
 
@@ -1160,7 +1160,7 @@ NetResult NetSocket::accept(NetSocket &accepted, std::int32_t timeoutMillis, Err
             const Wait waited = waitFor(false, deadline, error);
 
             if (waited == Wait::TIMEOUT) {
-                error.set(DXFG_V4_TAPE_ERROR_IO, "No connection came in time");
+                error.set(DXFG_V4_QTP_ERROR_IO, "No connection came in time");
                 return NetResult::TIMEOUT;
             }
 
@@ -1178,7 +1178,7 @@ NetResult NetSocket::accept(NetSocket &accepted, std::int32_t timeoutMillis, Err
         }
 
         if (isShutDown()) {
-            error.set(DXFG_V4_TAPE_ERROR_IO, "The socket is shut down");
+            error.set(DXFG_V4_QTP_ERROR_IO, "The socket is shut down");
             return NetResult::CLOSED;
         }
 
@@ -1194,7 +1194,7 @@ NetResult NetSocket::accept(NetSocket &accepted, std::int32_t timeoutMillis, Err
                 const std::int64_t remaining = deadline - monotonicMillis();
 
                 if (remaining <= 0) {
-                    error.set(DXFG_V4_TAPE_ERROR_IO, "No connection could be accepted in time: %s (%d)", reason, code);
+                    error.set(DXFG_V4_QTP_ERROR_IO, "No connection could be accepted in time: %s (%d)", reason, code);
                     return NetResult::TIMEOUT;
                 }
 
@@ -1207,14 +1207,14 @@ NetResult NetSocket::accept(NetSocket &accepted, std::int32_t timeoutMillis, Err
             continue;
         }
 
-        error.set(DXFG_V4_TAPE_ERROR_IO, "Cannot accept a connection: %s (%d)", reason, code);
+        error.set(DXFG_V4_QTP_ERROR_IO, "Cannot accept a connection: %s (%d)", reason, code);
         return NetResult::FAILED;
     }
 }
 
 NetResult NetSocket::send(const void *data, std::size_t size, std::int32_t timeoutMillis, Error &error) {
     if (!isOpen()) {
-        error.set(DXFG_V4_TAPE_ERROR_INVALID_STATE, "The socket is not open");
+        error.set(DXFG_V4_QTP_ERROR_INVALID_STATE, "The socket is not open");
         return NetResult::FAILED;
     }
 
@@ -1223,7 +1223,7 @@ NetResult NetSocket::send(const void *data, std::size_t size, std::int32_t timeo
 
     while (size > 0) {
         if (isShutDown()) {
-            error.set(DXFG_V4_TAPE_ERROR_IO, "The socket is shut down");
+            error.set(DXFG_V4_QTP_ERROR_IO, "The socket is shut down");
             return NetResult::CLOSED;
         }
 
@@ -1241,12 +1241,12 @@ NetResult NetSocket::send(const void *data, std::size_t size, std::int32_t timeo
             const Wait waited = waitFor(true, deadline, error);
 
             if (waited == Wait::TIMEOUT) {
-                error.set(DXFG_V4_TAPE_ERROR_IO, "The send did not finish in time");
+                error.set(DXFG_V4_QTP_ERROR_IO, "The send did not finish in time");
                 return NetResult::TIMEOUT;
             }
 
             if (waited == Wait::SHUT) {
-                error.set(DXFG_V4_TAPE_ERROR_IO, "The socket is shut down");
+                error.set(DXFG_V4_QTP_ERROR_IO, "The socket is shut down");
                 return NetResult::CLOSED;
             }
 
@@ -1262,13 +1262,13 @@ NetResult NetSocket::send(const void *data, std::size_t size, std::int32_t timeo
         }
 
         if (isShutDown()) {
-            error.set(DXFG_V4_TAPE_ERROR_IO, "The socket is shut down");
+            error.set(DXFG_V4_QTP_ERROR_IO, "The socket is shut down");
             return NetResult::CLOSED;
         }
 
         char reason[256];
         describe(code, reason, sizeof(reason));
-        error.set(DXFG_V4_TAPE_ERROR_IO, "Cannot send: %s (%d)", reason, code);
+        error.set(DXFG_V4_QTP_ERROR_IO, "Cannot send: %s (%d)", reason, code);
         return NetResult::FAILED;
     }
 
@@ -1280,12 +1280,12 @@ NetResult NetSocket::receive(void *data, std::size_t capacity, std::size_t &rece
     received = 0;
 
     if (!isOpen()) {
-        error.set(DXFG_V4_TAPE_ERROR_INVALID_STATE, "The socket is not open");
+        error.set(DXFG_V4_QTP_ERROR_INVALID_STATE, "The socket is not open");
         return NetResult::FAILED;
     }
 
     if (capacity == 0) {
-        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The receive buffer is empty");
+        error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The receive buffer is empty");
         return NetResult::FAILED;
     }
 
@@ -1294,7 +1294,7 @@ NetResult NetSocket::receive(void *data, std::size_t capacity, std::size_t &rece
 
     for (;;) {
         if (isShutDown()) {
-            error.set(DXFG_V4_TAPE_ERROR_IO, "The socket is shut down");
+            error.set(DXFG_V4_QTP_ERROR_IO, "The socket is shut down");
             return NetResult::CLOSED;
         }
 
@@ -1306,7 +1306,7 @@ NetResult NetSocket::receive(void *data, std::size_t capacity, std::size_t &rece
         }
 
         if (count == 0) {
-            error.set(DXFG_V4_TAPE_ERROR_IO, "The peer closed the connection");
+            error.set(DXFG_V4_QTP_ERROR_IO, "The peer closed the connection");
             return NetResult::CLOSED;
         }
 
@@ -1316,12 +1316,12 @@ NetResult NetSocket::receive(void *data, std::size_t capacity, std::size_t &rece
             const Wait waited = waitFor(false, deadline, error);
 
             if (waited == Wait::TIMEOUT) {
-                error.set(DXFG_V4_TAPE_ERROR_IO, "No data came in time");
+                error.set(DXFG_V4_QTP_ERROR_IO, "No data came in time");
                 return NetResult::TIMEOUT;
             }
 
             if (waited == Wait::SHUT) {
-                error.set(DXFG_V4_TAPE_ERROR_IO, "The socket is shut down");
+                error.set(DXFG_V4_QTP_ERROR_IO, "The socket is shut down");
                 return NetResult::CLOSED;
             }
 
@@ -1337,13 +1337,13 @@ NetResult NetSocket::receive(void *data, std::size_t capacity, std::size_t &rece
         }
 
         if (isShutDown()) {
-            error.set(DXFG_V4_TAPE_ERROR_IO, "The socket is shut down");
+            error.set(DXFG_V4_QTP_ERROR_IO, "The socket is shut down");
             return NetResult::CLOSED;
         }
 
         char reason[256];
         describe(code, reason, sizeof(reason));
-        error.set(DXFG_V4_TAPE_ERROR_IO, "Cannot receive: %s (%d)", reason, code);
+        error.set(DXFG_V4_QTP_ERROR_IO, "Cannot receive: %s (%d)", reason, code);
         return NetResult::FAILED;
     }
 }

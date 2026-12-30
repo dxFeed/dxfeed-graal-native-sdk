@@ -4,7 +4,7 @@
 // A promise created, completed and failed from C (dxfg_v4_Promise_new(), dxfg_v4_Promise_complete(),
 // dxfg_v4_Promise_completeExceptionallyWithClassNameAndMessage(), dxfg_v4_Promise_failedWithClassNameAndMessage()):
 // the result and the exception that the handlers see, the classes of the exceptions in the image, the first result
-// that wins, the older functions that keep their behaviour, and the NULL arguments.
+// that wins, the functions that take a source promise, and the NULL arguments.
 
 #include <doctest.h>
 #include <dxfg_api.h>
@@ -392,7 +392,7 @@ TEST_CASE("The static failed function gives an already failed promise") {
     release(thread, fallback);
 }
 
-TEST_CASE("The older failed and completeExceptionally functions keep their behaviour") {
+TEST_CASE("The failed and completeExceptionally functions with a source promise or an exception") {
     graal_isolatethread_t *thread = isolate().thread;
     REQUIRE(thread != nullptr);
 

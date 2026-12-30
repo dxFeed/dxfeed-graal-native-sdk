@@ -1,8 +1,7 @@
 // Copyright (c) 2026 Devexperts LLC.
 // SPDX-License-Identifier: MPL-2.0
 
-// The dxfg_v4_ functions: status results, out parameters, NULL as "no value". This file calls the v4 functions only
-// (a deprecated function is a compile error here), parity.cpp compares them with the older ones.
+// The dxfg_v4_ functions: status results, out parameters, NULL as "no value".
 
 #include <doctest.h>
 #include <dxfg_api.h>
@@ -172,6 +171,28 @@ TEST_CASE("A NULL handle is an error, not a value") {
 
     CHECK(dxfg_v4_TimeZone_getRawOffset(thread, nullptr, &offset) == DXFG_EXECUTE_FAIL);
     CHECK_FALSE(takeExceptionClassName(thread).empty());
+    CHECK(dxfg_v4_TimeZone_setRawOffset(thread, nullptr, 0) == DXFG_EXECUTE_FAIL);
+    CHECK_FALSE(takeExceptionClassName(thread).empty());
+}
+
+TEST_CASE("The raw offset of a time zone is set and read back") {
+    graal_isolatethread_t *thread = isolateThread();
+
+    REQUIRE(thread != nullptr);
+
+    dxfg_v4_time_zone_t *timeZone = nullptr;
+    REQUIRE(dxfg_v4_TimeZone_getTimeZone(thread, "America/New_York", &timeZone) == DXFG_EXECUTE_SUCCESSFULLY);
+
+    // -1 is an ordinary value here: an offset of one millisecond to the west.
+    for (const int32_t expected : {3600000, -1}) {
+        int32_t offset = 0;
+
+        CHECK(dxfg_v4_TimeZone_setRawOffset(thread, timeZone, expected) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(dxfg_v4_TimeZone_getRawOffset(thread, timeZone, &offset) == DXFG_EXECUTE_SUCCESSFULLY);
+        CHECK(offset == expected);
+    }
+
+    CHECK(dxfg_v4_JavaObjectHandler_release(thread, &timeZone->handler) == DXFG_EXECUTE_SUCCESSFULLY);
 }
 
 TEST_CASE("A NULL string written to the out variable means no value") {
@@ -222,7 +243,7 @@ TEST_CASE("The values are written to the out variables") {
     CHECK(dxfg_v4_Comparable_compareTo(thread, &fromMillis->handler, &fromMillis->handler, &comparison) ==
           DXFG_EXECUTE_SUCCESSFULLY);
     CHECK(comparison == 0);
-    // TimePeriod is not Comparable: an error (the older function returns INT32_MIN), not a value.
+    // TimePeriod is not Comparable: an error, not a value.
     CHECK(dxfg_v4_Comparable_compareTo(thread, &fromMillis->handler, &fromString->handler, &comparison) ==
           DXFG_EXECUTE_FAIL);
     CHECK(takeExceptionClassName(thread) == "java.lang.ClassCastException");
@@ -1507,7 +1528,7 @@ TEST_CASE("Price increments are written as a list of doubles and made from such 
     CHECK(notWritten == nullptr);
     CHECK(takeExceptionClassName(thread) == "java.lang.IllegalArgumentException");
 
-    // A NULL out pointer is an error; so is a NULL handle, which fails in the older function: the list is not written.
+    // A NULL out pointer is an error; so is a NULL handle: the list is not written.
     dxfg_v4_double_list *notWrittenList = nullptr;
 
     CHECK(dxfg_v4_PriceIncrements_getPriceIncrements(thread, priceIncrements, nullptr) == DXFG_EXECUTE_FAIL);
@@ -1584,7 +1605,7 @@ TEST_CASE("Additional underlyings are written as a list of map entries and made 
     CHECK(notWritten == nullptr);
     CHECK(takeExceptionClassName(thread) == "java.lang.IllegalArgumentException");
 
-    // A NULL out pointer is an error; so is a NULL handle, which fails in the older function: the list is not written.
+    // A NULL out pointer is an error; so is a NULL handle: the list is not written.
     map = nullptr;
     CHECK(dxfg_v4_AdditionalUnderlyings_getMap(thread, underlyings, nullptr) == DXFG_EXECUTE_FAIL);
     CHECK(takeExceptionClassName(thread) == "java.lang.IllegalArgumentException");
@@ -1959,7 +1980,7 @@ TEST_CASE("A failed call of a model or a service leaves the out variable unchang
 
     REQUIRE(thread != nullptr);
 
-    // A NULL handle fails in the older function, after the twin has checked the out pointer.
+    // A NULL handle is an error, found after the check of the out pointer.
     dxfg_v4_string_symbol_t marker{{STRING}, "marker"};
     dxfg_v4_symbol_t *symbol = &marker.supper;
 

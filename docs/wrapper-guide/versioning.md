@@ -18,8 +18,9 @@ defined in @ref V4_Conventions, the runtime queries in @ref V4_System.
   be removed in any minor release. An incompatible change gives it a new name and increments the advanced revision
   (#DXFG_V4_ADVANCED_REVISION), so a wrapper bound by name misses the old symbol instead of calling it with a changed
   signature.
-- A **deprecated** function is marked `DXFG_DEPRECATED`, and its warning names its replacement. The deprecated
-  functions are removed in 4.0.0: a wrapper binds the replacements (@ref wrapper_versioning_migration).
+- A **deprecated** function is marked `DXFG_DEPRECATED`, and its warning names its replacement. It is removed only in a
+  major release, as the deprecated functions of 3.x are in 4.0.0 (@ref wrapper_versioning_migration): a wrapper binds
+  the replacements.
 
 ## The start-up check {#wrapper_versioning_check}
 

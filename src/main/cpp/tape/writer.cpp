@@ -3,7 +3,7 @@
 
 #include "writer.hpp"
 
-#include "dxfg_v4_tape.h"
+#include "dxfg_v4_qtp_writer.h"
 #include "encoding.hpp"
 #include "qd_constants.hpp"
 #include "scheme.hpp"
@@ -126,7 +126,7 @@ bool parseFormat(Span value, Options &options, Error &error) {
         const auto *second = colon != nullptr ? static_cast<const char *>(std::memchr(rest, ':', restSize)) : nullptr;
 
         if (second == nullptr || std::memchr(second + 1, ':', static_cast<std::size_t>(end - second - 1)) != nullptr) {
-            error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+            error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT,
                       "Wrong format specification for BLOB. Must be \"blob:<record>:<symbol>\": format=%.*s",
                       static_cast<int>(value.size), value.begin);
             return false;
@@ -147,14 +147,14 @@ bool parseFormat(Span value, Options &options, Error &error) {
     } else if (type.isIgnoringCase("csv")) {
         format = Format::CSV;
     } else if (!type.isIgnoringCase("binary")) {
-        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+        error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT,
                   "Unsupported format=%.*s: binary, text, csv or blob:<record>:<symbol>", static_cast<int>(value.size),
                   value.begin);
         return false;
     }
 
     if (colon != nullptr) {
-        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+        error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT,
                   "Wrong format specification for %.*s. Cannot have additional options: format=%.*s",
                   static_cast<int>(type.size), type.begin, static_cast<int>(value.size), value.begin);
         return false;
@@ -241,7 +241,7 @@ bool applyOption(Span item, Options &options, unsigned &seen, Error &error, bool
     const void *equals = std::memchr(item.begin, '=', item.size);
 
     if (item.size == 0 || equals == nullptr) {
-        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The option \"%.*s\" of the address has no value",
+        error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The option \"%.*s\" of the address has no value",
                   static_cast<int>(item.size), item.begin);
         return false;
     }
@@ -252,7 +252,7 @@ bool applyOption(Span item, Options &options, unsigned &seen, Error &error, bool
 
     // The other dxscheme. properties of QD change the records or their types: a scheme built at run time has them.
     if (!key.is("dxscheme.bat") && key.size > 9 && std::memcmp(key.begin, "dxscheme.", 9) == 0) {
-        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+        error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT,
                   "The option \"%.*s\" is a property of the scheme, not of the address: build the scheme with it "
                   "(dxfg_v4_qtp_scheme_new) and open the writer with dxfg_v4_qtp_writer_open_with_scheme",
                   static_cast<int>(key.size), key.begin);
@@ -261,7 +261,7 @@ bool applyOption(Span item, Options &options, unsigned &seen, Error &error, bool
 
     if (network && !key.is("dxscheme.bat")) {
         if (!key.is("bufferSize")) {
-            error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+            error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT,
                       isTapeOption(key) ? "The option \"%.*s\" is an option of a tape, not of a network part: "
                                           "bufferSize or dxscheme.bat"
                                         : "Unsupported option \"%.*s\" of a network part: bufferSize or dxscheme.bat",
@@ -273,7 +273,7 @@ bool applyOption(Span item, Options &options, unsigned &seen, Error &error, bool
         std::int64_t size = 0;
 
         if (!parseConfigLong(value.begin, value.size, size) || size < MIN_BUFFER_SIZE || size > MAX_BUFFER_SIZE) {
-            error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+            error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT,
                       "Unsupported bufferSize=%.*s: a number of bytes from 64Ki to 1Gi, with an optional k, M, G or "
                       "Ki, Mi, Gi",
                       static_cast<int>(utf8Prefix(value.begin, value.size, MAX_SHOWN_VALUE)), value.begin);
@@ -301,7 +301,7 @@ bool applyOption(Span item, Options &options, unsigned &seen, Error &error, bool
         } else if (value.is("text")) {
             options.time = TimeMode::TEXT;
         } else {
-            error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "Unsupported time=%.*s: message, none, field, long or text",
+            error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "Unsupported time=%.*s: message, none, field, long or text",
                       static_cast<int>(value.size), value.begin);
             return false;
         }
@@ -321,7 +321,7 @@ bool applyOption(Span item, Options &options, unsigned &seen, Error &error, bool
         if (found == nullptr) {
             char names[Error::MESSAGE_SIZE];
             putMessageTypeNames(names, sizeof(names));
-            error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "Unsupported saveAs=%.*s: %s",
+            error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "Unsupported saveAs=%.*s: %s",
                       static_cast<int>(utf8Prefix(value.begin, value.size, MAX_SHOWN_VALUE)), value.begin, names);
             return false;
         }
@@ -333,7 +333,7 @@ bool applyOption(Span item, Options &options, unsigned &seen, Error &error, bool
         // The protocol options of QD (ProtocolOption): "hs" (HISTORY_SNAPSHOT) is the only one; QD ignores an
         // unknown one, the writer rejects it.
         if (!value.is("hs") && value.size != 0) {
-            error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "Unsupported opt=%.*s: hs or empty",
+            error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "Unsupported opt=%.*s: hs or empty",
                       static_cast<int>(value.size), value.begin);
             return false;
         }
@@ -353,7 +353,7 @@ bool applyOption(Span item, Options &options, unsigned &seen, Error &error, bool
         } else if (value.isIgnoringCase("millis")) {
             options.bidAskTime = scheme::BidAskTime::MILLIS;
         } else {
-            error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "Unsupported dxscheme.bat=%.*s: seconds or millis",
+            error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "Unsupported dxscheme.bat=%.*s: seconds or millis",
                       static_cast<int>(value.size), value.begin);
             return false;
         }
@@ -361,7 +361,7 @@ bool applyOption(Span item, Options &options, unsigned &seen, Error &error, bool
         bit = 32;
 
         if (value.size == 0 || !parseCompression(value, options)) {
-            error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+            error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT,
                       "Unsupported compression=%.*s: none, gzip or zip, the last two with an optional [level=N] of 0 "
                       "to 9",
                       static_cast<int>(utf8Prefix(value.begin, value.size, MAX_SHOWN_VALUE)), value.begin);
@@ -374,7 +374,7 @@ bool applyOption(Span item, Options &options, unsigned &seen, Error &error, bool
         std::int64_t millis = 0;
 
         if (!parseTimePeriod(value.begin, value.size, millis) || (split && millis == 0)) {
-            error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+            error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT,
                       "Unsupported %.*s=%.*s: a time period of QD (e.g. 1h, 15m, 30s, 1.5s, 1d, P1DT12H) or inf%s",
                       static_cast<int>(key.size), key.begin,
                       static_cast<int>(utf8Prefix(value.begin, value.size, MAX_SHOWN_VALUE)), value.begin,
@@ -388,7 +388,7 @@ bool applyOption(Span item, Options &options, unsigned &seen, Error &error, bool
 
         // A long of ConfigUtil of QD: bytes, with an optional multiplier.
         if (!parseConfigLong(value.begin, value.size, options.storageSize)) {
-            error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+            error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT,
                       "Unsupported storageSize=%.*s: a whole number of bytes with an optional k, M, G, T or Ki, Mi, "
                       "Gi, Ti, or max",
                       static_cast<int>(utf8Prefix(value.begin, value.size, MAX_SHOWN_VALUE)), value.begin);
@@ -412,7 +412,7 @@ bool applyOption(Span item, Options &options, unsigned &seen, Error &error, bool
         options.tmpDir = value.begin + first;
         options.tmpDirSize = last - first;
     } else {
-        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+        error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT,
                   "Unsupported option \"%.*s\" of the address: format, time, saveAs, opt, dxscheme.bat, compression, "
                   "split, tmpDir, storageTime or storageSize",
                   static_cast<int>(key.size), key.begin);
@@ -420,7 +420,7 @@ bool applyOption(Span item, Options &options, unsigned &seen, Error &error, bool
     }
 
     if ((seen & bit) != 0) {
-        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The option %.*s is given twice", static_cast<int>(key.size),
+        error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The option %.*s is given twice", static_cast<int>(key.size),
                   key.begin);
         return false;
     }
@@ -469,7 +469,7 @@ bool checkNames(Span path, const Options &options, const char *address, Error &e
     const bool split = options.split != 0;
 
     if (!split && (options.storageTime != UNLIMITED || options.storageSize != UNLIMITED)) {
-        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "Storage time or size can be limited only in split mode: %s",
+        error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "Storage time or size can be limited only in split mode: %s",
                   address);
         return false;
     }
@@ -480,7 +480,7 @@ bool checkNames(Span path, const Options &options, const char *address, Error &e
 
     if ((options.time == TimeMode::LONG || options.time == TimeMode::TEXT) && ends.extension == TIME_EXTENSION_SIZE &&
         std::memcmp(path.begin + path.size - ends.container - ends.extension, TIME_EXTENSION, TIME_EXTENSION_SIZE) == 0) {
-        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+        error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT,
                   "File extension must differ from \".time\" when timestamps are written: %s", address);
         return false;
     }
@@ -496,7 +496,7 @@ bool checkNames(Span path, const Options &options, const char *address, Error &e
     const void *marker = std::memchr(path.begin + name, '~', end - name);
 
     if (split && marker == nullptr) {
-        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+        error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT,
                   "There must be timestamp marker '~' in file name when using \"split\" option: %s", address);
         return false;
     }
@@ -505,12 +505,12 @@ bool checkNames(Span path, const Options &options, const char *address, Error &e
         const char *next = static_cast<const char *>(marker) + 1;
 
         if (std::memchr(next, '~', static_cast<std::size_t>(path.begin + end - next)) != nullptr) {
-            error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "There can be only one timestamp label in file name: %s",
+            error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "There can be only one timestamp label in file name: %s",
                       address);
             return false;
         }
     } else if (marker != nullptr) {
-        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+        error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT,
                   "\"split\" option must be used when file named contains timestamp marker '~': %s", address);
         return false;
     }
@@ -548,7 +548,7 @@ bool parseAddress(const char *address, char *&path, Options &options, Error &err
         }
 
         if (depth != 0) {
-            error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The address has ']' without '[': %s", address);
+            error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The address has ']' without '[': %s", address);
             return false;
         }
 
@@ -575,14 +575,14 @@ bool parseAddress(const char *address, char *&path, Options &options, Error &err
     }
 
     if (end == 0) {
-        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The address has no file name: %s", address);
+        error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The address has no file name: %s", address);
         return false;
     }
 
     // A network part: host:port, which the part checks (an IPv6 host is in brackets).
     if (!network) {
         if (std::memchr(begin, '[', end) != nullptr || std::memchr(begin, ']', end) != nullptr) {
-            error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The options of the address must be at its end: %s",
+            error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The options of the address must be at its end: %s",
                       address);
             return false;
         }
@@ -595,7 +595,7 @@ bool parseAddress(const char *address, char *&path, Options &options, Error &err
     path = static_cast<char *>(std::malloc(end + 1));
 
     if (path == nullptr) {
-        error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the address %s", address);
+        error.set(DXFG_V4_QTP_ERROR_OUT_OF_MEMORY, "No memory for the address %s", address);
         return false;
     }
 
@@ -737,7 +737,7 @@ bool sinkConfigOf(const char *path, Options &options, TapeTime time, const Write
         tmpDir.memory = std::malloc(options.tmpDirSize + 1);
 
         if (tmpDir.memory == nullptr) {
-            error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the name of tmpDir");
+            error.set(DXFG_V4_QTP_ERROR_OUT_OF_MEMORY, "No memory for the name of tmpDir");
             return false;
         }
 
@@ -756,7 +756,7 @@ bool sinkConfigOf(const char *path, Options &options, TapeTime time, const Write
         timePath.memory = timeFile;
 
         if (timeFile == nullptr) {
-            error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the name of the time file");
+            error.set(DXFG_V4_QTP_ERROR_OUT_OF_MEMORY, "No memory for the name of the time file");
             return false;
         }
 
@@ -789,7 +789,7 @@ bool blobConfigOf(const Options &options, const scheme::Record *records, std::in
     }
 
     if (encoderConfig.blobRecord < 0) {
-        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The scheme has no record \"%.*s\" of format=blob:%.*s:%.*s",
+        error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The scheme has no record \"%.*s\" of format=blob:%.*s:%.*s",
                   static_cast<int>(utf8Prefix(name.begin, name.size, MAX_SHOWN_VALUE)), name.begin,
                   static_cast<int>(utf8Prefix(name.begin, name.size, MAX_SHOWN_VALUE)), name.begin,
                   static_cast<int>(utf8Prefix(options.blobSymbol, options.blobSymbolSize, MAX_SHOWN_VALUE)),
@@ -800,12 +800,12 @@ bool blobConfigOf(const Options &options, const scheme::Record *records, std::in
     encoding::Utf16Measure measure;
 
     if (!encoding::measureUtf8(options.blobSymbol, options.blobSymbolSize, measure)) {
-        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The symbol of format=blob is not valid UTF-8");
+        error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The symbol of format=blob is not valid UTF-8");
         return false;
     }
 
     if (options.saveAs->data && options.saveAs->id != qd::RAW_DATA.id && options.saveAs->id != qd::HISTORY_DATA.id) {
-        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+        error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT,
                   "A blob tape takes the data as RAW_DATA or HISTORY_DATA, not saveAs=%s", options.saveAs->name);
         return false;
     }
@@ -813,7 +813,7 @@ bool blobConfigOf(const Options &options, const scheme::Record *records, std::in
     // FileWriterImpl.updateCurTime resets the session of the composer for each new file of a split tape, from the
     // first one on, and BlobQTPComposer has no session to reset: QD fails a split blob tape at its first record.
     if (options.split != 0) {
-        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+        error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT,
                   "A blob tape cannot be split: QD fails it at its first record (BlobQTPComposer.resetSession)");
         return false;
     }
@@ -954,7 +954,7 @@ Writer *Writer::open(const char *address, Error &error, const WriterConfig *conf
     void *memory = std::malloc(sizeof(Writer));
 
     if (memory == nullptr) {
-        error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for a writer");
+        error.set(DXFG_V4_QTP_ERROR_OUT_OF_MEMORY, "No memory for a writer");
         return nullptr;
     }
 
@@ -986,7 +986,7 @@ bool Writer::openParts(const RawArray<AddressPart> &list, const WriterConfig &co
 
     if (memory == nullptr || parts_ == nullptr) {
         std::free(memory);
-        error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for a writer");
+        error.set(DXFG_V4_QTP_ERROR_OUT_OF_MEMORY, "No memory for a writer");
         return false;
     }
 
@@ -1002,7 +1002,7 @@ bool Writer::openParts(const RawArray<AddressPart> &list, const WriterConfig &co
         part.text = static_cast<char *>(std::malloc(list[i].size + 1));
 
         if (part.text == nullptr) {
-            error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the address");
+            error.set(DXFG_V4_QTP_ERROR_OUT_OF_MEMORY, "No memory for the address");
             return false;
         }
 
@@ -1028,7 +1028,7 @@ bool Writer::openParts(const RawArray<AddressPart> &list, const WriterConfig &co
             } else if ((tapeTimeOf(part.options) == TapeTime::FIELD) !=
                        (tapeTimeOf(parsed.parts[firstTape].options) == TapeTime::FIELD)) {
                 // time=field adds the time fields to the fields of a writer: its tapes agree on them.
-                error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+                error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT,
                           "time=field must be given to all the tapes of the address or to none: %s", part.text);
                 return false;
             }
@@ -1037,7 +1037,7 @@ bool Writer::openParts(const RawArray<AddressPart> &list, const WriterConfig &co
         if (part.options.bidAskTimeGiven) {
             if (runtimeScheme) {
                 // The scheme of the caller has its own types; dxscheme.bat picks a variant of the default one.
-                error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+                error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT,
                           "The option dxscheme.bat selects a variant of the default scheme: a writer opened with a "
                           "scheme writes the serial types of that scheme: %s",
                           part.text);
@@ -1045,7 +1045,7 @@ bool Writer::openParts(const RawArray<AddressPart> &list, const WriterConfig &co
             }
 
             if (bidAskTimeGiven != nullptr && bidAskTimeGiven->options.bidAskTime != part.options.bidAskTime) {
-                error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+                error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT,
                           "The parts of the address give different dxscheme.bat: %s and %s", bidAskTimeGiven->text,
                           part.text);
                 return false;
@@ -1085,7 +1085,7 @@ bool Writer::openParts(const RawArray<AddressPart> &list, const WriterConfig &co
     }
 
     if (profileBlob != nullptr && sharesDivided) {
-        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+        error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT,
                   "A blob tape of Profile writes the field Shares as it is, and a binary tape or a network part divides "
                   "it by 1000: write them with different writers: %s",
                   profileBlob->text);
@@ -1114,7 +1114,7 @@ bool Writer::openParts(const RawArray<AddressPart> &list, const WriterConfig &co
         void *netMemory = std::malloc(sizeof(NetPart));
 
         if (netMemory == nullptr) {
-            error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for a network part of the writer");
+            error.set(DXFG_V4_QTP_ERROR_OUT_OF_MEMORY, "No memory for a network part of the writer");
             return false;
         }
 
@@ -1164,7 +1164,7 @@ bool Writer::openParts(const RawArray<AddressPart> &list, const WriterConfig &co
         void *tapeMemory = std::malloc(sizeof(TapePart));
 
         if (tapeMemory == nullptr) {
-            error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for a tape of the writer");
+            error.set(DXFG_V4_QTP_ERROR_OUT_OF_MEMORY, "No memory for a tape of the writer");
             return false;
         }
 
@@ -1245,7 +1245,7 @@ bool Writer::init(const char *path, const Options &options, const WriterConfig &
 
     if (tables_ == nullptr || values_ == nullptr || stringOffsets_ == nullptr || stringSizes_ == nullptr ||
         stage_ == nullptr) {
-        error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for a writer");
+        error.set(DXFG_V4_QTP_ERROR_OUT_OF_MEMORY, "No memory for a writer");
         return false;
     }
 
@@ -1323,7 +1323,7 @@ bool Writer::init(const char *path, const Options &options, const WriterConfig &
     frameSlots_ = static_cast<int64_t *>(std::malloc((maxFieldCount + 1) * sizeof(int64_t)));
 
     if (textRecords_ == nullptr || frameSlots_ == nullptr) {
-        error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for a writer");
+        error.set(DXFG_V4_QTP_ERROR_OUT_OF_MEMORY, "No memory for a writer");
         return false;
     }
 
@@ -1512,7 +1512,7 @@ bool Writer::partError(int32_t part, Error &error) const {
 
 int32_t Writer::checkCall(const char *call, bool inRecord) {
     if (state_ == State::CLOSED) {
-        return fail(DXFG_V4_TAPE_ERROR_INVALID_STATE, "Cannot %s: the writer is closed", call);
+        return fail(DXFG_V4_QTP_ERROR_INVALID_STATE, "Cannot %s: the writer is closed", call);
     }
 
     if (!checkIo()) {
@@ -1520,11 +1520,11 @@ int32_t Writer::checkCall(const char *call, bool inRecord) {
     }
 
     if (inRecord && state_ != State::IN_RECORD) {
-        return fail(DXFG_V4_TAPE_ERROR_INVALID_STATE, "Cannot %s: no record is open", call);
+        return fail(DXFG_V4_QTP_ERROR_INVALID_STATE, "Cannot %s: no record is open", call);
     }
 
     if (!inRecord && state_ == State::IN_RECORD) {
-        fail(DXFG_V4_TAPE_ERROR_INVALID_STATE, "Cannot %s: a record is open, end it first", call);
+        fail(DXFG_V4_QTP_ERROR_INVALID_STATE, "Cannot %s: a record is open, end it first", call);
         return failRecord();
     }
 
@@ -1544,7 +1544,7 @@ int32_t Writer::failRecord() {
 }
 
 int32_t Writer::failEncode() {
-    return fail(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory to encode a record of %s", scheme_[record_].name);
+    return fail(DXFG_V4_QTP_ERROR_OUT_OF_MEMORY, "No memory to encode a record of %s", scheme_[record_].name);
 }
 
 void Writer::closeParts(bool &failed) {
@@ -1629,7 +1629,7 @@ int32_t Writer::close() {
         fileFailed_ = true;
         closeResult_ = DXFG_EXECUTE_FAIL;
     } else {
-        closeResult_ = discarded ? DXFG_V4_TAPE_RECORD_DISCARDED : DXFG_EXECUTE_SUCCESSFULLY;
+        closeResult_ = discarded ? DXFG_V4_QTP_RECORD_DISCARDED : DXFG_EXECUTE_SUCCESSFULLY;
     }
 
     return closeResult_;
@@ -1637,7 +1637,7 @@ int32_t Writer::close() {
 
 int32_t Writer::getRecordCount(int32_t *count) {
     if (count == nullptr) {
-        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The result must not be NULL");
+        return fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The result must not be NULL");
     }
 
     *count = schemeCount_;
@@ -1646,11 +1646,11 @@ int32_t Writer::getRecordCount(int32_t *count) {
 
 int32_t Writer::getRecordName(int32_t record, const char **name) {
     if (record < 0 || record >= schemeCount_) {
-        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "There is no record %d", record);
+        return fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "There is no record %d", record);
     }
 
     if (name == nullptr) {
-        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The result must not be NULL");
+        return fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The result must not be NULL");
     }
 
     *name = scheme_[record].name;
@@ -1659,7 +1659,7 @@ int32_t Writer::getRecordName(int32_t record, const char **name) {
 
 int32_t Writer::findRecord(const char *name, int32_t *record) {
     if (name == nullptr || record == nullptr) {
-        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The name of the record and the result must not be NULL");
+        return fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The name of the record and the result must not be NULL");
     }
 
     for (int32_t i = 0; i < schemeCount_; i++) {
@@ -1669,16 +1669,16 @@ int32_t Writer::findRecord(const char *name, int32_t *record) {
         }
     }
 
-    return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The scheme of the writer has no record %s", name);
+    return fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The scheme of the writer has no record %s", name);
 }
 
 int32_t Writer::getFieldCount(int32_t record, int32_t *count) {
     if (record < 0 || record >= schemeCount_) {
-        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "There is no record %d", record);
+        return fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "There is no record %d", record);
     }
 
     if (count == nullptr) {
-        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The result must not be NULL");
+        return fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The result must not be NULL");
     }
 
     *count = virtualFieldCount() + scheme_[record].fieldCount;
@@ -1687,18 +1687,18 @@ int32_t Writer::getFieldCount(int32_t record, int32_t *count) {
 
 int32_t Writer::getFieldName(int32_t record, int32_t field, const char **name) {
     if (record < 0 || record >= schemeCount_) {
-        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "There is no record %d", record);
+        return fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "There is no record %d", record);
     }
 
     if (name == nullptr) {
-        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The result must not be NULL");
+        return fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The result must not be NULL");
     }
 
     const scheme::Record &found = scheme_[record];
     const int32_t virtualCount = virtualFieldCount();
 
     if (field < 0 || field >= virtualCount + found.fieldCount) {
-        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The record %s has no field %d", found.name, field);
+        return fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The record %s has no field %d", found.name, field);
     }
 
     // The virtual fields of time=field: EventTime and EventSequence, as findField() takes them.
@@ -1713,17 +1713,17 @@ int32_t Writer::getFieldName(int32_t record, int32_t field, const char **name) {
 
 int32_t Writer::findField(int32_t record, const char *name, int32_t *field) {
     if (record < 0 || record >= schemeCount_) {
-        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "There is no record %d", record);
+        return fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "There is no record %d", record);
     }
 
     if (name == nullptr || field == nullptr) {
-        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The name of the field and the result must not be NULL");
+        return fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The name of the field and the result must not be NULL");
     }
 
     const int32_t number = fieldNumber(record, name);
 
     if (number < 0) {
-        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The record %s has no field %s", scheme_[record].name,
+        return fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The record %s has no field %s", scheme_[record].name,
                     name);
     }
 
@@ -1733,15 +1733,15 @@ int32_t Writer::findField(int32_t record, const char *name, int32_t *field) {
 
 int32_t Writer::findFields(int32_t record, const char *const *names, int32_t count, int32_t *fields) {
     if (record < 0 || record >= schemeCount_) {
-        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "There is no record %d", record);
+        return fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "There is no record %d", record);
     }
 
     if (count < 0) {
-        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "Wrong number of the fields: %d", count);
+        return fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "Wrong number of the fields: %d", count);
     }
 
     if (count > 0 && (names == nullptr || fields == nullptr)) {
-        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The names of the fields and the results must not be NULL");
+        return fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The names of the fields and the results must not be NULL");
     }
 
     int32_t missing = -1;
@@ -1761,28 +1761,28 @@ int32_t Writer::findFields(int32_t record, const char *const *names, int32_t cou
     const char *recordName = scheme_[record].name;
 
     if (names[missing] == nullptr) {
-        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The name %d of the fields of %s is NULL", missing,
+        return fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The name %d of the fields of %s is NULL", missing,
                     recordName);
     }
 
-    return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The record %s has no field %s (the name %d)", recordName,
+    return fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The record %s has no field %s (the name %d)", recordName,
                 names[missing], missing);
 }
 
 int32_t Writer::fieldSerialType(int32_t record, int32_t field, int32_t *serialType) {
     if (record < 0 || record >= schemeCount_) {
-        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "There is no record %d", record);
+        return fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "There is no record %d", record);
     }
 
     if (serialType == nullptr) {
-        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The result must not be NULL");
+        return fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The result must not be NULL");
     }
 
     const scheme::Record &found = scheme_[record];
     const int32_t virtualCount = virtualFieldCount();
 
     if (field < 0 || field >= virtualCount + found.fieldCount) {
-        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The record %s has no field %d", found.name, field);
+        return fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The record %s has no field %d", found.name, field);
     }
 
     // The virtual fields of time=field: EventTime (the seconds of the time) and EventSequence.
@@ -1854,18 +1854,18 @@ int32_t Writer::beginRecordSlow(int32_t record, const char *symbol, int32_t symb
     }
 
     if (record < 0 || record >= schemeCount_) {
-        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "There is no record %d", record);
+        return fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "There is no record %d", record);
     }
 
     if (!binary_ && (textRecords_[record] & TEXT_HAS_BYTES) != 0) {
-        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+        return fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT,
                     "The record %s has a SERIAL_OBJECT field, which the text and csv formats cannot write: write it "
                     "with a writer of binary and blob tapes and network parts only",
                     scheme_[record].name);
     }
 
     if (symbolLength < 0 || (symbol == nullptr && symbolLength > 0)) {
-        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "Wrong symbol: %s with the length %d",
+        return fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "Wrong symbol: %s with the length %d",
                     symbol == nullptr ? "NULL" : "a string", symbolLength);
     }
 
@@ -1873,13 +1873,13 @@ int32_t Writer::beginRecordSlow(int32_t record, const char *symbol, int32_t symb
     encoding::Utf16Measure measure;
 
     if (!encoding::measureUtf8(symbol, size, measure)) {
-        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The symbol is not valid UTF-8");
+        return fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The symbol is not valid UTF-8");
     }
 
     if (!binary_) {
         // The text format: the symbol as given (stageTextSymbol() takes only an ASCII one).
         if (!reserveStage(size)) {
-            return fail(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for a symbol of %zu bytes", size);
+            return fail(DXFG_V4_QTP_ERROR_OUT_OF_MEMORY, "No memory for a symbol of %zu bytes", size);
         }
 
         if (size != 0) {
@@ -1896,7 +1896,7 @@ int32_t Writer::beginRecordSlow(int32_t record, const char *symbol, int32_t symb
     const int32_t cipher = encoding::pentaCipher(symbol, size);
 
     if (!reserveStage(cipher != 0 ? 0 : 1 + encoding::MAX_COMPACT_INT + measure.bytes)) {
-        return fail(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for a symbol of %zu bytes", size);
+        return fail(DXFG_V4_QTP_ERROR_OUT_OF_MEMORY, "No memory for a symbol of %zu bytes", size);
     }
 
     cipher_ = cipher;
@@ -1927,7 +1927,7 @@ int32_t Writer::prepareField(int32_t field, Setter setter, Kind &kind) {
     const int32_t virtualCount = virtualFieldCount();
 
     if (field < 0 || static_cast<std::uint32_t>(field) >= fieldEnd_) {
-        fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The record %s has no field %d", record.name, field);
+        fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The record %s has no field %d", record.name, field);
         return failRecord();
     }
 
@@ -1945,7 +1945,7 @@ int32_t Writer::prepareField(int32_t field, Setter setter, Kind &kind) {
             serialType = record.fields[field - virtualCount].serialType;
         }
 
-        fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The field %s.%s is %s: it cannot be set from %s", record.name, name,
+        fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The field %s.%s is %s: it cannot be set from %s", record.name, name,
              serialTypeName(serialType), SETTERS[static_cast<int>(setter)]);
         return failRecord();
     }
@@ -2000,7 +2000,7 @@ int32_t Writer::setSlow(int32_t field, int64_t value, Setter setter) {
 
     // BufferedOutput.writeUTFChar takes a code point.
     if (kind == Kind::UTF_CHAR && static_cast<std::uint64_t>(value) > encoding::MAX_CODE_POINT) {
-        fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The value %d of a UTF_CHAR field is not a code point",
+        fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The value %d of a UTF_CHAR field is not a code point",
              static_cast<int32_t>(value));
         return failRecord();
     }
@@ -2029,7 +2029,7 @@ int32_t Writer::setString(int32_t field, const char *value, int32_t length) {
     }
 
     if (length < 0 || (value == nullptr && length > 0)) {
-        fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "Wrong string: %s with the length %d",
+        fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "Wrong string: %s with the length %d",
              value == nullptr ? "NULL" : "a string", length);
         return failRecord();
     }
@@ -2039,7 +2039,7 @@ int32_t Writer::setString(int32_t field, const char *value, int32_t length) {
     encoding::Utf16Measure measure;
 
     if (!encoding::measureUtf8(value, size, measure)) {
-        fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The string is not valid UTF-8");
+        fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The string is not valid UTF-8");
         return failRecord();
     }
 
@@ -2050,7 +2050,7 @@ int32_t Writer::setString(int32_t field, const char *value, int32_t length) {
         uint32_t codePoint = 0;
 
         if (size != 0 && encoding::decodeUtf8(bytes, size, codePoint) != size) {
-            fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "A UTF_CHAR field takes one char, not %zu", measure.units);
+            fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "A UTF_CHAR field takes one char, not %zu", measure.units);
             return failRecord();
         }
 
@@ -2067,7 +2067,7 @@ int32_t Writer::setString(int32_t field, const char *value, int32_t length) {
             i += encoding::decodeUtf8(bytes + i, size - i, codePoint);
 
             if (codePoint > 0xFF || chars == 4) {
-                fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+                fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT,
                      "A SHORT_STRING field takes up to 4 chars from U+0000 to U+00FF");
                 return failRecord();
             }
@@ -2102,7 +2102,7 @@ int32_t Writer::setString(int32_t field, const char *value, int32_t length) {
     if (!binary_) {
         // The text format: the string as given, which the TextEncoder takes by its offset.
         if (size > SIZE_MAX / 2 || !reserveStage(stageSize_ + size)) {
-            fail(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for a string of %zu bytes", size);
+            fail(DXFG_V4_QTP_ERROR_OUT_OF_MEMORY, "No memory for a string of %zu bytes", size);
             return failRecord();
         }
 
@@ -2122,7 +2122,7 @@ int32_t Writer::setString(int32_t field, const char *value, int32_t length) {
     }
 
     if (measure.bytes > SIZE_MAX / 2 || !reserveStage(stageSize_ + encoding::MAX_COMPACT_INT + measure.bytes)) {
-        fail(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for a string of %zu bytes", size);
+        fail(DXFG_V4_QTP_ERROR_OUT_OF_MEMORY, "No memory for a string of %zu bytes", size);
         return failRecord();
     }
 
@@ -2148,7 +2148,7 @@ int32_t Writer::setBytes(int32_t field, const void *data, int32_t size) {
     }
 
     if (size < 0 || (data == nullptr && size > 0)) {
-        fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "Wrong bytes: %s with the size %d", data == nullptr ? "NULL" : "data",
+        fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "Wrong bytes: %s with the size %d", data == nullptr ? "NULL" : "data",
              size);
         return failRecord();
     }
@@ -2176,7 +2176,7 @@ int32_t Writer::setBytes(int32_t field, const void *data, int32_t size) {
     const auto bytes = static_cast<std::size_t>(size);
 
     if (bytes > SIZE_MAX / 2 || !reserveStage(stageSize_ + encoding::MAX_COMPACT_INT + bytes)) {
-        fail(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for %zu bytes of an object", bytes);
+        fail(DXFG_V4_QTP_ERROR_OUT_OF_MEMORY, "No memory for %zu bytes of an object", bytes);
         return failRecord();
     }
 
@@ -2615,7 +2615,7 @@ int32_t Writer::setValueSlow(int32_t field, const dxfg_v4_qtp_value_t &value) {
 
     if (value.string != nullptr) {
         if (value.value < 0 || value.value > INT32_MAX) {
-            fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "Wrong %s: the length %lld",
+            fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "Wrong %s: the length %lld",
                  info.kind == Kind::BYTE_ARRAY ? "bytes" : "string", static_cast<long long>(value.value));
             return failRecord();
         }
@@ -2634,7 +2634,7 @@ int32_t Writer::setValueSlow(int32_t field, const dxfg_v4_qtp_value_t &value) {
 
     if (isArray(info.kind)) {
         if (value.value != 0) {
-            fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The field %d is %s: it takes no number but 0 (null)", field,
+            fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The field %d is %s: it takes no number but 0 (null)", field,
                  info.kind == Kind::BYTE_ARRAY ? "an object" : "a string");
             return failRecord();
         }
@@ -2643,7 +2643,7 @@ int32_t Writer::setValueSlow(int32_t field, const dxfg_v4_qtp_value_t &value) {
     }
 
     if (value.value < INT32_MIN || value.value > INT32_MAX) {
-        fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The value %lld of the field %d is out of the range of an int",
+        fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The value %lld of the field %d is out of the range of an int",
              static_cast<long long>(value.value), field);
         return failRecord();
     }
@@ -2653,12 +2653,12 @@ int32_t Writer::setValueSlow(int32_t field, const dxfg_v4_qtp_value_t &value) {
 
 int32_t Writer::writeBatchRecord(const dxfg_v4_qtp_record_t &record, int32_t stride) {
     if (record.struct_size != stride) {
-        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The struct_size %d differs from the %d of the first record",
+        return fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The struct_size %d differs from the %d of the first record",
                     record.struct_size, stride);
     }
 
     if (record.instrument_id != 0 || record.flags != 0) {
-        return fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The reserved members instrument_id and flags must be 0");
+        return fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The reserved members instrument_id and flags must be 0");
     }
 
     if (const int32_t result =
@@ -2671,7 +2671,7 @@ int32_t Writer::writeBatchRecord(const dxfg_v4_qtp_record_t &record, int32_t str
 
     if (valueCount < 0 || static_cast<std::uint32_t>(valueCount) > fieldEnd_ ||
         (record.values == nullptr && valueCount != 0)) {
-        fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "Wrong values: %s with value_count %d for %u fields",
+        fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "Wrong values: %s with value_count %d for %u fields",
              record.values == nullptr ? "NULL" : "an array", valueCount, fieldEnd_);
         failRecord();
         return endRecord();
@@ -2712,16 +2712,16 @@ int32_t Writer::writeBatch(const dxfg_v4_qtp_record_t *records, int32_t count, i
     int32_t result = checkCall("write a batch", false);
 
     if (result == DXFG_EXECUTE_SUCCESSFULLY && count < 0) {
-        result = fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The count %d of the records is negative", count);
+        result = fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The count %d of the records is negative", count);
     } else if (result == DXFG_EXECUTE_SUCCESSFULLY && records == nullptr && count != 0) {
-        result = fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The records are NULL with the count %d", count);
+        result = fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The records are NULL with the count %d", count);
     }
 
     // The stride of the array: the struct_size of the first record, at least its own member.
     const int32_t stride = result == DXFG_EXECUTE_SUCCESSFULLY && count > 0 ? records[0].struct_size : 0;
 
     if (result == DXFG_EXECUTE_SUCCESSFULLY && count > 0 && (stride < 8 || stride % 8 != 0)) {
-        result = fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+        result = fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT,
                       "The struct_size %d of the first record is less than 8 or not a multiple of 8", stride);
     }
 
@@ -2744,7 +2744,7 @@ int32_t Writer::writeBatch(const dxfg_v4_qtp_record_t *records, int32_t count, i
 
     for (int32_t i = 0; i < count; i++) {
         const unsigned char *at = bytes + static_cast<std::size_t>(i) * size;
-        int32_t code = DXFG_V4_TAPE_ERROR_NONE;
+        int32_t code = DXFG_V4_QTP_ERROR_NONE;
 
         if (state_ == State::FAILED) {
             // An error of the file or of the file thread: no record is written from here on.
@@ -2752,7 +2752,7 @@ int32_t Writer::writeBatch(const dxfg_v4_qtp_record_t *records, int32_t count, i
         } else if (size == sizeof(dxfg_v4_qtp_record_t)) {
             code = writeBatchRecord(*reinterpret_cast<const dxfg_v4_qtp_record_t *>(at), stride) ==
                            DXFG_EXECUTE_SUCCESSFULLY
-                       ? DXFG_V4_TAPE_ERROR_NONE
+                       ? DXFG_V4_QTP_ERROR_NONE
                        : error_.code;
         } else {
             // Another size: the members that it covers, the rest 0; the bytes after the members must be 0.
@@ -2766,16 +2766,16 @@ int32_t Writer::writeBatch(const dxfg_v4_qtp_record_t *records, int32_t count, i
             }
 
             if (!tailZero) {
-                fail(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+                fail(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT,
                      "The bytes after the members of the record that this library knows must be 0");
                 code = error_.code;
             } else {
-                code = writeBatchRecord(record, stride) == DXFG_EXECUTE_SUCCESSFULLY ? DXFG_V4_TAPE_ERROR_NONE
+                code = writeBatchRecord(record, stride) == DXFG_EXECUTE_SUCCESSFULLY ? DXFG_V4_QTP_ERROR_NONE
                                                                                       : error_.code;
             }
         }
 
-        if (code != DXFG_V4_TAPE_ERROR_NONE) {
+        if (code != DXFG_V4_QTP_ERROR_NONE) {
             if (failed == 0) {
                 firstError.set(code, "The record %d of the batch failed: %s", i, error_.message);
             }

@@ -19,23 +19,26 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
- * Checks that the wrapper guide ({@code docs/wrapper-guide}) and the conformance kit ({@code src/main/kit}) name only
- * what the C API has, against its description {@code dxfg-api.json} (see {@code scripts/check-api-headers}):
+ * Checks that the wrapper guide ({@code docs/wrapper-guide}), the conformance kit ({@code src/main/kit}), the
+ * headers of the C API ({@code src/main/c/api}) and {@code README.md} name only what the C API has, against its description
+ * {@code dxfg-api.json} (see {@code scripts/check-api-headers}):
  *
  * <ul>
- *   <li>every {@code dxfg_*} and {@code DXFG_*} name in the {@code *.md} and {@code *.scenario} files is a function, a
- *   type, an enumerator or a macro of the description (or one of the attribute macros {@code DXFG_OUT},
- *   {@code DXFG_DEPRECATED} and {@code DXFG_EXPERIMENTAL}), and no function is deprecated; a name followed by {@code .h}
- *   is a header. A name that ends with {@code _} is a prefix ({@code dxfg_v4_<area>.h}) and is not checked, nor are
- *   the {@code graal_*} names of GraalVM, which the description does not cover;</li>
+ *   <li>every {@code dxfg_*} and {@code DXFG_*} name in the {@code *.md}, {@code *.scenario} and {@code *.h} files is a
+ *   function, a type, an enumerator or a macro of the description (or one of the attribute macros {@code DXFG_OUT},
+ *   {@code DXFG_DEPRECATED} and {@code DXFG_EXPERIMENTAL}), and no function is deprecated; a name followed by
+ *   {@code .h} is a header, and a name followed by {@code *} is the start of a name ({@code dxfg_v4_InstrumentProfile_get*}). A
+ *   header may name a deprecated function, which it declares, and its preprocessor lines (the include guards) and
+ *   {@code //} comments are not checked. A name that ends with {@code _} is a prefix ({@code dxfg_v4_<area>.h}) and is
+ *   not checked, nor are the {@code graal_*} names of GraalVM, which the description does not cover;</li>
  *   <li>the features of the {@code requires feature} lines of the scenarios are features of the description;</li>
  *   <li>the event types of the scenarios ({@code Quote} is {@code dxfg_quote_t}, {@code TimeAndSale} is
  *   {@code dxfg_time_and_sale_t}) are structs of the description, and the fields they name are fields of the struct,
  *   with the members of embedded structs flattened recursively (as the kit's protocol does). The fields of
  *   {@code last} and {@code increasing} checks must be fields of one of the types of the scenario's queues.</li>
  *   <li>the lists of the migration to the functions of the current generation ({@code dxfg_v4_}), kept by hand between
- *   HTML comments in the {@code *.md} files and in the documentation comments of the {@code *.h} files (only these
- *   blocks of a header are checked). They are checked against the previous description: the one of the last release that
+ *   HTML comments in the {@code *.md} files and in the documentation comments of the {@code *.h} files. They are
+ *   checked against the previous description: the one of the last release that
  *   had the older functions, frozen next to this program, since the removed functions are not in the current one. Each
  *   list item names an older function first and then its replacements, all of them (the {@code replacements} of the
  *   previous description). Deprecated and removed names are allowed inside the blocks, elsewhere they are errors:
@@ -48,8 +51,8 @@ import java.util.stream.Stream;
  *     alternatives of another shape, chosen by hand; no {@code dxfg_v4_} function has their names;</li>
  *     <li>{@code <!-- dxfg-migration:begin -->} ... {@code end}: the table of the migration. The first cell of a row
  *     names a function of the previous description, the second one exactly its replacements, which exist and are not
- *     deprecated. The table has every function that the current description lacks, and no function that is still there
- *     and is not deprecated;</li>
+ *     deprecated. The table has every function that the current description lacks, and no function that is still
+ *     there. A replacement that is deprecated later needs a change of this rule or of the table;</li>
  *     <li>{@code <!-- dxfg-deprecated:begin -->} ... {@code end}: prose that names deprecated functions.</li>
  *   </ul>
  *   </li>
@@ -275,8 +278,7 @@ public final class CheckDocNames {
         }
     }
 
-    // Checks the names of the file and its blocks; returns the kinds of its blocks. In a header only the names of the
-    // blocks are checked.
+    // Checks the names of the file and its blocks; returns the kinds of its blocks.
     private static Set<String> checkNames(final Api api, final Path file, final List<String> lines,
                                       final List<String> errors) {
         final boolean header = file.toString().endsWith(".h");
@@ -332,8 +334,8 @@ public final class CheckDocNames {
                 items.add(new Item(where, line));
             }
 
-            if (header && block == null) {
-                continue;
+            if (header && (line.startsWith("#") || line.strip().matches("//(?!/).*"))) {
+                continue; // the include guards, the macros and the comments that are not documentation
             }
 
             final Matcher matcher = NAME.matcher(line);
@@ -350,8 +352,12 @@ public final class CheckDocNames {
                             && (block == null || !api.previous.headers.contains(name + ".h"))) {
                         errors.add(where + "unknown header " + name + ".h");
                     }
+                } else if (line.startsWith("*", matcher.end())) {
+                    if (api.names.stream().noneMatch(known -> known.startsWith(name))) {
+                        errors.add(where + "no name starts with " + name);
+                    }
                 } else if (api.deprecated.containsKey(name)) {
-                    if (block == null) {
+                    if (block == null && !header) {
                         errors.add(where + name + " is deprecated: " + api.deprecated.get(name));
                     }
                 } else if (!api.names.contains(name)) {
@@ -382,7 +388,8 @@ public final class CheckDocNames {
             final List<String> first = names(cells[0]);
 
             if (first.size() != 1 || !previous.functions.contains(first.get(0))) {
-                errors.add(row.where + "the row does not start with a function of " + previous.version + ": " + row.text);
+                errors.add(row.where + "the row does not start with a function of " + previous.version + ": "
+                        + row.text);
                 continue;
             }
 
@@ -394,8 +401,8 @@ public final class CheckDocNames {
                 errors.add(row.where + older + " is listed twice");
             }
 
-            if (api.functions.contains(older) && !api.deprecated.containsKey(older)) {
-                errors.add(row.where + older + " is neither removed nor deprecated");
+            if (api.functions.contains(older)) {
+                errors.add(row.where + older + " is still declared");
             }
 
             if (!named.equals(replacements)) {

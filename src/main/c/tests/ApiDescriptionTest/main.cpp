@@ -9,12 +9,20 @@
 
 #include "Hub.hpp"
 
+#ifdef _WIN32
+#    ifndef NOMINMAX
+#        define NOMINMAX
+#    endif
+#    include <windows.h>
+#else
+#    include <dlfcn.h>
+#endif
+
 #include <algorithm>
 #include <fstream>
 #include <regex>
 #include <sstream>
 #include <string>
-#include <utility>
 #include <vector>
 
 namespace dxfg {
@@ -50,6 +58,18 @@ std::vector<std::string> features(const std::string &description) {
     }
 
     return names;
+}
+
+// Whether the loaded library exports the function.
+bool isExported(const char *name) {
+#ifdef _WIN32
+    const auto library = GetModuleHandleA("DxFeedGraalNativeSdk.dll");
+    REQUIRE(library != nullptr);
+
+    return GetProcAddress(library, name) != nullptr;
+#else
+    return dlsym(RTLD_DEFAULT, name) != nullptr;
+#endif
 }
 
 } // namespace
@@ -331,8 +351,7 @@ TEST_CASE("The schedule verification functions and their feature are experimenta
     }
 }
 
-TEST_CASE("The tape batch function, its structs, the field helpers and the tape writer feature are experimental "
-          "since 3.20.0") {
+TEST_CASE("The QTP writer is experimental since 3.21.0, its feature since 3.20.0") {
     const auto description = readDescription();
 
     // The entry of a name: the text from the name to the next entry (the tier and the version are among its first
@@ -344,58 +363,49 @@ TEST_CASE("The tape batch function, its structs, the field helpers and the tape 
         return description.substr(start, 300);
     };
 
-    for (const char *name : {"dxfg_v4_tape_writer_write_batch", "dxfg_v4_tape_record_t", "dxfg_v4_tape_value_t",
-                             "dxfg_v4_tape_is_available", "DXFG_V4_FEATURE_TAPE_WRITER",
-                             "dxfg_v4_tape_writer_find_fields", "dxfg_v4_tape_writer_set_double"}) {
-        INFO(name);
-        CHECK(entryOf(name).find("\"tier\": \"experimental\"") != std::string::npos);
-        CHECK(entryOf(name).find("\"since\": \"3.20.0\"") != std::string::npos);
-    }
-
-    // The serial type of a field as a writer writes it (dxscheme.bat) is experimental since 3.21.0.
-    CHECK(entryOf("dxfg_v4_tape_writer_get_field_serial_type").find("\"tier\": \"experimental\"") !=
-          std::string::npos);
-    CHECK(entryOf("dxfg_v4_tape_writer_get_field_serial_type").find("\"since\": \"3.21.0\"") != std::string::npos);
-}
-
-TEST_CASE("The QTP writer is experimental since 3.21.0, and each tape function is deprecated in favour of its twin") {
-    const auto description = readDescription();
-
-    // The entry of a name: the text from the name to the next entry (the tier, the version and the deprecation are
-    // among its first fields).
-    const auto entryOf = [&description](const std::string &name) {
-        const auto start = description.find("\"name\": \"" + name + "\"");
-        REQUIRE(start != std::string::npos);
-
-        return description.substr(start, 400);
-    };
-
-    for (const char *name : {"dxfg_v4_qtp_writer_open", "dxfg_v4_qtp_writer_write_batch", "dxfg_v4_qtp_writer_set_bytes",
-                             "dxfg_v4_qtp_writer_get_part_count", "dxfg_v4_qtp_writer_get_part_status",
-                             "dxfg_v4_qtp_writer_get_part_error", "dxfg_v4_qtp_is_available", "dxfg_v4_qtp_find_record",
-                             "dxfg_v4_qtp_record_t", "dxfg_v4_qtp_part_status_t", "DXFG_V4_QTP_PART_LISTEN",
-                             "DXFG_V4_QTP_ERROR_INVALID_ARGUMENT", "dxfg_v4_qtp_scheme_t", "dxfg_v4_qtp_scheme_new",
-                             "dxfg_v4_qtp_scheme_add_field", "dxfg_v4_qtp_writer_open_with_scheme",
-                             "dxfg_v4_qtp_writer_find_record", "dxfg_v4_qtp_writer_get_field_name"}) {
+    for (const char *name :
+         {"dxfg_v4_qtp_writer_open", "dxfg_v4_qtp_writer_write_batch", "dxfg_v4_qtp_writer_set_bytes",
+          "dxfg_v4_qtp_writer_set_double", "dxfg_v4_qtp_writer_find_fields", "dxfg_v4_qtp_writer_get_part_count",
+          "dxfg_v4_qtp_writer_get_part_status", "dxfg_v4_qtp_writer_get_part_error", "dxfg_v4_qtp_is_available",
+          "dxfg_v4_qtp_find_record", "dxfg_v4_qtp_record_t", "dxfg_v4_qtp_value_t", "dxfg_v4_qtp_part_status_t",
+          "DXFG_V4_QTP_PART_LISTEN", "DXFG_V4_QTP_ERROR_INVALID_ARGUMENT", "dxfg_v4_qtp_scheme_t",
+          "dxfg_v4_qtp_scheme_new", "dxfg_v4_qtp_scheme_add_field", "dxfg_v4_qtp_writer_open_with_scheme",
+          "dxfg_v4_qtp_writer_find_record", "dxfg_v4_qtp_writer_get_field_name",
+          "dxfg_v4_qtp_writer_get_field_serial_type"}) {
         INFO(name);
         CHECK(entryOf(name).find("\"tier\": \"experimental\"") != std::string::npos);
         CHECK(entryOf(name).find("\"since\": \"3.21.0\"") != std::string::npos);
     }
 
-    const std::vector<std::pair<std::string, std::string>> twins = {
-        {"dxfg_v4_tape_writer_open", "dxfg_v4_qtp_writer_open"},
-        {"dxfg_v4_tape_writer_write_batch", "dxfg_v4_qtp_writer_write_batch"},
-        {"dxfg_v4_tape_writer_set_bytes", "dxfg_v4_qtp_writer_set_bytes"},
-        {"dxfg_v4_tape_is_available", "dxfg_v4_qtp_is_available"},
-        {"dxfg_v4_tape_get_field_serial_type", "dxfg_v4_qtp_get_field_serial_type"}};
+    CHECK(entryOf("DXFG_V4_FEATURE_TAPE_WRITER").find("\"tier\": \"experimental\"") != std::string::npos);
+    CHECK(entryOf("DXFG_V4_FEATURE_TAPE_WRITER").find("\"since\": \"3.20.0\"") != std::string::npos);
+}
 
-    for (const auto &[tape, qtp] : twins) {
-        INFO(tape);
-        const auto entry = entryOf(tape);
-        CHECK(entry.find("\"tier\": \"experimental\"") != std::string::npos);
-        CHECK(entry.find("\"replacements\"") != std::string::npos);
-        CHECK(entry.find("\"" + qtp + "\"") != std::string::npos);
+TEST_CASE("The functions removed in 4.0.0 are neither in the description nor among the exports of the library") {
+    const auto description = readDescription();
+
+    // The lookup works: a function of the C API is found.
+    REQUIRE(isExported("dxfg_v4_system_get_version"));
+
+    for (const char *name :
+         {"dxfg_DXEndpoint_create", "dxfg_DXFeed_createSubscription", "dxfg_DXPublisher_publishEvents",
+          "dxfg_JavaObjectHandler_release", "dxfg_get_and_clear_thread_exception_t", "dxfg_free_strings",
+          "dxfg_system_set_property", "dxfg_v4_DXEndpoint_getInstanceWithRole", "dxfg_v4_tape_writer_open",
+          "dxfg_v4_tape_writer_write_batch", "dxfg_v4_tape_is_available"}) {
+        INFO(name);
+        CHECK(description.find("\"name\": \"" + std::string(name) + "\"") == std::string::npos);
+        CHECK_FALSE(isExported(name));
     }
+
+    // The older generation is gone as a whole: every function has the prefix of the current one.
+    const auto hasFunction = [&description](const std::string &name) {
+        return std::regex_search(description, std::regex("\"name\": \"" + name + R"re([^"]*",\s*"header": "[^"]*",)re"
+                                                         R"re(\s*"tier": "[^"]*",\s*"since": "[^"]*",)re"
+                                                         R"re(\s*"deprecated": )re"));
+    };
+
+    REQUIRE(hasFunction("dxfg_v4_"));
+    CHECK_FALSE(hasFunction("dxfg_(?!v4_)"));
 }
 
 } // namespace test

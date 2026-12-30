@@ -2,12 +2,11 @@
 
 The QTP writer (@ref V4_Qtp, `dxfg_v4_qtp_writer.h`) writes QD records from data the application already has, without an
 isolate and without the QD pipeline: into QD tapes of any format, with the same bytes that QD writes for the same
-records, and to QD peers over the network (@ref wrapper_tape_network). It replaces the tape writer of `dxfg_v4_tape.h`,
-whose functions are deprecated (@ref wrapper_tape_migration). It is experimental (@ref experimental). The revision check
-of @ref wrapper_versioning needs an isolate: a wrapper that creates one binds the writer under that check, as any
-experimental function; a wrapper that only writes tapes either creates an isolate once for the check or binds the writer
-only to the SDK version it was built and tested with. This page says how a wrapper binds the writer; the reference of
-each function is in the group.
+records, and to QD peers over the network (@ref wrapper_tape_network). It is experimental (@ref experimental). The
+revision check of @ref wrapper_versioning needs an isolate: a wrapper that creates one binds the writer under that
+check, as any experimental function; a wrapper that only writes tapes either creates an isolate once for the check or
+binds the writer only to the SDK version it was built and tested with. This page says how a wrapper binds the writer;
+the reference of each function is in the group.
 
 ## Binding {#wrapper_tape_binding}
 
@@ -232,13 +231,14 @@ language as the default.
 
 ## Moving from the tape functions {#wrapper_tape_migration}
 
-- Each function of `dxfg_v4_tape.h` has a twin with the same arguments: `dxfg_v4_tape_writer_` becomes
-  `dxfg_v4_qtp_writer_`, the other `dxfg_v4_tape_` functions become `dxfg_v4_qtp_`, the types `dxfg_v4_tape_` become
-  `dxfg_v4_qtp_` with the same layout, and the codes `DXFG_V4_TAPE_` become `DXFG_V4_QTP_` with the same values.
-- The tape functions are deprecated since 3.21.0 and will be removed in a later version; a C or C++ compiler warns
-  about each call (`DXFG_DEPRECATED`). They call the same writer, so a tape written by either group has the same
-  bytes. Only the QTP group has the parts and their state.
-- The handles of the two groups are different types: a wrapper moves all its calls of a writer at once.
+The tape functions of 3.20 and 3.21 are removed in 4.0.0 with their header; the QTP functions, which are in 3.21.0 and
+later, replace them. They write the same bytes.
+
+- Each tape function has a QTP function with the same arguments: `dxfg_v4_tape_writer_` becomes `dxfg_v4_qtp_writer_`,
+  the other `dxfg_v4_tape_` functions become `dxfg_v4_qtp_`, the types `dxfg_v4_tape_` become `dxfg_v4_qtp_` with the
+  same layout, and the codes `DXFG_V4_TAPE_` become `DXFG_V4_QTP_` with the same values. The names of the feature
+  #DXFG_V4_FEATURE_TAPE_WRITER and of the static library `libdxfg_v4_tape.a` of the iOS archives stay.
+- In 3.21 the handles of the two groups are different types: a wrapper moves all its calls of a writer at once.
 
 ## Not supported {#wrapper_tape_unsupported}
 

@@ -9,7 +9,7 @@
 #include <doctest.h>
 
 #include "compressor.hpp"
-#include "dxfg_v4_tape.h"
+#include "dxfg_v4_qtp_writer.h"
 #include "platform.hpp"
 #include "scheme.hpp"
 #include "writer.hpp"
@@ -254,7 +254,7 @@ struct FullDisk {
         auto *self = static_cast<FullDisk *>(context);
 
         if (++self->writes >= self->failFrom) {
-            error.set(DXFG_V4_TAPE_ERROR_IO, "No space left on the device (compression test)");
+            error.set(DXFG_V4_QTP_ERROR_IO, "No space left on the device (compression test)");
             return false;
         }
 
@@ -362,7 +362,7 @@ TEST_CASE("compression: the option of the address, as StreamCompression.valueOf 
 
         CHECK_FALSE(parseAddress(address, path, options, error));
         CHECK(path == nullptr);
-        CHECK(error.code == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+        CHECK(error.code == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
         CHECK(std::string(error.message).find("Unsupported compression=") != std::string::npos);
     }
 
@@ -383,7 +383,7 @@ TEST_CASE("compression: the option of the address, as StreamCompression.valueOf 
 
         CHECK_FALSE(parseAddress(address, path, options, error));
         CHECK(path == nullptr);
-        CHECK(error.code == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+        CHECK(error.code == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
     }
 }
 
@@ -601,7 +601,7 @@ TEST_CASE("compression: no memory for the compressor at the open: the writer fai
 
             if (writer == nullptr) {
                 failures++;
-                CHECK(error.code == DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY);
+                CHECK(error.code == DXFG_V4_QTP_ERROR_OUT_OF_MEMORY);
                 CHECK(sizeOf(file) == 0);
             }
         }
@@ -656,7 +656,7 @@ TEST_CASE("compression: a full disk at the end of a compressed file fails the cl
             OpenWriter writer(directory.file(name), &config);
             REQUIRE(writeQuotes(writer.writer, 5) == DXFG_EXECUTE_SUCCESSFULLY);
             CHECK(writer->close() == DXFG_EXECUTE_FAIL);
-            CHECK(writer->error().code == DXFG_V4_TAPE_ERROR_IO);
+            CHECK(writer->error().code == DXFG_V4_QTP_ERROR_IO);
             CHECK(std::string(writer->error().message).find("compression test") != std::string::npos);
             CHECK(writer->close() == DXFG_EXECUTE_FAIL);
             CHECK(disk.writes.load() == failFrom);
@@ -682,11 +682,11 @@ TEST_CASE("compression: a full disk while the file thread compresses: every late
     }
 
     REQUIRE(result == DXFG_EXECUTE_FAIL);
-    CHECK(writer->error().code == DXFG_V4_TAPE_ERROR_IO);
+    CHECK(writer->error().code == DXFG_V4_QTP_ERROR_IO);
     CHECK(std::string(writer->error().message).find("compression test") != std::string::npos);
     CHECK(writer->endBatch() == DXFG_EXECUTE_FAIL);
     CHECK(writer->close() == DXFG_EXECUTE_FAIL);
-    CHECK(writer->error().code == DXFG_V4_TAPE_ERROR_IO);
+    CHECK(writer->error().code == DXFG_V4_QTP_ERROR_IO);
     // The close writes no end of the file after the error.
     CHECK(disk.writes.load() == 1);
 }

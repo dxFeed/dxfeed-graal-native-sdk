@@ -17,7 +17,7 @@ import com.dxfeed.sdk.exception.DxfgException;
 import com.dxfeed.sdk.exception.ExceptionHandlerReturnMinusOne;
 import com.dxfeed.sdk.javac.DxfgExecutorHandle;
 import com.dxfeed.sdk.javac.JavaObjectHandler;
-import com.dxfeed.sdk.javac.JavacV4Native;
+import com.dxfeed.sdk.javac.JavacNative;
 import com.dxfeed.sdk.javac.NativeListener;
 import com.dxfeed.sdk.mappers.ExceptionFactory;
 import com.dxfeed.sdk.source.DxfgIndexedEventSourcePointer;
@@ -474,7 +474,7 @@ public final class PromiseNative {
             }
         };
 
-        handler.write(JavacV4Native.newListenerHandle(listener));
+        handler.write(JavacNative.newListenerHandle(listener));
 
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
@@ -530,7 +530,7 @@ public final class PromiseNative {
     }
 
     private static PromiseHandlerListener handlerOf(final JavaObjectHandler<Object> handler) {
-        return JavacV4Native.listenerOf(handler, "handler", PromiseHandlerListener.class, "dxfg_v4_PromiseHandler_new");
+        return JavacNative.listenerOf(handler, "handler", PromiseHandlerListener.class, "dxfg_v4_PromiseHandler_new");
     }
 
     @CEntryPoint(

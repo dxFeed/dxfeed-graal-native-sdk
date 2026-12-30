@@ -2,9 +2,15 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // An application may define DXFG_EXPERIMENTAL before the headers are included, e.g. as a deprecation attribute: the
-// headers still compile and the experimental functions still work (the deprecation warnings are off for the tests;
+// headers still compile and the experimental functions still work (the warnings are off in this file;
 // SystemNativeTest_ExperimentalMarker checks that the compiler warns).
 #define DXFG_EXPERIMENTAL [[deprecated("experimental")]]
+
+#ifdef _MSC_VER
+#    pragma warning(disable : 4996)
+#else
+#    pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#endif
 
 #include <doctest.h>
 #include <dxfg_api.h>

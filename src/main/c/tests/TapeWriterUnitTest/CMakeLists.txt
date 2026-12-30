@@ -35,12 +35,12 @@ file(GLOB sources CONFIGURE_DEPENDS
         "${source_path}/*.cpp"
         "${source_path}/*.hpp"
         )
-# The writer without the exported functions of the library (dxfg_v4_tape.cpp): the test calls its classes.
+# The writer without the exported functions of the library (dxfg_v4_qtp_writer.cpp): the test calls its classes.
 file(GLOB tape_sources CONFIGURE_DEPENDS
         "${tape_source_path}/*.hpp"
         "${tape_source_path}/*.cpp"
         )
-list(FILTER tape_sources EXCLUDE REGEX ".*/dxfg_v4_tape\\.cpp$")
+list(FILTER tape_sources EXCLUDE REGEX ".*/dxfg_v4_qtp_writer\\.cpp$")
 
 
 #

@@ -6,7 +6,7 @@
 
 #include <doctest.h>
 
-#include "dxfg_v4_tape.h"
+#include "dxfg_v4_qtp_writer.h"
 #include "net_address.hpp"
 
 #include <string>
@@ -40,7 +40,7 @@ std::string failure(const char *address) {
     Error error;
     const std::vector<std::string> parts = split(address, error);
     REQUIRE(parts == std::vector<std::string>{"!"});
-    CHECK(error.code == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(error.code == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
     return error.message;
 }
 

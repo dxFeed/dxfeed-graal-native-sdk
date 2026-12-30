@@ -16,8 +16,6 @@ results. The rules are in @ref V4_Conventions and @ref V4_Exceptions; this page 
   and `java.lang.NullPointerException` are errors of the caller, `java.lang.IllegalStateException` a call in a state
   that does not allow it, the others failures of the operation. Keep the message and the class in the wrapper's error
   so that a report names the cause.
-- The older functions signal errors in their own ways (a NULL pointer, -1, an exception without a status); a wrapper
-  binds the `dxfg_v4_` twins and does not need them.
 
 ## Outcomes that are not errors {#wrapper_outcomes_waiting}
 

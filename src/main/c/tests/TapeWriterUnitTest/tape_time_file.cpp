@@ -8,7 +8,7 @@
 
 #include <doctest.h>
 
-#include "dxfg_v4_tape.h"
+#include "dxfg_v4_qtp_writer.h"
 #include "platform.hpp"
 #include "scheme.hpp"
 #include "writer.hpp"
@@ -207,7 +207,7 @@ struct FullTimeDisk {
         auto *self = static_cast<FullTimeDisk *>(context);
 
         if (++self->writes >= self->failFrom) {
-            error.set(DXFG_V4_TAPE_ERROR_IO, "No space left on the device (time file test)");
+            error.set(DXFG_V4_QTP_ERROR_IO, "No space left on the device (time file test)");
             return false;
         }
 

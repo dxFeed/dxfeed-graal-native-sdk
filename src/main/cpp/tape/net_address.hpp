@@ -33,9 +33,9 @@ enum class AddressPartKind {
 /// Splits an address into its parts as QD's QDConfig.splitParenthesisSeparatedString does. The address is trimmed of
 /// leading and trailing whitespace; one that does not start with '(' is a single part. Otherwise it is a list of
 /// parenthesized parts with nothing but whitespace between them; a backslash escapes the next character, and the
-/// parentheses inside a part nest. False with the error (DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT and the position) for an
+/// parentheses inside a part nest. False with the error (DXFG_V4_QTP_ERROR_INVALID_ARGUMENT and the position) for an
 /// unbalanced parenthesis, a character outside the parentheses, an empty part or an empty address, and
-/// DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY when there is no memory for the list.
+/// DXFG_V4_QTP_ERROR_OUT_OF_MEMORY when there is no memory for the list.
 bool splitAddress(const char *address, RawArray<AddressPart> &parts, Error &error);
 
 /// The kind of a part: TAPE when it starts with "tape:", NETWORK when it is "host:port" or ":port", optionally

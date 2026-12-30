@@ -15,23 +15,31 @@
   * The SDK is built with GraalVM 25.4 or later; the build stops on an older one.
 * **\[MDAPI-835]\[GRAAL]** **\[BREAKING]** The minimum version of the iOS and iOS Simulator libraries is 15.0, the oldest
   one that Xcode 26 and 27 support: 12.0 before, 14.0 for the arm64 simulator. The minimum of macOS stays 14.0.
-* **\[MDAPI-504]\[GRAAL]** **\[BREAKING]** The older functions, deprecated in 3.21, are removed:
-  * NetTest `p` no longer has the option `--legacy`: it published through `dxfg_DXPublisher_publishEvents()`, one of the
-    functions that 4.0.0 removes. The option is now an error.
-  * The older functions of `dxfg_ondemand.h`, `dxfg_candlewebservice.h`, `dxfg_orcs.h`, `dxfg_glossary.h`,
-    `dxfg_schedule.h`, `dxfg_ipf.h`, `dxfg_endpoint.h`, `dxfg_feed.h`, `dxfg_subscription.h`,
-    `dxfg_subscription_controller.h`, `dxfg_publisher.h`, `dxfg_events.h`, `dxfg_event_model.h` and
-    `dxfg_indexed_event_tx_model.h` are removed (539 functions); these headers keep the types. The functions are in the
-    `dxfg_v4_<area>.h` headers.
-  * The header `dxfg_qds.h`, which had only 2 older functions, is removed: include `dxfg_v4_qds.h`.
+* **\[MDAPI-504]\[GRAAL]** **\[BREAKING]** The C API has one form: the functions deprecated in 3.x are removed, and every
+  function has the prefix `dxfg_v4_`.
+  * All the 617 functions without the prefix are removed. Each has a replacement with the prefix, which returns a status
+    and writes its result to an out parameter.
+  * The 25 functions of the tape writer (`dxfg_v4_tape_*`), experimental and deprecated since 3.21.0, are removed with
+    their types: the QTP writer (`dxfg_v4_qtp_*`) has the same functions and writes the same bytes.
   * `dxfg_v4_DXEndpoint_getInstanceWithRole()`, deprecated in 3.16, is removed: use
     `dxfg_v4_DXEndpoint_createWithRole()`.
-  * The page "Migrating to 4.0.0" of the wrapper guide has the replacement of every removed function.
+  * The page "Migrating to 4.0.0" of the wrapper guide names the replacement of every removed function. The name alone
+    may mislead: 11 of the older functions have a `dxfg_v4_` function of the same name that is another overload, and 4
+    have a replacement of another shape.
+  * The headers `dxfg_<area>.h` keep the types. The headers `dxfg_qds.h`, `dxfg_system.h` and `dxfg_v4_tape.h` are
+    removed: include `dxfg_v4_qds.h`, `dxfg_v4_system.h` and `dxfg_v4_qtp_writer.h`.
+  * The advanced revision `DXFG_V4_ADVANCED_REVISION` is 2, since experimental functions are removed.
+  * NetTest `p` no longer has the option `--legacy`, which published through a removed function. The option is now an
+    error.
 
 ### For integrators
 
 * Replace the calls of the older functions while the application still builds against 3.21, where both generations can be
   mixed: the deprecation warnings and the page "Migrating to 4.0.0" name the replacements.
+* Build a wrapper with the headers of 4.0.0: one that is built with the headers of 3.x expects the advanced revision 1
+  and finds the experimental functions missing. Regenerate the bindings and refresh the copied headers.
+* Replace `dxfg_v4_tape_` by `dxfg_v4_qtp_` and `DXFG_V4_TAPE_` by `DXFG_V4_QTP_` in the calls of the tape writer. The
+  names of the feature `DXFG_V4_FEATURE_TAPE_WRITER` and of `libdxfg_v4_tape.a` in the iOS archives stay.
 * An application for Intel Macs or for the iOS Simulator on them stays on 3.21. For 4.0.0, remove `x86_64-osx`,
   `osx-x64` and the x86_64 simulator from the lists of platforms and hashes.
 * The library identifiers of the XCFramework are `ios-arm64`, `ios-arm64-simulator` (was `ios-arm64_x86_64-simulator`)

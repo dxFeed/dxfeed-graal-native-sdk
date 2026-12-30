@@ -87,9 +87,9 @@ already queued on an executor or an object collected later, so the user data can
 - The finalizer thread is one for the isolate: a function of a finalize listener that blocks delays the others, and a
   deactivation that waits for it.
 
-The older functions (dxfg_v4_Promise_whenDone(), dxfg_v4_Promise_whenDoneAsync(), dxfg_v4_Object_finalize(),
-dxfg_v4_DayFilter_newWithUserData(), dxfg_v4_SessionFilter_newWithUserData() and their siblings) keep working as
-before and cannot be stopped.
+The functions that take a C function without a listener (dxfg_v4_Promise_whenDone(), dxfg_v4_Promise_whenDoneAsync(),
+dxfg_v4_Object_finalize(), dxfg_v4_DayFilter_newWithUserData(), dxfg_v4_SessionFilter_newWithUserData() and their
+siblings) cannot be stopped.
 
 ## Shutdown {#wrapper_threads_shutdown}
 

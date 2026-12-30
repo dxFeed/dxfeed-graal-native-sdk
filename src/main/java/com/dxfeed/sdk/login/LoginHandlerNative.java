@@ -22,9 +22,9 @@ import org.graalvm.word.PointerBase;
  * {@code [login=callback:<name>]}, its current token and its login requests.
  */
 @CContext(LoginDirectives.class)
-public final class LoginHandlerV4Native {
+public final class LoginHandlerNative {
 
-    private LoginHandlerV4Native() {
+    private LoginHandlerNative() {
     }
 
     @CEntryPoint(

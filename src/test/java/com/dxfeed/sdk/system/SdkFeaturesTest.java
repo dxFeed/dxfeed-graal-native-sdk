@@ -21,7 +21,7 @@ public class SdkFeaturesTest {
 
     @Test
     public void advancedRevisionStartsAtOne() {
-        assertEquals(1, SdkFeatures.ADVANCED_REVISION);
+        assertEquals(2, SdkFeatures.ADVANCED_REVISION);
     }
 
     @Test

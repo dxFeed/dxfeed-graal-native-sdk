@@ -9,7 +9,7 @@
 
 #include <doctest.h>
 
-#include "dxfg_v4_tape.h"
+#include "dxfg_v4_qtp_writer.h"
 #include "encoding.hpp"
 #include "qtp_session.hpp"
 #include "qtp_subscription.hpp"
@@ -2016,7 +2016,7 @@ TEST_CASE("qtp: a limit on the pending changes fails the feed with a sticky limi
     const Bytes more = subscription(MESSAGE_STREAM_ADD_SUBSCRIPTION, {{"AAPL", PEER_QUOTE}, {"IBM", PEER_QUOTE}, {"MSFT", PEER_QUOTE}});
     CHECK_FALSE(inbound.feed(more.data(), more.size(), events, error));
     CHECK(inbound.failed());
-    CHECK(error.code == DXFG_V4_TAPE_ERROR_IO);
+    CHECK(error.code == DXFG_V4_QTP_ERROR_IO);
     CHECK(std::strstr(error.message, "limit of 5") != nullptr);
     CHECK(std::strstr(error.message, "memory") == nullptr);
     CHECK(events.changes.size() == 3);

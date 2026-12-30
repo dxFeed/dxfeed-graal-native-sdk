@@ -3,7 +3,7 @@
 
 #include "platform.hpp"
 
-#include "dxfg_v4_tape.h"
+#include "dxfg_v4_qtp_writer.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -61,9 +61,9 @@ void setSystemError(Error &error, const char *what, const char *path, DWORD code
     }
 
     if (utf8[0] != '\0') {
-        error.set(DXFG_V4_TAPE_ERROR_IO, "%s %s: %s (error %lu)", what, path, utf8, static_cast<unsigned long>(code));
+        error.set(DXFG_V4_QTP_ERROR_IO, "%s %s: %s (error %lu)", what, path, utf8, static_cast<unsigned long>(code));
     } else {
-        error.set(DXFG_V4_TAPE_ERROR_IO, "%s %s: error %lu", what, path, static_cast<unsigned long>(code));
+        error.set(DXFG_V4_QTP_ERROR_IO, "%s %s: error %lu", what, path, static_cast<unsigned long>(code));
     }
 }
 
@@ -76,14 +76,14 @@ struct WidePath {
         const int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, nullptr, 0);
 
         if (length <= 0) {
-            error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The file name is not valid UTF-8: %s", path);
+            error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The file name is not valid UTF-8: %s", path);
             return;
         }
 
         text = static_cast<wchar_t *>(std::malloc(sizeof(wchar_t) * static_cast<std::size_t>(length)));
 
         if (text == nullptr) {
-            error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the file name %s", path);
+            error.set(DXFG_V4_QTP_ERROR_OUT_OF_MEMORY, "No memory for the file name %s", path);
             return;
         }
 
@@ -379,7 +379,7 @@ bool listDirectory(const char *path, void (*visit)(void *context, const char *na
     auto *pattern = static_cast<char *>(std::malloc(size + 3));
 
     if (pattern == nullptr) {
-        error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory to list the directory %s", path);
+        error.set(DXFG_V4_QTP_ERROR_OUT_OF_MEMORY, "No memory to list the directory %s", path);
         return false;
     }
 
@@ -465,7 +465,7 @@ namespace {
 
 void setSystemError(Error &error, const char *what, const char *path, int code) {
     char buffer[256] = {};
-    error.set(DXFG_V4_TAPE_ERROR_IO, "%s %s: %s (errno %d)", what, path,
+    error.set(DXFG_V4_QTP_ERROR_IO, "%s %s: %s (errno %d)", what, path,
               errorText(strerror_r(code, buffer, sizeof(buffer)), buffer), code);
 }
 
@@ -668,7 +668,7 @@ bool moveByCopy(const char *from, const char *to, const char *paths, Error &erro
     auto *buffer = static_cast<unsigned char *>(std::malloc(CHUNK));
 
     if (buffer == nullptr) {
-        error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory to copy the file %s", paths);
+        error.set(DXFG_V4_QTP_ERROR_OUT_OF_MEMORY, "No memory to copy the file %s", paths);
         return false;
     }
 
@@ -838,7 +838,7 @@ bool createDirectories(const char *path, Error &error) {
     auto *prefix = static_cast<char *>(std::malloc(size + 1));
 
     if (prefix == nullptr) {
-        error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the directory %s", path);
+        error.set(DXFG_V4_QTP_ERROR_OUT_OF_MEMORY, "No memory for the directory %s", path);
         return false;
     }
 

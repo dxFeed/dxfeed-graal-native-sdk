@@ -7,7 +7,6 @@
 #include "binary_encoder.hpp"
 #include "decimal.hpp"
 #include "dxfg_v4_qtp_writer.h"
-#include "dxfg_v4_tape.h"
 #include "encoding.hpp"
 #include "error.hpp"
 #include "file_sink.hpp"
@@ -144,10 +143,10 @@ class Writer {
 
     int32_t findField(int32_t record, const char *name, int32_t *field);
 
-    /// dxfg_v4_tape_writer_find_fields(): findField() of each name, -1 for a name that is not a field.
+    /// dxfg_v4_qtp_writer_find_fields(): findField() of each name, -1 for a name that is not a field.
     int32_t findFields(int32_t record, const char *const *names, int32_t count, int32_t *fields);
 
-    /// dxfg_v4_tape_writer_get_field_serial_type(): the serial type of a field numbered for this writer.
+    /// dxfg_v4_qtp_writer_get_field_serial_type(): the serial type of a field numbered for this writer.
     int32_t fieldSerialType(int32_t record, int32_t field, int32_t *serialType);
 
     DXFG_TAPE_INLINE int32_t beginRecord(int32_t record, const char *symbol, int32_t symbolLength, int32_t eventFlags,
@@ -222,7 +221,7 @@ class Writer {
 
     int32_t setString(int32_t field, const char *value, int32_t length);
 
-    /// dxfg_v4_tape_writer_set_bytes(): a SERIAL_OBJECT field from the bytes of the serialized object
+    /// dxfg_v4_qtp_writer_set_bytes(): a SERIAL_OBJECT field from the bytes of the serialized object
     /// (Marshalled.getBytes()), written as IOUtil.writeByteArray writes them; NULL data is the null object.
     int32_t setBytes(int32_t field, const void *data, int32_t size);
 
@@ -248,7 +247,7 @@ class Writer {
 
     int32_t endBatch();
 
-    /// dxfg_v4_tape_writer_write_batch(): the calls of each record, then endBatch(). The errors and the failed count
+    /// dxfg_v4_qtp_writer_write_batch(): the calls of each record, then endBatch(). The errors and the failed count
     /// may be NULL.
     int32_t writeBatch(const dxfg_v4_qtp_record_t *records, int32_t count, int32_t *errors, int32_t *failedCount);
 

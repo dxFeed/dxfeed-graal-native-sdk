@@ -3,7 +3,7 @@
 
 #include "net_address.hpp"
 
-#include "dxfg_v4_tape.h"
+#include "dxfg_v4_qtp_writer.h"
 
 #include <cstring>
 
@@ -22,7 +22,7 @@ bool isSpace(char c) {
 
 bool addPart(RawArray<AddressPart> &parts, const char *address, std::size_t begin, std::size_t end, Error &error) {
     if (begin == end) {
-        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The address has an empty part \"()\" at %zu: %s", begin - 1,
+        error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The address has an empty part \"()\" at %zu: %s", begin - 1,
                   address);
         return false;
     }
@@ -33,7 +33,7 @@ bool addPart(RawArray<AddressPart> &parts, const char *address, std::size_t begi
     part.offset = begin;
 
     if (!parts.push(part)) {
-        error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the parts of the address %s", address);
+        error.set(DXFG_V4_QTP_ERROR_OUT_OF_MEMORY, "No memory for the parts of the address %s", address);
         return false;
     }
 
@@ -56,7 +56,7 @@ bool splitAddress(const char *address, RawArray<AddressPart> &parts, Error &erro
     }
 
     if (begin == end) {
-        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The address is empty");
+        error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The address is empty");
         return false;
     }
 
@@ -76,7 +76,7 @@ bool splitAddress(const char *address, RawArray<AddressPart> &parts, Error &erro
             }
         } else if (c == ')') {
             if (depth == 0) {
-                error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The address has ')' without '(' at %zu: %s", i,
+                error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The address has ')' without '(' at %zu: %s", i,
                           address);
                 return false;
             }
@@ -85,7 +85,7 @@ bool splitAddress(const char *address, RawArray<AddressPart> &parts, Error &erro
                 return false;
             }
         } else if (depth == 0 && !isSpace(c)) {
-            error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+            error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT,
                       "The address has '%c' outside the parentheses of its parts at %zu: %s", c, i, address);
             return false;
         } else if (c == ESCAPE) {
@@ -94,7 +94,7 @@ bool splitAddress(const char *address, RawArray<AddressPart> &parts, Error &erro
     }
 
     if (depth != 0) {
-        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The address has '(' without ')' at %zu: %s", partBegin - 1,
+        error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The address has '(' without ')' at %zu: %s", partBegin - 1,
                   address);
         return false;
     }

@@ -85,6 +85,7 @@ target_include_directories(${target}
 target_link_libraries(${target}
         PRIVATE
         ${DEFAULT_LIBRARIES}
+        ${CMAKE_DL_LIBS}
         doctest::doctest_with_main
         DxFeedGraalNativeSdk
         )

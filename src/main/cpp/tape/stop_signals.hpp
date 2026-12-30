@@ -12,7 +12,7 @@
 /// and the isolate has it off on Windows, so the handler lives here rather than in Java.
 ///
 /// The functions are internal: Java calls them through @CFunction, the library does not export them (no /EXPORT, hidden
-/// visibility), and their prefix is not dxfg_, which BuildTapeWriter keeps for the functions of dxfg_v4_tape.h. They
+/// visibility), and their prefix is not dxfg_, which BuildTapeWriter keeps for the functions of dxfg_v4_qtp_writer.h. They
 /// use the C runtime only, like the rest of the writer. Calls of install and uninstall do not overlap (the Java side
 /// holds a lock).
 extern "C" {

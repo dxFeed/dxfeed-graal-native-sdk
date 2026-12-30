@@ -27,7 +27,7 @@ import org.graalvm.word.WordFactory;
  */
 final class TapeWriterNative {
 
-    /** {@code DXFG_V4_TAPE_ERROR_NONE}. */
+    /** {@code DXFG_V4_QTP_ERROR_NONE}. */
     static final int ERROR_NONE = 0;
 
     /** The size of {@code dxfg_v4_qtp_record_t} on the 64-bit platforms of the library. */
@@ -266,7 +266,7 @@ final class TapeWriterNative {
      * @return {@code null} on success, else the error of the writer
      */
     static String close(final PointerBase writer) {
-        // DXFG_V4_TAPE_RECORD_DISCARDED (1) cannot happen: the sink never leaves a record open.
+        // DXFG_V4_QTP_RECORD_DISCARDED (1) cannot happen: the sink never leaves a record open.
         return Calls.dxfg_v4_qtp_writer_close(writer) < 0 ? error(writer, "the close failed") : null;
     }
 

@@ -3,7 +3,7 @@
 
 #include "text_encoder.hpp"
 
-#include "dxfg_v4_tape.h"
+#include "dxfg_v4_qtp_writer.h"
 #include "encoding.hpp"
 #include "platform.hpp"
 
@@ -204,7 +204,7 @@ bool TextEncoder::init(const Config &config, Error &error) {
 
     if (described_ == nullptr || recordTexts_ == nullptr || names_ == nullptr || ops_ == nullptr ||
         !reserve(INITIAL_CAPACITY)) {
-        error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the encoder");
+        error.set(DXFG_V4_QTP_ERROR_OUT_OF_MEMORY, "No memory for the encoder");
         return false;
     }
 

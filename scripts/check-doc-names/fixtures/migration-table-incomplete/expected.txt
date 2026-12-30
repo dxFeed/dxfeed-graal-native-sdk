@@ -1,1 +1,2 @@
+page.md:6: dxfg_free_strings is still declared
 page.md:3: the table of the migration misses dxfg_EventQueue_poll (use dxfg_v4_EventQueue_poll)

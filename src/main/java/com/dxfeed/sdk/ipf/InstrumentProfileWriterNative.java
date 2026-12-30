@@ -10,7 +10,7 @@ import com.dxfeed.sdk.common.DxfgOut;
 import com.dxfeed.sdk.exception.ExceptionHandlerReturnMinusOne;
 import com.dxfeed.sdk.javac.ByteListOutputStream;
 import com.dxfeed.sdk.javac.DxfgByteList;
-import com.dxfeed.sdk.javac.JavacV4Native;
+import com.dxfeed.sdk.javac.JavacNative;
 import com.dxfeed.sdk.mappers.ListMapper;
 import java.io.IOException;
 import java.util.List;
@@ -147,6 +147,6 @@ public final class InstrumentProfileWriterNative {
         // The name selects plain text, gzip or zip, as for a file; the stream is not a file and is not closed.
         new InstrumentProfileWriter().write(stream, name, profiles);
 
-        return JavacV4Native.toNativeByteList(stream);
+        return JavacNative.toNativeByteList(stream);
     }
 }

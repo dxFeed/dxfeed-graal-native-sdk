@@ -1,6 +1,8 @@
 page.md:7: dxfg_EventQueue_poll is listed twice
-page.md:8: dxfg_v4_string_list_release is neither removed nor deprecated
+page.md:8: dxfg_v4_string_list_release is still declared
+page.md:9: dxfg_Schedule_getInstance is still declared
 page.md:9: the replacement of dxfg_Schedule_getInstance is dxfg_v4_Schedule_getInstanceByProfileHandle, not dxfg_v4_Schedule_getInstance
+page.md:10: dxfg_free_strings is still declared
 page.md:10: the replacement of dxfg_free_strings is dxfg_v4_string_list_release, not dxfg_Schedule_getInstance4
 page.md:10: the replacement dxfg_Schedule_getInstance4 of dxfg_free_strings is deprecated: use dxfg_v4_Schedule_getInstance
 page.md:11: the row does not start with a function of 3.13.0

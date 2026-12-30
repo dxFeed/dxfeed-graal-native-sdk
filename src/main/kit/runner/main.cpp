@@ -32,7 +32,7 @@ constexpr int exitMismatch = 3;
 constexpr int exitUsage = 64;
 
 // The advanced revision that the scenarios were written for (DXFG_V4_ADVANCED_REVISION of the SDK they ship with).
-constexpr int scenariosAdvancedRevision = 1;
+constexpr int scenariosAdvancedRevision = 2;
 
 struct Options {
     std::vector<std::string> adapter;
@@ -57,7 +57,7 @@ options:
   --strict                          a skip whose reason is not allowed with --allow-skip fails, and a run in
                                     which no scenario passed fails
   --allow-skip <reason>             allows the skip reason in strict mode (repeatable)
-  --expected-advanced-revision <n>  sent to the adapter as config expected_advanced_revision (default: 1)
+  --expected-advanced-revision <n>  sent to the adapter as config expected_advanced_revision (default: 2)
   --step-timeout <ms>               the deadline of one step (default: 10000)
   --total-timeout <ms>              the deadline of the whole run (default: 100000)
   --only <scenario>                 runs only the named scenario (repeatable)

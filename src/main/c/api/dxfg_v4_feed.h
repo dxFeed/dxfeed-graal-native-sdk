@@ -3,7 +3,7 @@
 
 /**
  * @file
- * @brief The v4 functions of dxfg_feed.h and the v4 names of its types (see the group @ref V4_Feed).
+ * @brief The functions of the group @ref V4_Feed and the v4 names of the types of dxfg_feed.h.
  */
 
 #ifndef DXFG_V4_FEED_H
@@ -20,7 +20,7 @@ extern "C" {
 #endif
 
 /** @defgroup V4_Feed Feed (v4)
- *  @brief The v4 functions and type names of the group @ref Feed. Every function returns
+ *  @brief The functions of the group @ref Feed and the v4 names of its types. Every function returns
  *  #DXFG_EXECUTE_SUCCESSFULLY or #DXFG_EXECUTE_FAIL and writes its result to a #DXFG_OUT parameter,
  *  see @ref V4_Conventions.
  *  @{
@@ -57,7 +57,7 @@ typedef dxfg_promise_handler_function dxfg_v4_promise_handler_function;
  * @brief Returns the feed of the default endpoint of the process.
  *
  * Applies the SDK defaults of the QD system properties (a property that the user has set keeps its value) and registers
- * the default endpoint, so that dxfg_system_close_all_and_await_termination() closes it. Every call returns a new
+ * the default endpoint, so that dxfg_v4_system_close_all_and_await_termination() closes it. Every call returns a new
  * handle of the same feed.
  *
  * Java: `DXFeed.getInstance()`.

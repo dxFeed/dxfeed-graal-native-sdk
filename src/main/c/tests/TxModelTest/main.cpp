@@ -642,20 +642,20 @@ TEST_CASE("The event peek of a TimeSeriesTxModel sees each event before the list
     }
 }
 
-TEST_CASE("NULL and the older no-op function remove the event peek of a TimeSeriesTxModel") {
+TEST_CASE("NULL and the no-op function remove the event peek of a TimeSeriesTxModel") {
     graal_isolatethread_t *thread = isolateThread();
 
     REQUIRE(thread != nullptr);
 
-    for (int removeWithOlderFunction = 0; removeWithOlderFunction <= 1; ++removeWithOlderFunction) {
-        INFO("removed with the older function: " << removeWithOlderFunction);
+    for (int removeWithNoOpFunction = 0; removeWithNoOpFunction <= 1; ++removeWithNoOpFunction) {
+        INFO("removed with the no-op function: " << removeWithNoOpFunction);
 
         PeekLog log{};
         Hub hub(thread);
         PeekModel model(hub, log, nullptr, [&](dxfg_time_series_tx_model_builder_t *builder) {
             withEventPeekFunction(thread, builder, &onEventPeek, &log);
 
-            if (removeWithOlderFunction == 1) {
+            if (removeWithNoOpFunction == 1) {
                 dxfg_v4_time_series_tx_model_builder_t *result = nullptr;
 
                 REQUIRE(dxfg_v4_TimeSeriesTxModel_Builder_withEventPeek(thread, builder, nullptr, &result) ==

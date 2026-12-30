@@ -12,7 +12,7 @@
 #include <doctest.h>
 
 #include "binary_encoder.hpp"
-#include "dxfg_v4_tape.h"
+#include "dxfg_v4_qtp_writer.h"
 #include "encoding.hpp"
 #include "file_sink.hpp"
 #include "qd_constants.hpp"
@@ -1074,21 +1074,21 @@ TEST_CASE("Opening a writer: the errors and an existing file") {
     TempDirectory directory("open");
     std::string message;
 
-    CHECK(openError(directory.file("missing/tape.qtp"), message) == DXFG_V4_TAPE_ERROR_IO);
+    CHECK(openError(directory.file("missing/tape.qtp"), message) == DXFG_V4_QTP_ERROR_IO);
     CHECK(contains(message, "Cannot create the file"));
-    CHECK(openError(directory.file("tape.qtp[foo=1]"), message) == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(openError(directory.file("tape.qtp[foo=1]"), message) == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
     CHECK(contains(message, "foo"));
-    CHECK(openError(directory.file("tape.qtp[opt=h1]"), message) == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(openError(directory.file("tape.qtp[opt=h1]"), message) == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
     CHECK(contains(message, "opt=h1"));
-    CHECK(openError(directory.file("tape.qtp[time=heartbeat]"), message) == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
-    CHECK(openError(directory.file("tape.qtp[compression=lzma]"), message) == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(openError(directory.file("tape.qtp[time=heartbeat]"), message) == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
+    CHECK(openError(directory.file("tape.qtp[compression=lzma]"), message) == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
     CHECK(contains(message, "compression=lzma"));
     CHECK(openError(directory.file("tape.qtp[compression=gzip[level=10]]"), message) ==
-          DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+          DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
     CHECK(openError(directory.file("tape.qtp[compression=none,compression=zip]"), message) ==
-          DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+          DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
     CHECK(contains(message, "twice"));
-    CHECK(openError(directory.file("tape~.qtp"), message) == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(openError(directory.file("tape~.qtp"), message) == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
     CHECK(contains(message, "\"split\" option must be used"));
     CHECK_FALSE(std::filesystem::exists(directory.path / "tape.qtp"));
 
@@ -1124,17 +1124,17 @@ TEST_CASE("The calls in the wrong order fail, the record fails at its end and th
 
         // No record open.
         CHECK(writer->setInt(bidTime, 1) == DXFG_EXECUTE_FAIL);
-        CHECK(writer.code() == DXFG_V4_TAPE_ERROR_INVALID_STATE);
+        CHECK(writer.code() == DXFG_V4_QTP_ERROR_INVALID_STATE);
         CHECK(contains(writer.message(), "no record is open"));
         CHECK(writer->setInt(-1, 1) == DXFG_EXECUTE_FAIL);
         CHECK(writer->setLong(-1, 1) == DXFG_EXECUTE_FAIL);
-        CHECK(writer.code() == DXFG_V4_TAPE_ERROR_INVALID_STATE);
+        CHECK(writer.code() == DXFG_V4_QTP_ERROR_INVALID_STATE);
         CHECK(writer->endRecord() == DXFG_EXECUTE_FAIL);
-        CHECK(writer.code() == DXFG_V4_TAPE_ERROR_INVALID_STATE);
+        CHECK(writer.code() == DXFG_V4_QTP_ERROR_INVALID_STATE);
 
         // The arguments of begin and find.
         CHECK(writer->beginRecord(-1, "IBM", 3, 0, 0) == DXFG_EXECUTE_FAIL);
-        CHECK(writer.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+        CHECK(writer.code() == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
         CHECK(writer->beginRecord(scheme::RECORD_COUNT, "IBM", 3, 0, 0) == DXFG_EXECUTE_FAIL);
         CHECK(writer->beginRecord(quote, "IBM", -1, 0, 0) == DXFG_EXECUTE_FAIL);
         CHECK(writer->beginRecord(quote, nullptr, 1, 0, 0) == DXFG_EXECUTE_FAIL);
@@ -1150,12 +1150,12 @@ TEST_CASE("The calls in the wrong order fail, the record fails at its end and th
         // A wrong setter: the first error is the one of the record.
         CHECK(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
         CHECK(writer->setLong(bidTime, 1) == DXFG_EXECUTE_FAIL);
-        CHECK(writer.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+        CHECK(writer.code() == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
         CHECK(contains(writer.message(), "Quote.BidTime"));
         CHECK(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_FAIL);
-        CHECK(writer.code() == DXFG_V4_TAPE_ERROR_INVALID_STATE);
+        CHECK(writer.code() == DXFG_V4_QTP_ERROR_INVALID_STATE);
         CHECK(writer->endRecord() == DXFG_EXECUTE_FAIL);
-        CHECK(writer.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+        CHECK(writer.code() == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
         CHECK(contains(writer.message(), "Quote.BidTime"));
 
         // The writer goes on.
@@ -1166,9 +1166,9 @@ TEST_CASE("The calls in the wrong order fail, the record fails at its end and th
         // end batch inside a record fails the record.
         CHECK(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
         CHECK(writer->endBatch() == DXFG_EXECUTE_FAIL);
-        CHECK(writer.code() == DXFG_V4_TAPE_ERROR_INVALID_STATE);
+        CHECK(writer.code() == DXFG_V4_QTP_ERROR_INVALID_STATE);
         CHECK(writer->endRecord() == DXFG_EXECUTE_FAIL);
-        CHECK(writer.code() == DXFG_V4_TAPE_ERROR_INVALID_STATE);
+        CHECK(writer.code() == DXFG_V4_QTP_ERROR_INVALID_STATE);
 
         // The setters: the serial types they take and the values.
         CHECK(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
@@ -1206,7 +1206,7 @@ TEST_CASE("The calls in the wrong order fail, the record fails at its end and th
 
         // Closed.
         CHECK(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_FAIL);
-        CHECK(writer.code() == DXFG_V4_TAPE_ERROR_INVALID_STATE);
+        CHECK(writer.code() == DXFG_V4_QTP_ERROR_INVALID_STATE);
         CHECK(contains(writer.message(), "closed"));
         CHECK(writer->endBatch() == DXFG_EXECUTE_FAIL);
         CHECK(writer->endRecord() == DXFG_EXECUTE_FAIL);
@@ -1230,8 +1230,8 @@ TEST_CASE("Close with a record open discards the record") {
         CHECK(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
         CHECK(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
         CHECK(writer->beginRecord(quote, "AAPL", 4, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
-        CHECK(writer->close() == DXFG_V4_TAPE_RECORD_DISCARDED);
-        CHECK(writer->close() == DXFG_V4_TAPE_RECORD_DISCARDED);
+        CHECK(writer->close() == DXFG_V4_QTP_RECORD_DISCARDED);
+        CHECK(writer->close() == DXFG_V4_QTP_RECORD_DISCARDED);
         CHECK(writer->endRecord() == DXFG_EXECUTE_FAIL);
     }
 
@@ -1683,7 +1683,7 @@ TEST_CASE("A text tape that cannot be created: the writer is released without fi
     TempDirectory directory("open-text");
     std::string message;
 
-    CHECK(openError(directory.file("missing/tape.txt[format=text]"), message) == DXFG_V4_TAPE_ERROR_IO);
+    CHECK(openError(directory.file("missing/tape.txt[format=text]"), message) == DXFG_V4_QTP_ERROR_IO);
     CHECK(contains(message, "Cannot create the file"));
 }
 
@@ -1704,34 +1704,34 @@ TEST_CASE("The option format: csv and blob, their errors as QD's FileFormat give
     const std::string file = directory.file("tape.qtp");
     std::string message;
 
-    CHECK(openError(file + "[format=json]", message) == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(openError(file + "[format=json]", message) == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
     CHECK(contains(message, "Unsupported format=json"));
-    CHECK(openError(file + "[format=text:x]", message) == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(openError(file + "[format=text:x]", message) == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
     CHECK(contains(message, "Cannot have additional options"));
-    CHECK(openError(file + "[format=csv:x]", message) == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(openError(file + "[format=csv:x]", message) == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
     CHECK(contains(message, "Cannot have additional options"));
 
     // blob takes exactly a record and a symbol; the trailing empty parts are dropped, as by String.split.
     for (const char *wrong : {"blob", "blob:Quote", "blob:Quote:", "blob:Quote::", "blob:Quote:IBM:X"}) {
         CAPTURE(wrong);
-        CHECK(openError(file + "[format=" + wrong + "]", message) == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+        CHECK(openError(file + "[format=" + wrong + "]", message) == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
         CHECK(contains(message, "Must be \"blob:<record>:<symbol>\""));
     }
 
-    CHECK(openError(file + "[format=blob::IBM]", message) == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(openError(file + "[format=blob::IBM]", message) == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
     CHECK(contains(message, "no record \"\""));
-    CHECK(openError(file + "[format=blob:Nothing:IBM]", message) == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(openError(file + "[format=blob:Nothing:IBM]", message) == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
     CHECK(contains(message, "no record \"Nothing\""));
-    CHECK(openError(file + "[format=blob:quote:IBM]", message) == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+    CHECK(openError(file + "[format=blob:quote:IBM]", message) == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
     CHECK(contains(message, "no record \"quote\""));
     CHECK(openError(file + "[format=blob:Quote:IBM,saveAs=ticker_data]", message) ==
-          DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+          DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
     CHECK(contains(message, "RAW_DATA or HISTORY_DATA"));
     CHECK(openError(directory.file("tape-~.qtp") + "[format=blob:Quote:IBM,split=1h]", message) ==
-          DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+          DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
     CHECK(contains(message, "cannot be split"));
     CHECK(openError(file + "[format=blob:Quote:IBM,saveAs=stream_data]", message) ==
-          DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+          DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
     CHECK_FALSE(std::filesystem::exists(directory.path / "tape.qtp"));
 
     // The type in any case, as QD upper-cases it.
@@ -2092,7 +2092,7 @@ TEST_CASE("A text tape without records is empty") {
 
         CHECK(writer->endBatch() == DXFG_EXECUTE_SUCCESSFULLY);
         CHECK(writer->beginRecord(recordIndex("Quote"), "\xFF", 1, 0, 0) == DXFG_EXECUTE_FAIL);
-        CHECK(writer.code() == DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT);
+        CHECK(writer.code() == DXFG_V4_QTP_ERROR_INVALID_ARGUMENT);
         CHECK(writer->close() == DXFG_EXECUTE_SUCCESSFULLY);
     }
 
@@ -2126,7 +2126,7 @@ struct TextOutput {
         config.reallocate = &limitedReallocate;
         Error error;
         const bool initialized = encoder.init(config, error);
-        CHECK((initialized || error.code == DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY));
+        CHECK((initialized || error.code == DXFG_V4_QTP_ERROR_OUT_OF_MEMORY));
         return initialized;
     }
 
@@ -2218,7 +2218,7 @@ struct FullDisk {
         auto *self = static_cast<FullDisk *>(context);
 
         if (++self->writes >= self->failFrom) {
-            error.set(DXFG_V4_TAPE_ERROR_IO, "No space left on the device (test)");
+            error.set(DXFG_V4_QTP_ERROR_IO, "No space left on the device (test)");
             return false;
         }
 
@@ -2313,19 +2313,19 @@ TEST_CASE("A full disk: the next call and the close return the error of the file
         }
 
         REQUIRE(result == DXFG_EXECUTE_FAIL);
-        CHECK(writer.code() == DXFG_V4_TAPE_ERROR_IO);
+        CHECK(writer.code() == DXFG_V4_QTP_ERROR_IO);
         CHECK(contains(writer.message(), "No space left on the device (test)"));
 
         // The error stays, also for a call in the wrong order.
         CHECK(writer->setInt(0, 1) == DXFG_EXECUTE_FAIL);
-        CHECK(writer.code() == DXFG_V4_TAPE_ERROR_IO);
+        CHECK(writer.code() == DXFG_V4_QTP_ERROR_IO);
         CHECK(writer->endBatch() == DXFG_EXECUTE_FAIL);
         CHECK(writer->close() == DXFG_EXECUTE_FAIL);
-        CHECK(writer.code() == DXFG_V4_TAPE_ERROR_IO);
+        CHECK(writer.code() == DXFG_V4_QTP_ERROR_IO);
         CHECK(contains(writer.message(), "No space left on the device (test)"));
         CHECK(writer->close() == DXFG_EXECUTE_FAIL);
         CHECK(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_FAIL);
-        CHECK(writer.code() == DXFG_V4_TAPE_ERROR_IO);
+        CHECK(writer.code() == DXFG_V4_QTP_ERROR_IO);
     }
 
     SUBCASE("at the close") {
@@ -2338,7 +2338,7 @@ TEST_CASE("A full disk: the next call and the close return the error of the file
         CHECK(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
         CHECK(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
         CHECK(writer->close() == DXFG_EXECUTE_FAIL);
-        CHECK(writer.code() == DXFG_V4_TAPE_ERROR_IO);
+        CHECK(writer.code() == DXFG_V4_QTP_ERROR_IO);
         CHECK(contains(writer.message(), "No space left on the device (test)"));
         CHECK(writer->close() == DXFG_EXECUTE_FAIL);
     }
@@ -2690,13 +2690,13 @@ TEST_CASE("A full disk with a text tape: the next call and the close return the 
     }
 
     REQUIRE(result == DXFG_EXECUTE_FAIL);
-    CHECK(writer.code() == DXFG_V4_TAPE_ERROR_IO);
+    CHECK(writer.code() == DXFG_V4_QTP_ERROR_IO);
     CHECK(writer->setInt(0, 1) == DXFG_EXECUTE_FAIL);
-    CHECK(writer.code() == DXFG_V4_TAPE_ERROR_IO);
+    CHECK(writer.code() == DXFG_V4_QTP_ERROR_IO);
     CHECK(writer->endBatch() == DXFG_EXECUTE_FAIL);
-    CHECK(writer.code() == DXFG_V4_TAPE_ERROR_IO);
+    CHECK(writer.code() == DXFG_V4_QTP_ERROR_IO);
     CHECK(writer->close() == DXFG_EXECUTE_FAIL);
-    CHECK(writer.code() == DXFG_V4_TAPE_ERROR_IO);
+    CHECK(writer.code() == DXFG_V4_QTP_ERROR_IO);
     CHECK(contains(writer.message(), "No space left on the device (test)"));
 }
 
@@ -2734,8 +2734,8 @@ TEST_CASE("Close with a record open discards the record of a text tape") {
         CHECK(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
         CHECK(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
         CHECK(writer->beginRecord(quote, "AAPL", 4, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
-        CHECK(writer->close() == DXFG_V4_TAPE_RECORD_DISCARDED);
-        CHECK(writer->close() == DXFG_V4_TAPE_RECORD_DISCARDED);
+        CHECK(writer->close() == DXFG_V4_QTP_RECORD_DISCARDED);
+        CHECK(writer->close() == DXFG_V4_QTP_RECORD_DISCARDED);
     }
 
     CHECK(readText(file) == quoteText(ZERO_QUOTE_LINE) + "==" + EOL);
@@ -2887,20 +2887,20 @@ int32_t writeUntilFailure(OpenWriter &writer) {
 // Checks that the error of the file thread comes from every later call and stays after other errors.
 void checkStickyOutOfMemory(OpenWriter &writer, const char *message) {
     const int32_t quote = recordIndex("Quote");
-    CHECK(writer.code() == DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY);
+    CHECK(writer.code() == DXFG_V4_QTP_ERROR_OUT_OF_MEMORY);
     CHECK_MESSAGE(contains(writer.message(), message), writer.message());
     CHECK(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_FAIL);
-    CHECK(writer.code() == DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY);
+    CHECK(writer.code() == DXFG_V4_QTP_ERROR_OUT_OF_MEMORY);
     CHECK(writer->setInt(0, 1) == DXFG_EXECUTE_FAIL);
-    CHECK(writer.code() == DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY);
+    CHECK(writer.code() == DXFG_V4_QTP_ERROR_OUT_OF_MEMORY);
     CHECK(writer->endRecord() == DXFG_EXECUTE_FAIL);
-    CHECK(writer.code() == DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY);
+    CHECK(writer.code() == DXFG_V4_QTP_ERROR_OUT_OF_MEMORY);
     int32_t field = 0;
     CHECK(writer->findField(-1, "BidPrice", &field) == DXFG_EXECUTE_FAIL); // an error of the argument
-    CHECK(writer.code() == DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY);
+    CHECK(writer.code() == DXFG_V4_QTP_ERROR_OUT_OF_MEMORY);
     CHECK_MESSAGE(contains(writer.message(), message), writer.message());
     CHECK(writer->endBatch() == DXFG_EXECUTE_FAIL);
-    CHECK(writer.code() == DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY);
+    CHECK(writer.code() == DXFG_V4_QTP_ERROR_OUT_OF_MEMORY);
 
     dxfg_v4_qtp_record_t records[2] = {};
     int32_t errors[2] = {};
@@ -2915,14 +2915,14 @@ void checkStickyOutOfMemory(OpenWriter &writer, const char *message) {
 
     CHECK(writer->writeBatch(records, 2, errors, &failedCount) == DXFG_EXECUTE_FAIL);
     CHECK(failedCount == 2);
-    CHECK(errors[0] == DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY);
-    CHECK(errors[1] == DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY);
-    CHECK(writer.code() == DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY);
+    CHECK(errors[0] == DXFG_V4_QTP_ERROR_OUT_OF_MEMORY);
+    CHECK(errors[1] == DXFG_V4_QTP_ERROR_OUT_OF_MEMORY);
+    CHECK(writer.code() == DXFG_V4_QTP_ERROR_OUT_OF_MEMORY);
     CHECK(writer->close() == DXFG_EXECUTE_FAIL);
-    CHECK(writer.code() == DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY);
+    CHECK(writer.code() == DXFG_V4_QTP_ERROR_OUT_OF_MEMORY);
     CHECK_MESSAGE(contains(writer.message(), message), writer.message());
     CHECK(writer->endBatch() == DXFG_EXECUTE_FAIL); // closed
-    CHECK(writer.code() == DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY);
+    CHECK(writer.code() == DXFG_V4_QTP_ERROR_OUT_OF_MEMORY);
 }
 
 } // namespace
@@ -3000,9 +3000,9 @@ TEST_CASE("No memory on the file thread during write_batch: the call returns tha
     }
 
     REQUIRE(result == DXFG_EXECUTE_FAIL);
-    CHECK(writer.code() == DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY);
+    CHECK(writer.code() == DXFG_V4_QTP_ERROR_OUT_OF_MEMORY);
     CHECK(failedCount >= 1);
-    CHECK(errors.back() == DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY);
+    CHECK(errors.back() == DXFG_V4_QTP_ERROR_OUT_OF_MEMORY);
     checkStickyOutOfMemory(writer, "on the file thread");
 }
 
@@ -3027,9 +3027,9 @@ TEST_CASE("No memory to stage a long string of a text tape: the record fails, an
         CHECK(writer->setString(text, longString.data(), static_cast<int32_t>(longString.size())) ==
               DXFG_EXECUTE_FAIL);
         allocationsLeft = -1;
-        CHECK(writer.code() == DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY);
+        CHECK(writer.code() == DXFG_V4_QTP_ERROR_OUT_OF_MEMORY);
         CHECK(writer->endRecord() == DXFG_EXECUTE_FAIL);
-        CHECK(writer.code() == DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY);
+        CHECK(writer.code() == DXFG_V4_QTP_ERROR_OUT_OF_MEMORY);
         CHECK(writer->beginRecord(quote, "IBM", 3, 0, 0) == DXFG_EXECUTE_SUCCESSFULLY);
         CHECK(writer->endRecord() == DXFG_EXECUTE_SUCCESSFULLY);
         CHECK(writer->endBatch() == DXFG_EXECUTE_SUCCESSFULLY);

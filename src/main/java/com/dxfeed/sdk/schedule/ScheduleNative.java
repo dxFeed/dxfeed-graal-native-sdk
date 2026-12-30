@@ -17,7 +17,7 @@ import com.dxfeed.sdk.ipf.DxfgInstrumentProfile;
 import com.dxfeed.sdk.ipf.DxfgInstrumentProfile2Pointer;
 import com.dxfeed.sdk.javac.DxfgCStringListPointerPointer;
 import com.dxfeed.sdk.javac.JavaObjectHandler;
-import com.dxfeed.sdk.javac.JavacV4Native;
+import com.dxfeed.sdk.javac.JavacNative;
 import java.io.IOException;
 import org.graalvm.nativeimage.CurrentIsolate;
 import org.graalvm.nativeimage.IsolateThread;
@@ -265,7 +265,7 @@ public final class ScheduleNative {
             }
         };
 
-        listener.write(JavacV4Native.newListenerHandle(dayFilterListener));
+        listener.write(JavacNative.newListenerHandle(dayFilterListener));
 
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
@@ -301,7 +301,7 @@ public final class ScheduleNative {
             }
         };
 
-        listener.write(JavacV4Native.newListenerHandle(sessionFilterListener));
+        listener.write(JavacNative.newListenerHandle(sessionFilterListener));
 
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
@@ -323,7 +323,7 @@ public final class ScheduleNative {
             throw new IllegalArgumentException("The `dayFilter` pointer is null");
         }
 
-        final DayFilterListener filterListener = JavacV4Native.listenerOf(listener, "listener",
+        final DayFilterListener filterListener = JavacNative.listenerOf(listener, "listener",
                 DayFilterListener.class, "dxfg_v4_DayFilterListener_new");
 
         // The filter holds the listener: deactivating the listener stops the filter, the release of the filter does
@@ -361,7 +361,7 @@ public final class ScheduleNative {
             throw new IllegalArgumentException("The `sessionFilter` pointer is null");
         }
 
-        final SessionFilterListener filterListener = JavacV4Native.listenerOf(listener, "listener",
+        final SessionFilterListener filterListener = JavacNative.listenerOf(listener, "listener",
                 SessionFilterListener.class, "dxfg_v4_SessionFilterListener_new");
 
         // The filter holds the listener: deactivating the listener stops the filter, the release of the filter does

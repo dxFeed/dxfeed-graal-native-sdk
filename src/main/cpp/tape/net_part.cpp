@@ -3,7 +3,7 @@
 
 #include "net_part.hpp"
 
-#include "dxfg_v4_tape.h"
+#include "dxfg_v4_qtp_writer.h"
 #include "qtp_session.hpp"
 
 #include <cstring>
@@ -280,7 +280,7 @@ bool NetPart::conflate(const EncodedRecord &record, const unsigned char *frame, 
 
 bool NetPart::open(const NetPartConfig &config, Error &error) {
     (void)config;
-    error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "Network parts are not supported on iOS");
+    error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "Network parts are not supported on iOS");
     return false;
 }
 
@@ -348,7 +348,7 @@ void NetPart::acceptorEntry(void *part) {
 
 bool NetPart::open(const NetPartConfig &config, Error &error) {
     if (opened_) {
-        error.set(DXFG_V4_TAPE_ERROR_INVALID_STATE, "The network part is open already");
+        error.set(DXFG_V4_QTP_ERROR_INVALID_STATE, "The network part is open already");
         return false;
     }
 
@@ -359,12 +359,12 @@ bool NetPart::open(const NetPartConfig &config, Error &error) {
     }
 
     if (std::strlen(config.address) >= sizeof(address_)) {
-        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The address of the network part is too long");
+        error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The address of the network part is too long");
         return false;
     }
 
     if (config.records == nullptr || config.recordCount <= 0) {
-        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT, "The network part has no records");
+        error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT, "The network part has no records");
         return false;
     }
 
@@ -383,7 +383,7 @@ bool NetPart::open(const NetPartConfig &config, Error &error) {
     listening_ = address.host[0] == '\0';
 
     if (!ring_.init(config.bufferSize)) {
-        error.set(DXFG_V4_TAPE_ERROR_INVALID_ARGUMENT,
+        error.set(DXFG_V4_QTP_ERROR_INVALID_ARGUMENT,
                   "The buffer size of the network part must be from %zu to %zu bytes (and fit the memory)",
                   NetRing::MIN_CAPACITY, NetRing::MAX_CAPACITY);
         return false;
@@ -730,7 +730,7 @@ void NetPart::session(NetSocket &socket, Outcome &outcome) {
 
             if (left <= 0) {
                 Error error;
-                error.set(DXFG_V4_TAPE_ERROR_IO, "The peer did not describe itself in %lld ms",
+                error.set(DXFG_V4_QTP_ERROR_IO, "The peer did not describe itself in %lld ms",
                           static_cast<long long>(config_.timing.handshakeTimeoutMillis));
                 lastError_ = error;
                 return;
@@ -751,7 +751,7 @@ void NetPart::session(NetSocket &socket, Outcome &outcome) {
         // QD closes a connection whose peer sends it data that it does not receive, so there is nothing to try.
         outcome.rejected = true;
         Error error;
-        error.set(DXFG_V4_TAPE_ERROR_IO, "The peer does not receive RAW_DATA, so the part sends it nothing");
+        error.set(DXFG_V4_QTP_ERROR_IO, "The peer does not receive RAW_DATA, so the part sends it nothing");
         setError(error);
         return;
     }
@@ -807,7 +807,7 @@ void NetPart::stream(NetSocket &socket, const char *opt) {
     // Sends what the encoder composed; the data of the part leaves as soon as it is composed, one write for a round.
     const auto flush = [&]() -> bool {
         if (out.failed) {
-            error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the data of the network part");
+            error.set(DXFG_V4_QTP_ERROR_OUT_OF_MEMORY, "No memory for the data of the network part");
             return false;
         }
 
@@ -821,7 +821,7 @@ void NetPart::stream(NetSocket &socket, const char *opt) {
         out.bytes.clear();
 
         if (result == NetResult::TIMEOUT) {
-            error.set(DXFG_V4_TAPE_ERROR_IO, "The peer took no data for %lld ms",
+            error.set(DXFG_V4_QTP_ERROR_IO, "The peer took no data for %lld ms",
                       static_cast<long long>(timing.silenceTimeoutMillis));
         }
 
@@ -883,13 +883,13 @@ void NetPart::stream(NetSocket &socket, const char *opt) {
         if (!changes.empty()) {
             if (!table.apply(changes)) {
                 if (table.failure() == QtpSubscriptions::Failure::LIMIT) {
-                    error.set(DXFG_V4_TAPE_ERROR_IO, "The peer subscribed to more than %zu symbols",
+                    error.set(DXFG_V4_QTP_ERROR_IO, "The peer subscribed to more than %zu symbols",
                               config_.maxSubscriptions);
                 } else if (table.failure() == QtpSubscriptions::Failure::BYTE_LIMIT) {
-                    error.set(DXFG_V4_TAPE_ERROR_IO, "The symbols that the peer subscribed to take more than %zu bytes",
+                    error.set(DXFG_V4_QTP_ERROR_IO, "The symbols that the peer subscribed to take more than %zu bytes",
                               config_.maxSubscriptionBytes);
                 } else {
-                    error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the subscriptions of the peer");
+                    error.set(DXFG_V4_QTP_ERROR_OUT_OF_MEMORY, "No memory for the subscriptions of the peer");
                 }
 
                 fail();
@@ -921,7 +921,7 @@ void NetPart::stream(NetSocket &socket, const char *opt) {
                 } else if (encoder.writeRecord(record)) {
                     unflushedRecords++;
                 } else {
-                    error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for a record of the network part");
+                    error.set(DXFG_V4_QTP_ERROR_OUT_OF_MEMORY, "No memory for a record of the network part");
                     fail();
                     return;
                 }
@@ -966,7 +966,7 @@ void NetPart::stream(NetSocket &socket, const char *opt) {
                     } else if (encoder.writeRecord(record)) {
                         unflushedRecords++;
                     } else {
-                        error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for a record of the network part");
+                        error.set(DXFG_V4_QTP_ERROR_OUT_OF_MEMORY, "No memory for a record of the network part");
                         failed = true;
                         break;
                     }
@@ -1062,7 +1062,7 @@ void NetPart::receiverMain() {
     bool report = false;
 
     if (!buffer.resize(RECEIVE_BUFFER_SIZE)) {
-        error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory to read from the peer");
+        error.set(DXFG_V4_QTP_ERROR_OUT_OF_MEMORY, "No memory to read from the peer");
         report = true;
     }
 
@@ -1072,7 +1072,7 @@ void NetPart::receiverMain() {
         const std::int64_t left = silence - (monotonicMillis() - lastReceive);
 
         if (left <= 0) {
-            error.set(DXFG_V4_TAPE_ERROR_IO, "The peer was silent for %lld ms", static_cast<long long>(silence));
+            error.set(DXFG_V4_QTP_ERROR_IO, "The peer was silent for %lld ms", static_cast<long long>(silence));
             report = true;
             break;
         }
@@ -1115,7 +1115,7 @@ void NetPart::receiverMain() {
         }
 
         if (connection_.changes.size() + events.changes.size() > config_.maxPendingChanges) {
-            error.set(DXFG_V4_TAPE_ERROR_IO, "The peer subscribed faster than the part took the subscriptions (more than "
+            error.set(DXFG_V4_QTP_ERROR_IO, "The peer subscribed faster than the part took the subscriptions (more than "
                                              "%zu changes wait)",
                       config_.maxPendingChanges);
             report = true;
@@ -1123,7 +1123,7 @@ void NetPart::receiverMain() {
         }
 
         if (connection_.changes.byteSize() + events.changes.byteSize() > config_.maxPendingBytes) {
-            error.set(DXFG_V4_TAPE_ERROR_IO, "The peer subscribed faster than the part took the subscriptions (more than "
+            error.set(DXFG_V4_QTP_ERROR_IO, "The peer subscribed faster than the part took the subscriptions (more than "
                                              "%zu bytes of symbols wait)",
                       config_.maxPendingBytes);
             report = true;
@@ -1138,7 +1138,7 @@ void NetPart::receiverMain() {
 
                 if (!connection_.changes.add(change.record, change.contract, change.add, change.cipher,
                                              events.changes.symbolOf(change), change.symbolSize)) {
-                    error.set(DXFG_V4_TAPE_ERROR_OUT_OF_MEMORY, "No memory for the subscriptions of the peer");
+                    error.set(DXFG_V4_QTP_ERROR_OUT_OF_MEMORY, "No memory for the subscriptions of the peer");
                     report = true;
                     break;
                 }
