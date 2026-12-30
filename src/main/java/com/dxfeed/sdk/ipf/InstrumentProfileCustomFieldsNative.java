@@ -1,4 +1,4 @@
-// Copyright (c) 2025 Devexperts LLC.
+// Copyright (c) 2026 Devexperts LLC.
 // SPDX-License-Identifier: MPL-2.0
 
 package com.dxfeed.sdk.ipf;
@@ -19,14 +19,21 @@ import org.graalvm.nativeimage.c.type.CCharPointerPointer;
 import org.graalvm.nativeimage.c.type.CConst;
 import org.graalvm.nativeimage.c.type.CDoublePointer;
 
+/**
+ * The entry points of dxfg_v4_ipf.h. Each one returns a status and its result through an out parameter (see
+ * dxfg_v4_api.h).
+ */
 @CContext(IpfDirectives.class)
-public class InstrumentProfileCustomFieldsNative {
+public final class InstrumentProfileCustomFieldsNative {
+
+    private InstrumentProfileCustomFieldsNative() {
+    }
 
     @CEntryPoint(
-            name = "dxfg_InstrumentProfileCustomFields_new",
+            name = "dxfg_v4_InstrumentProfileCustomFields_new",
             exceptionHandler = ExceptionHandlerReturnMinusOne.class
     )
-    public static int dxfg_InstrumentProfileCustomFields_new(
+    public static int dxfg_v4_InstrumentProfileCustomFields_new(
             final IsolateThread ignoredThread,
             @DxfgOut final DxfgInstrumentProfileCustomFieldsHandlePointer customFields
     ) {
@@ -41,41 +48,10 @@ public class InstrumentProfileCustomFieldsNative {
     }
 
     @CEntryPoint(
-            name = "dxfg_InstrumentProfileCustomFields_new2",
+            name = "dxfg_v4_InstrumentProfileCustomFields_newCopy",
             exceptionHandler = ExceptionHandlerReturnMinusOne.class
     )
-    public static int dxfg_InstrumentProfileCustomFields_new2(
-            final IsolateThread ignoredThread,
-            @CConst final CCharPointerPointer customFieldsArray,
-            int size,
-            @DxfgOut final DxfgInstrumentProfileCustomFieldsHandlePointer customFields
-    ) {
-        if (customFields.isNull()) {
-            throw new IllegalArgumentException("The `customFields` pointer is null");
-        }
-
-        if (customFieldsArray.isNull() || size <= 0) {
-            customFields.write(NativeUtils.MAPPER_INSTRUMENT_PROFILE_CUSTOM_FIELDS.toNative(
-                    new InstrumentProfileCustomFields()));
-        } else {
-            String[] array = new String[size];
-
-            for (int i = 0; i < size; i++) {
-                array[i] = NativeUtils.MAPPER_STRING.toJava(customFieldsArray.addressOf(i).read());
-            }
-
-            customFields.write(NativeUtils.MAPPER_INSTRUMENT_PROFILE_CUSTOM_FIELDS.toNative(
-                    new InstrumentProfileCustomFields(array)));
-        }
-
-        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
-    }
-
-    @CEntryPoint(
-            name = "dxfg_InstrumentProfileCustomFields_new3",
-            exceptionHandler = ExceptionHandlerReturnMinusOne.class
-    )
-    public static int dxfg_InstrumentProfileCustomFields_new3(
+    public static int dxfg_v4_InstrumentProfileCustomFields_newCopy(
             final IsolateThread ignoredThread,
             final DxfgInstrumentProfileCustomFieldsHandle source,
             @DxfgOut final DxfgInstrumentProfileCustomFieldsHandlePointer customFields
@@ -93,10 +69,10 @@ public class InstrumentProfileCustomFieldsNative {
     }
 
     @CEntryPoint(
-            name = "dxfg_InstrumentProfileCustomFields_new4",
+            name = "dxfg_v4_InstrumentProfileCustomFields_newWithNamesAndValues",
             exceptionHandler = ExceptionHandlerReturnMinusOne.class
     )
-    public static int dxfg_InstrumentProfileCustomFields_new4(
+    public static int dxfg_v4_InstrumentProfileCustomFields_newWithNamesAndValues(
             final IsolateThread ignoredThread,
             @CConst final DxfgCStringListPointer customFieldsStringList,
             @DxfgOut final DxfgInstrumentProfileCustomFieldsHandlePointer customFields
@@ -119,10 +95,10 @@ public class InstrumentProfileCustomFieldsNative {
     }
 
     @CEntryPoint(
-            name = "dxfg_InstrumentProfileCustomFields_getField",
+            name = "dxfg_v4_InstrumentProfileCustomFields_getField",
             exceptionHandler = ExceptionHandlerReturnMinusOne.class
     )
-    public static int dxfg_InstrumentProfileCustomFields_getField(
+    public static int dxfg_v4_InstrumentProfileCustomFields_getField(
             final IsolateThread ignoredThread,
             final DxfgInstrumentProfileCustomFieldsHandle customFields,
             @CConst final CCharPointer name,
@@ -141,10 +117,10 @@ public class InstrumentProfileCustomFieldsNative {
     }
 
     @CEntryPoint(
-            name = "dxfg_InstrumentProfileCustomFields_setField",
+            name = "dxfg_v4_InstrumentProfileCustomFields_setField",
             exceptionHandler = ExceptionHandlerReturnMinusOne.class
     )
-    public static int dxfg_InstrumentProfileCustomFields_setField(
+    public static int dxfg_v4_InstrumentProfileCustomFields_setField(
             final IsolateThread ignoredThread,
             final DxfgInstrumentProfileCustomFieldsHandle customFields,
             @CConst final CCharPointer name,
@@ -157,12 +133,11 @@ public class InstrumentProfileCustomFieldsNative {
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
-
     @CEntryPoint(
-            name = "dxfg_InstrumentProfileCustomFields_getNumericField",
+            name = "dxfg_v4_InstrumentProfileCustomFields_getNumericField",
             exceptionHandler = ExceptionHandlerReturnMinusOne.class
     )
-    public static int dxfg_InstrumentProfileCustomFields_getNumericField(
+    public static int dxfg_v4_InstrumentProfileCustomFields_getNumericField(
             final IsolateThread ignoredThread,
             final DxfgInstrumentProfileCustomFieldsHandle customFields,
             @CConst final CCharPointer name,
@@ -181,14 +156,14 @@ public class InstrumentProfileCustomFieldsNative {
     }
 
     @CEntryPoint(
-            name = "dxfg_InstrumentProfileCustomFields_setNumericField",
+            name = "dxfg_v4_InstrumentProfileCustomFields_setNumericField",
             exceptionHandler = ExceptionHandlerReturnMinusOne.class
     )
-    public static int dxfg_InstrumentProfileCustomFields_setNumericField(
+    public static int dxfg_v4_InstrumentProfileCustomFields_setNumericField(
             final IsolateThread ignoredThread,
             final DxfgInstrumentProfileCustomFieldsHandle customFields,
             @CConst final CCharPointer name,
-            double value
+            final double value
     ) {
         //noinspection DataFlowIssue
         NativeUtils.MAPPER_INSTRUMENT_PROFILE_CUSTOM_FIELDS.toJava(customFields)
@@ -198,10 +173,10 @@ public class InstrumentProfileCustomFieldsNative {
     }
 
     @CEntryPoint(
-            name = "dxfg_InstrumentProfileCustomFields_getDateField",
+            name = "dxfg_v4_InstrumentProfileCustomFields_getDateField",
             exceptionHandler = ExceptionHandlerReturnMinusOne.class
     )
-    public static int dxfg_InstrumentProfileCustomFields_getDateField(
+    public static int dxfg_v4_InstrumentProfileCustomFields_getDateField(
             final IsolateThread ignoredThread,
             final DxfgInstrumentProfileCustomFieldsHandle customFields,
             @CConst final CCharPointer name,
@@ -220,14 +195,14 @@ public class InstrumentProfileCustomFieldsNative {
     }
 
     @CEntryPoint(
-            name = "dxfg_InstrumentProfileCustomFields_setDateField",
+            name = "dxfg_v4_InstrumentProfileCustomFields_setDateField",
             exceptionHandler = ExceptionHandlerReturnMinusOne.class
     )
-    public static int dxfg_InstrumentProfileCustomFields_setDateField(
+    public static int dxfg_v4_InstrumentProfileCustomFields_setDateField(
             final IsolateThread ignoredThread,
             final DxfgInstrumentProfileCustomFieldsHandle customFields,
             @CConst final CCharPointer name,
-            int value
+            final int value
     ) {
         //noinspection DataFlowIssue
         NativeUtils.MAPPER_INSTRUMENT_PROFILE_CUSTOM_FIELDS.toJava(customFields)
@@ -237,40 +212,10 @@ public class InstrumentProfileCustomFieldsNative {
     }
 
     @CEntryPoint(
-            name = "dxfg_InstrumentProfileCustomFields_addNonEmptyFieldNames",
+            name = "dxfg_v4_InstrumentProfileCustomFields_getNonEmptyFieldNames",
             exceptionHandler = ExceptionHandlerReturnMinusOne.class
     )
-    @Deprecated(since = "2.3.0", forRemoval = true)
-    public static int dxfg_InstrumentProfileCustomFields_addNonEmptyFieldNames(
-            final IsolateThread ignoredThread,
-            final DxfgInstrumentProfileCustomFieldsHandle customFields,
-            @DxfgOut final DxfgCStringListPointerPointer targetFieldNames,
-            @DxfgOut final CInt32Pointer updated
-    ) {
-        if (targetFieldNames.isNull()) {
-            throw new IllegalArgumentException("The `targetFieldNames` pointer is null");
-        }
-
-        var names = new ArrayList<String>();
-
-        //noinspection DataFlowIssue
-        var result = NativeUtils.MAPPER_INSTRUMENT_PROFILE_CUSTOM_FIELDS.toJava(customFields)
-                .addNonEmptyFieldNames(names);
-
-        targetFieldNames.write(NativeUtils.MAPPER_STRINGS.toNativeList(names));
-
-        if (updated.isNonNull()) {
-            updated.write(result ? 1 : 0);
-        }
-
-        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
-    }
-
-    @CEntryPoint(
-            name = "dxfg_InstrumentProfileCustomFields_getNonEmptyFieldNames",
-            exceptionHandler = ExceptionHandlerReturnMinusOne.class
-    )
-    public static int dxfg_InstrumentProfileCustomFields_getNonEmptyFieldNames(
+    public static int dxfg_v4_InstrumentProfileCustomFields_getNonEmptyFieldNames(
             final IsolateThread ignoredThread,
             final DxfgInstrumentProfileCustomFieldsHandle customFields,
             @DxfgOut final DxfgCStringListPointerPointer targetFieldNames

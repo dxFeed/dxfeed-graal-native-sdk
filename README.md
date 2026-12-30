@@ -356,12 +356,11 @@ library.
 - **Migrate by the replacement, never by the name.** The v4 functions name an overload by what it takes, so the same
   name may stand for another overload in the two generations: `dxfg_DXEndpoint_getInstance2` is replaced by
   `dxfg_v4_DXEndpoint_createWithRole`, not by `dxfg_v4_DXEndpoint_getInstance` (the twin of
-  `dxfg_DXEndpoint_getInstance`), and `dxfg_Schedule_getInstance` by `dxfg_v4_Schedule_getInstanceByProfileHandle`,
-  not by `dxfg_v4_Schedule_getInstance`. Take the replacement from the deprecation message or from the `replacements`
-  of the function in `dxfg-api.json` (see [API description](#api-description)). The 11 older functions whose
-  `dxfg_v4_` name is another overload, and the replacements that are alternatives of another shape
-  (`dxfg_DXEndpoint_executor` -> `dxfg_v4_DXEndpoint_Builder_withExecutor`), are listed in the "The v4 functions"
-  group of the C API reference and in the wrapper guide ("Tiers and versioning").
+  `dxfg_DXEndpoint_getInstance`). Take the replacement from the deprecation message, from the `replacements` of the
+  function in the `dxfg-api.json` of 3.21 (see [API description](#api-description)) or from
+  [Migrating to 4.0.0](docs/wrapper-guide/migration-to-4.md) of the wrapper guide: it has the replacement of every
+  removed function, the 11 older functions whose `dxfg_v4_` name is another overload and the replacements that are
+  alternatives of another shape (`dxfg_DXEndpoint_executor` -> `dxfg_v4_DXEndpoint_Builder_withExecutor`).
 - **The v4 functions.** The `dxfg_v4_` functions (`dxfg_v4_<area>.h`, included by `dxfg_api.h`) do what the older
   functions do in one form: they return the `int32_t` status only, write the result to the last parameter, marked
   `DXFG_OUT`, take the exception with `dxfg_v4_get_and_clear_thread_exception`, return collections as
@@ -1452,7 +1451,7 @@ test, install and pack the project from the command line, as the CI does.
 | `scripts/windows-static-runtime/Test-StaticLibrary.ps1`        | Checks the `-static-lib` archive before the deploy: a program links with it with `/MT`, `/MTd`, `/MD` and `/MDd`, with and without `/DEBUG`, without linker warnings, exports nothing and works.                                                                               |
 | `scripts/windows-static-runtime/Test-StaticRuntime.ps1`        | Checks the `-static-crt` archive before the deploy: its DLL and a program built with `/MT` against it do not import the dynamic C runtime, and the program works, also in a Windows container without the Visual C++ Redistributable (`-Dwindows.static.runtime.check.image`). |
 | `src/main/c/build.cmd`, `src/main/c/build.sh`                  | Configure, build, test (ctest), install and pack the C/C++ samples (`DxfgClient`) and tests against the library in `target/native-image`.                                                                                                                                      |
-| `scripts/check-doc-names/CheckDocNames.java`                   | Checks in the `package` phase that the wrapper guide and the conformance kit name only what `dxfg-api.json` has: every `dxfg_`/`DXFG_` name exists and is not deprecated, the features and event fields of the scenarios exist (skip: `-Ddoc.names.check.skip`).               |
+| `scripts/check-doc-names/CheckDocNames.java`                   | Checks in the `package` phase that the wrapper guide and the conformance kit name only what `dxfg-api.json` has: every `dxfg_`/`DXFG_` name exists and is not deprecated, the features and event fields of the scenarios exist, the migration table names a replacement for every function removed since 3.21.2 (skip: `-Ddoc.names.check.skip`).               |
 | `jre-ios/build.py`                                             | Builds the JRE libraries for iOS, declares the platform of the iOS images, checks that they link and assembles the XCFramework, see [jre-ios](jre-ios/README.MD).                                                                                                              |
 
 **CI (`.teamcity`)**, see also [.teamcity/README.MD](.teamcity/README.MD)

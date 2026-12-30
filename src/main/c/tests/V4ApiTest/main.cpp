@@ -1490,6 +1490,17 @@ TEST_CASE("The values of a CFI code and of its attributes are written as lists o
     REQUIRE(values != nullptr);
     REQUIRE(values->size == 6);
 
+    std::string codes{};
+
+    for (int32_t i = 0; i < values->size; ++i) {
+        int16_t code = 0;
+
+        REQUIRE(dxfg_v4_CFI_Value_getCode(thread, values->elements[i], &code) == DXFG_EXECUTE_SUCCESSFULLY);
+        codes.push_back(static_cast<char>(code));
+    }
+
+    CHECK(codes == "ESVUFR");
+
     dxfg_v4_cfi_attribute_t *attribute = nullptr;
     dxfg_v4_cfi_value_list *attributeValues = nullptr;
 

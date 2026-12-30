@@ -15,12 +15,18 @@
   * The SDK is built with GraalVM 25.4 or later; the build stops on an older one.
 * **\[MDAPI-835]\[GRAAL]** **\[BREAKING]** The minimum version of the iOS and iOS Simulator libraries is 15.0, the oldest
   one that Xcode 26 and 27 support: 12.0 before, 14.0 for the arm64 simulator. The minimum of macOS stays 14.0.
-* **\[MDAPI-504]\[GRAAL]** The SDK prepares for 4.0.0, which removes the older functions:
+* **\[MDAPI-504]\[GRAAL]** **\[BREAKING]** The older functions, deprecated in 3.21, are removed:
   * NetTest `p` no longer has the option `--legacy`: it published through `dxfg_DXPublisher_publishEvents()`, one of the
     functions that 4.0.0 removes. The option is now an error.
+  * The older functions of `dxfg_ondemand.h`, `dxfg_candlewebservice.h`, `dxfg_orcs.h`, `dxfg_glossary.h`,
+    `dxfg_schedule.h` and `dxfg_ipf.h` are removed (291 functions); these headers keep the types. The functions are in
+    the `dxfg_v4_<area>.h` headers.
+  * The page "Migrating to 4.0.0" of the wrapper guide has the replacement of every removed function.
 
 ### For integrators
 
+* Replace the calls of the older functions while the application still builds against 3.21, where both generations can be
+  mixed: the deprecation warnings and the page "Migrating to 4.0.0" name the replacements.
 * An application for Intel Macs or for the iOS Simulator on them stays on 3.21. For 4.0.0, remove `x86_64-osx`,
   `osx-x64` and the x86_64 simulator from the lists of platforms and hashes.
 * The library identifiers of the XCFramework are `ios-arm64`, `ios-arm64-simulator` (was `ios-arm64_x86_64-simulator`)

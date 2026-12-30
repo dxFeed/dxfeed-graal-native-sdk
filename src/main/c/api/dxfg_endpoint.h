@@ -751,8 +751,8 @@ dxfg_publisher_t*               dxfg_DXEndpoint_getPublisher(graal_isolatethread
  * The executor runs all the asynchronous interaction with the user code: event processing, state changes, etc.
  *
  * Call it before dxfg_DXEndpoint_getFeed() (and before the other functions that use the endpoint's feed,
- * e.g. dxfg_OnDemandService_getInstance2()). Otherwise, the feed keeps using the default executor, which is shut down,
- * and the last events requests (dxfg_DXFeed_getLastEventPromise(), etc.) never complete
+ * e.g. dxfg_v4_OnDemandService_getInstanceByEndpoint()). Otherwise, the feed keeps using the default executor, which is
+ * shut down, and the last events requests (dxfg_DXFeed_getLastEventPromise(), etc.) never complete
  * (a `RejectedExecutionException` is logged).
  *
  * The executor must not reject the submitted tasks. A NULL executor is an error.

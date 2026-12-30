@@ -1,0 +1,2 @@
+dxfg_basic_set is not marked DXFG_DEPRECATED: a function of the current generation has the prefix dxfg_v4_
+dxfg_basic_take is deprecated in favour of dxfg_basic_poll, which has no prefix dxfg_v4_

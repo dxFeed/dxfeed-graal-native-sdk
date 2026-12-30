@@ -10,3 +10,4 @@
 
 # The description of the C API is compared byte for byte: its expected outputs and the baseline keep LF line endings.
 scripts/check-api-headers/**/*.json text eol=lf
+scripts/check-doc-names/dxfg-api-3.21.2.json text eol=lf

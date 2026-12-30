@@ -188,7 +188,7 @@ typedef struct dxfg_auth_token_t {
 
 /**
  * @brief The rounding behavior of numerical operations that can discard precision (java.math.RoundingMode), e.g.
- * of dxfg_PriceIncrements_roundPrice3().
+ * of dxfg_v4_PriceIncrements_roundPriceWithRoundingMode().
  *
  * Specifies a <i>rounding behavior</i> for numerical operations capable of discarding precision. Each rounding mode
  * indicates how the least significant returned digit of a rounded result is to be calculated. If fewer digits are
@@ -478,24 +478,9 @@ int32_t dxfg_NativeListener_deactivate(graal_isolatethread_t *thread, dxfg_java_
  *
  * Sample:
  * ```c
- * dxfg_cfi_value_t *values = {};
- * int32_t size = 0;
- * dxfg_cfi_value_t *clone_of_options_cfi_value = {};
+ * dxfg_cfi_t *cfi_clone = NULL;
  *
- * // ...
- *
- * dxfg_CFI_decipher(isolate_thread, cfi, &values, &size);
- *
- * for (int32_t i = 0; i < size; i++) {
- * // ...
- *
- *     dxfg_cfi_value_t *cfi_value = (dxfg_cfi_value_t *)(&values[i].handler);
- * // ...
- *     dxfg_JavaObjectHandler_clone(
- *         isolate_thread,
- *         (dxfg_java_object_handler *)cfi_value,
- *         (dxfg_java_object_handler **)(&clone_of_options_cfi_value));
- * }
+ * dxfg_JavaObjectHandler_clone(isolate_thread, &cfi->handler, (dxfg_java_object_handler **)(&cfi_clone));
  * ```
  *
  * @deprecated Use dxfg_v4_JavaObjectHandler_clone().

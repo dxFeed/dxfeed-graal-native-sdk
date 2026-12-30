@@ -1,0 +1,2 @@
+page.md:7: unknown name dxfg_v4_EventQueue_peek
+page.md:8: the replacement dxfg_v4_EventQueue_take of dxfg_EventQueue_take is removed: use dxfg_v4_EventQueue_poll

@@ -3,12 +3,9 @@
 
 package com.dxfeed.sdk.glossary;
 
-import com.dxfeed.sdk.common.CInt32Pointer;
 import com.dxfeed.sdk.common.DxfgStringToDoubleMapEntryPointer;
-import com.dxfeed.sdk.common.DxfgStringToDoubleMapEntryPointerPointer;
 import org.graalvm.nativeimage.c.CContext;
 import org.graalvm.nativeimage.c.struct.CField;
-import org.graalvm.nativeimage.c.struct.CFieldAddress;
 import org.graalvm.nativeimage.c.struct.CStruct;
 import org.graalvm.word.PointerBase;
 
@@ -31,10 +28,4 @@ public interface DxfgStringToDoubleMapEntryList extends PointerBase {
 
     @CField("elements")
     void setElements(DxfgStringToDoubleMapEntryPointer value);
-
-    @CFieldAddress("size")
-    CInt32Pointer addressOfSize();
-
-    @CFieldAddress("elements")
-    DxfgStringToDoubleMapEntryPointerPointer addressOfElements();
 }

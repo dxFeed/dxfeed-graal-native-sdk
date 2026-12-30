@@ -1,0 +1,3 @@
+dxfg_v4_basic_get is not marked DXFG_DEPRECATED: a function of the current generation has the prefix dxfg_v5_
+dxfg_v5_basic.h is not included by dxfg_v5_api.h and is not an advanced header
+dxfg_v5_api.h is not included by dxfg_api.h

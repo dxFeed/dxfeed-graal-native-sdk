@@ -1,4 +1,4 @@
-// Copyright (c) 2025 Devexperts LLC.
+// Copyright (c) 2026 Devexperts LLC.
 // SPDX-License-Identifier: MPL-2.0
 
 package com.dxfeed.sdk.ipf;
@@ -7,15 +7,14 @@ import com.dxfeed.ipf.InstrumentProfile;
 import com.dxfeed.ipf.live.InstrumentProfileCollector;
 import com.dxfeed.ipf.live.InstrumentProfileUpdateListener;
 import com.dxfeed.sdk.NativeUtils;
+import com.dxfeed.sdk.common.CInt32Pointer;
 import com.dxfeed.sdk.common.DxfgOut;
 import com.dxfeed.sdk.exception.ExceptionHandlerReturnMinusOne;
-import com.dxfeed.sdk.exception.ExceptionHandlerReturnMinusOneLong;
-import com.dxfeed.sdk.exception.ExceptionHandlerReturnNullWord;
 import com.dxfeed.sdk.javac.DxfgExecutorHandle;
 import com.dxfeed.sdk.javac.DxfgJavaObjectHandlerList;
 import com.dxfeed.sdk.javac.JavaObjectHandler;
 import com.dxfeed.sdk.javac.NativeListener;
-import java.util.ArrayList;
+import com.dxfeed.sdk.mappers.ListMapper;
 import java.util.HashSet;
 import java.util.Iterator;
 import org.graalvm.nativeimage.CurrentIsolate;
@@ -24,37 +23,88 @@ import org.graalvm.nativeimage.UnmanagedMemory;
 import org.graalvm.nativeimage.c.CContext;
 import org.graalvm.nativeimage.c.function.CEntryPoint;
 import org.graalvm.nativeimage.c.type.CConst;
+import org.graalvm.nativeimage.c.type.CLongPointer;
 import org.graalvm.nativeimage.c.type.VoidPointer;
+import org.graalvm.nativeimage.c.type.WordPointer;
 
+/**
+ * The entry points of dxfg_v4_ipf.h. Each one returns a status and its result through an out parameter (see
+ * dxfg_v4_api.h).
+ */
 @CContext(IpfDirectives.class)
-public class InstrumentProfileCollectorNative {
+public final class InstrumentProfileCollectorNative {
 
-    @CEntryPoint(
-            name = "dxfg_InstrumentProfileCollector_new",
-            exceptionHandler = ExceptionHandlerReturnNullWord.class
-    )
-    public static DxfgInstrumentProfileCollector dxfg_InstrumentProfileCollector_new(
-            final IsolateThread ignoredThread
-    ) {
-        return NativeUtils.MAPPER_INSTRUMENT_PROFILE_COLLECTOR.toNative(new InstrumentProfileCollector());
+    private InstrumentProfileCollectorNative() {
     }
 
     @CEntryPoint(
-            name = "dxfg_InstrumentProfileCollector_getLastUpdateTime",
-            exceptionHandler = ExceptionHandlerReturnMinusOneLong.class
-    )
-    public static long dxfg_InstrumentProfileCollector_getLastUpdateTime(
-            final IsolateThread ignoredThread,
-            final DxfgInstrumentProfileCollector collector
-    ) {
-        return NativeUtils.MAPPER_INSTRUMENT_PROFILE_COLLECTOR.toJava(collector).getLastUpdateTime();
-    }
-
-    @CEntryPoint(
-            name = "dxfg_InstrumentProfileCollector_updateInstrumentProfile",
+            name = "dxfg_v4_instrument_profile_list_wrapper_release",
             exceptionHandler = ExceptionHandlerReturnMinusOne.class
     )
-    public static int dxfg_InstrumentProfileCollector_updateInstrumentProfile(
+    public static int dxfg_v4_instrument_profile_list_wrapper_release(
+            final IsolateThread ignoredThread,
+            final DxfgInstrumentProfileList dxfgInstrumentProfileList
+    ) {
+        // release only the struct dxfg_instrument_profile_list and keep the elements
+        UnmanagedMemory.free(dxfgInstrumentProfileList.getElements());
+        UnmanagedMemory.free(dxfgInstrumentProfileList);
+
+        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
+    }
+
+    @CEntryPoint(
+            name = "dxfg_v4_instrument_profile_list_release",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_instrument_profile_list_release(
+            final IsolateThread ignoredThread,
+            final DxfgInstrumentProfileList dxfgInstrumentProfileList
+    ) {
+        NativeUtils.MAPPER_INSTRUMENT_PROFILES.release(dxfgInstrumentProfileList);
+
+        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
+    }
+
+    @CEntryPoint(
+            name = "dxfg_v4_InstrumentProfileCollector_new",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_InstrumentProfileCollector_new(
+            final IsolateThread ignoredThread,
+            @DxfgOut final WordPointer ipfCollector
+    ) {
+        if (ipfCollector.isNull()) {
+            throw new IllegalArgumentException("The `ipfCollector` pointer is null");
+        }
+
+        ipfCollector.write(NativeUtils.MAPPER_INSTRUMENT_PROFILE_COLLECTOR.toNative(new InstrumentProfileCollector()));
+
+        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
+    }
+
+    @CEntryPoint(
+            name = "dxfg_v4_InstrumentProfileCollector_getLastUpdateTime",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_InstrumentProfileCollector_getLastUpdateTime(
+            final IsolateThread ignoredThread,
+            final DxfgInstrumentProfileCollector collector,
+            @DxfgOut final CLongPointer lastUpdateTime
+    ) {
+        if (lastUpdateTime.isNull()) {
+            throw new IllegalArgumentException("The `lastUpdateTime` pointer is null");
+        }
+
+        lastUpdateTime.write(NativeUtils.MAPPER_INSTRUMENT_PROFILE_COLLECTOR.toJava(collector).getLastUpdateTime());
+
+        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
+    }
+
+    @CEntryPoint(
+            name = "dxfg_v4_InstrumentProfileCollector_updateInstrumentProfileHandle",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_InstrumentProfileCollector_updateInstrumentProfileHandle(
             final IsolateThread ignoredThread,
             final DxfgInstrumentProfileCollector collector,
             final DxfgInstrumentProfile dxfgInstrumentProfile
@@ -62,98 +112,36 @@ public class InstrumentProfileCollectorNative {
         NativeUtils.MAPPER_INSTRUMENT_PROFILE_COLLECTOR.toJava(collector).updateInstrumentProfile(
                 NativeUtils.MAPPER_INSTRUMENT_PROFILE.toJava(dxfgInstrumentProfile)
         );
-        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
-    }
-
-    @CEntryPoint(
-            name = "dxfg_InstrumentProfileCollector_updateInstrumentProfile2",
-            exceptionHandler = ExceptionHandlerReturnMinusOne.class
-    )
-    public static int dxfg_InstrumentProfileCollector_updateInstrumentProfile2(
-            final IsolateThread ignoredThread, final DxfgInstrumentProfileCollector collector,
-            final DxfgInstrumentProfile2Pointer instrumentProfile) {
-        //noinspection DataFlowIssue
-        NativeUtils.MAPPER_INSTRUMENT_PROFILE_COLLECTOR.toJava(collector)
-                .updateInstrumentProfile(NativeUtils.MAPPER_INSTRUMENT_PROFILE_2.toJava(instrumentProfile));
 
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
     @CEntryPoint(
-            name = "dxfg_InstrumentProfileCollector_updateInstrumentProfiles",
+            name = "dxfg_v4_InstrumentProfileCollector_updateInstrumentProfileHandles",
             exceptionHandler = ExceptionHandlerReturnMinusOne.class
     )
-    public static int dxfg_InstrumentProfileCollector_updateInstrumentProfiles(
+    public static int dxfg_v4_InstrumentProfileCollector_updateInstrumentProfileHandles(
             final IsolateThread ignoredThread,
             final DxfgInstrumentProfileCollector collector,
             final DxfgInstrumentProfileList dxfgInstrumentProfiles,
             final JavaObjectHandler<Object> generation
     ) {
+        // The collector applies the profiles one by one: a NULL element found by it leaves the earlier ones applied.
+        ListMapper.requireNoNullElements(dxfgInstrumentProfiles, "dxfgInstrumentProfiles");
+
         NativeUtils.MAPPER_INSTRUMENT_PROFILE_COLLECTOR.toJava(collector).updateInstrumentProfiles(
                 NativeUtils.MAPPER_INSTRUMENT_PROFILES.toJavaList(dxfgInstrumentProfiles),
                 NativeUtils.MAPPER_JAVA_OBJECT_HANDLER.toJava(generation)
         );
-        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
-    }
-
-    @SuppressWarnings("SameReturnValue")
-    @CEntryPoint(
-            name = "dxfg_InstrumentProfileCollector_updateInstrumentProfiles2",
-            exceptionHandler = ExceptionHandlerReturnMinusOne.class
-    )
-    public static int dxfg_InstrumentProfileCollector_updateInstrumentProfiles2(
-            final IsolateThread ignoredThread,
-            final DxfgInstrumentProfileCollector collector,
-            @CConst final DxfgInstrumentProfile2Pointer instrumentProfiles,
-            int size,
-            final JavaObjectHandler<Object> generation
-    ) {
-        if (instrumentProfiles.isNull() || size <= 0) {
-            return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
-        }
-
-        var profiles = new ArrayList<InstrumentProfile>();
-
-        for (int i = 0; i < size; i++) {
-            var profileNative = instrumentProfiles.addressOf(i);
-
-            profiles.add(NativeUtils.MAPPER_INSTRUMENT_PROFILE_2.toJava(profileNative));
-        }
-
-        //noinspection DataFlowIssue
-        NativeUtils.MAPPER_INSTRUMENT_PROFILE_COLLECTOR.toJava(collector).updateInstrumentProfiles(
-                profiles,
-                NativeUtils.MAPPER_JAVA_OBJECT_HANDLER.toJava(generation)
-        );
-
-        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
-    }
-
-    @SuppressWarnings("SameReturnValue")
-    @CEntryPoint(
-            name = "dxfg_InstrumentProfileCollector_updateInstrumentProfiles3",
-            exceptionHandler = ExceptionHandlerReturnMinusOne.class
-    )
-    public static int dxfg_InstrumentProfileCollector_updateInstrumentProfiles3(
-            final IsolateThread ignoredThread,
-            final DxfgInstrumentProfileCollector collector,
-            @CConst final DxfgInstrumentProfile2ListPointer instrumentProfiles,
-            final JavaObjectHandler<Object> generation
-    ) {
-        //noinspection DataFlowIssue
-        NativeUtils.MAPPER_INSTRUMENT_PROFILE_COLLECTOR.toJava(collector).updateInstrumentProfiles(
-                NativeUtils.MAPPER_INSTRUMENT_PROFILES_2.toJavaList(instrumentProfiles),
-                NativeUtils.MAPPER_JAVA_OBJECT_HANDLER.toJava(generation)
-        );
 
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
     @CEntryPoint(
-            name = "dxfg_InstrumentProfileCollector_removeGenerations",
+            name = "dxfg_v4_InstrumentProfileCollector_removeGenerations",
             exceptionHandler = ExceptionHandlerReturnMinusOne.class
     )
-    public static int dxfg_InstrumentProfileCollector_removeGenerations(
+    public static int dxfg_v4_InstrumentProfileCollector_removeGenerations(
             final IsolateThread ignoredThread,
             final DxfgInstrumentProfileCollector collector,
             final DxfgJavaObjectHandlerList generations
@@ -161,40 +149,55 @@ public class InstrumentProfileCollectorNative {
         NativeUtils.MAPPER_INSTRUMENT_PROFILE_COLLECTOR.toJava(collector).removeGenerations(
                 new HashSet<>(NativeUtils.MAPPER_JAVA_OBJECT_HANDLERS.toJavaList(generations))
         );
+
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
     @CEntryPoint(
-            name = "dxfg_InstrumentProfileCollector_view",
-            exceptionHandler = ExceptionHandlerReturnNullWord.class
-    )
-    public static DxfgIterableInstrumentProfile dxfg_InstrumentProfileCollector_view(
-            final IsolateThread ignoredThread,
-            final DxfgInstrumentProfileCollector collector
-    ) {
-        return NativeUtils.MAPPER_ITERABLE_INSTRUMENT_PROFILE.toNative(
-                NativeUtils.MAPPER_INSTRUMENT_PROFILE_COLLECTOR.toJava(collector).view().iterator()
-        );
-    }
-
-    @CEntryPoint(
-            name = "dxfg_InstrumentProfileCollector_getExecutor",
-            exceptionHandler = ExceptionHandlerReturnNullWord.class
-    )
-    public static DxfgExecutorHandle dxfg_InstrumentProfileCollector_getExecutor(
-            final IsolateThread ignoredThread,
-            final DxfgInstrumentProfileCollector collector
-    ) {
-        return NativeUtils.MAPPER_EXECUTOR.toNative(
-                NativeUtils.MAPPER_INSTRUMENT_PROFILE_COLLECTOR.toJava(collector).getExecutor()
-        );
-    }
-
-    @CEntryPoint(
-            name = "dxfg_InstrumentProfileCollector_setExecutor",
+            name = "dxfg_v4_InstrumentProfileCollector_view",
             exceptionHandler = ExceptionHandlerReturnMinusOne.class
     )
-    public static int dxfg_InstrumentProfileCollector_setExecutor(
+    public static int dxfg_v4_InstrumentProfileCollector_view(
+            final IsolateThread ignoredThread,
+            final DxfgInstrumentProfileCollector collector,
+            @DxfgOut final WordPointer iterableIp
+    ) {
+        if (iterableIp.isNull()) {
+            throw new IllegalArgumentException("The `iterableIp` pointer is null");
+        }
+
+        iterableIp.write(NativeUtils.MAPPER_ITERABLE_INSTRUMENT_PROFILE.toNative(
+                NativeUtils.MAPPER_INSTRUMENT_PROFILE_COLLECTOR.toJava(collector).view().iterator()
+        ));
+
+        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
+    }
+
+    @CEntryPoint(
+            name = "dxfg_v4_InstrumentProfileCollector_getExecutor",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_InstrumentProfileCollector_getExecutor(
+            final IsolateThread ignoredThread,
+            final DxfgInstrumentProfileCollector collector,
+            @DxfgOut final WordPointer executor
+    ) {
+        if (executor.isNull()) {
+            throw new IllegalArgumentException("The `executor` pointer is null");
+        }
+
+        executor.write(NativeUtils.MAPPER_EXECUTOR.toNative(
+                NativeUtils.MAPPER_INSTRUMENT_PROFILE_COLLECTOR.toJava(collector).getExecutor()
+        ));
+
+        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
+    }
+
+    @CEntryPoint(
+            name = "dxfg_v4_InstrumentProfileCollector_setExecutor",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_InstrumentProfileCollector_setExecutor(
             final IsolateThread ignoredThread,
             final DxfgInstrumentProfileCollector collector,
             final DxfgExecutorHandle executor
@@ -202,14 +205,15 @@ public class InstrumentProfileCollectorNative {
         NativeUtils.MAPPER_INSTRUMENT_PROFILE_COLLECTOR.toJava(collector).setExecutor(
                 NativeUtils.MAPPER_EXECUTOR.toJava(executor)
         );
+
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
     @CEntryPoint(
-            name = "dxfg_InstrumentProfileCollector_addUpdateListener",
+            name = "dxfg_v4_InstrumentProfileCollector_addUpdateListener",
             exceptionHandler = ExceptionHandlerReturnMinusOne.class
     )
-    public static int dxfg_InstrumentProfileCollector_addUpdateListener(
+    public static int dxfg_v4_InstrumentProfileCollector_addUpdateListener(
             final IsolateThread ignoredThread,
             final DxfgInstrumentProfileCollector collector,
             final DxfgInstrumentProfileUpdateListener dxfgListener
@@ -217,14 +221,15 @@ public class InstrumentProfileCollectorNative {
         NativeUtils.MAPPER_INSTRUMENT_PROFILE_COLLECTOR.toJava(collector).addUpdateListener(
                 NativeUtils.MAPPER_INSTRUMENT_PROFILE_UPDATE_LISTENER.toJava(dxfgListener)
         );
+
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
     @CEntryPoint(
-            name = "dxfg_InstrumentProfileCollector_removeUpdateListener",
+            name = "dxfg_v4_InstrumentProfileCollector_removeUpdateListener",
             exceptionHandler = ExceptionHandlerReturnMinusOne.class
     )
-    public static int dxfg_InstrumentProfileCollector_removeUpdateListener(
+    public static int dxfg_v4_InstrumentProfileCollector_removeUpdateListener(
             final IsolateThread ignoredThread,
             final DxfgInstrumentProfileCollector collector,
             final DxfgInstrumentProfileUpdateListener dxfgInstrumentProfileUpdateListener
@@ -232,47 +237,43 @@ public class InstrumentProfileCollectorNative {
         NativeUtils.MAPPER_INSTRUMENT_PROFILE_COLLECTOR.toJava(collector).removeUpdateListener(
                 NativeUtils.MAPPER_INSTRUMENT_PROFILE_UPDATE_LISTENER.toJava(dxfgInstrumentProfileUpdateListener)
         );
+
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
     @CEntryPoint(
-            name = "dxfg_Iterable_InstrumentProfile_hasNext",
+            name = "dxfg_v4_Iterable_InstrumentProfile_hasNext",
             exceptionHandler = ExceptionHandlerReturnMinusOne.class
     )
-    public static int dxfg_Iterable_InstrumentProfile_hasNext(
-            final IsolateThread ignoredThread,
-            final DxfgIterableInstrumentProfile dxfgIterableInstrumentProfile
-    ) {
-        return NativeUtils.MAPPER_ITERABLE_INSTRUMENT_PROFILE.toJava(dxfgIterableInstrumentProfile).hasNext() ? 1 : 0;
-    }
-
-    @CEntryPoint(
-            name = "dxfg_Iterable_InstrumentProfile_next",
-            exceptionHandler = ExceptionHandlerReturnNullWord.class
-    )
-    public static DxfgInstrumentProfile dxfg_Iterable_InstrumentProfile_next(
-            final IsolateThread ignoredThread,
-            final DxfgIterableInstrumentProfile dxfgIterableInstrumentProfile
-    ) {
-        return NativeUtils.MAPPER_INSTRUMENT_PROFILE.toNative(
-                NativeUtils.MAPPER_ITERABLE_INSTRUMENT_PROFILE.toJava(dxfgIterableInstrumentProfile).next()
-        );
-    }
-
-    @CEntryPoint(
-            name = "dxfg_Iterable_InstrumentProfile_next2",
-            exceptionHandler = ExceptionHandlerReturnMinusOne.class
-    )
-    public static int dxfg_Iterable_InstrumentProfile_next2(
+    public static int dxfg_v4_Iterable_InstrumentProfile_hasNext(
             final IsolateThread ignoredThread,
             final DxfgIterableInstrumentProfile dxfgIterableInstrumentProfile,
-            @DxfgOut DxfgInstrumentProfile2PointerPointer instrumentProfile
+            @DxfgOut final CInt32Pointer hasNext
+    ) {
+        if (hasNext.isNull()) {
+            throw new IllegalArgumentException("The `hasNext` pointer is null");
+        }
+
+        hasNext.write(
+                NativeUtils.MAPPER_ITERABLE_INSTRUMENT_PROFILE.toJava(dxfgIterableInstrumentProfile).hasNext() ? 1 : 0);
+
+        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
+    }
+
+    @CEntryPoint(
+            name = "dxfg_v4_Iterable_InstrumentProfile_nextHandle",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_Iterable_InstrumentProfile_nextHandle(
+            final IsolateThread ignoredThread,
+            final DxfgIterableInstrumentProfile dxfgIterableInstrumentProfile,
+            @DxfgOut final WordPointer instrumentProfile
     ) {
         if (instrumentProfile.isNull()) {
             throw new IllegalArgumentException("The `instrumentProfile` pointer is null");
         }
 
-        instrumentProfile.write(NativeUtils.MAPPER_INSTRUMENT_PROFILE_2.toNative(
+        instrumentProfile.write(NativeUtils.MAPPER_INSTRUMENT_PROFILE.toNative(
                 NativeUtils.MAPPER_ITERABLE_INSTRUMENT_PROFILE.toJava(dxfgIterableInstrumentProfile).next()
         ));
 
@@ -280,14 +281,19 @@ public class InstrumentProfileCollectorNative {
     }
 
     @CEntryPoint(
-            name = "dxfg_InstrumentProfileUpdateListener_new",
-            exceptionHandler = ExceptionHandlerReturnNullWord.class
+            name = "dxfg_v4_InstrumentProfileUpdateListener_new",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
     )
-    public static DxfgInstrumentProfileUpdateListener dxfg_InstrumentProfileUpdateListener_new(
+    public static int dxfg_v4_InstrumentProfileUpdateListener_new(
             final IsolateThread ignoredThread,
             final DxfgInstrumentProfileUpdateListenerFunction dxfgFunction,
-            final VoidPointer userData
+            final VoidPointer userData,
+            @DxfgOut final WordPointer ipfUpdateListener
     ) {
+        if (ipfUpdateListener.isNull()) {
+            throw new IllegalArgumentException("The `ipfUpdateListener` pointer is null");
+        }
+
         final class Listener extends NativeListener implements InstrumentProfileUpdateListener {
             @Override
             public void instrumentProfilesUpdated(final Iterator<InstrumentProfile> instruments) {
@@ -309,32 +315,66 @@ public class InstrumentProfileCollectorNative {
             }
         }
 
-        return NativeUtils.MAPPER_INSTRUMENT_PROFILE_UPDATE_LISTENER.toNative(new Listener());
-    }
+        ipfUpdateListener.write(NativeUtils.MAPPER_INSTRUMENT_PROFILE_UPDATE_LISTENER.toNative(new Listener()));
 
-    @CEntryPoint(
-            name = "dxfg_CList_InstrumentProfile_wrapper_release",
-            exceptionHandler = ExceptionHandlerReturnMinusOne.class
-    )
-    public static int dxfg_CList_InstrumentProfile_wrapper_release(
-            final IsolateThread ignoredThread,
-            final DxfgInstrumentProfileList dxfgInstrumentProfileList
-    ) {
-        // release only the struct dxfg_instrument_profile_list and keep the elements
-        UnmanagedMemory.free(dxfgInstrumentProfileList.getElements());
-        UnmanagedMemory.free(dxfgInstrumentProfileList);
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
     @CEntryPoint(
-            name = "dxfg_CList_InstrumentProfile_release",
+            name = "dxfg_v4_InstrumentProfileCollector_updateInstrumentProfile",
             exceptionHandler = ExceptionHandlerReturnMinusOne.class
     )
-    public static int dxfg_CList_InstrumentProfile_release(
+    public static int dxfg_v4_InstrumentProfileCollector_updateInstrumentProfile(
             final IsolateThread ignoredThread,
-            final DxfgInstrumentProfileList dxfgInstrumentProfileList
+            final DxfgInstrumentProfileCollector collector,
+            final DxfgInstrumentProfile2Pointer instrumentProfile
     ) {
-        NativeUtils.MAPPER_INSTRUMENT_PROFILES.release(dxfgInstrumentProfileList);
+        //noinspection DataFlowIssue
+        NativeUtils.MAPPER_INSTRUMENT_PROFILE_COLLECTOR.toJava(collector)
+                .updateInstrumentProfile(NativeUtils.MAPPER_INSTRUMENT_PROFILE_2.toJava(instrumentProfile));
+
+        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
+    }
+
+    @CEntryPoint(
+            name = "dxfg_v4_InstrumentProfileCollector_updateInstrumentProfiles",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_InstrumentProfileCollector_updateInstrumentProfiles(
+            final IsolateThread ignoredThread,
+            final DxfgInstrumentProfileCollector collector,
+            @CConst final DxfgInstrumentProfile2ListPointer instrumentProfiles,
+            final JavaObjectHandler<Object> generation
+    ) {
+        // The collector applies the profiles one by one: a NULL element found by it leaves the earlier ones applied.
+        ListMapper.requireNoNullElements(instrumentProfiles, "instrumentProfiles");
+
+        //noinspection DataFlowIssue
+        NativeUtils.MAPPER_INSTRUMENT_PROFILE_COLLECTOR.toJava(collector).updateInstrumentProfiles(
+                NativeUtils.MAPPER_INSTRUMENT_PROFILES_2.toJavaList(instrumentProfiles),
+                NativeUtils.MAPPER_JAVA_OBJECT_HANDLER.toJava(generation)
+        );
+
+        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
+    }
+
+    @CEntryPoint(
+            name = "dxfg_v4_Iterable_InstrumentProfile_next",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_Iterable_InstrumentProfile_next(
+            final IsolateThread ignoredThread,
+            final DxfgIterableInstrumentProfile dxfgIterableInstrumentProfile,
+            @DxfgOut final DxfgInstrumentProfile2PointerPointer instrumentProfile
+    ) {
+        if (instrumentProfile.isNull()) {
+            throw new IllegalArgumentException("The `instrumentProfile` pointer is null");
+        }
+
+        instrumentProfile.write(NativeUtils.MAPPER_INSTRUMENT_PROFILE_2.toNative(
+                NativeUtils.MAPPER_ITERABLE_INSTRUMENT_PROFILE.toJava(dxfgIterableInstrumentProfile).next()
+        ));
+
         return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 }

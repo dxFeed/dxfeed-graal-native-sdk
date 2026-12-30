@@ -35,12 +35,11 @@ final class ApiModel {
      */
     static final Set<String> NATIVE_HEADERS = Set.of("dxfg_v4_qtp_writer.h", "dxfg_v4_tape.h");
 
-    static final String V4_PREFIX = "dxfg_v4_";
     static final String EXPERIMENTAL_MARKER = "DXFG_EXPERIMENTAL";
     static final String OUT_MARKER = "DXFG_OUT";
 
-    // A dxfg_v4_* name, such as a replacement in a deprecation message.
-    static final Pattern V4_FUNCTION = Pattern.compile("\\b" + V4_PREFIX + "\\w+");
+    // A dxfg_* name, such as a replacement in a deprecation message.
+    static final Pattern API_NAME = Pattern.compile("\\bdxfg_\\w+");
     static final Pattern COMMENTS = Pattern.compile("/\\*.*?\\*/|//[^\\n]*", Pattern.DOTALL);
     static final Pattern STRINGS = Pattern.compile("\"(?:[^\"\\\\\\n]|\\\\.)*\"");
     static final Pattern PREPROCESSOR = Pattern.compile("^\\s*#[^\\n]*(?:\\\\\\n[^\\n]*)*", Pattern.MULTILINE);

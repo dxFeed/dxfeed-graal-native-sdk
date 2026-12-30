@@ -3,11 +3,8 @@
 
 package com.dxfeed.sdk.glossary;
 
-import com.dxfeed.sdk.common.CDoublePointerPointer;
-import com.dxfeed.sdk.common.CInt32Pointer;
 import org.graalvm.nativeimage.c.CContext;
 import org.graalvm.nativeimage.c.struct.CField;
-import org.graalvm.nativeimage.c.struct.CFieldAddress;
 import org.graalvm.nativeimage.c.struct.CStruct;
 import org.graalvm.nativeimage.c.type.CDoublePointer;
 import org.graalvm.word.PointerBase;
@@ -30,10 +27,4 @@ public interface DxfgDoubleList extends PointerBase {
 
     @CField("elements")
     void setElements(CDoublePointer value);
-
-    @CFieldAddress("size")
-    CInt32Pointer addressOfSize();
-
-    @CFieldAddress("elements")
-    CDoublePointerPointer addressOfElements();
 }

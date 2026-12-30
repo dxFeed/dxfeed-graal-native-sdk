@@ -11,6 +11,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
@@ -32,11 +33,12 @@ import java.util.stream.Stream;
  *   {@code dxfg_time_and_sale_t}) are structs of the description, and the fields they name are fields of the struct,
  *   with the members of embedded structs flattened recursively (as the kit's protocol does). The fields of
  *   {@code last} and {@code increasing} checks must be fields of one of the types of the scenario's queues.</li>
- *   <li>the lists of the migration to the v4 functions, kept by hand between HTML comments in the {@code *.md} files
- *   and in the documentation comments of the {@code *.h} files (only these blocks of a header are checked, the rest of
- *   it names the deprecated functions anyway). Each list item names an older function first and then its
- *   replacements, all of them (the {@code replacements} of the description). Deprecated names are allowed inside the
- *   blocks:
+ *   <li>the lists of the migration to the functions of the current generation ({@code dxfg_v4_}), kept by hand between
+ *   HTML comments in the {@code *.md} files and in the documentation comments of the {@code *.h} files (only these
+ *   blocks of a header are checked). They are checked against the previous description: the one of the last release that
+ *   had the older functions, frozen next to this program, since the removed functions are not in the current one. Each
+ *   list item names an older function first and then its replacements, all of them (the {@code replacements} of the
+ *   previous description). Deprecated and removed names are allowed inside the blocks, elsewhere they are errors:
  *   <ul>
  *     <li>{@code <!-- dxfg-renamed:begin -->} ... {@code <!-- dxfg-renamed:end -->}: exactly the older functions
  *     without a digit suffix whose {@code dxfg_v4_} name is a function that does not replace them (another
@@ -44,20 +46,26 @@ import java.util.stream.Stream;
  *     no other;</li>
  *     <li>{@code <!-- dxfg-alternatives:begin -->} ... {@code end}: older functions whose replacements are
  *     alternatives of another shape, chosen by hand; no {@code dxfg_v4_} function has their names;</li>
+ *     <li>{@code <!-- dxfg-migration:begin -->} ... {@code end}: the table of the migration. The first cell of a row
+ *     names a function of the previous description, the second one exactly its replacements, which exist and are not
+ *     deprecated. The table has every function that the current description lacks, and no function that is still there
+ *     and is not deprecated;</li>
  *     <li>{@code <!-- dxfg-deprecated:begin -->} ... {@code end}: prose that names deprecated functions.</li>
  *   </ul>
  *   </li>
  * </ul>
  *
- * <p>Usage: {@code java CheckDocNames.java <dxfg-api.json> <directory or file>... [--require-renamed-list <file>]...}.
- * Each {@code --require-renamed-list} file must have a {@code dxfg-renamed} list. The errors name the file and the
- * line.
+ * <p>Usage: {@code java CheckDocNames.java <generation prefix> <dxfg-api.json> <previous dxfg-api.json> <directory or
+ * file>... [--require-renamed-list <file>]... [--require-migration-table <file>]...}. The files of the last two options
+ * must have a {@code dxfg-renamed} list and a {@code dxfg-migration} table. The errors name the file and the line.
  *
  * <p>Self-test: {@code java CheckDocNames.java --self-test <directory of fixtures>}. The directory has a
- * {@code dxfg-api.json}, and each of its subdirectories is a fixture: the files to check, {@code expected.txt}
- * with the errors the check must report (a part of each error, one per line; an empty file when the check must
- * pass) and, optionally, {@code require-renamed-list.txt} with the files of the fixture that must have a
- * {@code dxfg-renamed} list. The self-test fails if a fixture reports another set of errors.
+ * {@code dxfg-api.json} and a {@code dxfg-api-previous.json}, and each of its subdirectories is a fixture: the files to
+ * check, {@code expected.txt} with the errors the check must report (a part of each error, one per line; an empty file
+ * when the check must pass) and, optionally, a {@code dxfg-api-previous.json} of its own and
+ * {@code require-renamed-list.txt} and {@code require-migration-table.txt} with the files of the fixture that must have
+ * a {@code dxfg-renamed} list and a {@code dxfg-migration} table. The self-test fails if a fixture reports another set
+ * of errors.
  */
 public final class CheckDocNames {
 
@@ -68,14 +76,23 @@ public final class CheckDocNames {
 
     // The markers of the blocks in which deprecated names are allowed (see the class description).
     private static final Pattern BLOCK =
-            Pattern.compile("<!--\\s*dxfg-(renamed|alternatives|deprecated):(begin|end)\\s*-->");
+            Pattern.compile("<!--\\s*dxfg-(renamed|alternatives|migration|deprecated):(begin|end)\\s*-->");
 
     // A list item of a Markdown file or of a documentation comment (" *  - ").
     private static final Pattern ITEM = Pattern.compile("^\\s*(?:\\*\\s*)?- (.*)$");
 
     private static final String RENAMED = "renamed";
     private static final String ALTERNATIVES = "alternatives";
-    private static final String REQUIRE_RENAMED_LIST = "--require-renamed-list";
+    private static final String MIGRATION = "migration";
+
+    private static final Pattern GENERATION_PREFIX = Pattern.compile("dxfg_v\\d+_");
+    private static final String FIXTURE_PREFIX = "dxfg_v4_";
+    private static final String CURRENT_API = "dxfg-api.json";
+    private static final String PREVIOUS_API = "dxfg-api-previous.json";
+
+    // The kinds of blocks that a file may be required to have, with the options that require them.
+    private static final Map<String, String> REQUIRE_OPTIONS = Map.of(
+            "--require-renamed-list", RENAMED, "--require-migration-table", MIGRATION);
 
     private CheckDocNames() {
     }
@@ -86,38 +103,42 @@ public final class CheckDocNames {
         }
 
         final List<Path> paths = new ArrayList<>();
-        final List<Path> required = new ArrayList<>();
+        final Map<String, List<Path>> required = new TreeMap<>();
 
-        for (int i = 1; i < args.length; i++) {
-            if (args[i].equals(REQUIRE_RENAMED_LIST) && i + 1 < args.length) {
-                required.add(Path.of(args[++i]));
+        for (int i = 3; i < args.length; i++) {
+            if (REQUIRE_OPTIONS.containsKey(args[i]) && i + 1 < args.length) {
+                required.computeIfAbsent(REQUIRE_OPTIONS.get(args[i]), kind -> new ArrayList<>())
+                        .add(Path.of(args[++i]));
             } else {
                 paths.add(Path.of(args[i]));
             }
         }
 
-        if (args.length < 2 || paths.isEmpty()) {
-            System.err.println("Usage: java CheckDocNames.java <dxfg-api.json> <directory or file>... ["
-                    + REQUIRE_RENAMED_LIST + " <file>]...");
+        if (paths.isEmpty() || !GENERATION_PREFIX.matcher(args[0]).matches()) {
+            System.err.println("Usage: java CheckDocNames.java <generation prefix, such as dxfg_v4_> <dxfg-api.json>"
+                    + " <previous dxfg-api.json> <directory or file>... [--require-renamed-list <file>]..."
+                    + " [--require-migration-table <file>]...");
             System.err.println("       java CheckDocNames.java --self-test <directory of fixtures>");
             System.exit(2);
         }
 
-        final Api api = Api.read(Path.of(args[0]));
+        final Api api = Api.read(args[0], Path.of(args[1]), Path.of(args[2]));
         final List<String> errors = new ArrayList<>();
-        final Set<Path> withRenamedList = new LinkedHashSet<>();
+        final Map<String, Set<Path>> blocks = new TreeMap<>();
         int files = 0;
 
         for (final Path path : paths) {
-            files += check(api, path, errors, withRenamedList);
+            files += check(api, path, errors, blocks);
         }
 
-        checkRequired(required, withRenamedList, errors);
+        for (final Map.Entry<String, List<Path>> entry : required.entrySet()) {
+            checkRequired(entry.getKey(), entry.getValue(), blocks, errors);
+        }
 
         if (!errors.isEmpty()) {
             errors.forEach(error -> System.err.println("ERROR: " + error));
             System.err.println(errors.size() + " problems in the names of the documentation (checked against "
-                    + args[0] + ")");
+                    + args[1] + " and " + args[2] + ")");
             System.exit(1);
         }
 
@@ -126,7 +147,6 @@ public final class CheckDocNames {
 
     // Runs the check over every fixture and compares its errors with the expected ones.
     private static boolean selfTest(final Path fixtures) throws IOException {
-        final Api api = Api.read(fixtures.resolve("dxfg-api.json"));
         final List<Path> directories;
 
         try (Stream<Path> paths = Files.list(fixtures)) {
@@ -143,14 +163,21 @@ public final class CheckDocNames {
         for (final Path fixture : directories) {
             final List<String> expected = Files.readAllLines(fixture.resolve("expected.txt"), StandardCharsets.UTF_8)
                     .stream().map(String::strip).filter(line -> !line.isEmpty()).toList();
+            final Path previous = fixture.resolve(PREVIOUS_API);
+            final Api api = Api.read(FIXTURE_PREFIX, fixtures.resolve(CURRENT_API),
+                    Files.exists(previous) ? previous : fixtures.resolve(PREVIOUS_API));
             final List<String> unexpected = new ArrayList<>();
-            final Set<Path> withRenamedList = new LinkedHashSet<>();
-            check(api, fixture, unexpected, withRenamedList);
-            final Path requiredList = fixture.resolve("require-renamed-list.txt");
+            final Map<String, Set<Path>> blocks = new TreeMap<>();
+            check(api, fixture, unexpected, blocks);
 
-            if (Files.exists(requiredList)) {
-                checkRequired(Files.readAllLines(requiredList, StandardCharsets.UTF_8).stream().map(String::strip)
-                        .filter(line -> !line.isEmpty()).map(fixture::resolve).toList(), withRenamedList, unexpected);
+            for (final Map.Entry<String, String> option : new TreeMap<>(REQUIRE_OPTIONS).entrySet()) {
+                final Path list = fixture.resolve(option.getKey().substring("--".length()) + ".txt");
+
+                if (Files.exists(list)) {
+                    checkRequired(option.getValue(), Files.readAllLines(list, StandardCharsets.UTF_8).stream()
+                            .map(String::strip).filter(line -> !line.isEmpty()).map(fixture::resolve).toList(), blocks,
+                            unexpected);
+                }
             }
 
             final List<String> missing = new ArrayList<>();
@@ -187,9 +214,9 @@ public final class CheckDocNames {
     }
 
     // Checks the *.md, *.scenario and *.h files under the directory (or the file itself); returns the number of the
-    // files. Adds the files that have a dxfg-renamed list to withRenamedList.
+    // files. Adds the files that have a block to the set of its kind in blocks.
     private static int check(final Api api, final Path directory, final List<String> errors,
-                             final Set<Path> withRenamedList) throws IOException {
+                             final Map<String, Set<Path>> blocks) throws IOException {
         final List<Path> files;
 
         try (Stream<Path> paths = Files.walk(directory)) {
@@ -202,8 +229,8 @@ public final class CheckDocNames {
         for (final Path file : files) {
             final List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
 
-            if (checkNames(api, file, lines, errors)) {
-                withRenamedList.add(file.toAbsolutePath().normalize());
+            for (final String kind : checkNames(api, file, lines, errors)) {
+                blocks.computeIfAbsent(kind, key -> new LinkedHashSet<>()).add(file.toAbsolutePath().normalize());
             }
 
             if (file.toString().endsWith(".scenario")) {
@@ -224,18 +251,19 @@ public final class CheckDocNames {
         return -1;
     }
 
-    // Each of the files must have a dxfg-renamed list.
-    private static void checkRequired(final List<Path> required, final Set<Path> withRenamedList,
+    // Each of the files must have a block of the kind.
+    private static void checkRequired(final String kind, final List<Path> required, final Map<String, Set<Path>> blocks,
                                       final List<String> errors) {
         for (final Path file : required) {
-            if (!withRenamedList.contains(file.toAbsolutePath().normalize())) {
-                errors.add(file + ": no list of the older functions whose dxfg_v4_ name is another overload"
-                        + " (<!-- dxfg-renamed:begin -->)");
+            if (!blocks.getOrDefault(kind, Set.of()).contains(file.toAbsolutePath().normalize())) {
+                errors.add(file + ": no " + (kind.equals(RENAMED)
+                        ? "list of the older functions whose name in the current generation is another overload"
+                        : "table of the migration") + " (<!-- dxfg-" + kind + ":begin -->)");
             }
         }
     }
 
-    // A list item of a block: where it starts and its text, continuation lines included.
+    // A list item or a table row of a block: where it starts and its text, continuation lines included.
     private static final class Item {
 
         final String where;
@@ -247,13 +275,13 @@ public final class CheckDocNames {
         }
     }
 
-    // Checks the names of the file and its blocks; returns true if the file has a dxfg-renamed list. In a header only
-    // the names of the blocks are checked.
-    private static boolean checkNames(final Api api, final Path file, final List<String> lines,
+    // Checks the names of the file and its blocks; returns the kinds of its blocks. In a header only the names of the
+    // blocks are checked.
+    private static Set<String> checkNames(final Api api, final Path file, final List<String> lines,
                                       final List<String> errors) {
         final boolean header = file.toString().endsWith(".h");
         final List<Item> items = new ArrayList<>();
-        boolean renamedList = false;
+        final Set<String> kinds = new TreeSet<>();
         String block = null;
         String blockWhere = null;
         Item item = null;
@@ -278,7 +306,7 @@ public final class CheckDocNames {
                     errors.add(where + "the end of a dxfg-" + kind + " block that is not open");
                 } else {
                     checkBlock(api, blockWhere, block, items, errors);
-                    renamedList |= block.equals(RENAMED);
+                    kinds.add(block);
                     block = null;
                 }
 
@@ -300,6 +328,10 @@ public final class CheckDocNames {
                 }
             }
 
+            if (MIGRATION.equals(block) && line.startsWith("|") && NAME.matcher(line).find()) {
+                items.add(new Item(where, line));
+            }
+
             if (header && block == null) {
                 continue;
             }
@@ -314,7 +346,8 @@ public final class CheckDocNames {
                 }
 
                 if (line.startsWith(".h", matcher.end())) {
-                    if (!api.headers.contains(name + ".h")) {
+                    if (!api.headers.contains(name + ".h")
+                            && (block == null || !api.previous.headers.contains(name + ".h"))) {
                         errors.add(where + "unknown header " + name + ".h");
                     }
                 } else if (api.deprecated.containsKey(name)) {
@@ -322,7 +355,11 @@ public final class CheckDocNames {
                         errors.add(where + name + " is deprecated: " + api.deprecated.get(name));
                     }
                 } else if (!api.names.contains(name)) {
-                    errors.add(where + "unknown name " + name);
+                    if (!api.previous.deprecated.containsKey(name)) {
+                        errors.add(where + "unknown name " + name);
+                    } else if (block == null) {
+                        errors.add(where + name + " is removed: " + api.previous.deprecated.get(name));
+                    }
                 }
             }
         }
@@ -331,20 +368,83 @@ public final class CheckDocNames {
             errors.add(blockWhere + "the dxfg-" + block + " block is not closed");
         }
 
-        return renamedList;
+        return kinds;
     }
 
-    // Checks the items of a dxfg-renamed or dxfg-alternatives block against the description.
-    private static void checkBlock(final Api api, final String blockWhere, final String block, final List<Item> items,
-                                   final List<String> errors) {
+    // Checks the rows of the table of the migration against both descriptions.
+    private static void checkMigration(final Api api, final String blockWhere, final List<Item> rows,
+                                       final List<String> errors) {
+        final Api previous = api.previous;
+        final Set<String> listed = new TreeSet<>();
+
+        for (final Item row : rows) {
+            final String[] cells = row.text.substring(1).split("\\|", -1);
+            final List<String> first = names(cells[0]);
+
+            if (first.size() != 1 || !previous.functions.contains(first.get(0))) {
+                errors.add(row.where + "the row does not start with a function of " + previous.version + ": " + row.text);
+                continue;
+            }
+
+            final String older = first.get(0);
+            final List<String> replacements = previous.replacements.getOrDefault(older, List.of());
+            final List<String> named = cells.length < 2 ? List.of() : names(cells[1]);
+
+            if (!listed.add(older)) {
+                errors.add(row.where + older + " is listed twice");
+            }
+
+            if (api.functions.contains(older) && !api.deprecated.containsKey(older)) {
+                errors.add(row.where + older + " is neither removed nor deprecated");
+            }
+
+            if (!named.equals(replacements)) {
+                errors.add(row.where + "the replacement of " + older + " is " + String.join(", ", replacements)
+                        + ", not " + String.join(", ", named));
+            }
+
+            for (final String replacement : named) { // checkNames() reports a replacement that has never existed
+                if (!api.functions.contains(replacement) && previous.deprecated.containsKey(replacement)) {
+                    errors.add(row.where + "the replacement " + replacement + " of " + older + " is removed: "
+                            + previous.deprecated.get(replacement));
+                }
+
+                if (api.deprecated.containsKey(replacement)) {
+                    errors.add(row.where + "the replacement " + replacement + " of " + older + " is deprecated: "
+                            + api.deprecated.get(replacement));
+                }
+            }
+        }
+
+        for (final String function : previous.functions) {
+            if (!api.functions.contains(function) && !listed.contains(function)) {
+                errors.add(blockWhere + "the table of the migration misses " + function + " ("
+                        + previous.deprecated.getOrDefault(function, "it was not deprecated") + ")");
+            }
+        }
+    }
+
+    private static List<String> names(final CharSequence text) {
+        return NAME.matcher(text).results().map(MatchResult::group).toList();
+    }
+
+    // Checks the items of a block against the descriptions: the older functions and their replacements are the ones of
+    // the previous description.
+    private static void checkBlock(final Api current, final String blockWhere, final String block,
+                                   final List<Item> items, final List<String> errors) {
+        if (block.equals(MIGRATION)) {
+            checkMigration(current, blockWhere, items, errors);
+        }
+
         if (!block.equals(RENAMED) && !block.equals(ALTERNATIVES)) {
             return;
         }
 
+        final Api api = current.previous;
         final Set<String> listed = new TreeSet<>();
 
         for (final Item item : items) {
-            final List<String> named = NAME.matcher(item.text).results().map(MatchResult::group).toList();
+            final List<String> named = names(item.text);
 
             if (named.isEmpty() || !api.isOlderDeprecated(named.get(0))) {
                 errors.add(item.where + "the item does not start with a deprecated older function: " + item.text);
@@ -352,7 +452,7 @@ public final class CheckDocNames {
             }
 
             final String older = named.get(0);
-            final String sameName = Api.sameNameV4(older);
+            final String sameName = api.sameName(older);
 
             if (!listed.add(older)) {
                 errors.add(item.where + older + " is listed twice");
@@ -366,14 +466,15 @@ public final class CheckDocNames {
 
             if (block.equals(ALTERNATIVES)) {
                 if (api.functions.contains(sameName)) {
-                    errors.add(item.where + older + " has a dxfg_v4_ function of the same name: " + sameName);
+                    errors.add(item.where + older + " has a " + api.prefix + " function of the same name: " + sameName);
                 }
 
                 continue;
             }
 
             if (!api.renamed().contains(older)) {
-                errors.add(item.where + older + " has no dxfg_v4_ function of the same name that is another overload");
+                errors.add(item.where + older + " has no " + api.prefix
+                        + " function of the same name that is another overload");
                 continue;
             }
 
@@ -502,27 +603,37 @@ public final class CheckDocNames {
         final Map<String, Set<String>> eventFields = new LinkedHashMap<>();
         final Set<String> functions = new TreeSet<>();
         final Map<String, List<String>> replacements = new LinkedHashMap<>(); // of the deprecated functions
+        final String prefix; // of the current generation
+        final String version;
+        Api previous; // the description of the last release that had the older functions
         private Set<String> renamed;
 
-        // The dxfg_v4_ name of an older function: dxfg_Schedule_getInstance -> dxfg_v4_Schedule_getInstance.
-        static String sameNameV4(final String older) {
-            return "dxfg_v4_" + older.substring("dxfg_".length());
+        private Api(final String prefix, final String version) {
+            this.prefix = prefix;
+            this.version = version;
         }
 
-        // A deprecated function of the older generation (dxfg_, not dxfg_v4_).
+        // The name of an older function in the current generation: dxfg_Schedule_getInstance ->
+        // dxfg_v4_Schedule_getInstance, dxfg_v4_X -> dxfg_v5_X.
+        String sameName(final String older) {
+            final Matcher generation = GENERATION_PREFIX.matcher(older);
+            return prefix + older.substring(generation.lookingAt() ? generation.end() : "dxfg_".length());
+        }
+
+        // A deprecated function of an older generation.
         boolean isOlderDeprecated(final String name) {
-            return replacements.containsKey(name) && !name.startsWith("dxfg_v4_");
+            return replacements.containsKey(name) && !name.startsWith(prefix);
         }
 
-        // The older deprecated functions without a digit suffix whose dxfg_v4_ name is a function that does not replace
-        // them: another overload, so a migration by the name calls another function.
+        // The older deprecated functions without a digit suffix whose name in the current generation is a function that
+        // does not replace them: another overload, so a migration by the name calls another function.
         Set<String> renamed() {
             if (renamed == null) {
                 renamed = new TreeSet<>();
 
                 for (final Map.Entry<String, List<String>> entry : replacements.entrySet()) {
                     final String older = entry.getKey();
-                    final String sameName = older.startsWith("dxfg_v4_") ? null : sameNameV4(older);
+                    final String sameName = older.startsWith(prefix) ? null : sameName(older);
 
                     if (sameName != null && !Character.isDigit(older.charAt(older.length() - 1))
                             && functions.contains(sameName) && !entry.getValue().contains(sameName)) {
@@ -534,11 +645,17 @@ public final class CheckDocNames {
             return renamed;
         }
 
+        static Api read(final String prefix, final Path path, final Path previous) throws IOException {
+            final Api api = read(prefix, path);
+            api.previous = read(prefix, previous);
+            return api;
+        }
+
         @SuppressWarnings("unchecked")
-        static Api read(final Path path) throws IOException {
+        private static Api read(final String prefix, final Path path) throws IOException {
             final Map<String, Object> root =
                     (Map<String, Object>) new Json(Files.readString(path, StandardCharsets.UTF_8)).parse();
-            final Api api = new Api();
+            final Api api = new Api(prefix, String.valueOf(root.get("sdk_version")));
             api.names.addAll(ATTRIBUTE_MACROS);
 
             for (final Object header : list(root, "headers")) {

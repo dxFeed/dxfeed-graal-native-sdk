@@ -1,4 +1,4 @@
-// Copyright (c) 2025 Devexperts LLC.
+// Copyright (c) 2026 Devexperts LLC.
 // SPDX-License-Identifier: MPL-2.0
 
 package com.dxfeed.sdk.ipf;
@@ -16,16 +16,23 @@ import org.graalvm.nativeimage.c.type.CCharPointerPointer;
 import org.graalvm.nativeimage.c.type.CConst;
 import org.graalvm.nativeimage.c.type.CDoublePointer;
 
+/**
+ * The entry points of dxfg_v4_ipf.h. Each one returns a status and its result through an out parameter (see
+ * dxfg_v4_api.h).
+ */
 @CContext(IpfDirectives.class)
-public class InstrumentProfileFieldNative {
+public final class InstrumentProfileFieldNative {
+
+    private InstrumentProfileFieldNative() {
+    }
 
     @CEntryPoint(
-            name = "dxfg_InstrumentProfileField_formatNumber",
+            name = "dxfg_v4_InstrumentProfileField_formatNumber",
             exceptionHandler = ExceptionHandlerReturnMinusOne.class
     )
-    public static int dxfg_InstrumentProfileField_formatNumber(
+    public static int dxfg_v4_InstrumentProfileField_formatNumber(
             final IsolateThread ignoredThread,
-            double number,
+            final double number,
             @DxfgOut final CCharPointerPointer result
     ) {
         if (result.isNull()) {
@@ -38,12 +45,12 @@ public class InstrumentProfileFieldNative {
     }
 
     @CEntryPoint(
-            name = "dxfg_InstrumentProfileField_parseNumber",
+            name = "dxfg_v4_InstrumentProfileField_parseNumber",
             exceptionHandler = ExceptionHandlerReturnMinusOne.class
     )
-    public static int dxfg_InstrumentProfileField_parseNumber(
+    public static int dxfg_v4_InstrumentProfileField_parseNumber(
             final IsolateThread ignoredThread,
-            @CConst CCharPointer string,
+            @CConst final CCharPointer string,
             @DxfgOut final CDoublePointer number
     ) {
         if (number.isNull()) {
@@ -56,12 +63,12 @@ public class InstrumentProfileFieldNative {
     }
 
     @CEntryPoint(
-            name = "dxfg_InstrumentProfileField_formatDate",
+            name = "dxfg_v4_InstrumentProfileField_formatDate",
             exceptionHandler = ExceptionHandlerReturnMinusOne.class
     )
-    public static int dxfg_InstrumentProfileField_formatDate(
+    public static int dxfg_v4_InstrumentProfileField_formatDate(
             final IsolateThread ignoredThread,
-            int date,
+            final int date,
             @DxfgOut final CCharPointerPointer result
     ) {
         if (result.isNull()) {
@@ -74,12 +81,12 @@ public class InstrumentProfileFieldNative {
     }
 
     @CEntryPoint(
-            name = "dxfg_InstrumentProfileField_parseDate",
+            name = "dxfg_v4_InstrumentProfileField_parseDate",
             exceptionHandler = ExceptionHandlerReturnMinusOne.class
     )
-    public static int dxfg_InstrumentProfileField_parseDate(
+    public static int dxfg_v4_InstrumentProfileField_parseDate(
             final IsolateThread ignoredThread,
-            @CConst CCharPointer string,
+            @CConst final CCharPointer string,
             @DxfgOut final CInt32Pointer date
     ) {
         if (date.isNull()) {

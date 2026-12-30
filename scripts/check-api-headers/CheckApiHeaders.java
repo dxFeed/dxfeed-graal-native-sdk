@@ -24,9 +24,11 @@ import java.util.stream.Stream;
  * functions of the native headers ({@code ApiModel.NATIVE_HEADERS}) are implemented in C++, not by entry points: the
  * generated header must not have them.
  *
- * <p>It also checks that the v4 API is complete: every older function is marked {@code DXFG_DEPRECATED} with a message
- * that names only declared {@code dxfg_v4_*} functions, {@code dxfg_v4_api.h} includes every {@code dxfg_v4_*.h}
- * except the advanced headers and {@code dxfg_api.h} includes {@code dxfg_v4_api.h}.
+ * <p>It also checks that the current generation of the API, named by its prefix ({@code dxfg_v4_}), is complete: a
+ * function without the prefix is of an older generation and is marked {@code DXFG_DEPRECATED} with a message that names
+ * declared functions of the current one, {@code dxfg_v4_api.h} includes every {@code dxfg_v4_*.h} except the advanced
+ * headers and {@code dxfg_api.h} includes {@code dxfg_v4_api.h}. When no older functions are left, the first rule keeps
+ * a new function from having no prefix.
  *
  * <p>And it checks the boundary between the stable and the experimental functions (see {@code V4_Conventions} in
  * dxfg_common.h): the advanced headers ({@code ApiModel.ADVANCED_HEADERS}) are included by no basic header, every
@@ -35,22 +37,24 @@ import java.util.stream.Stream;
  * The text helpers and the list of the advanced headers are shared with {@code GenerateApiJson.java} in
  * {@code ApiModel.java}.
  *
- * <p>Usage: {@code java CheckApiHeaders.java <directory of the API headers> <generated header>}. The argument types
- * are not compared: native-image declares them by their Java types.
+ * <p>Usage: {@code java CheckApiHeaders.java <generation prefix> <directory of the API headers> <generated header>}.
+ * The argument types are not compared: native-image declares them by their Java types.
  *
  * <p>Self-test: {@code java CheckApiHeaders.java --self-test <directory of fixtures>}. Each subdirectory of it is a
  * fixture: {@code api/} with the headers, {@code generated.h}, {@code advanced.txt} with the names of its advanced
- * headers (one per line), optionally {@code native.txt} with the names of its native headers, and {@code expected.txt}
- * with the errors the check must report (a part of each error, one per line; an empty file when the check must pass).
- * The self-test fails if a fixture reports another set of errors.
+ * headers (one per line), optionally {@code native.txt} with the names of its native headers and {@code prefix.txt} with
+ * the generation prefix ({@code dxfg_v4_} without it), and {@code expected.txt} with the errors the check must report (a
+ * part of each error, one per line; an empty file when the check must pass). The self-test fails if a fixture reports
+ * another set of errors.
  */
 public final class CheckApiHeaders {
 
-    private static final String V4_API_HEADER = "dxfg_v4_api.h";
     private static final String API_HEADER = "dxfg_api.h";
+    private static final String FIXTURE_PREFIX = "dxfg_v4_";
 
-    private static final Pattern V4_INCLUDE = Pattern.compile(
-            "^\\s*#\\s*include\\s*\"(" + ApiModel.V4_PREFIX + "\\w+\\.h)\"", Pattern.MULTILINE);
+    private static final Pattern GENERATION_PREFIX = Pattern.compile("dxfg_v\\d+_");
+    private static final Pattern INCLUDE = Pattern.compile("^\\s*#\\s*include\\s*\"(dxfg_\\w+\\.h)\"",
+            Pattern.MULTILINE);
     // The names a header declares besides its functions: macros, struct, union and enum tags, typedefs, enumerators.
     private static final Pattern MACRO = Pattern.compile("^\\s*#\\s*define\\s+(\\w+)", Pattern.MULTILINE);
     private static final Pattern TAG = Pattern.compile("\\b(?:struct|union|enum)\\s+(\\w+)\\s*\\{");
@@ -69,19 +73,20 @@ public final class CheckApiHeaders {
             System.exit(selfTest(Path.of(args[1])) ? 0 : 1);
         }
 
-        if (args.length != 2) {
-            System.err.println("Usage: java CheckApiHeaders.java <directory of the API headers> <generated header>");
+        if (args.length != 3 || !GENERATION_PREFIX.matcher(args[0]).matches()) {
+            System.err.println("Usage: java CheckApiHeaders.java <generation prefix, such as dxfg_v4_>"
+                    + " <directory of the API headers> <generated header>");
             System.err.println("       java CheckApiHeaders.java --self-test <directory of fixtures>");
             System.exit(2);
         }
 
         final List<String> summary = new ArrayList<>();
-        final List<String> errors = check(Path.of(args[0]), Path.of(args[1]), ApiModel.ADVANCED_HEADERS,
+        final List<String> errors = check(args[0], Path.of(args[1]), Path.of(args[2]), ApiModel.ADVANCED_HEADERS,
                 ApiModel.NATIVE_HEADERS, summary);
 
         if (!errors.isEmpty()) {
             errors.forEach(error -> System.err.println("ERROR: " + error));
-            System.err.println(errors.size() + " problems in " + args[0] + " (checked against " + args[1] + ")");
+            System.err.println(errors.size() + " problems in " + args[1] + " (checked against " + args[2] + ")");
             System.exit(1);
         }
 
@@ -107,9 +112,11 @@ public final class CheckApiHeaders {
             final Set<String> advanced = new TreeSet<>(lines(fixture.resolve("advanced.txt")));
             final Set<String> nativeHeaders = Files.exists(fixture.resolve("native.txt"))
                     ? new TreeSet<>(lines(fixture.resolve("native.txt"))) : Set.of();
+            final String prefix = Files.exists(fixture.resolve("prefix.txt"))
+                    ? lines(fixture.resolve("prefix.txt")).get(0) : FIXTURE_PREFIX;
             final List<String> expected = lines(fixture.resolve("expected.txt"));
-            final List<String> errors = check(fixture.resolve("api"), fixture.resolve("generated.h"), advanced,
-                    nativeHeaders, new ArrayList<>());
+            final List<String> errors = check(prefix, fixture.resolve("api"), fixture.resolve("generated.h"),
+                    advanced, nativeHeaders, new ArrayList<>());
             final List<String> unexpected = new ArrayList<>(errors);
             final List<String> missing = new ArrayList<>();
 
@@ -140,18 +147,21 @@ public final class CheckApiHeaders {
     }
 
     // The errors of the headers in the directory, checked against the generated header; the summary of a passed check.
+    // The prefix is the one of the current generation: its umbrella header is <prefix>api.h.
     private static List<String> check(
+            final String prefix,
             final Path directory,
             final Path generatedHeader,
             final Set<String> advancedHeaders,
             final Set<String> nativeHeaders,
             final List<String> summary
     ) throws IOException {
+        final String umbrella = prefix + "api.h";
         final Map<String, Integer> declared = new TreeMap<>();
         final Map<String, String> nativeFunctions = new TreeMap<>();
         final Map<String, String> deprecations = new TreeMap<>();
         final Set<String> experimental = new TreeSet<>();
-        final Set<String> v4Headers = new TreeSet<>();
+        final Set<String> currentHeaders = new TreeSet<>();
         final Map<String, Set<String>> includes = new TreeMap<>();
         final Map<String, Set<String>> functionsByHeader = new TreeMap<>();
         final Map<String, Set<String>> namesByHeader = new TreeMap<>();
@@ -184,8 +194,8 @@ public final class CheckApiHeaders {
                 namesByHeader.put(name, names(header, functions.keySet()));
                 errors.addAll(experimentalTags(model));
 
-                if (name.startsWith(ApiModel.V4_PREFIX) && !name.equals(V4_API_HEADER)) {
-                    v4Headers.add(name);
+                if (name.startsWith(prefix) && !name.equals(umbrella)) {
+                    currentHeaders.add(name);
                 }
             }
         }
@@ -224,26 +234,29 @@ public final class CheckApiHeaders {
         int deprecated = 0;
 
         for (final String function : declared.keySet()) {
-            if (function.startsWith(ApiModel.V4_PREFIX)) {
+            if (function.startsWith(prefix)) {
                 continue;
             }
 
             final String message = deprecations.get(function);
 
             if (message == null) {
-                errors.add(function + " is not marked DXFG_DEPRECATED");
+                errors.add(function + " is not marked DXFG_DEPRECATED: a function of the current generation has the prefix "
+                        + prefix);
                 continue;
             }
 
-            final List<String> replacements = ApiModel.V4_FUNCTION.matcher(message).results().map(MatchResult::group)
+            final List<String> replacements = ApiModel.API_NAME.matcher(message).results().map(MatchResult::group)
                     .toList();
 
             if (replacements.isEmpty()) {
-                errors.add(function + " is deprecated without naming a " + ApiModel.V4_PREFIX + " function");
+                errors.add(function + " is deprecated without naming a " + prefix + " function");
             }
 
             for (final String replacement : replacements) {
-                if (!declared.containsKey(replacement)) {
+                if (!replacement.startsWith(prefix)) {
+                    errors.add(function + " is deprecated in favour of " + replacement + ", which has no prefix " + prefix);
+                } else if (!declared.containsKey(replacement)) {
                     errors.add(function + " is deprecated in favour of " + replacement + ", which no header declares");
                 }
             }
@@ -257,16 +270,16 @@ public final class CheckApiHeaders {
             }
         }
 
-        final Set<String> included = includes.getOrDefault(V4_API_HEADER, Set.of());
+        final Set<String> included = includes.getOrDefault(umbrella, Set.of());
 
-        for (final String header : v4Headers) {
+        for (final String header : currentHeaders) {
             if (!advancedHeaders.contains(header) && !included.contains(header)) {
-                errors.add(header + " is not included by " + V4_API_HEADER + " and is not an advanced header");
+                errors.add(header + " is not included by " + umbrella + " and is not an advanced header");
             }
         }
 
-        if (!includes.getOrDefault(API_HEADER, Set.of()).contains(V4_API_HEADER)) {
-            errors.add(V4_API_HEADER + " is not included by " + API_HEADER);
+        if (!includes.getOrDefault(API_HEADER, Set.of()).contains(umbrella)) {
+            errors.add(umbrella + " is not included by " + API_HEADER);
         }
 
         final Map<String, String> basicNames = new TreeMap<>();
@@ -304,10 +317,9 @@ public final class CheckApiHeaders {
 
         summary.add("The API headers declare the " + declared.size()
                 + " functions of the library with the same numbers of parameters");
-        summary.add("The " + deprecated + " older functions are deprecated in favour of declared "
-                + ApiModel.V4_PREFIX + " functions, " + V4_API_HEADER + " includes the "
-                + (v4Headers.size() - advancedHeaders.size()) + " basic v4 headers, " + API_HEADER + " includes "
-                + V4_API_HEADER);
+        summary.add("The " + deprecated + " older functions are deprecated in favour of declared " + prefix
+                + " functions, " + umbrella + " includes the " + (currentHeaders.size() - advancedHeaders.size())
+                + " basic headers of the generation, " + API_HEADER + " includes " + umbrella);
         summary.add("The " + experimental.size() + " functions marked " + ApiModel.EXPERIMENTAL_MARKER
                 + " have @experimental in their descriptions; the " + advancedHeaders.size()
                 + " advanced headers keep the boundary");
@@ -352,11 +364,11 @@ public final class CheckApiHeaders {
         return errors;
     }
 
-    // The dxfg_v4_*.h headers that the header includes, dxfg_v4_api.h among them.
+    // The API headers that the header includes.
     private static Set<String> includes(final Path header) throws IOException {
         final String text = ApiModel.COMMENTS.matcher(ApiModel.read(header)).replaceAll(" ");
 
-        return V4_INCLUDE.matcher(text).results().map(result -> result.group(1))
+        return INCLUDE.matcher(text).results().map(result -> result.group(1))
                 .collect(Collectors.toCollection(TreeSet::new));
     }
 

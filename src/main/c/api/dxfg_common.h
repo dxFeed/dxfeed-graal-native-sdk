@@ -83,9 +83,10 @@ extern "C" {
  * @brief A map entry that consists of a string and a double: an element of an array that represents a map from
  * strings to doubles.
  *
- * An array that a function returns (e.g. dxfg_AdditionalUnderlyings_getMap()) is allocated by the SDK together with
- * the strings of the keys: release it with dxfg_free_string_to_double_map_entries(). An array that is passed to a
- * function (e.g. dxfg_AdditionalUnderlyings_valueOf2()) is only read by the SDK: the caller keeps its ownership.
+ * An array in a list that a function returns (e.g. dxfg_v4_AdditionalUnderlyings_getMap()) is allocated by the SDK
+ * together with the strings of the keys: release the list with dxfg_v4_string_to_double_map_entry_list_release(). A list
+ * that is passed to a function (e.g. dxfg_v4_AdditionalUnderlyings_valueOfMap()) is only read by the SDK: the caller
+ * keeps its ownership.
  */
 typedef struct dxfg_string_to_double_map_entry_t {
     /** The key: a NUL-terminated UTF-8 string. It belongs to the entry and is freed with the array. */
@@ -115,8 +116,7 @@ int32_t dxfg_free_string_to_double_map_entries(graal_isolatethread_t *thread,
                                                dxfg_string_to_double_map_entry_t *mapEntries, int32_t size);
 
 /**
- * @brief Frees a block of the unmanaged (GraalVM) memory that a function of the SDK allocated, e.g. the array of
- * doubles that dxfg_PriceIncrements_getPriceIncrements() returns.
+ * @brief Frees a block of the unmanaged (GraalVM) memory that a function of the SDK allocated.
  *
  * Only a block of memory that a function of the SDK allocated and documents to be released with this function can be
  * passed. Do not use the memory after that.

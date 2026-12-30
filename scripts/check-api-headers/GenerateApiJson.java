@@ -70,6 +70,8 @@ public final class GenerateApiJson {
     private static final Pattern RETURN_DOC = Pattern.compile("@returns?\\b(.*?)(?=@\\w|\\z)", Pattern.DOTALL);
     private static final Pattern MAJOR = Pattern.compile("^(\\d+)\\.");
     private static final Pattern VERSION = Pattern.compile("(\\d+)\\.(\\d+)\\.(\\d+)");
+    // The v4 names of the first baseline (see describe()).
+    private static final Pattern V4_NAME = Pattern.compile("dxfg_v4_", Pattern.CASE_INSENSITIVE);
     // A number, maybe cast: "1", "(1)" or "((int32_t)1)".
     private static final Pattern INTEGER = Pattern.compile("\\(*(?:\\w+\\)\\s*)?(-?\\d+)\\)*");
 
@@ -347,8 +349,7 @@ public final class GenerateApiJson {
             }
 
             if (baseline == null) {
-                return name.regionMatches(true, 0, ApiModel.V4_PREFIX, 0, ApiModel.V4_PREFIX.length())
-                        ? version : "before " + version;
+                return V4_NAME.matcher(name).lookingAt() ? version : "before " + version;
             }
 
             errors.add(name + " is not in the baseline " + baseline.get("sdk_version") + " and has no @since");
@@ -419,7 +420,7 @@ public final class GenerateApiJson {
         final boolean experimental = function.marked() || advancedHeaders.contains(function.header());
         final Object deprecated = function.deprecation() == null ? null : ordered(
                 "message", function.deprecation(),
-                "replacements", ApiModel.V4_FUNCTION.matcher(function.deprecation()).results().map(MatchResult::group)
+                "replacements", ApiModel.API_NAME.matcher(function.deprecation()).results().map(MatchResult::group)
                         .distinct().toList());
         final Map<String, Object> returns = new LinkedHashMap<>();
         returns.put("type", function.returnType());

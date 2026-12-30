@@ -26,8 +26,7 @@ extern "C" {
 typedef dxfg_string_to_double_map_entry_t dxfg_v4_string_to_double_map_entry_t;
 
 /**
- * @brief Frees a block of the unmanaged (GraalVM) memory that a function of the SDK allocated, e.g. the array of
- * doubles that dxfg_PriceIncrements_getPriceIncrements() returns.
+ * @brief Frees a block of the unmanaged (GraalVM) memory that a function of the SDK allocated.
  *
  * Only a block of memory that a function of the SDK allocated and documents to be released with this function can be
  * passed. Do not use the memory after that.
