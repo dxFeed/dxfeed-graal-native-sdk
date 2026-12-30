@@ -31,6 +31,7 @@
   * The advanced revision `DXFG_V4_ADVANCED_REVISION` is 2, since experimental functions are removed.
   * NetTest `p` no longer has the option `--legacy`, which published through a removed function. The option is now an
     error.
+  * NetTest writes each of its messages to stderr in one piece: a line of the log could come into the middle of it.
 
 ### For integrators
 

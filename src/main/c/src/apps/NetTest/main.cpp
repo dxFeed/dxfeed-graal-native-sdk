@@ -13,6 +13,7 @@
 #include <dxfg_api.h>
 
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <iostream>
 #include <memory>
@@ -26,6 +27,14 @@ constexpr int EXIT_BAD_ARGUMENTS = 2;
 // The timeouts of the starvation watchdog as <after the last record ms>,<after the connection ms>, for the process
 // tests only; the tool documents no such variable.
 constexpr const char *WATCHDOG_VARIABLE = "DXFG_NETTEST_WATCHDOG";
+
+// Writes the line to stderr in one piece. The log of the SDK goes there too, from other threads: with several `<<` to
+// std::cerr, which is not buffered, a line of the log may come between the parts.
+void printError(const std::string &line) {
+    const std::string text = line + "\n";
+
+    std::fwrite(text.data(), 1, text.size(), stderr);
+}
 
 dxfg::nettest::RunHooks runHooks() {
     dxfg::nettest::RunHooks hooks;
@@ -107,7 +116,7 @@ int finish(const dxfg::nettest::Options &options, const dxfg::nettest::RunReport
     std::string error;
 
     if (!writeSummary(options.summaryFile, formatSummary(options, report, status), error)) {
-        std::cerr << "NetTest: cannot write the summary file '" << options.summaryFile << "': " << error << "\n";
+        printError("NetTest: cannot write the summary file '" + options.summaryFile + "': " + error);
 
         return status.exitCode == EXIT_SUCCESS ? EXIT_FAILURE : status.exitCode;
     }
@@ -132,7 +141,7 @@ int runInIsolate(graal_isolatethread_t *thread, const dxfg::nettest::Options &op
 
     // A failure before the run: the message on stderr and the summary of the status `error`.
     const auto failBeforeRun = [&](const std::string &message) {
-        std::cerr << "NetTest: " << message << "\n";
+        printError("NetTest: " + message);
         failedReport.endEpochNs = epochNanos();
         status.status = runStatusName(RunStatus::FAILED);
         status.exitCode = EXIT_FAILURE;
@@ -184,11 +193,11 @@ int runInIsolate(graal_isolatethread_t *thread, const dxfg::nettest::Options &op
     const auto pool = buildSymbolPool(thread, options);
 
     if (!pool.warning.empty()) {
-        std::cerr << "NetTest: warning: " << pool.warning << "\n";
+        printError("NetTest: warning: " + pool.warning);
     }
 
     if (const auto tape = tapeWarning(options); !tape.empty()) {
-        std::cerr << "NetTest: warning: " << tape << "\n";
+        printError("NetTest: warning: " + tape);
     }
 
     if (!pool.ok) {
@@ -213,7 +222,7 @@ int runInIsolate(graal_isolatethread_t *thread, const dxfg::nettest::Options &op
     const auto result = runNetTest(thread, options, pool.symbols, stop, std::cout, runHooks(), &live);
 
     if (result.exitCode != EXIT_SUCCESS) {
-        std::cerr << "NetTest: " << result.error << "\n";
+        printError("NetTest: " + result.error);
     }
 
     status.status = result.status == RunStatus::OK && signalWatcher.received() ? std::string("stopped_by_signal")
@@ -240,7 +249,8 @@ int main(int argc, char *argv[]) {
     const auto parsed = parseArguments(args);
 
     if (!parsed.ok) {
-        std::cerr << "NetTest: " << parsed.error << "\n\n" << usageText();
+        printError("NetTest: " + parsed.error + "\n");
+        std::cerr << usageText();
 
         return EXIT_BAD_ARGUMENTS;
     }
@@ -259,12 +269,12 @@ int main(int argc, char *argv[]) {
     if (const int created = createIsolate(options.isolateArguments, &isolate, &thread); created != 0) {
         if (created == ISOLATE_ARGUMENT_PARSING_FAILED) {
             // The reason that the isolate prints (GraalVM "Error: ...") stays above the line.
-            std::cerr << isolateRejectionLine(options.isolateArguments) << "\n";
+            printError(isolateRejectionLine(options.isolateArguments));
 
             return EXIT_BAD_ARGUMENTS;
         }
 
-        std::cerr << "NetTest: cannot create the isolate (error " << created << ")\n";
+        printError("NetTest: cannot create the isolate (error " + std::to_string(created) + ")");
 
         return EXIT_FAILURE;
     }
@@ -273,7 +283,7 @@ int main(int argc, char *argv[]) {
 
     // The tear-down prints the summary options of the isolate (-XX:+PrintGCSummary).
     if (!tearDownIsolate(thread)) {
-        std::cerr << "NetTest: cannot tear the isolate down\n";
+        printError("NetTest: cannot tear the isolate down");
 
         return exitCode == EXIT_SUCCESS ? EXIT_FAILURE : exitCode;
     }
