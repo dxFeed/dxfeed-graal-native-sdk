@@ -1608,7 +1608,7 @@ TEST_CASE("The writer and the entry points of the image are in one library") {
     CHECK(dxfg_v4_String_release(isolate.thread, buildQdVersion) == DXFG_EXECUTE_SUCCESSFULLY);
 }
 
-// MDAPI-710: the QD of the image wrote QDS-3.359+file-UNKNOWN into the header of its tapes on macOS x64.
+// MDAPI-710: the QD of an image of GraalVM 25.0.1 wrote QDS-3.359+file-UNKNOWN into the header of its tapes.
 TEST_CASE("The QD of the image writes the QD version of the writer into the header of a tape") {
     const Isolate &isolate = sharedIsolate();
     const TempDirectory directory("dxfg-tape-writer-test-qd-header");

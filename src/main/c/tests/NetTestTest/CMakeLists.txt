@@ -153,15 +153,6 @@ add_test(NAME ${target}.Native COMMAND $<TARGET_FILE:${target}> "--test-case=Nat
 set_tests_properties(${target}.Consumer PROPERTIES TIMEOUT 120)
 set_tests_properties(${target}.Native PROPERTIES TIMEOUT 120)
 
-# GraalVM CE 25.0.1, which builds the macOS x64 library (the svm-core profile of pom.xml), prints the summary of
-# -XX:+PrintGCSummary in a shutdown hook that only the end of the main of an executable runs: the tear-down of the
-# isolate of the library prints nothing. Later GraalVM prints it at the tear-down.
-if (APPLE AND NOT CMAKE_HOST_SYSTEM_PROCESSOR STREQUAL "arm64")
-    set(gc_summary_at_tear_down OFF)
-else ()
-    set(gc_summary_at_tear_down ON)
-endif ()
-
 # The built tool in a process, and `c` against `p` in two processes: the exit codes and the statistics lines (the
 # expressions are read from Statistics.hpp).
 # The SDK library lies next to the tool (a post-build copy of its target), the rpath is $ORIGIN or @loader_path.
@@ -169,7 +160,6 @@ add_test(NAME NetTestProcess
         COMMAND ${CMAKE_COMMAND}
         "-DNETTEST=$<TARGET_FILE:NetTest>"
         "-DSTATISTICS_HEADER=${CMAKE_CURRENT_SOURCE_DIR}/../../src/apps/NetTest/include/NetTest/Statistics.hpp"
-        "-DGC_SUMMARY_AT_TEAR_DOWN=${gc_summary_at_tear_down}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/NetTestProcess.cmake")
 set_tests_properties(NetTestProcess PROPERTIES TIMEOUT 150)
 
@@ -178,11 +168,7 @@ set_tests_properties(NetTestProcess PROPERTIES TIMEOUT 150)
 if (WIN32)
     set(standalone_arch "amd64-windows")
 elseif (APPLE)
-    if (CMAKE_HOST_SYSTEM_PROCESSOR STREQUAL "arm64")
-        set(standalone_arch "aarch64-osx")
-    else ()
-        set(standalone_arch "x86_64-osx")
-    endif ()
+    set(standalone_arch "aarch64-osx")
 elseif (CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
     set(standalone_arch "aarch64-linux")
 else ()

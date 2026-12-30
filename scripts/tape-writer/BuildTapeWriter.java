@@ -42,10 +42,10 @@ import java.util.stream.Stream;
  *   {@code -arch} of the image first), except for the link of the image, where it adds the writer functions to the
  *   export list of native-image and the archive to the link. So the exports keep their form (on Linux one anonymous
  *   version script, no symbol versions);</li>
- *   <li>iOS and the simulator: {@code libdxfg_v4_tape.a} (arm64 for iOS; arm64 and x86_64 for the simulator, one fat
- *   archive), which the iOS archives of the SDK carry next to the image object: native-image links nothing there, the
- *   application links the image object with the libraries (see jre-ios/build.py). Network parts are not supported on
- *   iOS (DXFG_TAPE_NO_NETWORK, which net_socket.hpp defines there);</li>
+ *   <li>iOS and the simulator: {@code libdxfg_v4_tape.a} (arm64), which the iOS archives of the SDK carry next to the
+ *   image object: native-image links nothing there, the application links the image object with the libraries (see
+ *   jre-ios/build.py). Network parts are not supported on iOS (DXFG_TAPE_NO_NETWORK, which net_socket.hpp defines
+ *   there);</li>
  *   <li>{@code exports.txt}: the writer functions, one per line (the ones of src/main/c/api/dxfg_v4_qtp_writer.h and
  *   of the deprecated src/main/c/api/dxfg_v4_tape.h).</li>
  * </ul>
@@ -57,8 +57,8 @@ import java.util.stream.Stream;
  * runtime argument, the library may need the C++ runtime: the image itself needs it then (the G1 GC of Oracle GraalVM
  * links libstdc++ on Linux and libc++ on macOS), and the writer still adds none, since {@code build} checks its
  * objects. On iOS and the simulator, where there is no linked library, {@code check} takes the writer archive instead:
- * every architecture of it defines every writer function and no other dxfg_ function, its zlib objects define only
- * names with the dxfg_z_ prefix, and it needs no C++ runtime symbol
+ * it has only arm64, defines every writer function and no other dxfg_ function, its zlib objects define only names
+ * with the dxfg_z_ prefix, and it needs no C++ runtime symbol
  * ({@code jre-ios/build.py check} then links the image object with it, as an application does).
  *
  * <p>Usage:
@@ -106,11 +106,12 @@ public final class BuildTapeWriter {
     private static final Pattern LINUX_UNRESOLVED = Pattern.compile("(?m)^(?:undefined symbol: |symbol )([^\\s,]+)");
     // The C++ runtime libraries that the library must not need.
     private static final Pattern CXX_LIBRARY = Pattern.compile("(?i)(libstdc\\+\\+|libc\\+\\+|msvcp\\d+)");
-    // The member of an archive that nm names before its symbols: "path/libdxfg_v4_tape.a(writer.o):".
-    private static final Pattern ARCHIVE_MEMBER = Pattern.compile("\\(([^()]+\\.o)\\)[^()]*(\\([^()]*\\))?:$");
-    // The minimum iOS version of the arm64 simulator, the first one that has it (SIMULATOR_ARM64_MIN_VERSION of
-    // jre-ios/build.py).
-    private static final String SIMULATOR_ARM64_MIN_VERSION = "14.0";
+    // The member of an archive that nm names before its symbols: "path/libdxfg_v4_tape.a(writer.o):" of a fat archive,
+    // "writer.o:" of an archive of one architecture.
+    private static final Pattern ARCHIVE_MEMBER =
+            Pattern.compile("(?:^|\\()([^()/\\s]+\\.o)(?:\\)[^()]*(?:\\([^()]*\\))?)?:$");
+    // The only architecture of the libraries for macOS, iOS and the simulator.
+    private static final String APPLE_ARCH = "arm64";
 
     private BuildTapeWriter() {
     }
@@ -135,24 +136,19 @@ public final class BuildTapeWriter {
     }
 
     /**
-     * Returns the architecture of the macOS image, as {@code clang -arch} names it: the one of this JVM, which is the
-     * JVM of native-image (pom.xml runs this tool with the same {@code java.home}), x86_64 under Rosetta. The objects
-     * of the writer and every call of the compiler of native-image get it as {@code -arch}, so the target does not
-     * depend on the slice that the universal {@code cc} runs as: a Rosetta agent once ran it as arm64 under an x86_64
-     * JVM, and native-image failed its check of the toolchain ("Darwin native toolchain (arm64) implies native-image
-     * target architecture ... AArch64 but configured native-image target architecture is ... AMD64").
+     * Returns the architecture of the macOS image, as {@code clang -arch} names it. This JVM is the JVM of native-image
+     * (pom.xml runs this tool with the same {@code java.home}), so an x86_64 one builds an image that the SDK does not
+     * support. The objects of the writer and every call of the compiler of native-image get the architecture as
+     * {@code -arch}, so the target does not depend on the slice that the universal {@code cc} runs as.
      */
     private static String macosArch() {
         final String arch = System.getProperty("os.arch");
 
-        return switch (arch) {
-            case "x86_64", "amd64" -> "x86_64";
-            case "aarch64", "arm64" -> "arm64";
-            default -> {
-                fail("unknown macOS architecture " + arch + ": x86_64 or aarch64");
-                yield arch;
-            }
-        };
+        if (!arch.equals("aarch64") && !arch.equals("arm64")) {
+            fail("unsupported macOS architecture " + arch + ": the SDK is built for arm64 only");
+        }
+
+        return APPLE_ARCH;
     }
 
     private static String platform(final String name) {
@@ -171,31 +167,23 @@ public final class BuildTapeWriter {
     }
 
     /**
-     * The slices of the writer archive for iOS or the simulator, as jre-ios/build.py builds its libraries (SLICES): the
-     * SDK, the architecture and the target of clang, which also declares the platform and the minimum version of the
-     * objects (LC_BUILD_VERSION), so the linker of the application checks them.
+     * How the writer archive for iOS or the simulator is built, as jre-ios/build.py builds its libraries (SLICES): the
+     * SDK and the target of clang, which also declares the platform and the minimum version of the objects
+     * (LC_BUILD_VERSION), so the linker of the application checks them.
      */
-    private record IosSlice(String sdk, String arch, String target) {
+    private record IosTarget(String sdk, String triple) {
     }
 
-    private static List<IosSlice> iosSlices(final String platform, final String minimum) {
+    private static IosTarget iosTarget(final String platform, final String minimum) {
         if (!minimum.matches("\\d+\\.\\d+")) {
             fail("the minimum iOS version of " + platform + " is '" + minimum + "', expected <major>.<minor>");
         }
 
-        if (platform.equals("ios")) {
-            return List.of(new IosSlice("iphoneos", "arm64", "arm64-apple-ios" + minimum));
-        }
+        final String triple = APPLE_ARCH + "-apple-ios" + minimum;
 
-        final String[] version = minimum.split("\\.");
-        final String arm64Minimum = Integer.parseInt(version[0]) < 14 ? SIMULATOR_ARM64_MIN_VERSION : minimum;
-
-        return List.of(new IosSlice("iphonesimulator", "arm64", "arm64-apple-ios" + arm64Minimum + "-simulator"),
-                new IosSlice("iphonesimulator", "x86_64", "x86_64-apple-ios" + minimum + "-simulator"));
-    }
-
-    private static List<String> iosArchitectures(final String platform) {
-        return platform.equals("ios") ? List.of("arm64") : List.of("arm64", "x86_64");
+        return platform.equals("ios")
+                ? new IosTarget("iphoneos", triple)
+                : new IosTarget("iphonesimulator", triple + "-simulator");
     }
 
     // The C++ runtime argument of check: forbidden (also empty, the default) or allowed.
@@ -347,7 +335,7 @@ public final class BuildTapeWriter {
     }
 
     // The writer archive for iOS or the simulator: there is no linked library to check, so the rules of the build run
-    // on the archive itself, per architecture.
+    // on the archive itself.
     private static void checkIos(
             final String platform,
             final Path archive,
@@ -357,17 +345,13 @@ public final class BuildTapeWriter {
             final boolean cxxRuntimeAllowed
     ) throws IOException, InterruptedException {
         final Map<String, String> environment = System.getenv();
-        final List<String> architectures = iosArchitectures(platform);
-        final Set<String> found = new TreeSet<>(List.of(run(environment, List.of("xcrun", "lipo", "-archs",
-                archive.toString())).trim().split("\\s+")));
+        final String architectures = run(environment, List.of("xcrun", "lipo", "-archs", archive.toString())).trim();
 
-        if (!found.equals(new TreeSet<>(architectures))) {
-            problems.add("has the architectures " + found + ", expected " + architectures);
+        if (!architectures.equals(APPLE_ARCH)) {
+            problems.add("has the architectures " + architectures + ", expected " + APPLE_ARCH);
         } else {
-            for (final String arch : architectures) {
-                archiveProblems(arch, writer, run(environment, List.of("nm", "-arch", arch, "-g", archive.toString())),
-                        problems, runtimeProblems);
-            }
+            archiveProblems(APPLE_ARCH, writer, run(environment, List.of("nm", "-g", archive.toString())), problems,
+                    runtimeProblems);
         }
 
         if (!problems.isEmpty()) {
@@ -380,7 +364,7 @@ public final class BuildTapeWriter {
                     + " (allowed)"));
         }
 
-        System.out.println("[INFO] " + archive.getFileName() + " (" + platform + ": " + String.join(", ", architectures)
+        System.out.println("[INFO] " + archive.getFileName() + " (" + platform + ": " + APPLE_ARCH
                 + ") defines the " + writer.size() + " writer functions and no other dxfg_ function, its zlib has the "
                 + "dxfg_z_ prefix, and it " + (cxxRuntimeAllowed ? "may need" : "needs no") + " C++ runtime symbol");
     }
@@ -738,8 +722,7 @@ public final class BuildTapeWriter {
         return archive;
     }
 
-    // The writer archive for iOS or the simulator: one archive per slice (xcrun libtool, as jre-ios/build.py makes its
-    // libraries), then one fat archive of them for the simulator.
+    // The writer archive for iOS or the simulator, made with xcrun libtool as jre-ios/build.py makes its libraries.
     private static void buildIos(
             final String platform,
             final String minimum,
@@ -751,31 +734,20 @@ public final class BuildTapeWriter {
             final Set<String> exports
     ) throws IOException, InterruptedException {
         final Map<String, String> environment = System.getenv();
-        final List<String> sliceArchives = new ArrayList<>();
-
-        for (final IosSlice slice : iosSlices(platform, minimum)) {
-            final String sysroot = run(environment, List.of("xcrun", "--sdk", slice.sdk(), "--show-sdk-path")).trim();
-            final List<String> compiler = List.of("xcrun", "--sdk", slice.sdk(), "clang");
-            System.out.println("The tape writer for " + platform + " " + slice.arch() + ": "
-                    + String.join(" ", compiler) + " -target " + slice.target() + " -isysroot " + sysroot);
-            final List<Path> objectFiles = compileUnix(platform + " " + slice.arch(), compiler, sources, zlibSources,
-                    sourceDirectory, apiDirectory, output.resolve("obj-" + slice.arch()), exports,
-                    List.of("-target", slice.target(), "-isysroot", sysroot), true);
-            final Path sliceArchive = output.resolve("libdxfg_v4_tape-" + slice.arch() + ".a");
-            Files.deleteIfExists(sliceArchive);
-            final List<String> libtool = new ArrayList<>(List.of("xcrun", "libtool", "-static",
-                    "-no_warning_for_no_symbols", "-o", sliceArchive.toString()));
-            objectFiles.forEach(object -> libtool.add(object.toString()));
-            run(environment, libtool);
-            sliceArchives.add(sliceArchive.toString());
-        }
-
+        final IosTarget target = iosTarget(platform, minimum);
+        final String sysroot = run(environment, List.of("xcrun", "--sdk", target.sdk(), "--show-sdk-path")).trim();
+        final List<String> compiler = List.of("xcrun", "--sdk", target.sdk(), "clang");
+        System.out.println("The tape writer for " + platform + ": " + String.join(" ", compiler) + " -target "
+                + target.triple() + " -isysroot " + sysroot);
+        final List<Path> objectFiles = compileUnix(platform, compiler, sources, zlibSources, sourceDirectory,
+                apiDirectory, output.resolve("obj"), exports, List.of("-target", target.triple(), "-isysroot", sysroot),
+                true);
         final Path archive = output.resolve("libdxfg_v4_tape.a");
         Files.deleteIfExists(archive);
-        final List<String> lipo = new ArrayList<>(List.of("xcrun", "lipo", "-create"));
-        lipo.addAll(sliceArchives);
-        lipo.addAll(List.of("-output", archive.toString()));
-        run(environment, lipo);
+        final List<String> libtool = new ArrayList<>(List.of("xcrun", "libtool", "-static",
+                "-no_warning_for_no_symbols", "-o", archive.toString()));
+        objectFiles.forEach(object -> libtool.add(object.toString()));
+        run(environment, libtool);
         System.out.print(run(environment, List.of("xcrun", "lipo", "-info", archive.toString())));
     }
 
@@ -1277,7 +1249,7 @@ public final class BuildTapeWriter {
         expect(cases, failures, "check, macOS: libc++", true, problems -> dependencies(macosDependencies
                 + "\t/usr/lib/libc++.1.dylib (compatibility version 1.0.0, current version 1700.255.0)\n", problems));
 
-        // check, iOS: nm -arch <arch> -g of the writer archive. File's destructor is undefined in one member and
+        // check, iOS: nm -g of the writer archive, of a fat one first. File's destructor is undefined in one member and
         // defined in another.
         final String iosArchive = lines(
                 "",
@@ -1294,6 +1266,13 @@ public final class BuildTapeWriter {
                 "0000000000000300 S _dxfg_z_deflate_copyright");
         expect(cases, failures, "check, iOS: a clean archive", false, problems ->
                 archiveProblems("arm64", writer, iosArchive, problems, problems));
+        // nm names a member of an archive of one architecture without the archive.
+        final String thinArchive = iosArchive.replaceAll("(?m)^.*\\((\\S+\\.o)\\).*:$", "$1:");
+        expect(cases, failures, "check, iOS: a clean archive of one architecture", false, problems ->
+                archiveProblems("arm64", writer, thinArchive, problems, problems));
+        expect(cases, failures, "check, iOS: an unprefixed zlib name, one architecture", true, problems ->
+                archiveProblems("arm64", writer, thinArchive + "0000000000000400 T _deflateInit2_\n", problems,
+                        problems));
         expect(cases, failures, "check, iOS: a missing writer function", true, problems ->
                 archiveProblems("arm64", writer, iosArchive.replace("_dxfg_v4_tape_writer_open", "_other"), problems,
                         problems));
@@ -1308,18 +1287,12 @@ public final class BuildTapeWriter {
                         problems));
         expect(cases, failures, "check, iOS: a C++ runtime symbol", true, problems ->
                 archiveProblems("arm64", writer, iosArchive.replace("U _memcpy", "U __Znwm"), problems, problems));
-        // build, iOS: the slices and their minimum versions (the arm64 simulator one as in jre-ios/build.py).
-        expect(cases, failures, "build, iOS: the device slice", false, problems ->
-                expectSlices(iosSlices("ios", "12.0"), problems,
-                        new IosSlice("iphoneos", "arm64", "arm64-apple-ios12.0")));
-        expect(cases, failures, "build, iOS: the arm64 simulator slice raises an older minimum", false, problems ->
-                expectSlices(iosSlices("ios-simulator", "12.0"), problems,
-                        new IosSlice("iphonesimulator", "arm64", "arm64-apple-ios14.0-simulator"),
-                        new IosSlice("iphonesimulator", "x86_64", "x86_64-apple-ios12.0-simulator")));
-        expect(cases, failures, "build, iOS: the simulator slices keep a newer minimum", false, problems ->
-                expectSlices(iosSlices("ios-simulator", "15.2"), problems,
-                        new IosSlice("iphonesimulator", "arm64", "arm64-apple-ios15.2-simulator"),
-                        new IosSlice("iphonesimulator", "x86_64", "x86_64-apple-ios15.2-simulator")));
+        // build, iOS: the SDK and the target, which declares the platform and the minimum version.
+        expect(cases, failures, "build, iOS: the device", false, problems ->
+                expectTarget(iosTarget("ios", "15.0"), new IosTarget("iphoneos", "arm64-apple-ios15.0"), problems));
+        expect(cases, failures, "build, iOS: the simulator", false, problems ->
+                expectTarget(iosTarget("ios-simulator", "15.0"),
+                        new IosTarget("iphonesimulator", "arm64-apple-ios15.0-simulator"), problems));
 
         // build, Windows: dumpbin /symbols and /directives of the objects. ??1File is undefined in this object and
         // defined in another one of the writer.
@@ -1448,10 +1421,9 @@ public final class BuildTapeWriter {
         }
     }
 
-    private static void expectSlices(final List<IosSlice> slices, final List<String> problems,
-            final IosSlice... expected) {
-        if (!slices.equals(List.of(expected))) {
-            problems.add(slices.toString());
+    private static void expectTarget(final IosTarget target, final IosTarget expected, final List<String> problems) {
+        if (!target.equals(expected)) {
+            problems.add(target.toString());
         }
     }
 

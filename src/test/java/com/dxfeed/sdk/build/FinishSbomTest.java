@@ -152,17 +152,15 @@ public class FinishSbomTest {
         assertFails("release", BUILD_INFO.replace("graalvm.version=25.5.5.0.3", ""), "No graalvm.* values");
     }
 
-    // The checked-in jre-ios/build-info.txt: the iOS Simulator slices come from two GraalVM versions.
+    // The checked-in jre-ios/build-info.txt.
     @Test
-    public void jreIosSimulatorHasTwoGraalVms() throws Exception {
+    public void jreIosSimulatorHasOneGraalVm() throws Exception {
         JsonNode bom = runOk(jreIos("simulator-"), BUILD_INFO);
 
-        assertEquals(List.of("pkg:maven/com.example/lib@2.0?type=jar", "graalvm-simulator-arm64", "jdk-simulator-arm64",
-            "graalvm-simulator-x86_64", "jdk-simulator-x86_64"), refs(bom.path("components")));
+        assertEquals(List.of("pkg:maven/com.example/lib@2.0?type=jar", "graalvm-simulator-arm64", "jdk-simulator-arm64"),
+            refs(bom.path("components")));
         assertEquals("25.6.5.1", bom.path("components").get(1).path("version").asText());
         assertEquals("25.0.5", bom.path("components").get(2).path("version").asText());
-        assertEquals("25.0.1", bom.path("components").get(3).path("version").asText());
-        assertEquals("25.0.1", bom.path("components").get(4).path("version").asText());
     }
 
     @Test

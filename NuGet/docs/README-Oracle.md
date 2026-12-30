@@ -22,9 +22,8 @@ names and layout, several isolates per process.
 | `linux-arm64`      | `libDxFeedGraalNativeSdk.so`      |
 | `osx-arm64`        | `libDxFeedGraalNativeSdk.dylib`   |
 
-There is no `osx-x64` library: Oracle GraalVM has no macOS x64 build. The libraries are in
-`runtimes/<runtime identifier>/native`. The Linux libraries need glibc 2.17 or later. The exact build configuration is
-in `docs/graal-native-sdk-build-info.properties` of the archives of the
+The libraries are in `runtimes/<runtime identifier>/native`. The Linux libraries need glibc 2.17 or later. The exact
+build configuration is in `docs/graal-native-sdk-build-info.properties` of the archives of the
 [release](https://github.com/dxFeed/dxfeed-graal-native-sdk/releases)
 (`graal-native-sdk-<version>-<platform>-oracle.zip`).
 

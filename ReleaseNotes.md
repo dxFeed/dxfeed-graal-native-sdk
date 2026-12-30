@@ -1,6 +1,23 @@
+* **\[MDAPI-854]\[GRAAL]** **\[BREAKING]** The SDK no longer supports Intel Macs: there are no macOS x64 and x86_64
+  iOS Simulator libraries. macOS 26 is the last macOS for Intel Macs, Xcode 27 runs on Apple silicon only, and no
+  GraalVM newer than GraalVM for JDK 25.0.1 is released for macOS x64.
+  * The archives `x86_64-osx` and `x86_64-osx-compact` are gone, `ios-simulator` and the XCFramework have only arm64,
+    and the NuGet packages have no `osx-x64` runtime.
+  * The iOS Simulator library is built with the GraalVM of the other platforms and gets its security updates.
+  * The SDK is built with GraalVM 25.4 or later; the build stops on an older one.
+* **\[MDAPI-835]\[GRAAL]** **\[BREAKING]** The minimum version of the iOS and iOS Simulator libraries is 15.0, the oldest
+  one that Xcode 26 and 27 support: 12.0 before, 14.0 for the arm64 simulator. The minimum of macOS stays 14.0.
 * **\[MDAPI-504]\[GRAAL]** The SDK prepares for 4.0.0, which removes the older functions:
   * NetTest `p` no longer has the option `--legacy`: it published through `dxfg_DXPublisher_publishEvents()`, one of the
     functions that 4.0.0 removes. The option is now an error.
+
+### For integrators
+
+* An application for Intel Macs or for the iOS Simulator on them stays on 3.21. For 4.0.0, remove `x86_64-osx`,
+  `osx-x64` and the x86_64 simulator from the lists of platforms and hashes.
+* The library identifiers of the XCFramework are `ios-arm64`, `ios-arm64-simulator` (was `ios-arm64_x86_64-simulator`)
+  and `macos-arm64` (was `macos-arm64_x86_64`): change the paths that name them.
+* An iOS application sets the deployment target to 15.0 or later; an application for iOS 12, 13 or 14 stays on 3.21.
 
 ## v3.21.2
 

@@ -13,7 +13,7 @@ into your projects.
 ![MDD](https://img.shields.io/badge/MDD-v549-red)
 ![GraalVM](https://img.shields.io/badge/GraalVM-25.6-orange)
 [![NuGet](https://img.shields.io/nuget/v/DxFeed.Graal.Native)](https://www.nuget.org/packages/DxFeed.Graal.Native)
-![Platform](https://img.shields.io/badge/platform-win--x64%20%7C%20linux--x64%20%7C%20linux--arm64%20%7C%20osx--x64%20%28deprecated%29%20%7C%20osx--arm64%20%7C%20ios%20%7C%20ios--simulator-lightgrey)
+![Platform](https://img.shields.io/badge/platform-win--x64%20%7C%20linux--x64%20%7C%20linux--arm64%20%7C%20osx--arm64%20%7C%20ios%20%7C%20ios--simulator-lightgrey)
 [![License](https://img.shields.io/badge/license-MPL--2.0-orange)](./LICENSE)
 
 ## Table of Contents
@@ -93,10 +93,9 @@ The archives of every version are attached to its
 | `graal-native-sdk-<version>-amd64-windows.zip`            | Windows x64, needs the Visual C++ Redistributable (VCRUNTIME140.dll)          |
 | `graal-native-sdk-<version>-amd64-windows-static-crt.zip` | Windows x64, linked with the static C runtime: no Visual C++ Redistributable  |
 | `graal-native-sdk-<version>-amd64-windows-static-lib.zip` | Windows x64, the static library: the SDK inside the executable, any C runtime |
-| `graal-native-sdk-<version>-x86_64-osx.zip`               | macOS x64, 11.0+; deprecated, removed in 4.0.0                                |
 | `graal-native-sdk-<version>-aarch64-osx.zip`              | macOS arm64, 14.0+                                                            |
-| `graal-native-sdk-<version>-aarch64-ios.zip`              | iOS arm64, 12.0+                                                              |
-| `graal-native-sdk-<version>-ios-simulator.zip`            | iOS Simulator arm64 (14.0+) and x64 (12.0+; deprecated, removed in 4.0.0)     |
+| `graal-native-sdk-<version>-aarch64-ios.zip`              | iOS arm64, 15.0+                                                              |
+| `graal-native-sdk-<version>-ios-simulator.zip`            | iOS Simulator arm64, 15.0+                                                    |
 | `graal-native-sdk-<version>-xcframework.zip`              | `DxFeedGraalNativeSdk.xcframework` for iOS, the iOS Simulator and macOS       |
 | `graal-native-sdk-<version>-c-api-docs-html.zip`          | The C API documentation (HTML)                                                |
 
@@ -105,7 +104,8 @@ The Linux and Windows archives have `-debug` variants (`amd64-windows-debug-stat
 `-compact` (`-O2`, smaller), and some of them `-oracle` and `-oracle-g1`, built with Oracle GraalVM, see
 [Build variants](#build-variants). Which Windows archive to take: see
 [Windows archives](#windows-archives). There are no archives for Windows on ARM and 32-bit systems: see
-[Windows on ARM and 32-bit systems](#windows-on-arm-and-32-bit-systems).
+[Windows on ARM and 32-bit systems](#windows-on-arm-and-32-bit-systems). Since 4.0.0 there are none for Intel Macs
+(macOS x64 and the x86_64 iOS Simulator) and for iOS 12, 13 and 14: an application for them stays on 3.21.
 
 An archive contains the library, the headers (`dxfg_api.h` includes the others) and the license. The desktop archives
 also contain `CMakeLists.txt`, which imports the library as the CMake target `DxFeedGraalNativeSdk`:
@@ -174,17 +174,16 @@ newer one.
 
 ### iOS and macOS
 
-The archives for iOS (`aarch64-ios`), the iOS Simulator (`ios-simulator`) and macOS (`aarch64-osx`, `x86_64-osx`)
+The archives for iOS (`aarch64-ios`), the iOS Simulator (`ios-simulator`) and macOS (`aarch64-osx`)
 contain `link-flags.txt`: the linker flags of an application (the files and the system libraries), the platforms and
 the minimum versions. The build makes it from the files of the archive and checks that the iOS image links with these
 flags only before the archive is published. The iOS archives have the QTP writer in `libdxfg_v4_tape.a`, next to the
 image object; `link-flags.txt` lists it.
 
 `graal-native-sdk-<version>-xcframework.zip` (in the GitHub release and in the Maven repository, classifier
-`xcframework`) contains `DxFeedGraalNativeSdk.xcframework` made from these archives: static frameworks for iOS (arm64)
-and the iOS Simulator (arm64, x86_64), a dynamic framework for macOS (arm64, x86_64), with the headers and the Clang
-module `DxFeedGraalNativeSdk`. The x86_64 slices are deprecated: 4.0.0 removes them, and the XCFramework becomes
-arm64-only. With Swift Package Manager:
+`xcframework`) contains `DxFeedGraalNativeSdk.xcframework` made from these archives: static frameworks for iOS and the
+iOS Simulator, a dynamic framework for macOS, all arm64, with the headers and the Clang module `DxFeedGraalNativeSdk`.
+With Swift Package Manager:
 
 ```swift
 .binaryTarget(
@@ -227,24 +226,21 @@ library (since 3.21.0), and two with Oracle GraalVM at `-O3`, for the platforms 
 They have the same C API, headers, library names and layout as the regular archives, and the token of the variant at the
 end of the archive name:
 
-| Variant     | GraalVM        | Optimization | GC     | Isolates per process | Default maximum heap | Archives                                                                     |
-|-------------|----------------|--------------|--------|----------------------|----------------------|------------------------------------------------------------------------------|
-| (regular)   | GraalVM CE     | `-O3`        | Serial | several              | 80 % of RAM          | all, see the table above                                                     |
-| `compact`   | GraalVM CE     | `-O2`        | Serial | several              | 80 % of RAM          | `amd64-linux`, `aarch64-linux`, `aarch64-osx`, `amd64-windows`, `x86_64-osx` |
-| `oracle`    | Oracle GraalVM | `-O3`        | Serial | several              | 80 % of RAM          | `amd64-linux`, `aarch64-linux`, `aarch64-osx`, `amd64-windows`               |
-| `oracle-g1` | Oracle GraalVM | `-O3`        | G1     | one                  | 25 % of RAM          | `amd64-linux`, `aarch64-linux`, `aarch64-osx`                                |
+| Variant     | GraalVM        | Optimization | GC     | Isolates per process | Default maximum heap | Archives                                                       |
+|-------------|----------------|--------------|--------|----------------------|----------------------|----------------------------------------------------------------|
+| (regular)   | GraalVM CE     | `-O3`        | Serial | several              | 80 % of RAM          | all, see the table above                                       |
+| `compact`   | GraalVM CE     | `-O2`        | Serial | several              | 80 % of RAM          | `amd64-linux`, `aarch64-linux`, `aarch64-osx`, `amd64-windows` |
+| `oracle`    | Oracle GraalVM | `-O3`        | Serial | several              | 80 % of RAM          | `amd64-linux`, `aarch64-linux`, `aarch64-osx`, `amd64-windows` |
+| `oracle-g1` | Oracle GraalVM | `-O3`        | G1     | one                  | 25 % of RAM          | `amd64-linux`, `aarch64-linux`, `aarch64-osx`                  |
 
 For example, `graal-native-sdk-<version>-amd64-linux-compact.zip`, `graal-native-sdk-<version>-amd64-linux-oracle.zip`
 and `graal-native-sdk-<version>-aarch64-osx-oracle-g1.zip`; the classifier in the Maven repository is the platform and
 the variant (`amd64-linux-oracle`). The debug, static C runtime, static library and iOS archives have no variants, and
-no variant has an XCFramework. `compact` is built for macOS x64 with the GraalVM CE of the regular macOS x64 library
-(GraalVM for JDK 25.0.1, see below) and is deprecated with it; Oracle GraalVM has no macOS x64 build, so there is no
-Oracle variant for macOS x64.
+no variant has an XCFramework.
 
-The `compact` library is about 55 MB instead of 94 MB on Linux, Windows and macOS arm64, and spends more CPU per event:
-against it, the regular library publishes 7-32% more events per second in the C NetTest and spends 14-21% less CPU per
-received event on Windows and macOS (see the release notes of 3.21.0). On macOS x64 the two libraries are about the
-same size (66-68 MB), and no speed-up of the regular one is expected there. For .NET:
+The `compact` library is about 55 MB instead of 94 MB, and spends more CPU per event: against it, the regular library
+publishes 7-32% more events per second in the C NetTest and spends 14-21% less CPU per received event on Windows and
+macOS (see the release notes of 3.21.0). For .NET:
 
 | Package                                                                                       | Libraries              |
 |-----------------------------------------------------------------------------------------------|------------------------|
@@ -286,17 +282,14 @@ build-info file name the build. Two Maven options make them:
   The archive keeps its name, `native-image.march` of its build-info file names the level, and the build fails when
   native-image resolved another one. Not for the iOS builds.
 - `-Dgraalvm.version=<version>` with `JAVA_HOME` at that GraalVM: the `GRAALVM_VERSION` of its `release` file, such as
-  `25.6.5.1` or `25.0.1`. The limits:
+  `25.6.5.1`. The limits:
+  - GraalVM 25.4 or later (with `lib/svm/builder/svm-shared.jar`): the build stops on an older one;
   - the code is compiled against `org.graalvm.sdk:graal-sdk` of that version, which must be in the Maven repositories;
-  - the svm dependencies: GraalVM 25.4 and later (with `lib/svm/builder/svm-shared.jar`) give the build their own svm
-    jars; an older GraalVM selects the `svm-core` profile, which takes `org.graalvm.nativeimage:svm` of
-    `svm-core.version` (`25.0.1`) from Maven, so set `-Dsvm-core.version` to the same version; the sources of
-    `src/main/java-svm-shared` or `src/main/java-svm-core` use internal classes of svm and may need changes for
-    another version;
-  - the plugin version: native-maven-plugin `graalvm-native-maven-plugin.version` is 1.1.14 for GraalVM 25.4 and later
-    and 0.10.6 in the `svm-core` profile; another GraalVM may need another `-Dgraalvm-native-maven-plugin.version`;
-  - the build fails when `graal_isolate.h` of that GraalVM declares something else than the headers of the SDK (not
-    checked in the `svm-core` profile: a GraalVM before 25.4 generates an older version of the header);
+  - the svm dependencies are the svm jars of that GraalVM; the sources of `src/main/java-svm-shared` use internal
+    classes of svm and may need changes for another version;
+  - the plugin version: native-maven-plugin `graalvm-native-maven-plugin.version` is 1.1.14; another GraalVM may need
+    another `-Dgraalvm-native-maven-plugin.version`;
+  - the build fails when `graal_isolate.h` of that GraalVM declares something else than the headers of the SDK;
   - the `oracle` and `oracle-g1` variants need Oracle GraalVM of exactly that version;
   - the Docker image tag: on TeamCity, a Linux build runs in the image `graalvm:linux-x64-<GraalVM version>`
     (`graal-<version>`, `oracle-graal-<version>`, `jdk-<version>`, see
@@ -314,14 +307,6 @@ The SDK follows the Critical Patch Updates of the JDK (the third Tuesday of Janu
 GraalVM releases that fix vulnerabilities between them: a version built with the fixed GraalVM is released within 30
 days, and at once when a fixed vulnerability is known to affect the libraries (see
 [Security updates](#security-updates) in the release instructions).
-
-**macOS x64 and the iOS Simulator x64.** No GraalVM newer than GraalVM for JDK 25.0.1 is released for macOS x64, so the
-`x86_64-osx` library, the x64 library of `ios-simulator` and the macOS x64 and iOS Simulator x64 parts of the
-XCFramework are built with it. They get no security fixes of the JDK or of GraalVM made after JDK 25.0.1 (October 2025);
-only their trust store (`cacerts`, `blocked.certs`) comes from the GraalVM of the other platforms. They are deprecated
-in 3.21.0 and removed in 4.0.0: macOS 26 is the last macOS for Intel Macs, and Xcode 27 runs on Apple silicon only.
-On Apple silicon, use the arm64 libraries; on an Intel Mac, take this into account when the application connects to
-servers that you do not control.
 
 ### Windows on ARM and 32-bit systems
 
@@ -1367,8 +1352,7 @@ Find useful information in our self-service dxFeed Knowledge Base:
 
 ### Requirements
 
-- GraalVM `graalvm.version` of `pom.xml` (now GraalVM 25 Innovation 6, `graal-25.6.5.1`) in `JAVA_HOME`. The
-  macOS x64 and iOS Simulator libraries are built with GraalVM `jdk-25.0.1`, the last one published for macOS x64.
+- GraalVM `graalvm.version` of `pom.xml` (now GraalVM 25 Innovation 6, `graal-25.6.5.1`) in `JAVA_HOME`.
   See the [GraalVM versions](.teamcity/README.MD#graalvm-versions) that the build supports.
 - Maven 3.8 or later (the CI uses 3.8.9).
 - The C toolchain that Native Image needs: GCC with the glibc and zlib headers on Linux, the Xcode Command Line Tools on
@@ -1395,13 +1379,8 @@ builds the library of the current platform in `target/native-image` and its arch
   warning in `target/c-api-docs-check/warnings.log`, and any warning fails the pull request build. The check needs
   Doxygen 1.13 or later (older versions report the described parameters as undocumented); the pull request build runs
   Doxygen 1.18.0 in the image of [.teamcity/README.MD](.teamcity/README.MD#testing);
-- `-DmacIos=true` on a Mac with Apple silicon: the iOS library. The iOS Simulator library is built after it without
-  `clean`, with the x64 GraalVM under Rosetta: `arch -x86_64 mvn -DmacIosSimulator=true package` (its arm64 slice is
-  the object of the iOS build). The x86_64 builds need the compilers of Xcode 26: with Xcode 27 selected, native-image
-  finds an arm64 toolchain under Rosetta, so prefix them with
-  `DEVELOPER_DIR=<Xcode 26>.app/Contents/Developer NATIVE_IMAGE_OPTIONS=-EDEVELOPER_DIR`, as CI does (native-image
-  passes the variable to the compiler only with the option). The JDK and Substrate VM libraries for iOS are in
-  [jre-ios](jre-ios/README.MD).
+- `-DmacIos=true` on a Mac with Apple silicon: the iOS library; `-DmacIosSimulator=true`: the iOS Simulator library.
+  The JDK and Substrate VM libraries for iOS are in [jre-ios](jre-ios/README.MD).
 - `-DwindowsStaticRuntime=true` on Windows: `DxFeedGraalNativeSdk.dll` is linked with the static C runtime (`/MT`) and
   does not need the Visual C++ Redistributable (no `VCRUNTIME140.dll`, `api-ms-win-crt-*.dll`); the archive is
   `amd64-windows-static-crt` (`amd64-windows-debug-static-crt` with `-P buildDebug`). The JDK libraries of GraalVM are
@@ -1412,7 +1391,7 @@ builds the library of the current platform in `target/native-image` and its arch
   [Windows archives](#windows-archives).
 - `-Dsdk.variant=compact` with `JAVA_HOME` at GraalVM CE (the GraalVM of the regular build of the platform): the build
   variant `compact`, `-O2` and the Serial GC, the archive `<platform>-compact` (`amd64-linux`, `aarch64-linux`,
-  `aarch64-osx`, `amd64-windows`, `x86_64-osx`), the libraries of the `DxFeed.Graal.Native` NuGet package.
+  `aarch64-osx`, `amd64-windows`), the libraries of the `DxFeed.Graal.Native` NuGet package.
   `-Dsdk.variant=oracle` with `JAVA_HOME` at Oracle GraalVM of the `graalvm.version` of `pom.xml`: the build variant
   `oracle`, `-O3` and the Serial GC, the archive `<platform>-oracle` (`amd64-linux`, `aarch64-linux`, `aarch64-osx`,
   `amd64-windows`). `-Dsdk.variant=oracle-g1`: `-O3` and the G1 GC, the archive `<platform>-oracle-g1` (`amd64-linux`,
@@ -1574,8 +1553,7 @@ GraalVM fixes a vulnerability:
 2. Update the GraalVM: `graalvm.version` in `pom.xml` and `env.GRAALVM_VERSION` in `.teamcity/settings.kts`, then rebuild
    the GraalVM images of the CI (the TeamCity builds that build `.teamcity/docker/graalvm-*.Dockerfile`), once more
    with `env.GRAALVM_VERSION=oracle-<version>` for the images of the Oracle GraalVM variants (see "Build Variants" in
-   [.teamcity/README.MD](.teamcity/README.MD)). Check whether a newer GraalVM exists for macOS x64
-   (`env.GRAALVM_VERSION_MACOS_X64`).
+   [.teamcity/README.MD](.teamcity/README.MD)).
 3. Release within 30 days of the GraalVM release, at once when a fixed vulnerability affects the libraries. The release
    notes of the version name the GraalVM of each platform.
 

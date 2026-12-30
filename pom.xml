@@ -14,11 +14,6 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
     <graalvm.version>25.6.5.1</graalvm.version>
-    <!--
-      Used only when building with GraalVM without svm-shared.jar (see the svm-core profile): the CI builds the macOS x64
-      and iOS Simulator libraries with jdk-25.0.1 (env.GRAALVM_VERSION_MACOS_X64), so the code is compiled with its svm.
-    -->
-    <svm-core.version>25.0.1</svm-core.version>
     <native.image.path>${project.build.directory}/native-image</native.image.path>
     <native.image.name>libDxFeedGraalNativeSdk</native.image.name>
     <set-rpath.skip>true</set-rpath.skip>
@@ -46,8 +41,8 @@
       The GraalVM the variant is built with, checked by enforce-variant (the release file of java.home) and by
       create-build-info-file (the vendor native-image resolved): oracle is Oracle GraalVM ${graalvm.version}
       (IMPLEMENTOR="Oracle Corporation" and GRAALVM_VERSION="${graalvm.version}", vendor "Oracle GraalVM
-      ${graalvm.version}+..."); community is the GraalVM CE of the platform (IMPLEMENTOR="GraalVM Community", vendor
-      "GraalVM CE ..."), its version not compared with graalvm.version since macOS x64 is built with CE 25.0.1.
+      ${graalvm.version}+..."); community is GraalVM CE (IMPLEMENTOR="GraalVM Community", vendor "GraalVM CE ..."), its
+      version not compared with graalvm.version.
       variant.graalvm.name names it in the messages.
     -->
     <variant.graalvm.edition />
@@ -93,20 +88,9 @@
     <debug.buildArg4>-DDXFG1=0</debug.buildArg4>
     <signal.buildArg1>-DDXFG1=0</signal.buildArg1>
     <signal.buildArg2>-DDXFG1=0</signal.buildArg2>
-    <svm-core.buildArg1>-DDXFG1=0</svm-core.buildArg1>
-    <svm-core.buildArg2>-DDXFG1=0</svm-core.buildArg2>
-    <svm-core.buildArg3>-DDXFG1=0</svm-core.buildArg3>
-    <svm-core.buildArg4>-DDXFG1=0</svm-core.buildArg4>
-    <!--
-      The http and https URL protocols are registered in reachability-metadata.json (the reflection of
-      sun.net.www.protocol.http(s).Handler), which GraalVM 25.4+ reads instead of the deprecated enable-url-protocols.
-    -->
-    <url.protocols.buildArg>-DDXFG1=0</url.protocols.buildArg>
     <macos.buildArg>-DDXFG1=0</macos.buildArg>
     <macos.min.version />
     <macos.check.skip>true</macos.check.skip>
-    <macos.x64.buildArg>-DDXFG1=0</macos.x64.buildArg>
-    <macos.x64.check.skip>true</macos.x64.check.skip>
     <windows.static.runtime.buildArg1>-DDXFG1=0</windows.static.runtime.buildArg1>
     <windows.static.runtime.buildArg2>-DDXFG1=0</windows.static.runtime.buildArg2>
     <windows.static.runtime.buildArg3>-DDXFG1=0</windows.static.runtime.buildArg3>
@@ -349,7 +333,7 @@
     <!--
       GraalVM 25.4 moved some SVM internals (e.g. @Uninterruptible) from svm.jar to svm-shared.jar
       and does not publish these jars to Maven Central, so they are taken from the GraalVM that runs the build.
-      Exactly one of the svm-shared and svm-core profiles is activated, depending on the GraalVM layout.
+      An older GraalVM has no svm-shared.jar: enforce-graalvm refuses it.
     -->
     <profile>
       <id>svm-shared</id>
@@ -375,42 +359,6 @@
           <version>${graalvm.version}</version>
           <scope>system</scope>
           <systemPath>${java.home}/lib/svm/builder/svm-shared.jar</systemPath>
-        </dependency>
-      </dependencies>
-    </profile>
-    <profile>
-      <id>svm-core</id>
-      <activation>
-        <file>
-          <missing>${java.home}/lib/svm/builder/svm-shared.jar</missing>
-        </file>
-      </activation>
-      <properties>
-        <svm.sources>src/main/java-svm-core</svm.sources>
-        <!-- GraalVM before 25.4 (jdk-25.0.1 for macOS x64) enables the URL protocols only with this option. -->
-        <url.protocols.buildArg>--enable-url-protocols=http,https</url.protocols.buildArg>
-        <!-- The reachability metadata of newer plugin versions is not supported by older GraalVM versions. -->
-        <graalvm-native-maven-plugin.version>0.10.6</graalvm-native-maven-plugin.version>
-        <!--
-          GraalVM before 25.4 installs the no-op handlers of SIGPIPE and SIGXFSZ only in a startup hook, which a shared
-          library never runs: IgnoredSignalsFeature installs them at isolate creation (MDAPI-501).
-        -->
-        <svm-core.buildArg1>--features=com.dxfeed.sdk.system.IgnoredSignalsFeature</svm-core.buildArg1>
-        <svm-core.buildArg2>--add-exports=org.graalvm.nativeimage.builder/com.oracle.svm.core.jdk=ALL-UNNAMED</svm-core.buildArg2>
-        <svm-core.buildArg3>--add-exports=org.graalvm.nativeimage.builder/com.oracle.svm.core.posix.headers=ALL-UNNAMED</svm-core.buildArg3>
-        <svm-core.buildArg4>--add-exports=org.graalvm.nativeimage.builder/com.oracle.svm.core.option=ALL-UNNAMED</svm-core.buildArg4>
-        <!--
-          GraalVM before 25.4 generates an older version of graal_isolate.h (see the mac-x86_64 profile), so the
-          check against the documented headers runs only in the builds with the main GraalVM, on every platform.
-        -->
-        <graal.isolate.headers.check.skip>true</graal.isolate.headers.check.skip>
-      </properties>
-      <dependencies>
-        <dependency>
-          <groupId>org.graalvm.nativeimage</groupId>
-          <artifactId>svm</artifactId>
-          <version>${svm-core.version}</version>
-          <scope>provided</scope>
         </dependency>
       </dependencies>
     </profile>
@@ -647,11 +595,11 @@
       The build variants, activated by -Dsdk.variant=<token>: the archive is
       graal-native-sdk-<version>-<arch>-<os>-<token>.zip (the classifier <arch>-<os>-<token>).
       - compact: GraalVM CE (the GraalVM of the regular build), -O2 and the Serial GC: the smaller library of the
-        DxFeed.Graal.Native NuGet package, built on the five desktop platforms, macOS x64 included.
+        DxFeed.Graal.Native NuGet package, built on the four desktop platforms.
       - oracle (Oracle GraalVM ${graalvm.version}): -O3 and the Serial GC, as the regular build otherwise.
       - oracle-g1 (Oracle GraalVM ${graalvm.version}): -O3 and the G1 GC. G1 supports one isolate per process: a second
         isolate, or an isolate created after a teardown, aborts the process (the C tests labelled multi-isolate).
-      No Oracle variant is built for macOS x64 (Oracle GraalVM for it stops at 25.0.1), no variant for iOS.
+      No variant is built for iOS.
       The enforce-variant execution refuses another GraalVM, another platform and a variant together with buildDebug or
       windowsStaticRuntime; create-build-info-file checks the optimization level, the GC and the GraalVM vendor that
       native-image resolved.
@@ -666,7 +614,7 @@
       </activation>
       <properties>
         <variant.suffix>-compact</variant.suffix>
-        <variant.platforms>amd64-linux aarch64-linux aarch64-osx amd64-windows x86_64-osx</variant.platforms>
+        <variant.platforms>amd64-linux aarch64-linux aarch64-osx amd64-windows</variant.platforms>
         <variant.garbage.collector>Serial GC</variant.garbage.collector>
         <variant.optimization.level>2</variant.optimization.level>
         <variant.graalvm.edition>community</variant.graalvm.edition>
@@ -761,8 +709,8 @@
       The minimum macOS version of the library: without it, the linker takes the version of the SDK of the build
       machine (macOS 26.0 with Xcode 26), and the linker of an application for an older macOS warns that the library
       is built for a newer version (dyld still loads it, checked on macOS 15). The minimum is that of
-      the static libraries of the GraalVM that builds the library: Substrate VM of graal-25.6.5.1 (arm64) is built for
-      macOS 14.0, jdk-25.0.1 (x64) for macOS 11.0 (LC_BUILD_VERSION of lib/svm/clibraries/darwin-*/*.a).
+      the static libraries of the GraalVM that builds the library: Substrate VM of graal-25.6.5.1 is built for
+      macOS 14.0 (LC_BUILD_VERSION of lib/svm/clibraries/darwin-aarch64/*.a).
     -->
     <profile>
       <id>mac-aarch64</id>
@@ -777,38 +725,6 @@
         <macos.buildArg>-H:NativeLinkerOption=-mmacosx-version-min=${macos.min.version}</macos.buildArg>
         <macos.check.skip>false</macos.check.skip>
         <macos.manifest.skip>false</macos.manifest.skip>
-      </properties>
-    </profile>
-    <profile>
-      <id>mac-x86_64</id>
-      <activation>
-        <os>
-          <family>mac</family>
-          <arch>x86_64</arch>
-        </os>
-      </activation>
-      <properties>
-        <macos.min.version>11.0</macos.min.version>
-        <macos.buildArg>-H:NativeLinkerOption=-mmacosx-version-min=${macos.min.version}</macos.buildArg>
-        <macos.check.skip>false</macos.check.skip>
-        <macos.manifest.skip>false</macos.manifest.skip>
-        <!--
-          Substrate VM of jdk-25.0.1 for macOS x64 calls the 32-bit inode fdopendir and readdir (@CFunction without
-          $INODE64) but reads the 64-bit inode layout of dirent, when the jvmstat support cleans up the hsperfdata
-          directory: the names are read at a wrong offset (and passed to unlinkat), and AddressSanitizer aborts the
-          process. The performance data stays in the memory of the process instead, so the code that reads the
-          directory is not in the image (external tools such as jstat do not see the process on macOS x64).
-        -->
-        <macos.x64.buildArg>-H:-PerfDataMemoryMappedFile</macos.x64.buildArg>
-        <macos.x64.check.skip>false</macos.x64.check.skip>
-        <!--
-          GraalVM jdk-25.0.1 (the x64 builds) generates version 4 of graal_create_isolate_params_t: the same fields
-          and layout as version 5 of src/main/c/api/graal_isolate.h, named _reserved_1, _reserved_2 and _reserved_3
-          instead of argc, argv and ignore_unrecognized_args, so the archive gets the documented header and the check
-          runs in the builds with the main GraalVM. The x64 library takes the isolate arguments of version 5 (checked
-          with the Swift API on macOS x86_64 and in the iOS Simulator on x86_64).
-        -->
-        <graal.isolate.headers.check.skip>true</graal.isolate.headers.check.skip>
       </properties>
     </profile>
     <profile>
@@ -987,7 +903,6 @@
               <sharedLibrary>true</sharedLibrary>
               <buildArgs>
                 <buildArg>-H:+UnlockExperimentalVMOptions</buildArg>
-                <buildArg>${url.protocols.buildArg}</buildArg>
                 <buildArg>--enable-monitoring=jmxserver,jmxclient,jvmstat</buildArg>
                 <!-- QD (com.devexperts.util.AtomicArraysUnsafe) uses sun.misc.Unsafe: no JDK 24+ warning at runtime. -->
                 <buildArg>-J--sun-misc-unsafe-memory-access=allow</buildArg>
@@ -1002,10 +917,6 @@
                 <buildArg>-H:Path=${native.image.path}</buildArg>
                 <buildArg>--add-exports=org.graalvm.nativeimage.builder/com.oracle.svm.core=ALL-UNNAMED</buildArg>
                 <buildArg>--add-exports=org.graalvm.nativeimage.builder/com.oracle.svm.core.jni=ALL-UNNAMED</buildArg>
-                <!-- The svm-core exports (JDK without svm-shared.jar, see the svm-core profile); buildArg1 is a POSIX signal feature. -->
-                <buildArg>${svm-core.buildArg2}</buildArg>
-                <buildArg>${svm-core.buildArg3}</buildArg>
-                <buildArg>${svm-core.buildArg4}</buildArg>
                 <buildArg>
                   --initialize-at-build-time=${initialize-at-build-time}
                 </buildArg>
@@ -1234,18 +1145,13 @@
       <properties>
         <set-rpath.skip>true</set-rpath.skip>
         <macos.check.skip>true</macos.check.skip>
-        <macos.x64.check.skip>true</macos.x64.check.skip>
         <macos.manifest.skip>true</macos.manifest.skip>
         <assembly.cmake.component>src/assembly/no-cmake.xml</assembly.cmake.component>
         <arch.name>ios-simulator</arch.name>
-        <!-- Both slices of the writer archive in one build (BuildTapeWriter cross-compiles them). -->
         <tape.writer.platform>ios-simulator</tape.writer.platform>
-        <!-- The default minimum iOS version of jre-ios/build.py (its arm64 simulator slice raises it to 14.0). -->
-        <tape.writer.min.version>12.0</tape.writer.min.version>
-        <!-- Both slices of the simulator libraries, each from its GraalVM. -->
+        <!-- The default minimum iOS version of jre-ios/build.py. -->
+        <tape.writer.min.version>15.0</tape.writer.min.version>
         <sbom.graalvm.source>jre-ios:${project.basedir}/jre-ios/build-info.txt:simulator-</sbom.graalvm.source>
-        <!-- The native image of this build is the x86_64 one (jdk-25.0.1), see the mac-x86_64 profile. -->
-        <graal.isolate.headers.check.skip>true</graal.isolate.headers.check.skip>
         <notIosSimulator>false</notIosSimulator>
         <qdMonitoring>false</qdMonitoring>
         <build.info.values.check>false</build.info.values.check>
@@ -1288,7 +1194,6 @@
               <sharedLibrary>true</sharedLibrary>
               <buildArgs>
                 <buildArg>-H:+UnlockExperimentalVMOptions</buildArg>
-                <buildArg>${url.protocols.buildArg}</buildArg>
                 <buildArg>--enable-monitoring=jmxserver,jmxclient,jvmstat</buildArg>
                 <!-- QD (com.devexperts.util.AtomicArraysUnsafe) uses sun.misc.Unsafe: no JDK 24+ warning at runtime. -->
                 <buildArg>-J--sun-misc-unsafe-memory-access=allow</buildArg>
@@ -1300,6 +1205,8 @@
                 <buildArg>-Ddxfg.sdk.version=${project.version}</buildArg>
                 <buildArg>-Ddxfg.sdk.qd.version=${qd.version}</buildArg>
                 <buildArg>-H:CLibraryPath=${project.basedir}/</buildArg>
+                <!-- The symbols of the built-in JNI libraries, see the ios profile. -->
+                <buildArg>-H:CLibraryPath=${java.home}/lib/static/darwin-aarch64</buildArg>
                 <buildArg>-H:Path=${native.image.path}</buildArg>
                 <buildArg>
                   --add-exports=org.graalvm.nativeimage.builder/com.oracle.svm.core=ALL-UNNAMED
@@ -1307,10 +1214,6 @@
                 <buildArg>
                   --add-exports=org.graalvm.nativeimage.builder/com.oracle.svm.core.jni=ALL-UNNAMED
                 </buildArg>
-                <!-- The svm-core exports (JDK without svm-shared.jar, see the svm-core profile); buildArg1 is a feature, not an export. -->
-                <buildArg>${svm-core.buildArg2}</buildArg>
-                <buildArg>${svm-core.buildArg3}</buildArg>
-                <buildArg>${svm-core.buildArg4}</buildArg>
                 <buildArg>
                   --initialize-at-build-time=${initialize-at-build-time}
                 </buildArg>
@@ -1319,8 +1222,9 @@
                 <buildArg>-H:+ExitAfterRelocatableImageWrite</buildArg>
                 <buildArg>-H:PageSize=16384</buildArg>
                 <buildArg>-Dsvm.targetName=iOS</buildArg>
-                <buildArg>-Dsvm.targetArch=x86_64</buildArg>
-                <buildArg>-Dsvm.platform=org.graalvm.nativeimage.Platform$IOS_AMD64</buildArg>
+                <buildArg>-Dsvm.targetArch=arm64</buildArg>
+                <!-- GraalVM has no platform of the simulator: copy-ios-simulator-lib declares it in the object. -->
+                <buildArg>-Dsvm.platform=org.graalvm.nativeimage.Platform$IOS_AARCH64</buildArg>
               </buildArgs>
             </configuration>
           </plugin>
@@ -1337,13 +1241,12 @@
       <properties>
         <set-rpath.skip>true</set-rpath.skip>
         <macos.check.skip>true</macos.check.skip>
-        <macos.x64.check.skip>true</macos.x64.check.skip>
         <macos.manifest.skip>true</macos.manifest.skip>
         <assembly.cmake.component>src/assembly/no-cmake.xml</assembly.cmake.component>
         <arch.name>aarch64-ios</arch.name>
         <tape.writer.platform>ios</tape.writer.platform>
         <!-- The default minimum iOS version of jre-ios/build.py. -->
-        <tape.writer.min.version>12.0</tape.writer.min.version>
+        <tape.writer.min.version>15.0</tape.writer.min.version>
         <sbom.graalvm.source>jre-ios:${project.basedir}/jre-ios/build-info.txt:ios-</sbom.graalvm.source>
         <notMacIos>false</notMacIos>
         <qdMonitoring>false</qdMonitoring>
@@ -1386,7 +1289,6 @@
               <imageName>${native.image.name}</imageName>
               <buildArgs>
                 <buildArg>-H:+UnlockExperimentalVMOptions</buildArg>
-                <buildArg>${url.protocols.buildArg}</buildArg>
                 <buildArg>--enable-monitoring=jmxserver,jmxclient,jvmstat</buildArg>
                 <!-- QD (com.devexperts.util.AtomicArraysUnsafe) uses sun.misc.Unsafe: no JDK 24+ warning at runtime. -->
                 <buildArg>-J--sun-misc-unsafe-memory-access=allow</buildArg>
@@ -1444,6 +1346,24 @@
         <artifactId>maven-enforcer-plugin</artifactId>
         <version>3.5.0</version>
         <executions>
+          <execution>
+            <!-- Without svm-shared.jar the svm-shared profile is off and the sources of the SDK do not compile. -->
+            <id>enforce-graalvm</id>
+            <goals>
+              <goal>enforce</goal>
+            </goals>
+            <phase>validate</phase>
+            <configuration>
+              <rules>
+                <requireFilesExist>
+                  <files>
+                    <file>${java.home}/lib/svm/builder/svm-shared.jar</file>
+                  </files>
+                  <message>The SDK is built with GraalVM 25.4 or later: set JAVA_HOME to GraalVM ${graalvm.version}.</message>
+                </requireFilesExist>
+              </rules>
+            </configuration>
+          </execution>
           <execution>
             <!-- auther-api and orcs-api are built with an older QD: a QD module they bring that is not in
                  dependencyManagement would come at their version. -->
@@ -1627,7 +1547,6 @@
           <sharedLibrary>true</sharedLibrary>
           <buildArgs>
             <buildArg>-H:+UnlockExperimentalVMOptions</buildArg>
-            <buildArg>${url.protocols.buildArg}</buildArg>
             <buildArg>--enable-monitoring=jmxserver,jmxclient,jvmstat</buildArg>
             <!-- QD (com.devexperts.util.AtomicArraysUnsafe) uses sun.misc.Unsafe: no JDK 24+ warning at runtime. -->
             <buildArg>-J--sun-misc-unsafe-memory-access=allow</buildArg>
@@ -1659,12 +1578,7 @@
             <buildArg>${debug.buildArg4}</buildArg>
             <buildArg>${signal.buildArg1}</buildArg>
             <buildArg>${signal.buildArg2}</buildArg>
-            <buildArg>${svm-core.buildArg1}</buildArg>
-            <buildArg>${svm-core.buildArg2}</buildArg>
-            <buildArg>${svm-core.buildArg3}</buildArg>
-            <buildArg>${svm-core.buildArg4}</buildArg>
             <buildArg>${macos.buildArg}</buildArg>
-            <buildArg>${macos.x64.buildArg}</buildArg>
             <buildArg>${tape.writer.buildArg1}</buildArg>
             <buildArg>${tape.writer.buildArg2}</buildArg>
             <!-- The variant and then -Dsdk.optimize: native-image takes the last -O. -->
@@ -1719,27 +1633,6 @@
                 <argument>check-macos-min-version</argument>
                 <argument>${native.image.path}/${native.image.name}.dylib</argument>
                 <argument>${macos.min.version}</argument>
-              </arguments>
-            </configuration>
-          </execution>
-          <execution>
-            <!--
-              Fails the build if the x64 library imports a 32-bit inode function of the directories or files (without
-              $INODE64) while it uses the 64-bit inode structures (see macos.x64.buildArg).
-            -->
-            <id>check-macos-x64-inode64</id>
-            <goals>
-              <goal>exec</goal>
-            </goals>
-            <phase>package</phase>
-            <configuration>
-              <skip>${macos.x64.check.skip}</skip>
-              <executable>sh</executable>
-              <arguments>
-                <argument>-c</argument>
-                <argument>legacy=$(xcrun nm -u -j "$1" | grep -E '^_(fdopendir|opendir|readdir|readdir_r|telldir|seekdir|rewinddir|scandir|stat|lstat|fstat|fstatat|statfs|fstatfs|getfsstat)$'); [ -z "$legacy" ] || { echo "The 32-bit inode functions imported by $1:" $legacy; exit 1; }; echo "No 32-bit inode functions are imported by $1"</argument>
-                <argument>check-macos-x64-inode64</argument>
-                <argument>${native.image.path}/${native.image.name}.dylib</argument>
               </arguments>
             </configuration>
           </execution>
@@ -1884,12 +1777,6 @@
             <configuration>
               <skip>${notMacIos}</skip>
               <target xmlns:unless="ant:unless">
-                <copy todir="${project.build.directory}/arm64">
-                  <fileset dir="${project.build.directory}/tmp_IOS">
-                    <include name="**/*.o" />
-                  </fileset>
-                  <mapper type="flatten" />
-                </copy>
                 <copy todir="${native.image.path}">
                   <fileset dir="${project.build.directory}/tmp_IOS">
                     <include name="**/*.o" />
@@ -1911,7 +1798,7 @@
                 </delete>
                 <!--
                   native-image declares no platform in the object (LC_BUILD_VERSION), so the linker could not check
-                  it. target/arm64 keeps the object without it: the build for the simulator declares its own.
+                  it.
                 -->
                 <exec executable="${apple.python}" failonerror="true">
                   <arg value="${project.basedir}/jre-ios/build.py" />
@@ -1950,8 +1837,8 @@
           </execution>
           <execution>
             <!--
-              The build for the simulator runs after the build for iOS without clean (it uses target/arm64), so the
-              reports of that native image would get into the archive of the simulator.
+              The build for the simulator may run after the build for iOS without clean (the release builds do it), so
+              the reports of that native image would get into the archive of the simulator.
             -->
             <id>clean-ios-simulator-reports</id>
             <phase>prepare-package</phase>
@@ -1974,7 +1861,8 @@
             <configuration>
               <skip>${notIosSimulator}</skip>
               <target xmlns:unless="ant:unless">
-                <copy todir="${project.build.directory}/amd64">
+                <!-- overwrite: a build for iOS before this one leaves its object there, with its own platform. -->
+                <copy todir="${native.image.path}" overwrite="true">
                   <fileset dir="${project.build.directory}/tmp_IOS">
                     <include name="**/*.o" />
                   </fileset>
@@ -1991,16 +1879,14 @@
                     <include name="**/*-arm64-ios-r.a" />
                   </fileset>
                 </delete>
-                <!-- The fat writer archive of the simulator takes the place of the one of the device. -->
+                <!-- The writer archive of the simulator takes the place of the one of the device. -->
                 <copy file="${tape.writer.dir}/libdxfg_v4_tape.a" todir="${native.image.path}" overwrite="true" />
-                <exec executable="lipo" failonerror="true">
-                  <arg value="-create" />
-                  <arg value="${project.build.directory}/arm64/libDxFeedGraalNativeSdk.o" />
-                  <arg value="${project.build.directory}/amd64/libDxFeedGraalNativeSdk.o" />
-                  <arg value="-output" />
-                  <arg value="${native.image.path}/libDxFeedGraalNativeSdk.o" />
-                </exec>
-                <!-- The arm64 object is the object of the device (GraalVM has no simulator platform). -->
+                <delete failonerror="false">
+                  <fileset dir="${project.build.directory}/tmp_IOS">
+                    <include name="**/*.o" />
+                  </fileset>
+                </delete>
+                <!-- native-image declares no platform in the object, and GraalVM has none for the simulator. -->
                 <exec executable="${apple.python}" failonerror="true">
                   <arg value="${project.basedir}/jre-ios/build.py" />
                   <arg value="set-build-version" />

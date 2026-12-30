@@ -7,9 +7,7 @@ shared library with a C API. It is a drop-in replacement for
 built at `-O2`: the same C API, library names and layout, several isolates per process. First available in 3.21.0.
 
 The `-O3` libraries spend less CPU per event (against `-O2`, 17-24% less per published event on Windows x64 and macOS
-arm64, 7% on Linux x64) and are larger: about 94 MB instead of 55 MB on Linux, Windows and macOS arm64. The macOS x64
-library is built with GraalVM Community for JDK 25.0.1: it is built at `-O3` too, but it does not grow, and no speed-up
-is expected there.
+arm64, 7% on Linux x64) and are larger: about 94 MB instead of 55 MB.
 
 | Package                         | GraalVM        | Optimization | GC     | Isolates per process | Default maximum heap |
 |---------------------------------|----------------|--------------|--------|----------------------|----------------------|
@@ -25,10 +23,9 @@ is expected there.
 | `win-x64`          | `DxFeedGraalNativeSdk.dll`        |
 | `linux-x64`        | `libDxFeedGraalNativeSdk.so`      |
 | `linux-arm64`      | `libDxFeedGraalNativeSdk.so`      |
-| `osx-x64`          | `libDxFeedGraalNativeSdk.dylib`   |
 | `osx-arm64`        | `libDxFeedGraalNativeSdk.dylib`   |
 
-`osx-x64` is deprecated: 4.0.0 removes it (macOS 26 is the last macOS for Intel Macs).
+There is no `osx-x64` library since 4.0.0: an application for Intel Macs stays on 3.21.
 
 The libraries are in `runtimes/<runtime identifier>/native`. The Linux libraries need glibc 2.17 or later. They are the
 libraries of the regular archives of the [release](https://github.com/dxFeed/dxfeed-graal-native-sdk/releases)

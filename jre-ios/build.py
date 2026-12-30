@@ -6,15 +6,14 @@
 image of the SDK for iOS is linked with, and checks that an image links with them.
 
 The native image contains the Java code of the JDK and of Substrate VM, the libraries contain their native code, so
-both must come from the same sources: each slice is built from the sources of the GraalVM Community version that
-builds its image (graal) and of the labs JDK that it is built on (labs-openjdk, found by mx). The x86_64 slice of the
-simulator has its own version, since GraalVM for macOS x64 is no longer published after jdk-25.0.1.
+both must come from the same sources: the libraries are built from the sources of the GraalVM Community version that
+builds the image (graal) and of the labs JDK that it is built on (labs-openjdk, found by mx).
 
-    build.py build --graal-tag graal-25.6.5.1 --x64-graal-tag jdk-25.0.1 --work ~/.graal/jre-ios --out out/jre-ios
+    build.py build --graal-tag graal-25.6.5.1 --work ~/.graal/jre-ios --out out/jre-ios
     build.py check --dir <unpacked graal-native-sdk-*-aarch64-ios.zip> --platform ios
     build.py set-build-version --file libDxFeedGraalNativeSdk.o --platform simulator
     build.py manifest --dir <the files of an archive> --platform ios --version 3.7.1
-    build.py xcframework --ios <dir> --simulator <dir> --macos <arm64 dir> <x86_64 dir> --version 3.7.1 --zip <zip>
+    build.py xcframework --ios <dir> --simulator <dir> --macos <dir> --version 3.7.1 --zip <zip>
 
 set-build-version needs only python3 (and Xcode for the default SDK version). The others need macOS on arm64 with
 Xcode, git, curl, make and python3; autoconf (for the configure of the JDK) is installed into the work directory when
@@ -49,15 +48,13 @@ JDK_CONFIGURATION = 'ios-host'
 
 
 class Slice:
-    """One architecture of one platform: the libraries for the simulator are fat (arm64 and x86_64)."""
+    """One architecture of one platform."""
 
-    def __init__(self, name, sdk, arch, triple_suffix, x64=False):
+    def __init__(self, name, sdk, arch, triple_suffix):
         self.name = name
         self.sdk = sdk
         self.arch = arch
         self.triple_suffix = triple_suffix
-        # Built from the sources of the x64 GraalVM (--x64-graal-tag).
-        self.x64 = x64
 
     def triple(self, minimum_version):
         return f'{self.arch}-apple-ios{minimum_version}{self.triple_suffix}'
@@ -66,15 +63,14 @@ class Slice:
 SLICES = {
     'ios-arm64': Slice('ios-arm64', 'iphoneos', 'arm64', ''),
     'simulator-arm64': Slice('simulator-arm64', 'iphonesimulator', 'arm64', '-simulator'),
-    'simulator-x86_64': Slice('simulator-x86_64', 'iphonesimulator', 'x86_64', '-simulator', x64=True),
 }
 
-# The published libraries: the name and the slices of each, as the pom and the Swift API expect them.
+# The published libraries: the name and the slice of each, as the pom and the Swift API expect them.
 LIBRARIES = [
-    ('jdk-arm64-ios-r.a', 'jdk', ['ios-arm64']),
-    ('graal-svm-arm64-ios-r.a', 'svm', ['ios-arm64']),
-    ('jdk-ios-simulator-r.a', 'jdk', ['simulator-arm64', 'simulator-x86_64']),
-    ('graal-svm-ios-simulator-r.a', 'svm', ['simulator-arm64', 'simulator-x86_64']),
+    ('jdk-arm64-ios-r.a', 'jdk', 'ios-arm64'),
+    ('graal-svm-arm64-ios-r.a', 'svm', 'ios-arm64'),
+    ('jdk-ios-simulator-r.a', 'jdk', 'simulator-arm64'),
+    ('graal-svm-ios-simulator-r.a', 'svm', 'simulator-arm64'),
 ]
 
 # The flags of the Substrate VM native projects (substratevm/mx.substratevm/suite.py, darwin), without the debug
@@ -101,15 +97,18 @@ LIBRARY_DEPENDENCIES = {
 # so a system library missing from LIBRARY_DEPENDENCIES fails it, as it fails the link of the application.
 CHECK_LINK_FLAGS = ['-framework', 'Foundation']
 
-# The iOS Simulator on arm64 starts with iOS 14.0: clang raises a lower minimum version of an arm64 simulator target to
-# it, so the objects of the libraries declare it, and the native image declares it too.
-SIMULATOR_ARM64_MIN_VERSION = '14.0'
+# The minimum iOS version of the libraries and of the native image, on the device and in the simulator: the oldest one
+# that Xcode 26 and 27 support. pom.xml has it too (tape.writer.min.version).
+IOS_MIN_VERSION = '15.0'
 
 # Mach-O (mach-o/loader.h, mach-o/fat.h).
 MH_MAGIC_64 = 0xfeedfacf
 FAT_MAGIC = 0xcafebabe
 FAT_MAGIC_64 = 0xcafebabf
 MACH_HEADER_64_SIZE = 32
+# The static libraries (ar.h).
+AR_MAGIC = b'!<arch>\n'
+AR_HEADER_SIZE = 60
 CPU_TYPES = {0x01000007: 'x86_64', 0x0100000c: 'arm64'}
 LC_SEGMENT_64 = 0x19
 LC_SYMTAB = 0x2
@@ -137,7 +136,7 @@ PLATFORM_TITLES = {'ios': 'iOS (iphoneos)', 'simulator': 'iOS Simulator (iphones
 # image object and of the libraries), dynamic for macOS (the library of the SDK).
 FRAMEWORK = 'DxFeedGraalNativeSdk'
 FRAMEWORK_IDENTIFIER = 'com.dxfeed.DxFeedGraalNativeSdk'
-MACOS_MIN_VERSION = '11.0'
+MACOS_MIN_VERSION = '14.0'
 
 
 def log(message):
@@ -367,24 +366,6 @@ def jdk_compile_arguments(arguments, source, slice_):
             continue
         flags.append(argument)
 
-    if slice_.arch == 'x86_64':
-        # The JDK defines the architecture as -D<legacy cpu> -DARCH='"<legacy cpu>"', and os.arch as ARCHPROPNAME.
-        rewritten = []
-        for flag in flags:
-            if flag.startswith('-mbranch-protection='):
-                continue
-            if flag == '-Daarch64':
-                flag = '-Damd64'
-            elif flag.startswith('-DARCH='):
-                flag = flag.replace('aarch64', 'amd64')
-            elif flag.startswith('-DARCHPROPNAME='):
-                flag = flag.replace('aarch64', 'x86_64')
-            rewritten.append(flag)
-        flags = rewritten
-    left = [flag for flag in flags if flag.startswith('-D') and re.search(r'aarch64|arm64', flag)]
-    if slice_.arch == 'x86_64' and left:
-        fail(f'{source}: flags of arm64 left for x86_64: {left}')
-
     if library is None:
         match = re.search(r'/native/lib([^/]+)/', source)
         library = match.group(1)
@@ -512,33 +493,24 @@ def build(arguments):
     LINKER_OPTIONS_DIRECTORY = os.path.join(work, 'linker-options')
     shutil.rmtree(LINKER_OPTIONS_DIRECTORY, ignore_errors=True)
 
-    # All the sources are prepared before the compilation, so a problem with any of them shows up early.
-    x64_tag = arguments.x64_graal_tag or arguments.graal_tag
-    sources = {}
-    for tag in dict.fromkeys([arguments.graal_tag, x64_tag]):
-        log(f'== sources of {tag}')
-        sources[tag] = Sources(work, tag, jobs)
-
-    def sources_of(slice_):
-        return sources[x64_tag if slice_.x64 else arguments.graal_tag]
+    log(f'== sources of {arguments.graal_tag}')
+    sources = Sources(work, arguments.graal_tag, jobs)
 
     slices = {}
     for name, slice_ in SLICES.items():
         log(f'== {name}')
-        slices[name] = build_slice_libraries(work, sources_of(slice_), slice_, arguments.ios_min_version, jobs)
+        slices[name] = build_slice_libraries(work, sources, slice_, arguments.ios_min_version, jobs)
 
     os.makedirs(out, exist_ok=True)
-    for file_name, kind, names in LIBRARIES:
+    for file_name, kind, name in LIBRARIES:
         output = os.path.join(out, file_name)
-        if os.path.exists(output):
-            os.remove(output)
-        run(['xcrun', 'lipo', '-create'] + [slices[name][kind] for name in names] + ['-output', output])
+        shutil.copyfile(slices[name][kind], output)
         run(['xcrun', 'lipo', '-info', output])
 
     xcode = run(['xcodebuild', '-version'], capture=True).replace('\n', ' ').strip()
     with open(os.path.join(out, 'build-info.txt'), 'w', encoding='utf-8') as file:
-        for name, slice_ in SLICES.items():
-            file.write(f'{name}: {sources_of(slice_).info()}\n')
+        for name in SLICES:
+            file.write(f'{name}: {sources.info()}\n')
         file.write(f'minimum iOS version: {arguments.ios_min_version}\n'
                    f'{xcode}\n')
     log(f'The libraries are in {out}')
@@ -555,17 +527,24 @@ def decode_version(value):
     return version + (f'.{value & 0xff}' if value & 0xff else '')
 
 
+def fat_slices(data):
+    """The (architecture, offset, size) of each part of a fat file, an empty list for another file."""
+    magic = struct.unpack_from('>I', data, 0)[0]
+    if magic not in (FAT_MAGIC, FAT_MAGIC_64):
+        return []
+    entry, layout = (20, '>iiIII') if magic == FAT_MAGIC else (32, '>iiQQI')
+    slices = []
+    for index in range(struct.unpack_from('>I', data, 4)[0]):
+        cpu_type, _, offset, size = struct.unpack_from(layout, data, 8 + index * entry)[:4]
+        slices.append((CPU_TYPES.get(cpu_type, hex(cpu_type)), offset, size))
+    return slices
+
+
 def macho_slices(data):
     """The (architecture, offset) of each thin Mach-O of a fat or thin file."""
-    magic = struct.unpack_from('>I', data, 0)[0]
-    if magic in (FAT_MAGIC, FAT_MAGIC_64):
-        count = struct.unpack_from('>I', data, 4)[0]
-        entry, layout = (20, '>iiIII') if magic == FAT_MAGIC else (32, '>iiQQI')
-        slices = []
-        for index in range(count):
-            cpu_type, _, offset = struct.unpack_from(layout, data, 8 + index * entry)[:3]
-            slices.append((CPU_TYPES.get(cpu_type, hex(cpu_type)), offset))
-        return slices
+    slices = fat_slices(data)
+    if slices:
+        return [(arch, offset) for arch, offset, _ in slices]
     if struct.unpack_from('<I', data, 0)[0] != MH_MAGIC_64:
         fail('not a 64-bit Mach-O file')
     return [(CPU_TYPES.get(struct.unpack_from('<i', data, 4)[0], 'unknown'), 0)]
@@ -643,14 +622,10 @@ def build_versions(data, offset):
     return versions
 
 
-def expected_build_version(platform_name, arch, ios_min_version):
-    """The platform and the minimum version that an object of the platform (ios or simulator) declares on the
-    architecture, as clang declares them for the libraries."""
-    if platform_name == 'ios':
-        return 'ios', ios_min_version
-    if arch == 'arm64' and tuple(map(int, ios_min_version.split('.'))) < (14, 0):
-        return 'iossimulator', SIMULATOR_ARM64_MIN_VERSION
-    return 'iossimulator', ios_min_version
+def expected_build_version(platform_name, ios_min_version):
+    """The platform and the minimum version that an object of the platform (ios or simulator) declares, as clang
+    declares them for the libraries."""
+    return 'ios' if platform_name == 'ios' else 'iossimulator', ios_min_version
 
 
 def sdk_version(platform_name):
@@ -660,8 +635,8 @@ def sdk_version(platform_name):
 
 def set_build_version(arguments):
     """Declares the platform of every architecture of the native image (LC_BUILD_VERSION), as clang does for an object:
-    native-image writes the object of the iOS image itself and declares none, and the arm64 object of the simulator is
-    the object of the device (GraalVM has no simulator platform), so the linker cannot check the platform otherwise.
+    native-image writes the object of the iOS image itself and declares none, and the object of the simulator is built
+    for the device (GraalVM has no simulator platform), so the linker cannot check the platform otherwise.
     The command is written into the free space after the load commands (the data of the sections starts at a page
     boundary), so no offset changes and the size of the file stays the same; without free space the command fails."""
     with open(arguments.file, 'rb') as file:
@@ -669,7 +644,7 @@ def set_build_version(arguments):
     size = len(data)
     sdk = arguments.sdk_version or sdk_version(arguments.platform)
     for arch, offset in macho_slices(data):
-        platform_name, minimum = expected_build_version(arguments.platform, arch, arguments.ios_min_version)
+        platform_name, minimum = expected_build_version(arguments.platform, arguments.ios_min_version)
         command_data = struct.pack('<IIIIII', LC_BUILD_VERSION, BUILD_VERSION_COMMAND_SIZE,
                                    PLATFORM_IDS[platform_name], encode_version(minimum), encode_version(sdk), 0)
         commands, data_start = load_commands(data, offset)
@@ -703,7 +678,7 @@ def check_build_versions(image, platform_name, ios_min_version):
         data = file.read()
     errors = []
     for arch, offset in macho_slices(data):
-        expected = expected_build_version(platform_name, arch, ios_min_version)
+        expected = expected_build_version(platform_name, ios_min_version)
         versions = build_versions(data, offset)
         log(f'{os.path.basename(image)} {arch}: {versions or "no platform"}')
         if [version[:2] for version in versions] != [expected]:
@@ -715,7 +690,8 @@ def check(arguments):
     """Links a dynamic library from the native image and the libraries of an unpacked SDK archive for iOS or for the
     simulator, for every architecture of the image, as an application does (CHECK_LINK_FLAGS): any symbol that neither
     the libraries nor the system libraries that they name define fails the link. The image must declare the platform
-    of each architecture (LC_BUILD_VERSION, see set-build-version), so the linker also checks the platform."""
+    of each architecture (LC_BUILD_VERSION, see set-build-version), so the linker also checks the platform, and the
+    objects of the libraries must declare the same platform and minimum version."""
     check_host()
     directory = os.path.abspath(arguments.dir)
     image = os.path.join(directory, 'libDxFeedGraalNativeSdk.o')
@@ -726,6 +702,8 @@ def check(arguments):
     architectures = run(['xcrun', 'lipo', '-archs', image], capture=True).split()
     root = sdk_path(sdk)
     failed = check_build_versions(image, arguments.platform, arguments.ios_min_version)
+    for library in libraries:
+        failed += check_library_versions(library, arguments.platform, arguments.ios_min_version)
     for arch in architectures:
         slice_ = next(s for s in SLICES.values() if s.sdk == sdk and s.arch == arch)
         output = os.path.join(directory, f'link-check-{arch}.dylib')
@@ -773,6 +751,48 @@ def file_build_versions(path):
     with open(path, 'rb') as file:
         data = file.read()
     return [(arch, build_versions(data, offset)) for arch, offset in macho_slices(data)]
+
+
+def library_build_versions(path):
+    """The objects of a static library (thin or fat) by what they declare: {(architecture, (platform, minimum version))
+    or (architecture, None): [names]}."""
+    with open(path, 'rb') as file:
+        data = file.read()
+    objects = {}
+    for _, offset, size in fat_slices(data) or [('', 0, len(data))]:
+        archive = data[offset:offset + size]
+        if not archive.startswith(AR_MAGIC):
+            fail(f'{path} is not a static library')
+        position = len(AR_MAGIC)
+        while position < len(archive):
+            header = archive[position:position + AR_HEADER_SIZE]
+            name = header[:16].decode('ascii').strip()
+            start = position + AR_HEADER_SIZE
+            end = start + int(header[48:58])
+            if name.startswith('#1/'):
+                # The BSD format: the name is in front of the content.
+                length = int(name[3:])
+                name = archive[start:start + length].rstrip(b'\0').decode('utf-8')
+                start += length
+            if not name.startswith('__.SYMDEF'):
+                member = archive[start:end]
+                for arch, member_offset in macho_slices(member):
+                    versions = [version[:2] for version in build_versions(member, member_offset)]
+                    objects.setdefault((arch, versions[0] if len(versions) == 1 else None), []).append(name)
+            position = end + end % 2
+    return objects
+
+def check_library_versions(library, platform_name, ios_min_version):
+    """Every object of a library declares the platform and the minimum version of the image: the linker says nothing
+    about a library that was built for an older version, so one that was not rebuilt would stay unnoticed."""
+    expected = 'arm64', expected_build_version(platform_name, ios_min_version)
+    errors = []
+    for declared, names in library_build_versions(library).items():
+        log(f'{os.path.basename(library)}: {len(names)} objects of {declared}')
+        if declared != expected:
+            errors.append(f'{len(names)} objects of {os.path.basename(library)} ({names[0]}, ...) declare {declared}, '
+                          f'expected {expected}')
+    return errors
 
 
 def read_manifest(directory):
@@ -879,8 +899,8 @@ def framework_contents(directory, headers):
 def xcframework(arguments):
     """Makes DxFeedGraalNativeSdk.xcframework from the files of the archives for iOS, the simulator and macOS: a static
     framework for iOS and for the simulator (the image object and the libraries in one static library, which keeps
-    their LC_BUILD_VERSION and LC_LINKER_OPTION) and a dynamic framework for macOS (the library of the SDK for arm64 and
-    x86_64), each with the headers and a Clang module."""
+    their LC_BUILD_VERSION and LC_LINKER_OPTION) and a dynamic framework for macOS (the library of the SDK), each with
+    the headers and a Clang module. All of them are arm64."""
     check_host()
     work = os.path.abspath(arguments.work)
     shutil.rmtree(work, ignore_errors=True)
@@ -906,8 +926,8 @@ def xcframework(arguments):
     framework_contents(version_directory, headers)
     os.makedirs(os.path.join(version_directory, 'Resources'))
     binary = os.path.join(version_directory, FRAMEWORK)
-    run(['xcrun', 'lipo', '-create'] + [os.path.join(directory, IMAGE_DYLIB) for directory in arguments.macos] +
-        ['-output', binary])
+    shutil.copyfile(os.path.join(arguments.macos, IMAGE_DYLIB), binary)
+    os.chmod(binary, 0o755)
     run(['xcrun', 'install_name_tool', '-id', f'@rpath/{FRAMEWORK}.framework/Versions/A/{FRAMEWORK}', binary])
     # The new install name invalidates the ad hoc signature, without which macOS on arm64 does not load the library.
     run(['codesign', '--force', '--sign', '-', binary])
@@ -940,14 +960,12 @@ def main():
     build_parser = commands.add_parser('build', help='build the libraries')
     build_parser.add_argument('--graal-tag', required=True,
                               help='the tag of oracle/graal of the GraalVM Community used for the native image, '
-                                   'for example graal-25.6.5.1 or jdk-25.0.1')
-    build_parser.add_argument('--x64-graal-tag',
-                              help='the tag of the GraalVM used for the x86_64 image of the simulator '
-                                   '(default: --graal-tag)')
+                                   'for example graal-25.6.5.1')
     build_parser.add_argument('--work', required=True,
-                              help='the directory of the build, with the sources of each GraalVM in <work>/<tag>')
+                              help='the directory of the build, with the sources of the GraalVM in <work>/<tag>')
     build_parser.add_argument('--out', required=True, help='the directory of the built libraries')
-    build_parser.add_argument('--ios-min-version', default='12.0', help='the minimum iOS version (default 12.0)')
+    build_parser.add_argument('--ios-min-version', default=IOS_MIN_VERSION,
+                              help='the minimum iOS version (default %(default)s)')
     build_parser.add_argument('--jobs', type=int, help='the number of parallel jobs (default: the number of CPUs)')
     build_parser.set_defaults(function=build)
 
@@ -955,7 +973,8 @@ def main():
     check_parser.add_argument('--dir', required=True,
                               help='the directory with libDxFeedGraalNativeSdk.o and the .a libraries')
     check_parser.add_argument('--platform', required=True, choices=['ios', 'simulator'])
-    check_parser.add_argument('--ios-min-version', default='12.0', help='the minimum iOS version (default 12.0)')
+    check_parser.add_argument('--ios-min-version', default=IOS_MIN_VERSION,
+                              help='the minimum iOS version (default %(default)s)')
     check_parser.set_defaults(function=check)
 
     version_parser = commands.add_parser('set-build-version',
@@ -963,7 +982,8 @@ def main():
     version_parser.add_argument('--file', required=True,
                                 help='the native image (libDxFeedGraalNativeSdk.o), thin or fat')
     version_parser.add_argument('--platform', required=True, choices=['ios', 'simulator'])
-    version_parser.add_argument('--ios-min-version', default='12.0', help='the minimum iOS version (default 12.0)')
+    version_parser.add_argument('--ios-min-version', default=IOS_MIN_VERSION,
+                                help='the minimum iOS version (default %(default)s)')
     version_parser.add_argument('--sdk-version',
                                 help='the SDK version to declare (default: the version of the SDK of Xcode)')
     version_parser.set_defaults(function=set_build_version)
@@ -977,12 +997,12 @@ def main():
     xcframework_parser = commands.add_parser('xcframework', help=f'make {FRAMEWORK}.xcframework')
     xcframework_parser.add_argument('--ios', required=True, help='the files of the archive for iOS')
     xcframework_parser.add_argument('--simulator', required=True, help='the files of the archive for the simulator')
-    xcframework_parser.add_argument('--macos', required=True, nargs='+',
-                                    help='the files of the archives for macOS (arm64 and x86_64)')
+    xcframework_parser.add_argument('--macos', required=True, help='the files of the archive for macOS')
     xcframework_parser.add_argument('--version', required=True, help='the version of the SDK')
     xcframework_parser.add_argument('--work', required=True, help='the directory of the XCFramework (recreated)')
     xcframework_parser.add_argument('--zip', help='the zip of the XCFramework to make')
-    xcframework_parser.add_argument('--ios-min-version', default='12.0', help='the minimum iOS version (default 12.0)')
+    xcframework_parser.add_argument('--ios-min-version', default=IOS_MIN_VERSION,
+                                    help='the minimum iOS version (default %(default)s)')
     xcframework_parser.set_defaults(function=xcframework)
 
     arguments = parser.parse_args()

@@ -25,7 +25,7 @@ shared library with a C API. It has the C API, library names and layout of
 | `linux-arm64`      | `libDxFeedGraalNativeSdk.so`      |
 | `osx-arm64`        | `libDxFeedGraalNativeSdk.dylib`   |
 
-Oracle GraalVM supports G1 on these platforms only: there is no Windows and no macOS x64 library, and a .NET Framework
+Oracle GraalVM supports G1 on these platforms only: there is no Windows library, and a .NET Framework
 project that references this package fails the build. The libraries are in `runtimes/<runtime identifier>/native`. The
 Linux libraries need glibc 2.17 or later. The exact build configuration is in
 `docs/graal-native-sdk-build-info.properties` of the archives of the

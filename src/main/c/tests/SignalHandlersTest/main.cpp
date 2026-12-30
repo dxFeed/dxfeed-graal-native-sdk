@@ -3,9 +3,8 @@
 
 // On Linux and macOS the isolate installs no-op handlers of SIGPIPE and SIGXFSZ when their action is SIG_DFL, so a
 // write to a socket closed by the peer fails with EPIPE instead of killing the process; -XX:-EnableSignalHandling
-// turns this off, and a handler or SIG_IGN of the application is kept. The macOS x64 library, built with an older
-// GraalVM, did not install them before MDAPI-501. The handlers are installed once per process, so CTest runs each test
-// suite in a process of its own.
+// turns this off, and a handler or SIG_IGN of the application is kept. The handlers are
+// installed once per process, so CTest runs each test suite in a process of its own.
 
 #include <doctest.h>
 

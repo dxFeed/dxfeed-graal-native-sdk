@@ -35,8 +35,8 @@ import java.util.regex.Pattern;
  *     dependencies (org.graalvm.*), whose version is that of the pom: they are replaced by a component for the GraalVM
  *     and one for its JDK. The GraalVM source is {@code release} (the release file of the GraalVM that ran native-image,
  *     the graalvm.* values of build-info) or {@code jre-ios:<file>:<slice prefix>} (the iOS archives: the slices of
- *     jre-ios/build-info.txt whose names start with the prefix, since the slices of the simulator come from two
- *     GraalVM versions).</li>
+ *     jre-ios/build-info.txt whose names start with the prefix: the native code of the JDK and of Substrate VM in the
+ *     archive comes from the libraries of jre-ios).</li>
  *     <li>The tape writer compiles zlib into the library (into the writer archive on iOS, src/main/cpp/tape/zlib): a
  *     component for it, its version read from {@code ZLIB_VERSION} of that zlib.h. {@code none} for a build without
  *     zlib.</li>
