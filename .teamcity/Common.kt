@@ -493,18 +493,6 @@ fun Requirements.macAgent() {
     equals("teamcity.agent.jvm.os.name", "Mac OS X")
 }
 
-/**
- * A stable mac agent (env.builder_status of the agent) for the builds that run x86_64 under Rosetta
- * ([Util.ARCH_SIMULATOR]). RM gives the next macOS and Xcode to the alpha agents first, and on macOS 27 with Xcode 27 the
- * x86_64 toolchain breaks there: the Command Line Tools have no x86_64 slice of libxcrun.dylib, their SDK has .tbd
- * files that the linker cannot read, and the linker crashed. RM pins a build that fails only on the alpha agents to
- * the stable ones, see Building on macOS in .teamcity/README.MD.
- */
-fun Requirements.stableMacAgent() {
-    macAgent()
-    equals("env.builder_status", "stable")
-}
-
 fun Requirements.windowsAgent() {
     startsWith("teamcity.agent.jvm.os.name", "Windows")
 }
@@ -1001,7 +989,8 @@ object Util {
         """.trimIndent()
     }
 
-    private fun prepareMacOSMaven(): String {
+    /** Maven and GraalVM [graalvmVersion] for macOS arm64 (graalvm_arm64_path), for the builds on a macOS agent. */
+    fun prepareMacOS(graalvmVersion: String = "%env.GRAALVM_VERSION%"): String {
         return """
             mvn_version=3.8.9
             mvn_install_path=~/.graal/maven-${'$'}{mvn_version}
@@ -1012,15 +1001,7 @@ object Util {
             fi
 
             mvn=${'$'}{mvn_install_path}/bin/mvn
-"""
-    }
 
-    /**
-     * Maven and GraalVM [graalvmVersion] for macOS arm64 only (graalvm_arm64_path), for the builds of a variant on a
-     * macOS agent and for the tests: only the image of the iOS Simulator needs the GraalVM for macOS x64 ([prepareMacOS]).
-     */
-    fun prepareMacOSArm64(graalvmVersion: String): String {
-        return prepareMacOSMaven() + """
             graalvm_arm64_path=~/.graal/$graalvmVersion-osx-arm64
             if [ ! -x "${'$'}{graalvm_arm64_path}/Contents/Home/bin/java" ]; then
                 rm -rf "${'$'}{graalvm_arm64_path}"
@@ -1028,31 +1009,6 @@ object Util {
             fi
         """
     }
-
-    /**
-     * The compilers of Xcode 26 (env.XCODE_26_HOME of the agent) for the x86_64 image of the iOS Simulator under
-     * Rosetta and for iOS. Other builds on the shared Mac agents switch the Xcode of the whole agent
-     * (`sudo xcodes select 27.0`), and with the compilers of Xcode 27 an x86_64 build fails even under
-     * `arch -x86_64`: native-image finds an arm64 toolchain ("Darwin native toolchain (arm64) implies native-image
-     * target architecture ... AArch64 but configured ... AMD64"). native-image hides the environment from the process
-     * that calls the compiler, except for the variables that -E names: without NATIVE_IMAGE_OPTIONS its compiler comes
-     * from the Xcode that the agent selects, whatever DEVELOPER_DIR says. The reference to the parameter also makes
-     * TeamCity require it of the agent. A script that uses it starts with [checkXcode26].
-     */
-    const val XCODE_26_DEVELOPER_DIR =
-        "DEVELOPER_DIR=\"%env.XCODE_26_HOME%/Contents/Developer\" NATIVE_IMAGE_OPTIONS=-EDEVELOPER_DIR"
-
-    /** Runs a command as x86_64 under Rosetta with the compilers of [XCODE_26_DEVELOPER_DIR]. */
-    const val ARCH_X86_64 = "$XCODE_26_DEVELOPER_DIR arch -x86_64"
-
-    /** Runs the build for the iOS Simulator as [prepareSimulator] says, with the compilers of [XCODE_26_DEVELOPER_DIR]. */
-    const val ARCH_SIMULATOR = "$XCODE_26_DEVELOPER_DIR arch -${'$'}{simulator_arch}"
-
-    /**
-     * Runs a build for iOS (arm64) with the compilers of [XCODE_26_DEVELOPER_DIR]: libc++ of the iOS 27 SDK warns that
-     * iOS 12, the minimum version of the SDK, is no longer supported, and the build of the tape writer has -Werror.
-     */
-    const val ARCH_IOS = "$XCODE_26_DEVELOPER_DIR arch -arm64"
 
     /**
      * The shell function `deployed <classifier>...` for the deploys of the platforms, which run it after
@@ -1072,82 +1028,6 @@ object Util {
                 echo "${'$'}*: already in Nexus, skipped"
             }
         """.trimIndent() + "\n"
-    }
-
-    /**
-     * Fails the step with a clear message when the agent has env.XCODE_26_HOME but no Xcode there (removed or renamed),
-     * or when xcrun under [ARCH_X86_64] fails or finds an SDK other than macOS 26 (an agent moved to Xcode 27, see
-     * [stableMacAgent]): without it, xcrun, clang or the linker would fail somewhere deep in native-image or CMake.
-     */
-    fun checkXcode26(): String {
-        return "\n" + """
-            if [ ! -d "%env.XCODE_26_HOME%/Contents/Developer" ]; then
-                echo "No Xcode at %env.XCODE_26_HOME% (env.XCODE_26_HOME of the agent): the x86_64 builds take the compilers of Xcode 26, see Building on macOS in .teamcity/README.MD" >&2
-                exit 1
-            fi
-            x86_64_sdk_version=${'$'}($ARCH_X86_64 xcrun --sdk macosx --show-sdk-version) || {
-                echo "xcrun fails under arch -x86_64 with the Xcode at %env.XCODE_26_HOME% (its error is above). See Building on macOS in .teamcity/README.MD" >&2
-                exit 1
-            }
-            case "${'$'}{x86_64_sdk_version}" in
-                26.*) ;;
-                *)
-                    echo "The x86_64 builds need the macOS 26 SDK of Xcode 26, xcrun under arch -x86_64 finds ${'$'}{x86_64_sdk_version}. See Building on macOS in .teamcity/README.MD" >&2
-                    exit 1
-                    ;;
-            esac
-        """.trimIndent() + "\n"
-    }
-
-    /**
-     * After [prepareMacOS]: the architecture and the GraalVM of the build for the iOS Simulator (simulator_arch and
-     * simulator_graalvm_path), by the pom.xml of the checkout. Every branch is built with these settings, so they build
-     * both the pom whose image of the simulator is the x86_64 one and the pom whose image is arm64. To be removed, with
-     * the GraalVM for macOS x64, once main has the second.
-     */
-    fun prepareSimulator(): String {
-        return "\n" + """
-            if grep -q -e "<buildArg>-Dsvm.targetArch=x86_64</buildArg>" pom.xml; then
-                simulator_arch=x86_64
-                simulator_graalvm_path=${'$'}{graalvm_x64_path}
-            else
-                simulator_arch=arm64
-                simulator_graalvm_path=${'$'}{graalvm_arm64_path}
-            fi
-            echo "The image of the iOS Simulator: ${'$'}{simulator_arch}, ${'$'}{simulator_graalvm_path}"
-        """.trimIndent() + "\n"
-    }
-
-    /**
-     * Maven, GraalVM for macOS arm64 (graalvm_arm64_path) and GraalVM for macOS x64 (graalvm_x64_path), which builds the
-     * x86_64 image of the iOS Simulator under Rosetta (see [prepareSimulator]).
-     */
-    fun prepareMacOS(): String {
-        return prepareMacOSMaven() + """
-            # GraalVM for macOS x64 is no longer published after jdk-25.0.1,
-            # so the x86_64 image of the iOS Simulator is built with its own version.
-            graalvm_arm64_path=~/.graal/%env.GRAALVM_VERSION%-osx-arm64
-            graalvm_x64_path=~/.graal/%env.GRAALVM_VERSION_MACOS_X64%-osx-x64
-            for entry in "%env.GRAALVM_VERSION% osx-arm64 ${'$'}{graalvm_arm64_path}" "%env.GRAALVM_VERSION_MACOS_X64% osx-x64 ${'$'}{graalvm_x64_path}"
-            do
-                set -- ${'$'}{entry}
-                if [ ! -x "$3/Contents/Home/bin/java" ]; then
-                    rm -rf "$3"
-                    .teamcity/scripts/install.sh graalvm "$1" "$2" "$3"
-                fi
-            done
-
-            # Native Image embeds the trust store of the JDK that builds the image (lib/security/cacerts and
-            # blocked.certs). jdk-25.0.1 predates the CA changes of later JDKs (JDK-8395690 removed the eMudhra and
-            # Comodo roots, JDK-8395142 blocked the eMudhra CAs G3B), so the x64 build takes both files of the arm64
-            # GraalVM; keytool of the x64 one checks that it reads that cacerts.
-            for file in cacerts blocked.certs
-            do
-                cp -f "${'$'}{graalvm_arm64_path}/Contents/Home/lib/security/${'$'}{file}" \
-                    "${'$'}{graalvm_x64_path}/Contents/Home/lib/security/${'$'}{file}"
-            done
-            "${'$'}{graalvm_x64_path}/Contents/Home/bin/keytool" -list -cacerts -storepass changeit > /dev/null
-        """
     }
 
     fun prepareWinLocal(graalvmVersion: String = "%env.GRAALVM_VERSION%"): String {
@@ -1312,7 +1192,7 @@ fun BuildType.testForMacOS(kind: TestKind) {
     steps {
         script {
             name = "Build the library"
-            scriptContent = Util.prepareMacOSArm64(kind.graalvmVersion) + """
+            scriptContent = Util.prepareMacOS(kind.graalvmVersion) + """
                 export JAVA_HOME=${'$'}{graalvm_arm64_path}/Contents/Home
                 arch -arm64 ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} clean package${kind.mavenArguments}
             """.trimIndent()
@@ -1474,7 +1354,7 @@ fun BuildType.variantBuild(variant: Variant, platform: VariantPlatform) {
                 checkoutLatestTag()
                 script {
                     name = "Build"
-                    scriptContent = "set -e\n" + Util.prepareMacOSArm64(variant.graalvmVersion) + """
+                    scriptContent = "set -e\n" + Util.prepareMacOS(variant.graalvmVersion) + """
                         rm -rf staged
                         export JAVA_HOME=${'$'}{graalvm_arm64_path}/Contents/Home
                         arch -arm64 ${'$'}{mvn} ${Mvn.SETTINGS} ${Mvn.NEXUS} clean package -Dsdk.variant=${variant.token}

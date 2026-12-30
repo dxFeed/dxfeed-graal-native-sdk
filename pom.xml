@@ -1837,8 +1837,8 @@
           </execution>
           <execution>
             <!--
-              The build for the simulator may run after the build for iOS without clean (the release builds do it), so
-              the reports of that native image would get into the archive of the simulator.
+              The build for the simulator may run after the build for iOS without clean (a local build), so the reports
+              of that native image would get into the archive of the simulator.
             -->
             <id>clean-ios-simulator-reports</id>
             <phase>prepare-package</phase>

@@ -247,38 +247,12 @@ The project is built directly on the macOS host system.
 ## Requirements for a TeamCity Agent:
 
 * The agent must be equipped with an Apple Silicon processor.
-* Rosetta 2 must be installed on the agent (`softwareupdate --install-rosetta`).
-* Xcode Command Line Tools must be installed on the agent (`xcode-select --install`).
-* Xcode 26 must be installed on the agent, as `env.XCODE_26_HOME` of the agent says. The Maven build of the iOS
-  Simulator library, whose image is x86_64 (`arch -x86_64`), takes its compilers with `DEVELOPER_DIR`
-  (`Util.ARCH_SIMULATOR`), whatever Xcode is selected: other builds on the shared agents switch it
-  (`sudo xcodes select 27.0`), and with the compilers of Xcode 27 native-image finds an arm64 toolchain under
-  `arch -x86_64` and refuses to build for x64. The library for iOS takes them too (`Util.ARCH_IOS`): libc++ of the
-  iOS 27 SDK warns that iOS 12, our minimum version, is no longer supported, and the build of the tape writer has
-  `-Werror`. The macOS arm64 builds and the JRE libraries for iOS (`jre-ios/build.py`)
-  use the selected Xcode. An agent without `env.XCODE_26_HOME` does not get these builds; on an agent whose
-  `env.XCODE_26_HOME` points at no Xcode, or where `xcrun` under `arch -x86_64` fails or finds an SDK other than
-  macOS 26, they fail at the start with a message saying so (`Util.checkXcode26()`).
-* When the image of the iOS Simulator in `pom.xml` is arm64, the same builds take the GraalVM and the architecture of
-  the other macOS builds (`Util.prepareSimulator()` reads it from the `pom.xml` of the checkout): every branch is built
-  with the settings of `main`, and the GraalVM for macOS x64 goes once `main` has that `pom.xml`.
-* The builds that run x86_64 under Rosetta (`Build [macOS, iOS]`, `Build & Deploy [macOS, iOS]`,
-  `Build JRE Libraries [iOS]`) run only on the stable agents
-  (`env.builder_status = stable`, `stableMacAgent()` in `Common.kt`). RM gives the next macOS and Xcode to the alpha
-  agents first (the hosts ending in 0 or 5), and with macOS 27 and Xcode 27 there the x86_64 toolchain breaks: the
-  Command Line Tools have no x86_64 slice of `libxcrun.dylib`, the linker cannot read the `.tbd` files of their SDK
-  (`unknown architecture`), and it crashed with `Segmentation fault: 11`.
-  `DEVELOPER_DIR` alone does not reach the compiler of native-image, which hides the environment from its build
-  process: `NATIVE_IMAGE_OPTIONS=-EDEVELOPER_DIR` (in `Util.XCODE_26_DEVELOPER_DIR`) lets the variable through, else
-  the compiler comes from the selected Xcode. The `cc` that `scripts/tape-writer/BuildTapeWriter.java` writes also
-  passes `-arch` of the image to every call; the image of the iOS Simulator does not use it and depends on
-  `DEVELOPER_DIR` only.
+* Xcode with the iOS and iOS Simulator SDKs must be installed on the agent and selected
+  (`sudo xcode-select -s /Applications/Xcode.app`): the Command Line Tools have only the macOS SDK. All the builds take
+  the compilers of the selected Xcode.
 * **Test [macOS, arm64]** installs CMake itself into `~/.graal/cmake-<version>` (the official universal archive from
   GitHub, checked by its SHA-256; the version and the checksum are `CMake` in `Common.kt`), as the builds do with Maven
   and GraalVM: the agents need no CMake of their own.
-* **Build JRE Libraries [iOS]**, which builds the libraries of [jre-ios](../jre-ios/README.MD), also needs Xcode with
-  the iOS and iOS Simulator SDKs, selected with `sudo xcode-select -s /Applications/Xcode.app`: the Command Line
-  Tools have only the macOS SDK.
 
 # Creating and Publishing GraalVM Docker Image for Project Build
 
@@ -324,12 +298,8 @@ and the argument of `scripts/install.sh graalvm` / `Install-GraalVM`) supports t
 
 An innovation release `graal-25.6.5.1` is GraalVM 25 Innovation 6 based on JDK 25.0.5.1.
 
-GraalVM for macOS x64 is no longer published after `jdk-25.0.1`, so the x86_64 image of the iOS
-Simulator is built with a separate version, the `env.GRAALVM_VERSION_MACOS_X64` TeamCity parameter.
-
-The project detects the GraalVM layout during the build: if the GraalVM contains `lib/svm/builder/svm-shared.jar`
-(as GraalVM 25.4 does), the `svm-shared` Maven profile and `src/main/java-svm-shared` sources are used,
-otherwise (e.g. `jdk-25.0.x` and older) the `svm-core` Maven profile and `src/main/java-svm-core` sources are used.
+The SDK is built with GraalVM 25.4 or later, which has `lib/svm/builder/svm-shared.jar`: `pom.xml` stops the build on an
+older one.
 
 # Creating and Publishing NuGet Package
 
@@ -399,10 +369,8 @@ profile of `pom.xml` skips `default-deploy` and deploys only the archives of the
 
 A platform deploy skips the archives of the tag that Nexus already has (`Util.deployedFunction()` and
 `deployWithPowerShell()` in `Common.kt`), so it can be rerun as is, and so can `Build & Deploy [All]` after a failed
-link: only the missing archives are built and deployed. When only the iOS Simulator archive is missing, the build for
-iOS runs too, without a deploy: the simulator archive takes its arm64 object. The exception is the Static CRT builds,
-which upload two archives of one build: if only the first is in Nexus, the rerun fails on it, and it has to be removed
-there first.
+link: only the missing archives are built and deployed. The exception is the Static CRT builds, which upload two
+archives of one build: if only the first is in Nexus, the rerun fails on it, and it has to be removed there first.
 `deploy-mdd-maven` must stay off for the archives-only deploys: it deploys the pom.
 
 `Deploy [NetTestApi]` (Release chain, `DeployNetTestApi` in `settings.kts`) builds `tools/nettest` of the latest tag,
@@ -505,8 +473,8 @@ it. Its parameters (Run with the "..." button):
   (`-Dsdk.variant`).
 - -march (`env.BENCHMARK_MARCH`): `-Dmarch`, `compatibility` by default, such as `x86-64-v3`.
 - GraalVM version (`env.BENCHMARK_GRAALVM`): the tag of the image `graalvm:linux-x64-<version>`, `%env.GRAALVM_VERSION%`
-  by default, such as `oracle-graal-25.6.5.1` or `jdk-25.0.1`. `-Dgraalvm.version` and `-Dsvm-core.version` are the
-  `GRAALVM_VERSION` of the `release` file of that GraalVM.
+  by default, 25.4 or later, such as `oracle-graal-25.6.5.1`. `-Dgraalvm.version` is the `GRAALVM_VERSION` of the
+  `release` file of that GraalVM.
 
 The image of the GraalVM version must exist: run "Build & Push a Docker Image [Linux, x64]" with `env.GRAALVM_VERSION`
 set to it first (see [GraalVM versions](#graalvm-versions)). `compact` needs a GraalVM CE image, the Oracle variants an
