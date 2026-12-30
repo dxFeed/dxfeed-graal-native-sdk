@@ -103,6 +103,12 @@ public class SdkFeaturesTest {
     }
 
     @Test
+    public void scheduleVerificationIsSupported() {
+        assertTrue(SdkFeatures.isSupported(SdkFeatures.SCHEDULE_VERIFICATION));
+        assertTrue(SdkFeatures.isSupported("schedule_verification"));
+    }
+
+    @Test
     public void unknownAndEmptyNamesAreNotSupported() {
         assertFalse(SdkFeatures.isSupported("no_such_feature"));
         assertFalse(SdkFeatures.isSupported(""));

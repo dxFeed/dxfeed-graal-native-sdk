@@ -376,10 +376,10 @@ library.
   declarations" page of the C API reference lists them): it may change or be removed in a minor release, and an
   incompatible change gives it a new name. The experimental functions are the ones whose shape is not settled yet: the
   feed filters, the ready signal of an event queue, the event peek of `TimeSeriesTxModel`, the listener of the message
-  connectors and the last connection errors. The login handler was experimental in 3.20.0 and is stable since 3.21.0,
-  with the same names. The transaction models (`IndexedTxModel`, `TimeSeriesTxModel`,
-  `IndexedEventTxModel`), `SubscriptionController`, `DXFeedSubscription.getSubscriptionController` and
-  `getTotalDroppedEvents` and the Nuam and `OrderImbalance` events were experimental from 3.13.0 to 3.18.0 and are
+  connectors, the last connection errors and the verification of schedule definitions and defaults. The login handler
+  was experimental in 3.20.0 and is stable since 3.21.0, with the same names. The transaction models (`IndexedTxModel`,
+  `TimeSeriesTxModel`, `IndexedEventTxModel`), `SubscriptionController`, `DXFeedSubscription.getSubscriptionController`
+  and `getTotalDroppedEvents` and the Nuam and `OrderImbalance` events were experimental from 3.13.0 to 3.18.0 and are
   stable now. Some of them call Java members that are `@Experimental` in QD: a change of such a member does not reach
   the C function, and if the member is removed without a replacement, the function stays, its body is replaced by one
   that fails with `UnsupportedOperationException`, and the function is deprecated and removed only in a major release.

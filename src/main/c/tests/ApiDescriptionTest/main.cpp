@@ -311,6 +311,26 @@ TEST_CASE("The IPF symbol filter, the IPF promise reads and their features are s
     }
 }
 
+TEST_CASE("The schedule verification functions and their feature are experimental since 4.0.0") {
+    const auto description = readDescription();
+
+    // The entry of a name: the text from the name to the next entry (the tier and the version are among its first
+    // fields).
+    const auto entryOf = [&description](const std::string &name) {
+        const auto start = description.find("\"name\": \"" + name + "\"");
+        REQUIRE(start != std::string::npos);
+
+        return description.substr(start, 300);
+    };
+
+    for (const char *name : {"dxfg_v4_Schedule_verifySchedule", "dxfg_v4_Schedule_verifyDefaults",
+                             "DXFG_V4_FEATURE_SCHEDULE_VERIFICATION"}) {
+        INFO(name);
+        CHECK(entryOf(name).find("\"tier\": \"experimental\"") != std::string::npos);
+        CHECK(entryOf(name).find("\"since\": \"4.0.0\"") != std::string::npos);
+    }
+}
+
 TEST_CASE("The tape batch function, its structs, the field helpers and the tape writer feature are experimental "
           "since 3.20.0") {
     const auto description = readDescription();

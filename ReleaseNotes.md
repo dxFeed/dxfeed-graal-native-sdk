@@ -1,3 +1,11 @@
+* **\[MDAPI-827]\[GRAAL]** A schedule definition and the data of schedule defaults can be checked before their use:
+  * `dxfg_v4_Schedule_verifySchedule()` and `dxfg_v4_Schedule_verifyDefaults()` give the list of the problems in the
+    definition or the data that `dxfg_v4_Schedule_getInstanceByDefinition()` and `dxfg_v4_Schedule_setDefaults()` only
+    write to the log, and an exception for a definition or data that those functions reject. They create no schedule
+    and do not change the defaults. `dxfg_v4_Schedule_verifySchedule()` also rejects a text that is not exactly one
+    schedule, `venue(properties)`.
+  * Both functions are experimental, as the methods of QDS 3.360 that they call, and are reported by the feature
+    `DXFG_V4_FEATURE_SCHEDULE_VERIFICATION`. The texts of the problems are for a person to read and may change.
 * **\[MDAPI-854]\[GRAAL]** **\[BREAKING]** The SDK no longer supports Intel Macs: there are no macOS x64 and x86_64
   iOS Simulator libraries. macOS 26 is the last macOS for Intel Macs, Xcode 27 runs on Apple silicon only, and no
   GraalVM newer than GraalVM for JDK 25.0.1 is released for macOS x64.

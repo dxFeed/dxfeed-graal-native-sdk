@@ -251,10 +251,11 @@ int32_t dxfg_free_strings(graal_isolatethread_t *thread, char** strings, int32_t
  *    (dxfg_v4_system_is_feature_supported()) and keeps the revision. A function promoted to stable keeps its name.
  *
  *  The experimental functions are the ones whose shape is not settled yet (the feed filters, the ready signal of an
- *  event queue, the event peek of the time series model, the listener of the message connectors and the last connection
- *  errors), and the functions of the advanced headers: the `dxfg_v4_*.h` headers that dxfg_v4_api.h does not include,
- *  each one included on its own. An advanced header may include the basic headers, never the other way round. Every
- *  declaration added after 3.12.0 names the release that added it (`@since`).
+ *  event queue, the event peek of the time series model, the listener of the message connectors, the last connection
+ *  errors and the verification of schedule definitions and defaults), and the functions of the advanced headers: the
+ *  `dxfg_v4_*.h` headers that dxfg_v4_api.h does not include, each one included on its own. An advanced header may
+ *  include the basic headers, never the other way round. Every declaration added after 3.12.0 names the release that
+ *  added it (`@since`).
  *
  *  A stable function may call a Java member that is `@Experimental` in QD (`IndexedEventTxModel`,
  *  `SubscriptionController`, `DXFeedSubscription.getSubscriptionController()` and `getTotalDroppedEvents()`, the Nuam

@@ -301,6 +301,14 @@ int32_t dxfg_v4_system_shutdown(graal_isolatethread_t *thread);
 #define DXFG_V4_FEATURE_IPF_READ_PROMISE "ipf_read_promise"
 
 /**
+ * @brief The name of the feature "schedule verification" (dxfg_v4_schedule.h: dxfg_v4_Schedule_verifySchedule(),
+ * dxfg_v4_Schedule_verifyDefaults()) for dxfg_v4_system_is_feature_supported().
+ * @experimental
+ * @since 4.0.0
+ */
+#define DXFG_V4_FEATURE_SCHEDULE_VERIFICATION "schedule_verification"
+
+/**
  * @brief The key of dxfg_v4_system_get_build_info() for the version of QDS that the library is built with, e.g.
  * `3.358`.
  * @since 3.19.0

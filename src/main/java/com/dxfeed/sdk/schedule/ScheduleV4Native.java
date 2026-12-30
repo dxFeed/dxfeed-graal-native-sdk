@@ -5,6 +5,7 @@ package com.dxfeed.sdk.schedule;
 
 import com.dxfeed.schedule.Day;
 import com.dxfeed.schedule.DayFilter;
+import com.dxfeed.schedule.Schedule;
 import com.dxfeed.schedule.Session;
 import com.dxfeed.schedule.SessionFilter;
 import com.dxfeed.schedule.SessionType;
@@ -28,13 +29,15 @@ import org.graalvm.nativeimage.c.type.CCharPointer;
 import org.graalvm.nativeimage.c.type.CCharPointerPointer;
 import org.graalvm.nativeimage.c.type.CConst;
 import org.graalvm.nativeimage.c.type.CLongPointer;
+import org.graalvm.nativeimage.c.type.CTypeConversion;
 import org.graalvm.nativeimage.c.type.VoidPointer;
 import org.graalvm.nativeimage.c.type.WordPointer;
 
 /**
  * The v4 twins of the functions of {@link ScheduleNative}: each one calls the old function as a Java method
  * ({@link OlderEntryPoint} tells whether it failed) and returns its result through an out parameter (see
- * dxfg_v4_api.h).
+ * dxfg_v4_api.h). The functions without an old one, {@link #dxfg_v4_Schedule_verifySchedule} and
+ * {@link #dxfg_v4_Schedule_verifyDefaults}, call {@link Schedule} themselves.
  */
 @CContext(ScheduleDirectives.class)
 public final class ScheduleV4Native {
@@ -538,6 +541,58 @@ public final class ScheduleV4Native {
         return OlderEntryPoint.failed(stored, result == ExceptionHandlerReturnMinusOne.EXECUTE_FAIL)
                 ? ExceptionHandlerReturnMinusOne.EXECUTE_FAIL
                 : result;
+    }
+
+    @CEntryPoint(
+            name = "dxfg_v4_Schedule_verifySchedule",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_Schedule_verifySchedule(
+            final IsolateThread ignoredThread,
+            @CConst final CCharPointer scheduleDefinition,
+            @DxfgOut final DxfgCStringListPointerPointer problems
+    ) {
+        if (scheduleDefinition.isNull()) {
+            throw new IllegalArgumentException("The `scheduleDefinition` pointer is null");
+        }
+
+        if (problems.isNull()) {
+            throw new IllegalArgumentException("The `problems` pointer is null");
+        }
+
+        problems.write(NativeUtils.MAPPER_STRINGS.toNativeList(
+                Schedule.verifySchedule(NativeUtils.MAPPER_STRING.toJava(scheduleDefinition))));
+
+        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
+    }
+
+    @CEntryPoint(
+            name = "dxfg_v4_Schedule_verifyDefaults",
+            exceptionHandler = ExceptionHandlerReturnMinusOne.class
+    )
+    public static int dxfg_v4_Schedule_verifyDefaults(
+            final IsolateThread ignoredThread,
+            @CConst final CCharPointer data,
+            final int size,
+            @DxfgOut final DxfgCStringListPointerPointer problems
+    ) throws IOException {
+        if (data.isNull()) {
+            throw new IllegalArgumentException("The `data` pointer is null");
+        }
+
+        if (size < 0) {
+            throw new IllegalArgumentException("The `size` is negative: " + size);
+        }
+
+        if (problems.isNull()) {
+            throw new IllegalArgumentException("The `problems` pointer is null");
+        }
+
+        final byte[] bytes = new byte[size];
+        CTypeConversion.asByteBuffer(data, size).get(bytes);
+        problems.write(NativeUtils.MAPPER_STRINGS.toNativeList(Schedule.verifyDefaults(bytes)));
+
+        return ExceptionHandlerReturnMinusOne.EXECUTE_SUCCESSFULLY;
     }
 
     @CEntryPoint(

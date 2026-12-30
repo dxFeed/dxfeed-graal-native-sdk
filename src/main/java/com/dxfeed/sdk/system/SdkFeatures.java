@@ -118,10 +118,18 @@ public final class SdkFeatures {
      */
     public static final String IPF_READ_PROMISE = "ipf_read_promise";
 
+    /**
+     * {@code DXFG_V4_FEATURE_SCHEDULE_VERIFICATION}: the verification of schedule definitions and defaults
+     * ({@code dxfg_v4_Schedule_verifySchedule} and {@code dxfg_v4_Schedule_verifyDefaults} of dxfg_v4_schedule.h).
+     *
+     * @since 4.0.0
+     */
+    public static final String SCHEDULE_VERIFICATION = "schedule_verification";
+
     private static final Set<String> FEATURES = Set.of(EVENT_QUEUE, SHARED_EVENT_QUEUE, EVENT_QUEUE_READY_SIGNAL,
             FEED_FILTER, TIME_SERIES_TX_MODEL_EVENT_PEEK, MESSAGE_CONNECTORS, CONNECTION_ERRORS, RUNTIME_STATISTICS,
             MESSAGE_CONNECTOR_IO_STATISTICS, BUILD_INFO, TAPE_WRITER, MESSAGE_CONNECTOR_CONTROL,
-            ORCS_REQUEST_TIMEOUTS, IPF_SYMBOL_FILTER, IPF_READ_PROMISE);
+            ORCS_REQUEST_TIMEOUTS, IPF_SYMBOL_FILTER, IPF_READ_PROMISE, SCHEDULE_VERIFICATION);
 
     private SdkFeatures() {
     }
