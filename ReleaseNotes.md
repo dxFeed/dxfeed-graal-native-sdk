@@ -1,4 +1,4 @@
-## v4.0.0-rc1
+## v4.0.0
 
 * **\[MDAPI-827]\[GRAAL]** A schedule definition and the data of schedule defaults can be checked before their use:
   * `dxfg_v4_Schedule_verifySchedule()` and `dxfg_v4_Schedule_verifyDefaults()` give the list of the problems in the
