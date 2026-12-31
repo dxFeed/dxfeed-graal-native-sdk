@@ -25,7 +25,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;3.21.2</span>
+   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;4.0.0</span>
    </div>
   </td>
  </tr>
@@ -112,15 +112,15 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('group__V4__Orc
 </div><!--header-->
 <div class="contents">
 
-<p>The v4 functions and type names of the group <a class="el" href="group__OrcsApi.html" title="ORCS API">ORCS API</a>. Every function returns <a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> and writes its result to a <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> parameter, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>.  
+<p>The functions of the group <a class="el" href="group__OrcsApi.html" title="ORCS API">ORCS API</a> and the v4 names of its types. Every function returns <a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> and writes its result to a <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> parameter, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>.  
 <a href="#details">More...</a></p>
 <table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-typedef-members" class="groupheader"><a id="typedef-members" name="typedef-members"></a>
 Typedefs</h2></td></tr>
 <tr class="memitem:ga4a028ae0eb76a18e21143eb20b0d85de" id="r_ga4a028ae0eb76a18e21143eb20b0d85de"><td class="memItemLeft">typedef <a class="el" href="structdxfg__price__level__service__t.html">dxfg_price_level_service_t</a>&#160;</td><td class="memItemRight"><a class="el" href="#ga4a028ae0eb76a18e21143eb20b0d85de">dxfg_v4_price_level_service_t</a></td></tr>
-<tr class="memdesc:ga4a028ae0eb76a18e21143eb20b0d85de"><td class="mdescLeft">&#160;</td><td class="mdescRight">A handle of a client of the price level service; release it with <a class="el" href="group__Javac.html#ga923b84ec33ec668fc59c89168c832dac">dxfg_JavaObjectHandler_release()</a>.     <br /></td></tr>
+<tr class="memdesc:ga4a028ae0eb76a18e21143eb20b0d85de"><td class="mdescLeft">&#160;</td><td class="mdescRight">A handle of a client of the price level service; release it with <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a>.     <br /></td></tr>
 <tr class="memitem:gae202c6a792b6b786806a60c35179849c" id="r_gae202c6a792b6b786806a60c35179849c"><td class="memItemLeft">typedef <a class="el" href="structdxfg__auth__order__source__t.html">dxfg_auth_order_source_t</a>&#160;</td><td class="memItemRight"><a class="el" href="#gae202c6a792b6b786806a60c35179849c">dxfg_v4_auth_order_source_t</a></td></tr>
-<tr class="memdesc:gae202c6a792b6b786806a60c35179849c"><td class="mdescLeft">&#160;</td><td class="mdescRight">A handle of Java AuthOrderSource: the information about the symbols that are available to the client for the entitled collection of order sources; release it with <a class="el" href="group__Javac.html#ga923b84ec33ec668fc59c89168c832dac">dxfg_JavaObjectHandler_release()</a>.     <br /></td></tr>
+<tr class="memdesc:gae202c6a792b6b786806a60c35179849c"><td class="mdescLeft">&#160;</td><td class="mdescRight">A handle of Java AuthOrderSource: the information about the symbols that are available to the client for the entitled collection of order sources; release it with <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a>.     <br /></td></tr>
 <tr class="memitem:gaa182e6d54fb5017f8dc37330c3c5b155" id="r_gaa182e6d54fb5017f8dc37330c3c5b155"><td class="memItemLeft">typedef <a class="el" href="structdxfg__symbols__by__order__source__id__map__entry__t.html">dxfg_symbols_by_order_source_id_map_entry_t</a>&#160;</td><td class="memItemRight"><a class="el" href="#gaa182e6d54fb5017f8dc37330c3c5b155">dxfg_v4_symbols_by_order_source_id_map_entry_t</a></td></tr>
 <tr class="memdesc:gaa182e6d54fb5017f8dc37330c3c5b155"><td class="mdescLeft">&#160;</td><td class="mdescRight">An entry of the symbols by the identifier of an order source (Java <span class="tt">Map.Entry&lt;Integer, Set&lt;String&gt;&gt;</span>).     <br /></td></tr>
 <tr class="memitem:gaeb341768700743b4435503242feed32d" id="r_gaeb341768700743b4435503242feed32d"><td class="memItemLeft">typedef <a class="el" href="structdxfg__symbols__by__order__source__id__map__entry__list__t.html">dxfg_symbols_by_order_source_id_map_entry_list_t</a>&#160;</td><td class="memItemRight"><a class="el" href="#gaeb341768700743b4435503242feed32d">dxfg_v4_symbols_by_order_source_id_map_entry_list</a></td></tr>
@@ -164,7 +164,7 @@ Functions</h2></td></tr>
 <tr class="memdesc:gaefc2e31b37cf569f414f29065f4857c6"><td class="mdescLeft">&#160;</td><td class="mdescRight">Checks the consistency of a list of orders.  <br /></td></tr>
 </table>
 <a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
-<div class="textblock"><p>The v4 functions and type names of the group <a class="el" href="group__OrcsApi.html" title="ORCS API">ORCS API</a>. Every function returns <a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> and writes its result to a <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> parameter, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </p>
+<div class="textblock"><p>The functions of the group <a class="el" href="group__OrcsApi.html" title="ORCS API">ORCS API</a> and the v4 names of its types. Every function returns <a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> and writes its result to a <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> parameter, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </p>
 </div><a name="doc-typedef-members" id="doc-typedef-members"></a><h2 id="header-doc-typedef-members" class="groupheader">Typedef Documentation</h2>
 <a id="gae202c6a792b6b786806a60c35179849c" name="gae202c6a792b6b786806a60c35179849c"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#gae202c6a792b6b786806a60c35179849c">&#9670;&#160;</a></span>dxfg_v4_auth_order_source_t</h2>
@@ -178,8 +178,8 @@ Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p>A handle of Java AuthOrderSource: the information about the symbols that are available to the client for the entitled collection of order sources; release it with <a class="el" href="group__Javac.html#ga923b84ec33ec668fc59c89168c832dac">dxfg_JavaObjectHandler_release()</a>.    </p>
-<p>Get it with <a class="el" href="group__PriceLevelServiceFunctions.html#ga90e7cf16e965fd26e619144531dd08a7" title="Returns the order sources and the symbols of each order source that are available to the client.">dxfg_PriceLevelService_getAuthOrderSource()</a>; read it with <a class="el" href="group__AuthOrderSourceFunctions.html#ga0738bfc62a0770f823d143e513f8521a" title="Returns the entries (the identifier of an order source, the symbols) of an AuthOrderSource.">dxfg_AuthOrderSource_getByIds()</a> or <a class="el" href="group__AuthOrderSourceFunctions.html#ga7834a740661320c91fcaacb16420195c" title="Returns the entries (an order source, the symbols) of an AuthOrderSource.">dxfg_AuthOrderSource_getByOrderSources()</a>.</p>
+<p>A handle of Java AuthOrderSource: the information about the symbols that are available to the client for the entitled collection of order sources; release it with <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a>.    </p>
+<p>Get it with <a class="el" href="#gabf628347f2c907f2a2fa7f0f5b752cf9" title="Returns the order sources and the symbols of each order source that are available to the client.">dxfg_v4_PriceLevelService_getAuthOrderSource()</a>; read it with <a class="el" href="#ga3c3ffadb4372eba51249fce964917d35" title="Returns the entries (the identifier of an order source, the symbols) of an AuthOrderSource.">dxfg_v4_AuthOrderSource_getByIds()</a> or <a class="el" href="#ga9d48c48217fde0c847709d000d23e8aa" title="Returns the entries (an order source, the symbols) of an AuthOrderSource.">dxfg_v4_AuthOrderSource_getByOrderSources()</a>.</p>
 <p><a href="https://docs.dxfeed.com/orcs/com/dxfeed/orcs/api/AuthOrderSource.html">https://docs.dxfeed.com/orcs/com/dxfeed/orcs/api/AuthOrderSource.html</a>    </p>
 
 </div>
@@ -196,8 +196,8 @@ Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p>A handle of a client of the price level service; release it with <a class="el" href="group__Javac.html#ga923b84ec33ec668fc59c89168c832dac">dxfg_JavaObjectHandler_release()</a>.    </p>
-<p>Create it with <a class="el" href="group__PriceLevelServiceFunctions.html#ga37645bc383e11a77c64985e0140fd6e8" title="Creates a client of the price level service and connects it to an RMI endpoint.">dxfg_PriceLevelService_new()</a>, which connects it to an RMI endpoint. Releasing the handle does not close the connection: call <a class="el" href="group__PriceLevelServiceFunctions.html#gadfcf77aec9af20b6b2c90e0b41f9bb6d" title="Closes the client of the price level service and its RMI endpoint.">dxfg_PriceLevelService_close()</a>.</p>
+<p>A handle of a client of the price level service; release it with <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a>.    </p>
+<p>Create it with <a class="el" href="#ga9e56a2b011ffc358f49a64e146dea725" title="Creates a client of the price level service and connects it to an RMI endpoint.">dxfg_v4_PriceLevelService_new()</a>, which connects it to an RMI endpoint. Releasing the handle does not close the connection: call <a class="el" href="#gac1a7b663a0c5f151ad3f8899be003288" title="Closes the client of the price level service and its RMI endpoint.">dxfg_v4_PriceLevelService_close()</a>.</p>
 <p><a href="https://docs.dxfeed.com/orcs/com/dxfeed/orcs/api/PriceLevelService.html">https://docs.dxfeed.com/orcs/com/dxfeed/orcs/api/PriceLevelService.html</a>    </p>
 
 </div>
@@ -215,7 +215,7 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 
 <p>A list of the entries of the symbols by the identifier of an order source (Java <span class="tt">Collection&lt;? extends Map.Entry&lt;Integer, Set&lt;String&gt;&gt;&gt;</span>).    </p>
-<p>Returned by <a class="el" href="group__AuthOrderSourceFunctions.html#ga0738bfc62a0770f823d143e513f8521a" title="Returns the entries (the identifier of an order source, the symbols) of an AuthOrderSource.">dxfg_AuthOrderSource_getByIds()</a>; release it with <a class="el" href="group__AuthOrderSourceFunctions.html#gab439e8b8d882092ed881fb7ba726e988" title="Frees a list of the entries (the identifier of an order source, the symbols).">dxfg_symbols_by_order_source_id_map_entry_list_free()</a>.    </p>
+<p>Returned by <a class="el" href="#ga3c3ffadb4372eba51249fce964917d35" title="Returns the entries (the identifier of an order source, the symbols) of an AuthOrderSource.">dxfg_v4_AuthOrderSource_getByIds()</a>; release it with <a class="el" href="#gad03f23b2f63ad32d90e0aa2733b34a93" title="Frees a list of the entries (the identifier of an order source, the symbols).">dxfg_v4_symbols_by_order_source_id_map_entry_list_release()</a>.    </p>
 
 </div>
 </div>
@@ -249,7 +249,7 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 
 <p>A list of the entries of the symbols by an order source (Java <span class="tt">Collection&lt;? extends Map.Entry&lt;? extends IndexedEventSource, Set&lt;String&gt;&gt;&gt;</span>).    </p>
-<p>Returned by <a class="el" href="group__AuthOrderSourceFunctions.html#ga7834a740661320c91fcaacb16420195c" title="Returns the entries (an order source, the symbols) of an AuthOrderSource.">dxfg_AuthOrderSource_getByOrderSources()</a>; release it with <a class="el" href="group__AuthOrderSourceFunctions.html#gab551d98bdfc4be141b5fb877b445aa55" title="Frees a list of the entries (an order source, the symbols).">dxfg_symbols_by_order_source_map_entry_list_free()</a>.    </p>
+<p>Returned by <a class="el" href="#ga9d48c48217fde0c847709d000d23e8aa" title="Returns the entries (an order source, the symbols) of an AuthOrderSource.">dxfg_v4_AuthOrderSource_getByOrderSources()</a>; release it with <a class="el" href="#gaccc7fad15d9b3bc50837b1940d70f81d" title="Frees a list of the entries (an order source, the symbols).">dxfg_v4_symbols_by_order_source_map_entry_list_release()</a>.    </p>
 
 </div>
 </div>

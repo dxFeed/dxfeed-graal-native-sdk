@@ -14,9 +14,5 @@ var group__Logging =
       [ "DXFG_LOGGING_LEVEL_WARN", "group__Logging.html#ggad073e2926c039c31b133b9c278e97fc1a31e38131d267c5ab9657753c71858786", null ],
       [ "DXFG_LOGGING_LEVEL_ERROR", "group__Logging.html#ggad073e2926c039c31b133b9c278e97fc1a683d0083318d33ebf596fcaabe688f09", null ],
       [ "DXFG_LOGGING_LEVEL_OFF", "group__Logging.html#ggad073e2926c039c31b133b9c278e97fc1a2111bec1aff54d218c6e3dc8e1593fa5", null ]
-    ] ],
-    [ "dxfg_logging_listener_new", "group__Logging.html#ga14996becad822b762317156ce8415e71", null ],
-    [ "dxfg_logging_set_err_level", "group__Logging.html#ga12f71d28f01c13009c6c26b202b1db95", null ],
-    [ "dxfg_logging_set_listener", "group__Logging.html#gabb3b147f0fd2b435a6e8553b40e0e9b9", null ],
-    [ "dxfg_logging_set_log_level", "group__Logging.html#ga1369a7a767c57ff7f232ddada51bc62d", null ]
+    ] ]
 ];

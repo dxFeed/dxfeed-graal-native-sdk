@@ -129,18 +129,5 @@ var dxfg__events_8h =
       [ "WILDCARD", "dxfg__events_8h.html#a9560f90bc9a4a8128e50fd8e7330c4a3ab334ed227cdad131d14241ef90885514", null ],
       [ "INDEXED_EVENT_SUBSCRIPTION", "dxfg__events_8h.html#a9560f90bc9a4a8128e50fd8e7330c4a3aef2fb636bb0a03232a1d86f935bf4447", null ],
       [ "TIME_SERIES_SUBSCRIPTION", "dxfg__events_8h.html#a9560f90bc9a4a8128e50fd8e7330c4a3a9f3a8ff2a6e33ad31f18544a9997a030", null ]
-    ] ],
-    [ "dxfg_CList_EventClazz_release", "dxfg__events_8h.html#ad3bb5a2ac82b7c84aa534d290831faf0", null ],
-    [ "dxfg_CList_EventType_release", "dxfg__events_8h.html#a7041220ca29d0ac47b69e7f253e07850", null ],
-    [ "dxfg_CList_IndexedEventSource_release", "dxfg__events_8h.html#ab56f2e16e3502ee57d385c612e892468", null ],
-    [ "dxfg_CList_symbol_release", "dxfg__events_8h.html#a8b6c748571e5250fe02ca1f9aa5565a5", null ],
-    [ "dxfg_EventType_new", "dxfg__events_8h.html#a2a9cb02c8962cf82b8e5308c003272c8", null ],
-    [ "dxfg_EventType_release", "dxfg__events_8h.html#abc759b9ca2cdec617b5ce1ddeec24d08", null ],
-    [ "dxfg_IndexedEvent_getSource", "dxfg__events_8h.html#a78c08504e8e5a66de8c632e4ced014cb", null ],
-    [ "dxfg_IndexedEventSource_new", "dxfg__events_8h.html#aef5916b26a49b424fd2164b28ed0124c", null ],
-    [ "dxfg_IndexedEventSource_new2", "dxfg__events_8h.html#a9139842d1c53d589f008a71feacf724d", null ],
-    [ "dxfg_IndexedEventSource_release", "dxfg__events_8h.html#adbc82edf3e5c0adf4d30bf3448580f92", null ],
-    [ "dxfg_ObservableSubscriptionChangeListener_new", "dxfg__events_8h.html#a9f12efba29d2d95c16a02a0bf5b39947", null ],
-    [ "dxfg_Symbol_new", "dxfg__events_8h.html#a0df46f798b1c53537b4ba3f10a2d5fb5", null ],
-    [ "dxfg_Symbol_release", "dxfg__events_8h.html#a86d3c80ee28ca8024605fd0031691359", null ]
+    ] ]
 ];

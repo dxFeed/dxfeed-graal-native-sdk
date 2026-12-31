@@ -25,7 +25,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;3.21.2</span>
+   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;4.0.0</span>
    </div>
   </td>
  </tr>
@@ -120,7 +120,6 @@ Status and exception</h1>
   session", "no event"), never an error.</li>
 <li>After <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a>, <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> gives the Java exception (its class, message, stack trace and cause) and clears it; release it with <a class="el" href="group__V4__Exceptions.html#ga31d578a9ce15b0535b1edbbdf41c5e89" title="Releases an exception that was written by dxfg_v4_get_and_clear_thread_exception().">dxfg_v4_Exception_release()</a>. The exception belongs to the calling thread, so take it on that thread right after the failed call: a later successful call does not clear an exception that was not taken, and it would be reported for the wrong call.</li>
 <li>Map the exception by its class name: <span class="tt">java.lang.IllegalArgumentException</span> (a wrong argument, a NULL out pointer) and <span class="tt">java.lang.NullPointerException</span> are errors of the caller, <span class="tt">java.lang.IllegalStateException</span> a call in a state that does not allow it, the others failures of the operation. Keep the message and the class in the wrapper's error so that a report names the cause.</li>
-<li>The older functions signal errors in their own ways (a NULL pointer, -1, an exception without a status); a wrapper binds the <span class="tt">dxfg_v4_</span> twins and does not need them.</li>
 </ul>
 <h1 class="doxsection"><a class="anchor" id="wrapper_outcomes_waiting"></a>
 Outcomes that are not errors</h1>
@@ -133,7 +132,7 @@ Outcomes that are not errors</h1>
 <li><a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a>: the call broke the contract (e.g. a negative limit, or a poll from a listener during a poll of the same queue); the exception tells why, and the queue stays usable.</li>
 </ul>
 </li>
-<li><a class="el" href="group__V4__Feed.html#gad882abb4629e72cfa52cccc83f808264" title="Waits for the promise to complete or the timeout to elapse.">dxfg_v4_Promise_awaitWithTimeout()</a> (<a class="el" href="group__V4__Feed.html" title="Feed (v4)">Feed (v4)</a>): <a class="el" href="group__Feed.html#gac629c9d2f443fda8187749c18cfffabf" title="The result of dxfg_Promise_awaitWithoutException() when the wait timed out (the promise is cancelled ...">DXFG_PROMISE_AWAIT_TIMED_OUT</a> when the promise has not completed in time.</li>
+<li><a class="el" href="group__V4__Feed.html#gad882abb4629e72cfa52cccc83f808264" title="Waits for the promise to complete or the timeout to elapse.">dxfg_v4_Promise_awaitWithTimeout()</a> (<a class="el" href="group__V4__Feed.html" title="Feed (v4)">Feed (v4)</a>): <a class="el" href="group__Feed.html#gac629c9d2f443fda8187749c18cfffabf" title="The result of dxfg_v4_Promise_awaitWithoutException() when the wait timed out (the promise is cancell...">DXFG_PROMISE_AWAIT_TIMED_OUT</a> when the promise has not completed in time.</li>
 </ul>
 <p>A natural mapping makes each outcome its own case: an iterator that ends on <a class="el" href="group__V4__EventQueue.html#ga36cc44daaa2a6ba62bdfe178c741be22" title="The result of dxfg_v4_EventQueue_poll() when the queue is closed.">DXFG_EVENT_QUEUE_CLOSED</a>, an empty batch for <a class="el" href="group__V4__EventQueue.html#ga0d9ad9add8aa8ea6ced84fd38304e23e" title="The result of dxfg_v4_EventQueue_poll() when no events arrived before the timeout or the queue was wo...">DXFG_EVENT_QUEUE_NO_EVENTS</a>, an exception or an error value for <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a>.</p>
 <h1 class="doxsection"><a class="anchor" id="wrapper_outcomes_dropped"></a>

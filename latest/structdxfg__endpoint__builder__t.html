@@ -25,7 +25,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;3.21.2</span>
+   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;4.0.0</span>
    </div>
   </td>
  </tr>
@@ -112,7 +112,7 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('structdxfg__en
 </div><!--header-->
 <div class="contents">
 
-<p>A handle of a Java DXEndpoint.Builder object; release it with <a class="el" href="group__Javac.html#ga923b84ec33ec668fc59c89168c832dac">dxfg_JavaObjectHandler_release()</a>.  
+<p>A handle of a Java DXEndpoint.Builder object; release it with <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a>.  
  <a href="#details">More...</a></p>
 
 <p><code>#include &lt;<a class="el" href="dxfg__endpoint_8h_source.html">dxfg_endpoint.h</a>&gt;</code></p>
@@ -122,8 +122,9 @@ Data Fields</h2></td></tr>
 <tr class="memitem:a9be0647190726be5a6cc5cd36f324e38" id="r_a9be0647190726be5a6cc5cd36f324e38"><td class="memItemLeft"><a class="el" href="structdxfg__java__object__handler.html">dxfg_java_object_handler</a>&#160;</td><td class="memItemRight"><a class="el" href="#a9be0647190726be5a6cc5cd36f324e38">handler</a></td></tr>
 </table>
 <a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
-<div class="textblock"><p>A handle of a Java DXEndpoint.Builder object; release it with <a class="el" href="group__Javac.html#ga923b84ec33ec668fc59c89168c832dac">dxfg_JavaObjectHandler_release()</a>. </p>
-<p>Create it with <a class="el" href="group__Builder.html#ga33a650b9c38510d9aee24b6f625c7cc7" title="Creates a new endpoint builder.">dxfg_DXEndpoint_newBuilder()</a>. The endpoints that the builder has built are independent of it: releasing the builder's handle does not affect them.</p>
+<div class="textblock"><p>A handle of a Java DXEndpoint.Builder object; release it with <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a>. </p>
+<p>Create it with <a class="el" href="group__V4__Endpoint.html#ga2de15206611e5db77d31ebc8b41ab6c9" title="Creates a new endpoint builder.">dxfg_v4_DXEndpoint_newBuilder()</a>. The endpoints that the builder has built are independent of it: releasing the builder's handle does not affect them.</p>
+<p>The builder is the recommended way to create an endpoint: it allows to set the role, the name, the executor and the properties. Every <a class="el" href="group__V4__Endpoint.html#ga2b8de5884e2f45fb0a287053a42285af" title="Builds a new endpoint with the builder&#39;s settings.">dxfg_v4_DXEndpoint_Builder_build()</a> call creates a new endpoint.</p>
 <p><a href="https://docs.dxfeed.com/dxfeed/api/com/dxfeed/api/DXEndpoint.Builder.html">Javadoc</a> </p>
 </div><a name="doc-variable-members" id="doc-variable-members"></a><h2 id="header-doc-variable-members" class="groupheader">Field Documentation</h2>
 <a id="a9be0647190726be5a6cc5cd36f324e38" name="a9be0647190726be5a6cc5cd36f324e38"></a>

@@ -25,7 +25,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;3.21.2</span>
+   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;4.0.0</span>
    </div>
   </td>
  </tr>
@@ -131,48 +131,44 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('dxfg__api_8h_s
 <div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span><span class="preprocessor">#include &quot;<a class="code" href="dxfg__publisher_8h.html">dxfg_publisher.h</a>&quot;</span></div>
 <div class="line"><a id="l00026" name="l00026"></a><span class="lineno">   26</span><span class="preprocessor">#include &quot;<a class="code" href="dxfg__subscription__controller_8h.html">dxfg_subscription_controller.h</a>&quot;</span></div>
 <div class="line"><a id="l00027" name="l00027"></a><span class="lineno">   27</span><span class="preprocessor">#include &quot;<a class="code" href="dxfg__subscription_8h.html">dxfg_subscription.h</a>&quot;</span></div>
-<div class="line"><a id="l00028" name="l00028"></a><span class="lineno">   28</span><span class="preprocessor">#include &quot;<a class="code" href="dxfg__system_8h.html">dxfg_system.h</a>&quot;</span></div>
-<div class="line"><a id="l00029" name="l00029"></a><span class="lineno">   29</span><span class="preprocessor">#include &quot;<a class="code" href="dxfg__javac_8h.html">dxfg_javac.h</a>&quot;</span></div>
-<div class="line"><a id="l00030" name="l00030"></a><span class="lineno">   30</span><span class="preprocessor">#include &quot;<a class="code" href="dxfg__qds_8h.html">dxfg_qds.h</a>&quot;</span></div>
-<div class="line"><a id="l00031" name="l00031"></a><span class="lineno">   31</span><span class="preprocessor">#include &quot;<a class="code" href="graal__isolate_8h.html">graal_isolate.h</a>&quot;</span></div>
-<div class="line"><a id="l00032" name="l00032"></a><span class="lineno">   32</span><span class="preprocessor">#include &quot;<a class="code" href="graal__isolate__dynamic_8h.html">graal_isolate_dynamic.h</a>&quot;</span></div>
-<div class="line"><a id="l00033" name="l00033"></a><span class="lineno">   33</span><span class="preprocessor">#include &quot;<a class="code" href="dxfg__event__model_8h.html">dxfg_event_model.h</a>&quot;</span></div>
-<div class="line"><a id="l00034" name="l00034"></a><span class="lineno">   34</span><span class="preprocessor">#include &quot;<a class="code" href="dxfg__ipf_8h.html">dxfg_ipf.h</a>&quot;</span></div>
-<div class="line"><a id="l00035" name="l00035"></a><span class="lineno">   35</span><span class="preprocessor">#include &quot;<a class="code" href="dxfg__ondemand_8h.html">dxfg_ondemand.h</a>&quot;</span></div>
-<div class="line"><a id="l00036" name="l00036"></a><span class="lineno">   36</span><span class="preprocessor">#include &quot;<a class="code" href="dxfg__orcs_8h.html">dxfg_orcs.h</a>&quot;</span></div>
-<div class="line"><a id="l00037" name="l00037"></a><span class="lineno">   37</span><span class="preprocessor">#include &quot;<a class="code" href="dxfg__schedule_8h.html">dxfg_schedule.h</a>&quot;</span></div>
-<div class="line"><a id="l00038" name="l00038"></a><span class="lineno">   38</span><span class="preprocessor">#include &quot;<a class="code" href="dxfg__glossary_8h.html">dxfg_glossary.h</a>&quot;</span></div>
-<div class="line"><a id="l00039" name="l00039"></a><span class="lineno">   39</span><span class="preprocessor">#include &quot;<a class="code" href="dxfg__logging_8h.html">dxfg_logging.h</a>&quot;</span></div>
-<div class="line"><a id="l00040" name="l00040"></a><span class="lineno">   40</span><span class="preprocessor">#include &quot;<a class="code" href="dxfg__candlewebservice_8h.html">dxfg_candlewebservice.h</a>&quot;</span></div>
-<div class="line"><a id="l00041" name="l00041"></a><span class="lineno">   41</span><span class="preprocessor">#include &quot;<a class="code" href="dxfg__indexed__event__tx__model_8h.html">dxfg_indexed_event_tx_model.h</a>&quot;</span></div>
+<div class="line"><a id="l00028" name="l00028"></a><span class="lineno">   28</span><span class="preprocessor">#include &quot;<a class="code" href="dxfg__javac_8h.html">dxfg_javac.h</a>&quot;</span></div>
+<div class="line"><a id="l00029" name="l00029"></a><span class="lineno">   29</span><span class="preprocessor">#include &quot;<a class="code" href="graal__isolate_8h.html">graal_isolate.h</a>&quot;</span></div>
+<div class="line"><a id="l00030" name="l00030"></a><span class="lineno">   30</span><span class="preprocessor">#include &quot;<a class="code" href="graal__isolate__dynamic_8h.html">graal_isolate_dynamic.h</a>&quot;</span></div>
+<div class="line"><a id="l00031" name="l00031"></a><span class="lineno">   31</span><span class="preprocessor">#include &quot;<a class="code" href="dxfg__event__model_8h.html">dxfg_event_model.h</a>&quot;</span></div>
+<div class="line"><a id="l00032" name="l00032"></a><span class="lineno">   32</span><span class="preprocessor">#include &quot;<a class="code" href="dxfg__ipf_8h.html">dxfg_ipf.h</a>&quot;</span></div>
+<div class="line"><a id="l00033" name="l00033"></a><span class="lineno">   33</span><span class="preprocessor">#include &quot;<a class="code" href="dxfg__ondemand_8h.html">dxfg_ondemand.h</a>&quot;</span></div>
+<div class="line"><a id="l00034" name="l00034"></a><span class="lineno">   34</span><span class="preprocessor">#include &quot;<a class="code" href="dxfg__orcs_8h.html">dxfg_orcs.h</a>&quot;</span></div>
+<div class="line"><a id="l00035" name="l00035"></a><span class="lineno">   35</span><span class="preprocessor">#include &quot;<a class="code" href="dxfg__schedule_8h.html">dxfg_schedule.h</a>&quot;</span></div>
+<div class="line"><a id="l00036" name="l00036"></a><span class="lineno">   36</span><span class="preprocessor">#include &quot;<a class="code" href="dxfg__glossary_8h.html">dxfg_glossary.h</a>&quot;</span></div>
+<div class="line"><a id="l00037" name="l00037"></a><span class="lineno">   37</span><span class="preprocessor">#include &quot;<a class="code" href="dxfg__logging_8h.html">dxfg_logging.h</a>&quot;</span></div>
+<div class="line"><a id="l00038" name="l00038"></a><span class="lineno">   38</span><span class="preprocessor">#include &quot;<a class="code" href="dxfg__candlewebservice_8h.html">dxfg_candlewebservice.h</a>&quot;</span></div>
+<div class="line"><a id="l00039" name="l00039"></a><span class="lineno">   39</span><span class="preprocessor">#include &quot;<a class="code" href="dxfg__indexed__event__tx__model_8h.html">dxfg_indexed_event_tx_model.h</a>&quot;</span></div>
+<div class="line"><a id="l00040" name="l00040"></a><span class="lineno">   40</span> </div>
+<div class="line"><a id="l00041" name="l00041"></a><span class="lineno">   41</span><span class="preprocessor">#include &quot;<a class="code" href="dxfg__v4__api_8h.html">dxfg_v4_api.h</a>&quot;</span></div>
 <div class="line"><a id="l00042" name="l00042"></a><span class="lineno">   42</span> </div>
-<div class="line"><a id="l00043" name="l00043"></a><span class="lineno">   43</span><span class="preprocessor">#include &quot;<a class="code" href="dxfg__v4__api_8h.html">dxfg_v4_api.h</a>&quot;</span></div>
-<div class="line"><a id="l00044" name="l00044"></a><span class="lineno">   44</span> </div>
-<div class="line"><a id="l00045" name="l00045"></a><span class="lineno">   45</span><span class="preprocessor">#ifdef __cplusplus</span></div>
-<div class="line"><a id="l00046" name="l00046"></a><span class="lineno">   46</span>}</div>
-<div class="line"><a id="l00047" name="l00047"></a><span class="lineno">   47</span><span class="preprocessor">#endif</span></div>
-<div class="line"><a id="l00048" name="l00048"></a><span class="lineno">   48</span> </div>
-<div class="line"><a id="l00049" name="l00049"></a><span class="lineno">   49</span><span class="preprocessor">#endif </span><span class="comment">// DXFG_API_H</span></div>
-<div class="ttc" id="adxfg__candlewebservice_8h_html"><div class="ttname"><a href="dxfg__candlewebservice_8h.html">dxfg_candlewebservice.h</a></div><div class="ttdoc">dxFeed Graal Native SDK CandleWebService, HistoryEndpoint functions and types declarations</div></div>
-<div class="ttc" id="adxfg__catch__exception_8h_html"><div class="ttname"><a href="dxfg__catch__exception_8h.html">dxfg_catch_exception.h</a></div><div class="ttdoc">dxFeed Graal Native SDK Exceptions functions and types declarations</div></div>
+<div class="line"><a id="l00043" name="l00043"></a><span class="lineno">   43</span><span class="preprocessor">#ifdef __cplusplus</span></div>
+<div class="line"><a id="l00044" name="l00044"></a><span class="lineno">   44</span>}</div>
+<div class="line"><a id="l00045" name="l00045"></a><span class="lineno">   45</span><span class="preprocessor">#endif</span></div>
+<div class="line"><a id="l00046" name="l00046"></a><span class="lineno">   46</span> </div>
+<div class="line"><a id="l00047" name="l00047"></a><span class="lineno">   47</span><span class="preprocessor">#endif </span><span class="comment">// DXFG_API_H</span></div>
+<div class="ttc" id="adxfg__candlewebservice_8h_html"><div class="ttname"><a href="dxfg__candlewebservice_8h.html">dxfg_candlewebservice.h</a></div><div class="ttdoc">dxFeed Graal Native SDK CandleWebService, HistoryEndpoint types declarations</div></div>
+<div class="ttc" id="adxfg__catch__exception_8h_html"><div class="ttname"><a href="dxfg__catch__exception_8h.html">dxfg_catch_exception.h</a></div><div class="ttdoc">dxFeed Graal Native SDK Exceptions types declarations</div></div>
 <div class="ttc" id="adxfg__common_8h_html"><div class="ttname"><a href="dxfg__common_8h.html">dxfg_common.h</a></div><div class="ttdoc">dxFeed Graal Native SDK Common declarations</div></div>
-<div class="ttc" id="adxfg__endpoint_8h_html"><div class="ttname"><a href="dxfg__endpoint_8h.html">dxfg_endpoint.h</a></div><div class="ttdoc">dxFeed Graal Native SDK Endpoint functions and types declarations</div></div>
-<div class="ttc" id="adxfg__event__model_8h_html"><div class="ttname"><a href="dxfg__event__model_8h.html">dxfg_event_model.h</a></div><div class="ttdoc">dxFeed Graal Native SDK EventModel functions and types declarations</div></div>
-<div class="ttc" id="adxfg__events_8h_html"><div class="ttname"><a href="dxfg__events_8h.html">dxfg_events.h</a></div><div class="ttdoc">dxFeed Graal Native SDK Events functions and types declarations</div></div>
-<div class="ttc" id="adxfg__feed_8h_html"><div class="ttname"><a href="dxfg__feed_8h.html">dxfg_feed.h</a></div><div class="ttdoc">dxFeed Graal Native SDK Feed functions and types declarations</div></div>
-<div class="ttc" id="adxfg__glossary_8h_html"><div class="ttname"><a href="dxfg__glossary_8h.html">dxfg_glossary.h</a></div><div class="ttdoc">dxFeed Graal Native SDK Glossary functions and types declarations</div></div>
-<div class="ttc" id="adxfg__indexed__event__tx__model_8h_html"><div class="ttname"><a href="dxfg__indexed__event__tx__model_8h.html">dxfg_indexed_event_tx_model.h</a></div><div class="ttdoc">dxFeed Graal Native SDK IndexedEventTxModel functions and type declarations</div></div>
-<div class="ttc" id="adxfg__ipf_8h_html"><div class="ttname"><a href="dxfg__ipf_8h.html">dxfg_ipf.h</a></div><div class="ttdoc">dxFeed Graal Native SDK IPF functions and types declarations</div></div>
-<div class="ttc" id="adxfg__javac_8h_html"><div class="ttname"><a href="dxfg__javac_8h.html">dxfg_javac.h</a></div><div class="ttdoc">dxFeed Graal Native SDK Java functions and types declarations</div></div>
-<div class="ttc" id="adxfg__logging_8h_html"><div class="ttname"><a href="dxfg__logging_8h.html">dxfg_logging.h</a></div><div class="ttdoc">dxFeed Graal Native SDK Logging functions and types declarations</div></div>
-<div class="ttc" id="adxfg__ondemand_8h_html"><div class="ttname"><a href="dxfg__ondemand_8h.html">dxfg_ondemand.h</a></div><div class="ttdoc">dxFeed Graal Native SDK OnDemand functions and types declarations</div></div>
-<div class="ttc" id="adxfg__orcs_8h_html"><div class="ttname"><a href="dxfg__orcs_8h.html">dxfg_orcs.h</a></div><div class="ttdoc">dxFeed Graal Native SDK ORCS API functions and types declarations</div></div>
-<div class="ttc" id="adxfg__publisher_8h_html"><div class="ttname"><a href="dxfg__publisher_8h.html">dxfg_publisher.h</a></div><div class="ttdoc">dxFeed Graal Native SDK Publisher functions and types declarations</div></div>
-<div class="ttc" id="adxfg__qds_8h_html"><div class="ttname"><a href="dxfg__qds_8h.html">dxfg_qds.h</a></div><div class="ttdoc">dxFeed Graal Native SDK QDS functions declarations</div></div>
-<div class="ttc" id="adxfg__schedule_8h_html"><div class="ttname"><a href="dxfg__schedule_8h.html">dxfg_schedule.h</a></div><div class="ttdoc">dxFeed Graal Native SDK Schedule functions and types declarations</div></div>
-<div class="ttc" id="adxfg__subscription_8h_html"><div class="ttname"><a href="dxfg__subscription_8h.html">dxfg_subscription.h</a></div><div class="ttdoc">dxFeed Graal Native SDK Subscription functions and types declarations</div></div>
-<div class="ttc" id="adxfg__subscription__controller_8h_html"><div class="ttname"><a href="dxfg__subscription__controller_8h.html">dxfg_subscription_controller.h</a></div><div class="ttdoc">dxFeed Graal Native SDK SubscriptionController functions and types declarations</div></div>
-<div class="ttc" id="adxfg__system_8h_html"><div class="ttname"><a href="dxfg__system_8h.html">dxfg_system.h</a></div><div class="ttdoc">dxFeed Graal Native SDK System functions and types declarations</div></div>
+<div class="ttc" id="adxfg__endpoint_8h_html"><div class="ttname"><a href="dxfg__endpoint_8h.html">dxfg_endpoint.h</a></div><div class="ttdoc">dxFeed Graal Native SDK Endpoint types declarations</div></div>
+<div class="ttc" id="adxfg__event__model_8h_html"><div class="ttname"><a href="dxfg__event__model_8h.html">dxfg_event_model.h</a></div><div class="ttdoc">dxFeed Graal Native SDK EventModel types declarations; the functions are in dxfg_v4_event_model....</div></div>
+<div class="ttc" id="adxfg__events_8h_html"><div class="ttname"><a href="dxfg__events_8h.html">dxfg_events.h</a></div><div class="ttdoc">dxFeed Graal Native SDK Events types declarations; the functions are in dxfg_v4_events....</div></div>
+<div class="ttc" id="adxfg__feed_8h_html"><div class="ttname"><a href="dxfg__feed_8h.html">dxfg_feed.h</a></div><div class="ttdoc">dxFeed Graal Native SDK Feed types declarations</div></div>
+<div class="ttc" id="adxfg__glossary_8h_html"><div class="ttname"><a href="dxfg__glossary_8h.html">dxfg_glossary.h</a></div><div class="ttdoc">dxFeed Graal Native SDK Glossary types declarations</div></div>
+<div class="ttc" id="adxfg__indexed__event__tx__model_8h_html"><div class="ttname"><a href="dxfg__indexed__event__tx__model_8h.html">dxfg_indexed_event_tx_model.h</a></div><div class="ttdoc">dxFeed Graal Native SDK IndexedEventTxModel types declarations; the functions are in dxfg_v4_indexed_...</div></div>
+<div class="ttc" id="adxfg__ipf_8h_html"><div class="ttname"><a href="dxfg__ipf_8h.html">dxfg_ipf.h</a></div><div class="ttdoc">dxFeed Graal Native SDK IPF types declarations</div></div>
+<div class="ttc" id="adxfg__javac_8h_html"><div class="ttname"><a href="dxfg__javac_8h.html">dxfg_javac.h</a></div><div class="ttdoc">dxFeed Graal Native SDK Java types declarations</div></div>
+<div class="ttc" id="adxfg__logging_8h_html"><div class="ttname"><a href="dxfg__logging_8h.html">dxfg_logging.h</a></div><div class="ttdoc">dxFeed Graal Native SDK Logging types declarations</div></div>
+<div class="ttc" id="adxfg__ondemand_8h_html"><div class="ttname"><a href="dxfg__ondemand_8h.html">dxfg_ondemand.h</a></div><div class="ttdoc">dxFeed Graal Native SDK OnDemand types declarations</div></div>
+<div class="ttc" id="adxfg__orcs_8h_html"><div class="ttname"><a href="dxfg__orcs_8h.html">dxfg_orcs.h</a></div><div class="ttdoc">dxFeed Graal Native SDK ORCS API types declarations</div></div>
+<div class="ttc" id="adxfg__publisher_8h_html"><div class="ttname"><a href="dxfg__publisher_8h.html">dxfg_publisher.h</a></div><div class="ttdoc">dxFeed Graal Native SDK Publisher types declarations</div></div>
+<div class="ttc" id="adxfg__schedule_8h_html"><div class="ttname"><a href="dxfg__schedule_8h.html">dxfg_schedule.h</a></div><div class="ttdoc">dxFeed Graal Native SDK Schedule types declarations</div></div>
+<div class="ttc" id="adxfg__subscription_8h_html"><div class="ttname"><a href="dxfg__subscription_8h.html">dxfg_subscription.h</a></div><div class="ttdoc">dxFeed Graal Native SDK Subscription types declarations</div></div>
+<div class="ttc" id="adxfg__subscription__controller_8h_html"><div class="ttname"><a href="dxfg__subscription__controller_8h.html">dxfg_subscription_controller.h</a></div><div class="ttdoc">dxFeed Graal Native SDK SubscriptionController types declarations</div></div>
 <div class="ttc" id="adxfg__v4__api_8h_html"><div class="ttname"><a href="dxfg__v4__api_8h.html">dxfg_v4_api.h</a></div><div class="ttdoc">The header to include for the v4 functions of the C API (see The v4 functions): it includes every dxf...</div></div>
 <div class="ttc" id="agraal__isolate_8h_html"><div class="ttname"><a href="graal__isolate_8h.html">graal_isolate.h</a></div><div class="ttdoc">The functions of GraalVM that create, attach to and tear down an isolate, the instance of the SDK in ...</div></div>
 <div class="ttc" id="agraal__isolate__dynamic_8h_html"><div class="ttname"><a href="graal__isolate__dynamic_8h.html">graal_isolate_dynamic.h</a></div><div class="ttdoc">The functions of graal_isolate.h as pointer types (graal_create_isolate_fn_t, etc....</div></div>

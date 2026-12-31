@@ -39,7 +39,6 @@ var group__V4__Endpoint =
     [ "dxfg_v4_DXEndpoint_getEventTypes", "group__V4__Endpoint.html#ga41a4171a74ecd4b29ea78d2b50264297", null ],
     [ "dxfg_v4_DXEndpoint_getFeed", "group__V4__Endpoint.html#ga1eeba1150db30e64e68041a0d3c85f3f", null ],
     [ "dxfg_v4_DXEndpoint_getInstance", "group__V4__Endpoint.html#ga0a682ec7f22eb6ac07536991489bb036", null ],
-    [ "dxfg_v4_DXEndpoint_getInstanceWithRole", "group__V4__Endpoint.html#gafebf6f4fd2fe7e894d47cdb55e86125c", null ],
     [ "dxfg_v4_DXEndpoint_getPublisher", "group__V4__Endpoint.html#ga53df11d0a09182869b05f7ac51bf784b", null ],
     [ "dxfg_v4_DXEndpoint_getRequestedAggregationPeriod", "group__V4__Endpoint.html#ga1016a2d583bd9bf95d81edc02fd2a494", null ],
     [ "dxfg_v4_DXEndpoint_getRequestedAggregationPeriodMillis", "group__V4__Endpoint.html#ga18574c416ec5156cfd366f3354e1d053", null ],

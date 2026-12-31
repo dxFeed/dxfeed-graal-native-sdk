@@ -25,7 +25,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;3.21.2</span>
+   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;4.0.0</span>
    </div>
   </td>
  </tr>
@@ -112,7 +112,7 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('group__V4__Exc
 </div><!--header-->
 <div class="contents">
 
-<p>The v4 functions and type names of the group <a class="el" href="group__Exceptions.html" title="Exceptions">Exceptions</a>. Every function returns <a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> and writes its result to a <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> parameter, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>.  
+<p>The functions of the group <a class="el" href="group__Exceptions.html" title="Exceptions">Exceptions</a> and the v4 names of its types. Every function returns <a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> and writes its result to a <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> parameter, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>.  
 <a href="#details">More...</a></p>
 <table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-typedef-members" class="groupheader"><a id="typedef-members" name="typedef-members"></a>
@@ -132,7 +132,7 @@ Functions</h2></td></tr>
 <tr class="memdesc:ga31d578a9ce15b0535b1edbbdf41c5e89"><td class="mdescLeft">&#160;</td><td class="mdescRight">Releases an exception that was written by <a class="el" href="#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a>.  <br /></td></tr>
 </table>
 <a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
-<div class="textblock"><p>The v4 functions and type names of the group <a class="el" href="group__Exceptions.html" title="Exceptions">Exceptions</a>. Every function returns <a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> and writes its result to a <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> parameter, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </p>
+<div class="textblock"><p>The functions of the group <a class="el" href="group__Exceptions.html" title="Exceptions">Exceptions</a> and the v4 names of its types. Every function returns <a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> and writes its result to a <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> parameter, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </p>
 </div><a name="doc-typedef-members" id="doc-typedef-members"></a><h2 id="header-doc-typedef-members" class="groupheader">Typedef Documentation</h2>
 <a id="ga98e57234647cc4152e3225465c9f84f7" name="ga98e57234647cc4152e3225465c9f84f7"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ga98e57234647cc4152e3225465c9f84f7">&#9670;&#160;</a></span>dxfg_v4_exception_t</h2>
@@ -147,7 +147,7 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 
 <p>An exception that was thrown by the Java side: the class, the message, the stack trace and the cause.    </p>
-<p>It is returned by <a class="el" href="group__Exceptions.html#ga69ce665610067e7e6cf0ba5aa0cfb9a0" title="Returns the exception of the last failed function call of the calling thread and clears it.">dxfg_get_and_clear_thread_exception_t()</a> and owned by the caller: release it with <a class="el" href="group__Exceptions.html#ga8f097e8b38f9787c8111cb565fe211f1" title="Releases an exception that was returned by dxfg_get_and_clear_thread_exception_t().">dxfg_Exception_release()</a>, which frees the structure, its strings, its stack trace and the whole chain of causes. Every pointer inside the structure belongs to it; copy what has to outlive the structure.</p>
+<p>It is returned by <a class="el" href="#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> and owned by the caller: release it with <a class="el" href="#ga31d578a9ce15b0535b1edbbdf41c5e89" title="Releases an exception that was written by dxfg_v4_get_and_clear_thread_exception().">dxfg_v4_Exception_release()</a>, which frees the structure, its strings, its stack trace and the whole chain of causes. Every pointer inside the structure belongs to it; copy what has to outlive the structure.</p>
 <p><a href="https://docs.oracle.com/javase/8/docs/api/java/lang/Exception.html">Javadoc</a>    </p>
 
 </div>
@@ -165,7 +165,7 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 
 <p>The stack trace of an exception: a list of its frames, the innermost call first.    </p>
-<p>The structure belongs to the <a class="el" href="structdxfg__exception__t.html" title="An exception that was thrown by the Java side: the class, the message, the stack trace and the cause.">dxfg_exception_t</a> that contains it and is freed with it by <a class="el" href="group__Exceptions.html#ga8f097e8b38f9787c8111cb565fe211f1" title="Releases an exception that was returned by dxfg_get_and_clear_thread_exception_t().">dxfg_Exception_release()</a>.    </p>
+<p>The structure belongs to the <a class="el" href="structdxfg__exception__t.html" title="An exception that was thrown by the Java side: the class, the message, the stack trace and the cause.">dxfg_exception_t</a> that contains it and is freed with it by <a class="el" href="#ga31d578a9ce15b0535b1edbbdf41c5e89" title="Releases an exception that was written by dxfg_v4_get_and_clear_thread_exception().">dxfg_v4_Exception_release()</a>.    </p>
 
 </div>
 </div>
@@ -182,7 +182,7 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 
 <p>An element of the stack trace of an exception: one frame, the same data as a Java StackTraceElement.    </p>
-<p>The structure and its strings belong to the <a class="el" href="structdxfg__exception__t.html" title="An exception that was thrown by the Java side: the class, the message, the stack trace and the cause.">dxfg_exception_t</a> that contains it and are freed with it by <a class="el" href="group__Exceptions.html#ga8f097e8b38f9787c8111cb565fe211f1" title="Releases an exception that was returned by dxfg_get_and_clear_thread_exception_t().">dxfg_Exception_release()</a>. A string that the Java side has no value for is NULL.</p>
+<p>The structure and its strings belong to the <a class="el" href="structdxfg__exception__t.html" title="An exception that was thrown by the Java side: the class, the message, the stack trace and the cause.">dxfg_exception_t</a> that contains it and are freed with it by <a class="el" href="#ga31d578a9ce15b0535b1edbbdf41c5e89" title="Releases an exception that was written by dxfg_v4_get_and_clear_thread_exception().">dxfg_v4_Exception_release()</a>. A string that the Java side has no value for is NULL.</p>
 <p><a href="https://docs.oracle.com/javase/8/docs/api/java/lang/StackTraceElement.html">Javadoc</a>    </p>
 
 </div>

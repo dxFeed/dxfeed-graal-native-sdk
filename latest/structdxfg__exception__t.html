@@ -25,7 +25,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;3.21.2</span>
+   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;4.0.0</span>
    </div>
   </td>
  </tr>
@@ -127,7 +127,7 @@ Data Fields</h2></td></tr>
 </table>
 <a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
 <div class="textblock"><p>An exception that was thrown by the Java side: the class, the message, the stack trace and the cause. </p>
-<p>It is returned by <a class="el" href="group__Exceptions.html#ga69ce665610067e7e6cf0ba5aa0cfb9a0" title="Returns the exception of the last failed function call of the calling thread and clears it.">dxfg_get_and_clear_thread_exception_t()</a> and owned by the caller: release it with <a class="el" href="group__Exceptions.html#ga8f097e8b38f9787c8111cb565fe211f1" title="Releases an exception that was returned by dxfg_get_and_clear_thread_exception_t().">dxfg_Exception_release()</a>, which frees the structure, its strings, its stack trace and the whole chain of causes. Every pointer inside the structure belongs to it; copy what has to outlive the structure.</p>
+<p>It is returned by <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> and owned by the caller: release it with <a class="el" href="group__V4__Exceptions.html#ga31d578a9ce15b0535b1edbbdf41c5e89" title="Releases an exception that was written by dxfg_v4_get_and_clear_thread_exception().">dxfg_v4_Exception_release()</a>, which frees the structure, its strings, its stack trace and the whole chain of causes. Every pointer inside the structure belongs to it; copy what has to outlive the structure.</p>
 <p><a href="https://docs.oracle.com/javase/8/docs/api/java/lang/Exception.html">Javadoc</a> </p>
 </div><a name="doc-variable-members" id="doc-variable-members"></a><h2 id="header-doc-variable-members" class="groupheader">Field Documentation</h2>
 <a id="ac7c0a216d00278b0d35eaccbfdb4dbc0" name="ac7c0a216d00278b0d35eaccbfdb4dbc0"></a>

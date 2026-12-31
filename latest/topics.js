@@ -15,11 +15,9 @@ var topics =
     [ "OnDemand", "group__OnDemand.html", "group__OnDemand" ],
     [ "ORCS API", "group__OrcsApi.html", "group__OrcsApi" ],
     [ "Publisher", "group__Publisher.html", "group__Publisher" ],
-    [ "Qds", "group__Qds.html", "group__Qds" ],
     [ "Schedule", "group__Schedule.html", "group__Schedule" ],
     [ "Subscription", "group__Subscription.html", "group__Subscription" ],
     [ "SubscriptionController", "group__SubscriptionController.html", "group__SubscriptionController" ],
-    [ "System", "group__System.html", "group__System" ],
     [ "CandleWebService (v4)", "group__V4__CandleWebService.html", "group__V4__CandleWebService" ],
     [ "Exceptions (v4)", "group__V4__Exceptions.html", "group__V4__Exceptions" ],
     [ "Common (v4)", "group__V4__Common.html", "group__V4__Common" ],
@@ -43,6 +41,5 @@ var topics =
     [ "Schedule (v4)", "group__V4__Schedule.html", "group__V4__Schedule" ],
     [ "Subscription (v4)", "group__V4__Subscription.html", "group__V4__Subscription" ],
     [ "SubscriptionController (v4)", "group__V4__SubscriptionController.html", "group__V4__SubscriptionController" ],
-    [ "System (v4)", "group__V4__System.html", "group__V4__System" ],
-    [ "Tape writer (v4, experimental, deprecated)", "group__V4__Tape.html", "group__V4__Tape" ]
+    [ "System (v4)", "group__V4__System.html", "group__V4__System" ]
 ];

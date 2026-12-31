@@ -25,7 +25,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;3.21.2</span>
+   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;4.0.0</span>
    </div>
   </td>
  </tr>
@@ -155,10 +155,10 @@ Data Fields</h2></td></tr>
 </table>
 <a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
 <div class="textblock"><p>The fields of an instrument profile in a plain C structure, with the handle of its custom fields. </p>
-<p>The strings are UTF-8 null-terminated strings that belong to the structure (an empty string if the field is not set). A structure that the SDK fills is released with <a class="el" href="group__InstrumentProfile.html#gad65347196f6c004f088b7a2f6e19e083" title="Frees the structure of an instrument profile that the SDK has filled, and releases its custom fields ...">dxfg_instrument_profile_free()</a> (a single profile, see <a class="el" href="group__InstrumentProfile.html#gab869c8e0e5a741ff746402646dbbcd25" title="Returns the next instrument profile of the iterator as a structure.">dxfg_Iterable_InstrumentProfile_next2()</a>), <a class="el" href="group__InstrumentProfile.html#ga21358a3131519a648e7ff060108e6899" title="Frees an array of the structures of instrument profiles that the SDK has filled, with the strings of ...">dxfg_instrument_profiles_array_free()</a> (an array) or <a class="el" href="group__InstrumentProfile.html#ga745f26a02739773bbbf947eeb482404b" title="Frees a list of the structures of instrument profiles that the SDK has filled, with the structures in...">dxfg_instrument_profile2_list_free()</a> (a list): that frees the strings and releases the custom fields handle.</p>
-<p>A structure that is passed to the SDK, e.g. to <a class="el" href="group__InstrumentProfile.html#ga21da39fa86fcca76bcbbd57a69dc08c0" title="Updates one instrument profile in the collector from a structure.">dxfg_InstrumentProfileCollector_updateInstrumentProfile2()</a>, is only read: the SDK copies the strings, does not keep or free the pointers, treats a NULL string as an empty one and ignores instrument_profile_custom_fields_hash.</p>
-<p>The custom fields are not copied: the Java instrument profile and the custom fields handle of the structure start with the same storage of the fields, both in a structure that the SDK fills and in a structure passed to the SDK (the profile gets the storage the handle has at the call). The sharing lasts only while the storage has room: a change made with <a class="el" href="group__InstrumentProfile.html#gaefa1de6b50acf3f06ff0af7d0ec41fae" title="Sets the value of a custom field by the name.">dxfg_InstrumentProfileCustomFields_setField()</a> and the like through that handle may change the profile (e.g. the profile in a collector), but a change that adds a field may move the fields of the handle to a new, larger storage, and from then on the profile no longer sees the changes of the handle, nor the handle those of the profile. So do not rely on the sharing in either direction: to change the custom fields of a profile, pass the structure to the SDK again, and to change them independently, make a copy with <a class="el" href="group__InstrumentProfile.html#ga024f146cfb09e33c2732d75024c3a5b2" title="Creates custom fields as a copy of other custom fields.">dxfg_InstrumentProfileCustomFields_new3()</a> first.</p>
-<p>Every field is described with the corresponding dxfg_InstrumentProfile_get*() function. </p>
+<p>The strings are UTF-8 null-terminated strings that belong to the structure (an empty string if the field is not set). A structure that the SDK fills is released with <a class="el" href="group__V4__InstrumentProfile.html#ga3428761d388aa5e4bf9b6ad318c7b378" title="Frees the structure of an instrument profile that the SDK has filled, and releases its custom fields ...">dxfg_v4_instrument_profile_data_release()</a> (a single profile, see <a class="el" href="group__V4__InstrumentProfile.html#ga6e8837169e14788f11250296c1cba072" title="Returns the next instrument profile of the iterator as a structure.">dxfg_v4_Iterable_InstrumentProfile_next()</a>) or <a class="el" href="group__V4__InstrumentProfile.html#gaee915378e3b30f516a51bcae827e717f" title="Frees a list of the structures of instrument profiles that the SDK has filled, with the structures in...">dxfg_v4_instrument_profile_data_list_release()</a> (a list): that frees the strings and releases the custom fields handle.</p>
+<p>A structure that is passed to the SDK, e.g. to <a class="el" href="group__V4__InstrumentProfile.html#ga1344aad7b488f08a4a04d79dc8cc4006" title="Updates one instrument profile in the collector from a structure.">dxfg_v4_InstrumentProfileCollector_updateInstrumentProfile()</a>, is only read: the SDK copies the strings, does not keep or free the pointers, treats a NULL string as an empty one and ignores instrument_profile_custom_fields_hash.</p>
+<p>The custom fields are not copied: the Java instrument profile and the custom fields handle of the structure start with the same storage of the fields, both in a structure that the SDK fills and in a structure passed to the SDK (the profile gets the storage the handle has at the call). The sharing lasts only while the storage has room: a change made with <a class="el" href="group__V4__InstrumentProfile.html#ga1f03dc5a128fdba830978dd6d27d4100" title="Sets the value of a custom field by the name.">dxfg_v4_InstrumentProfileCustomFields_setField()</a> and the like through that handle may change the profile (e.g. the profile in a collector), but a change that adds a field may move the fields of the handle to a new, larger storage, and from then on the profile no longer sees the changes of the handle, nor the handle those of the profile. So do not rely on the sharing in either direction: to change the custom fields of a profile, pass the structure to the SDK again, and to change them independently, make a copy with <a class="el" href="group__V4__InstrumentProfile.html#ga5a2b23d83f0ff4a8816f4d24a6fa5666" title="Creates custom fields as a copy of other custom fields.">dxfg_v4_InstrumentProfileCustomFields_newCopy()</a> first.</p>
+<p>Every field is described with the corresponding dxfg_v4_InstrumentProfile_get*() function. </p>
 </div><a name="doc-variable-members" id="doc-variable-members"></a><h2 id="header-doc-variable-members" class="groupheader">Field Documentation</h2>
 <a id="ad1fcc307a75196ac8ba37abc46c7d5b4" name="ad1fcc307a75196ac8ba37abc46c7d5b4"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ad1fcc307a75196ac8ba37abc46c7d5b4">&#9670;&#160;</a></span>additional_underlyings</h2>
@@ -171,7 +171,7 @@ Data Fields</h2></td></tr>
         </tr>
       </table>
 </div><div class="memdoc">
-<p>The additional underlyings for options, see <a class="el" href="group__InstrumentProfile.html#ga0e31d9461f94a1d12a8e7ce4d331a9ac" title="Returns the additional underlyings for options, including additional cash of the instrument profile.">dxfg_InstrumentProfile_getAdditionalUnderlyings()</a>. </p>
+<p>The additional underlyings for options, see <a class="el" href="group__V4__InstrumentProfile.html#ga8a7bf725d4da24ba3f2036f20ce892ff" title="Returns the additional underlyings for options, including additional cash of the instrument profile.">dxfg_v4_InstrumentProfile_getAdditionalUnderlyings()</a>. </p>
 
 </div>
 </div>
@@ -186,7 +186,7 @@ Data Fields</h2></td></tr>
         </tr>
       </table>
 </div><div class="memdoc">
-<p>The base currency of a currency pair, see <a class="el" href="group__InstrumentProfile.html#ga4f14d3993d81d8b18042224bf690ba45" title="Returns the base currency of a currency pair (FOREX instruments) of the instrument profile.">dxfg_InstrumentProfile_getBaseCurrency()</a>. </p>
+<p>The base currency of a currency pair, see <a class="el" href="group__V4__InstrumentProfile.html#gac161c743db6b0e3bff1d34952af7fe45" title="Returns the base currency of a currency pair (FOREX instruments) of the instrument profile.">dxfg_v4_InstrumentProfile_getBaseCurrency()</a>. </p>
 
 </div>
 </div>
@@ -201,7 +201,7 @@ Data Fields</h2></td></tr>
         </tr>
       </table>
 </div><div class="memdoc">
-<p>The Classification of Financial Instruments code, see <a class="el" href="group__InstrumentProfile.html#ga08048a21c6e1f8d65ecea3189199d4e1" title="Returns the Classification of Financial Instruments code of the instrument profile.">dxfg_InstrumentProfile_getCFI()</a>. </p>
+<p>The Classification of Financial Instruments code, see <a class="el" href="group__V4__InstrumentProfile.html#gaf52dd42189cfcc5505da3a3ca65a04c3" title="Returns the Classification of Financial Instruments code of the instrument profile.">dxfg_v4_InstrumentProfile_getCFI()</a>. </p>
 
 </div>
 </div>
@@ -216,7 +216,7 @@ Data Fields</h2></td></tr>
         </tr>
       </table>
 </div><div class="memdoc">
-<p>The country of origin (ISO 3166-1 code), see <a class="el" href="group__InstrumentProfile.html#ga7a2d1af407b42f1dc8c65360b67c38fe" title="Returns the country of origin (incorporation) of the corresponding company or parent entity of the in...">dxfg_InstrumentProfile_getCountry()</a>. </p>
+<p>The country of origin (ISO 3166-1 code), see <a class="el" href="group__V4__InstrumentProfile.html#ga1d5507041587fb31728517ba2a4b3c23" title="Returns the country of origin (incorporation) of the corresponding company or parent entity of the in...">dxfg_v4_InstrumentProfile_getCountry()</a>. </p>
 
 </div>
 </div>
@@ -231,7 +231,7 @@ Data Fields</h2></td></tr>
         </tr>
       </table>
 </div><div class="memdoc">
-<p>The currency of quotation, pricing and trading (ISO 4217 code), see <a class="el" href="group__InstrumentProfile.html#ga8c33acf2be3b6fdc74e5dafc77a7362e" title="Returns the currency of quotation, pricing and trading of the instrument profile.">dxfg_InstrumentProfile_getCurrency()</a>. </p>
+<p>The currency of quotation, pricing and trading (ISO 4217 code), see <a class="el" href="group__V4__InstrumentProfile.html#ga939400330e01a91b38bd9ebe63eca259" title="Returns the currency of quotation, pricing and trading of the instrument profile.">dxfg_v4_InstrumentProfile_getCurrency()</a>. </p>
 
 </div>
 </div>
@@ -246,7 +246,7 @@ Data Fields</h2></td></tr>
         </tr>
       </table>
 </div><div class="memdoc">
-<p>The CUSIP code, see <a class="el" href="group__InstrumentProfile.html#ga15870fb2267fe854e887183de03578e4" title="Returns the Committee on Uniform Security Identification Procedures code of the instrument profile.">dxfg_InstrumentProfile_getCUSIP()</a>. </p>
+<p>The CUSIP code, see <a class="el" href="group__V4__InstrumentProfile.html#ga6fb260239ce6d9df8861233dbc8351c8" title="Returns the Committee on Uniform Security Identification Procedures code of the instrument profile.">dxfg_v4_InstrumentProfile_getCUSIP()</a>. </p>
 
 </div>
 </div>
@@ -261,7 +261,7 @@ Data Fields</h2></td></tr>
         </tr>
       </table>
 </div><div class="memdoc">
-<p>The description of the instrument, see <a class="el" href="group__InstrumentProfile.html#ga88086000837a29929bbe379a07a880b4" title="Returns the description of the instrument of the instrument profile.">dxfg_InstrumentProfile_getDescription()</a>. </p>
+<p>The description of the instrument, see <a class="el" href="group__V4__InstrumentProfile.html#ga79d88b90c95668d2c5ccd7b251687cde" title="Returns the description of the instrument of the instrument profile.">dxfg_v4_InstrumentProfile_getDescription()</a>. </p>
 
 </div>
 </div>
@@ -276,7 +276,7 @@ Data Fields</h2></td></tr>
         </tr>
       </table>
 </div><div class="memdoc">
-<p>The exchange-specific data, see <a class="el" href="group__InstrumentProfile.html#ga75eeb9b79089029a5237c489877faebd" title="Returns the exchange-specific data required to identify the instrument when communicating with the ex...">dxfg_InstrumentProfile_getExchangeData()</a>. </p>
+<p>The exchange-specific data, see <a class="el" href="group__V4__InstrumentProfile.html#ga353c660812bd6cc59a2aab08591bf605" title="Returns the exchange-specific data required to identify the instrument when communicating with the ex...">dxfg_v4_InstrumentProfile_getExchangeData()</a>. </p>
 
 </div>
 </div>
@@ -291,7 +291,7 @@ Data Fields</h2></td></tr>
         </tr>
       </table>
 </div><div class="memdoc">
-<p>The list of the exchanges where the instrument is traded, see <a class="el" href="group__InstrumentProfile.html#ga5fc209828ac899beff3ca07741baba84" title="Returns the list of the exchanges where the instrument is quoted or traded of the instrument profile.">dxfg_InstrumentProfile_getExchanges()</a>. </p>
+<p>The list of the exchanges where the instrument is traded, see <a class="el" href="group__V4__InstrumentProfile.html#gacb83c4ef5e364edefcbc511b5fbffa78" title="Returns the list of the exchanges where the instrument is quoted or traded of the instrument profile.">dxfg_v4_InstrumentProfile_getExchanges()</a>. </p>
 
 </div>
 </div>
@@ -321,7 +321,7 @@ Data Fields</h2></td></tr>
         </tr>
       </table>
 </div><div class="memdoc">
-<p>The expiration cycle style, see <a class="el" href="group__InstrumentProfile.html#gaecf66c614baf557beb2565397124275f" title="Returns the expiration cycle style of the instrument profile.">dxfg_InstrumentProfile_getExpirationStyle()</a>. </p>
+<p>The expiration cycle style, see <a class="el" href="group__V4__InstrumentProfile.html#gaee125c81a8c5bed1da5eeb18e5b40070" title="Returns the expiration cycle style of the instrument profile.">dxfg_v4_InstrumentProfile_getExpirationStyle()</a>. </p>
 
 </div>
 </div>
@@ -336,7 +336,7 @@ Data Fields</h2></td></tr>
         </tr>
       </table>
 </div><div class="memdoc">
-<p>The Industry Classification Benchmark number, see <a class="el" href="group__InstrumentProfile.html#gaf92f474313dab37f34700d4bb0a0f156" title="Returns the Industry Classification Benchmark of the instrument profile.">dxfg_InstrumentProfile_getICB()</a>. </p>
+<p>The Industry Classification Benchmark number, see <a class="el" href="group__V4__InstrumentProfile.html#ga673ccababa3dc4e4250575e50eb513ed" title="Returns the Industry Classification Benchmark of the instrument profile.">dxfg_v4_InstrumentProfile_getICB()</a>. </p>
 
 </div>
 </div>
@@ -351,7 +351,7 @@ Data Fields</h2></td></tr>
         </tr>
       </table>
 </div><div class="memdoc">
-<p>The handle of the custom fields (the fields that are not standard fields), or NULL if there are none. It belongs to the structure and is released with it: clone it with <a class="el" href="group__Javac.html#gac1d3eab12de62c11215a1686ad6abc7c">dxfg_JavaObjectHandler_clone()</a> to keep it. If the structure is passed to the SDK, the custom fields of the handle are assigned to the profile. </p>
+<p>The handle of the custom fields (the fields that are not standard fields), or NULL if there are none. It belongs to the structure and is released with it: clone it with <a class="el" href="group__V4__Javac.html#ga9425fbd4cc2cd9254bfbf39caa558574">dxfg_v4_JavaObjectHandler_clone()</a> to keep it. If the structure is passed to the SDK, the custom fields of the handle are assigned to the profile. </p>
 
 </div>
 </div>
@@ -381,7 +381,7 @@ Data Fields</h2></td></tr>
         </tr>
       </table>
 </div><div class="memdoc">
-<p>The International Securities Identifying Number, see <a class="el" href="group__InstrumentProfile.html#ga3d3db43b73a68dadf8e343b3e3c6e507" title="Returns the International Securities Identifying Number of the instrument profile.">dxfg_InstrumentProfile_getISIN()</a>. </p>
+<p>The International Securities Identifying Number, see <a class="el" href="group__V4__InstrumentProfile.html#gafd2485d3f9bd31680f134dc8677db3b3" title="Returns the International Securities Identifying Number of the instrument profile.">dxfg_v4_InstrumentProfile_getISIN()</a>. </p>
 
 </div>
 </div>
@@ -411,7 +411,7 @@ Data Fields</h2></td></tr>
         </tr>
       </table>
 </div><div class="memdoc">
-<p>The description in the national language, see <a class="el" href="group__InstrumentProfile.html#ga2b92e57187c43b0590aa7719ea808ace" title="Returns the description of the instrument in the national language of the instrument profile.">dxfg_InstrumentProfile_getLocalDescription()</a>. </p>
+<p>The description in the national language, see <a class="el" href="group__V4__InstrumentProfile.html#gafee83f1ea48359f367080f3376994c21" title="Returns the description of the instrument in the national language of the instrument profile.">dxfg_v4_InstrumentProfile_getLocalDescription()</a>. </p>
 
 </div>
 </div>
@@ -426,7 +426,7 @@ Data Fields</h2></td></tr>
         </tr>
       </table>
 </div><div class="memdoc">
-<p>The identifier of the instrument in the national language, see <a class="el" href="group__InstrumentProfile.html#ga0fcc3170bd7ffb39e7d31f62add99fc1" title="Returns the identifier of the instrument in the national language of the instrument profile.">dxfg_InstrumentProfile_getLocalSymbol()</a>. </p>
+<p>The identifier of the instrument in the national language, see <a class="el" href="group__V4__InstrumentProfile.html#ga338e28dac76e6df36677c5403c7e5be7" title="Returns the identifier of the instrument in the national language of the instrument profile.">dxfg_v4_InstrumentProfile_getLocalSymbol()</a>. </p>
 
 </div>
 </div>
@@ -441,7 +441,7 @@ Data Fields</h2></td></tr>
         </tr>
       </table>
 </div><div class="memdoc">
-<p>The maturity month-year, see <a class="el" href="group__InstrumentProfile.html#ga31d5c279397c5c484970a1af5123389b" title="Returns the maturity month-year as provided for the corresponding FIX tag (200) of the instrument pro...">dxfg_InstrumentProfile_getMMY()</a>. </p>
+<p>The maturity month-year, see <a class="el" href="group__V4__InstrumentProfile.html#gaa717ba2f5f1fd8516c6914936ff22768" title="Returns the maturity month-year as provided for the corresponding FIX tag (200) of the instrument pro...">dxfg_v4_InstrumentProfile_getMMY()</a>. </p>
 
 </div>
 </div>
@@ -456,7 +456,7 @@ Data Fields</h2></td></tr>
         </tr>
       </table>
 </div><div class="memdoc">
-<p>The market value multiplier, see <a class="el" href="group__InstrumentProfile.html#ga0f2c76d66f3f3f2ef09c69fdeb6a784b" title="Returns the market value multiplier of the instrument profile.">dxfg_InstrumentProfile_getMultiplier()</a>. </p>
+<p>The market value multiplier, see <a class="el" href="group__V4__InstrumentProfile.html#gafe45c9e25c5986f437a5883b985c7824" title="Returns the market value multiplier of the instrument profile.">dxfg_v4_InstrumentProfile_getMultiplier()</a>. </p>
 
 </div>
 </div>
@@ -471,7 +471,7 @@ Data Fields</h2></td></tr>
         </tr>
       </table>
 </div><div class="memdoc">
-<p>The official Place Of Listing (MIC), see <a class="el" href="group__InstrumentProfile.html#ga9510cdac3e42f09f60850f0a684f9622" title="Returns the official Place Of Listing, the organization that has listed the instrument of the instrum...">dxfg_InstrumentProfile_getOPOL()</a>. </p>
+<p>The official Place Of Listing (MIC), see <a class="el" href="group__V4__InstrumentProfile.html#gafd3d708e2760b6d4ca5a9dbe8dcf3845" title="Returns the official Place Of Listing, the organization that has listed the instrument of the instrum...">dxfg_v4_InstrumentProfile_getOPOL()</a>. </p>
 
 </div>
 </div>
@@ -486,7 +486,7 @@ Data Fields</h2></td></tr>
         </tr>
       </table>
 </div><div class="memdoc">
-<p>The type of the option, see <a class="el" href="group__InstrumentProfile.html#gaac518a32277bec22fd434d99bd263334" title="Returns the type of the option of the instrument profile.">dxfg_InstrumentProfile_getOptionType()</a>. </p>
+<p>The type of the option, see <a class="el" href="group__V4__InstrumentProfile.html#gada8128a8c3276d52d249f9cc5b06cfcd" title="Returns the type of the option of the instrument profile.">dxfg_v4_InstrumentProfile_getOptionType()</a>. </p>
 
 </div>
 </div>
@@ -501,7 +501,7 @@ Data Fields</h2></td></tr>
         </tr>
       </table>
 </div><div class="memdoc">
-<p>The minimum allowed price increments, see <a class="el" href="group__InstrumentProfile.html#ga67f1f0c010a2981020d392a1189e543a" title="Returns the minimum allowed price increments with the corresponding price ranges of the instrument pr...">dxfg_InstrumentProfile_getPriceIncrements()</a>. </p>
+<p>The minimum allowed price increments, see <a class="el" href="group__V4__InstrumentProfile.html#ga815b6a4cc6ba2d3dfb3f185c00f2fbc0" title="Returns the minimum allowed price increments with the corresponding price ranges of the instrument pr...">dxfg_v4_InstrumentProfile_getPriceIncrements()</a>. </p>
 
 </div>
 </div>
@@ -516,7 +516,7 @@ Data Fields</h2></td></tr>
         </tr>
       </table>
 </div><div class="memdoc">
-<p>The product for futures and options on futures, see <a class="el" href="group__InstrumentProfile.html#ga9dd2ee88418f35cd92a55f599674b96d" title="Returns the product for futures and options on futures (the name of the underlying asset) of the inst...">dxfg_InstrumentProfile_getProduct()</a>. </p>
+<p>The product for futures and options on futures, see <a class="el" href="group__V4__InstrumentProfile.html#ga4f2aa102a8377a795de7fc30daf5aa51" title="Returns the product for futures and options on futures (the name of the underlying asset) of the inst...">dxfg_v4_InstrumentProfile_getProduct()</a>. </p>
 
 </div>
 </div>
@@ -531,7 +531,7 @@ Data Fields</h2></td></tr>
         </tr>
       </table>
 </div><div class="memdoc">
-<p>The Stock Exchange Daily Official List code, see <a class="el" href="group__InstrumentProfile.html#ga7ea6012f70fc1afa9ce454cd36a146f2" title="Returns the Stock Exchange Daily Official List code of the instrument profile.">dxfg_InstrumentProfile_getSEDOL()</a>. </p>
+<p>The Stock Exchange Daily Official List code, see <a class="el" href="group__V4__InstrumentProfile.html#gad37c48857ecaafe30ac1700324214d32" title="Returns the Stock Exchange Daily Official List code of the instrument profile.">dxfg_v4_InstrumentProfile_getSEDOL()</a>. </p>
 
 </div>
 </div>
@@ -546,7 +546,7 @@ Data Fields</h2></td></tr>
         </tr>
       </table>
 </div><div class="memdoc">
-<p>The settlement price determination style, see <a class="el" href="group__InstrumentProfile.html#ga52a70120bc667d3fbd16c0c72925637f" title="Returns the settlement price determination style of the instrument profile.">dxfg_InstrumentProfile_getSettlementStyle()</a>. </p>
+<p>The settlement price determination style, see <a class="el" href="group__V4__InstrumentProfile.html#ga0619a1466aea0b7afcd6c8b4feffe625" title="Returns the settlement price determination style of the instrument profile.">dxfg_v4_InstrumentProfile_getSettlementStyle()</a>. </p>
 
 </div>
 </div>
@@ -561,7 +561,7 @@ Data Fields</h2></td></tr>
         </tr>
       </table>
 </div><div class="memdoc">
-<p>The Standard Industrial Classification number, see <a class="el" href="group__InstrumentProfile.html#ga1c4a61572ad87f109d0fee661409c686" title="Returns the Standard Industrial Classification of the instrument profile.">dxfg_InstrumentProfile_getSIC()</a>. </p>
+<p>The Standard Industrial Classification number, see <a class="el" href="group__V4__InstrumentProfile.html#ga1f7d50a0e8297d7f4c630df02babe250" title="Returns the Standard Industrial Classification of the instrument profile.">dxfg_v4_InstrumentProfile_getSIC()</a>. </p>
 
 </div>
 </div>
@@ -576,7 +576,7 @@ Data Fields</h2></td></tr>
         </tr>
       </table>
 </div><div class="memdoc">
-<p>The shares per contract for options, see <a class="el" href="group__InstrumentProfile.html#ga146848836d21ab47bc27d6c543c9408d" title="Returns the shares per contract for options of the instrument profile.">dxfg_InstrumentProfile_getSPC()</a>. </p>
+<p>The shares per contract for options, see <a class="el" href="group__V4__InstrumentProfile.html#ga3a8dcd421b29132ced69780c2c889abe" title="Returns the shares per contract for options of the instrument profile.">dxfg_v4_InstrumentProfile_getSPC()</a>. </p>
 
 </div>
 </div>
@@ -591,7 +591,7 @@ Data Fields</h2></td></tr>
         </tr>
       </table>
 </div><div class="memdoc">
-<p>The strike price for options, see <a class="el" href="group__InstrumentProfile.html#ga5013f44048b606d2b2316842eb008dcb" title="Returns the strike price for options of the instrument profile.">dxfg_InstrumentProfile_getStrike()</a>. </p>
+<p>The strike price for options, see <a class="el" href="group__V4__InstrumentProfile.html#gad9028cb76ea11a8ad8bb4289908a5ab7" title="Returns the strike price for options of the instrument profile.">dxfg_v4_InstrumentProfile_getStrike()</a>. </p>
 
 </div>
 </div>
@@ -606,7 +606,7 @@ Data Fields</h2></td></tr>
         </tr>
       </table>
 </div><div class="memdoc">
-<p>The identifier of the instrument, see <a class="el" href="group__InstrumentProfile.html#ga7c07760f5f3f0c7168134869e1bc8ef3" title="Returns the identifier of the instrument of the instrument profile.">dxfg_InstrumentProfile_getSymbol()</a>. </p>
+<p>The identifier of the instrument, see <a class="el" href="group__V4__InstrumentProfile.html#ga04bca6fd939576e68847e3216cd199f2" title="Returns the identifier of the instrument of the instrument profile.">dxfg_v4_InstrumentProfile_getSymbol()</a>. </p>
 
 </div>
 </div>
@@ -621,7 +621,7 @@ Data Fields</h2></td></tr>
         </tr>
       </table>
 </div><div class="memdoc">
-<p>The trading hours specification, see <a class="el" href="group__InstrumentProfile.html#ga5ea1aa413e15edba10710ad01a562ae9" title="Returns the trading hours specification of the instrument profile.">dxfg_InstrumentProfile_getTradingHours()</a>. </p>
+<p>The trading hours specification, see <a class="el" href="group__V4__InstrumentProfile.html#gac5f3bcf95db7b9d004033b0f1399abbc" title="Returns the trading hours specification of the instrument profile.">dxfg_v4_InstrumentProfile_getTradingHours()</a>. </p>
 
 </div>
 </div>
@@ -636,7 +636,7 @@ Data Fields</h2></td></tr>
         </tr>
       </table>
 </div><div class="memdoc">
-<p>The type of the instrument, see <a class="el" href="group__InstrumentProfile.html#gae6bcd383beb01cd8dec48dc97e5d654b" title="Returns the type of the instrument of the instrument profile.">dxfg_InstrumentProfile_getType()</a>. </p>
+<p>The type of the instrument, see <a class="el" href="group__V4__InstrumentProfile.html#gaf4d2aec7c63c177cb907214abb092911" title="Returns the type of the instrument of the instrument profile.">dxfg_v4_InstrumentProfile_getType()</a>. </p>
 
 </div>
 </div>
@@ -651,7 +651,7 @@ Data Fields</h2></td></tr>
         </tr>
       </table>
 </div><div class="memdoc">
-<p>The primary underlying symbol for options, see <a class="el" href="group__InstrumentProfile.html#ga7b636e7ab62f48aae451929eddae3bbb" title="Returns the primary underlying symbol for options of the instrument profile.">dxfg_InstrumentProfile_getUnderlying()</a>. </p>
+<p>The primary underlying symbol for options, see <a class="el" href="group__V4__InstrumentProfile.html#ga1986f87c38858622219d112e42d19046" title="Returns the primary underlying symbol for options of the instrument profile.">dxfg_v4_InstrumentProfile_getUnderlying()</a>. </p>
 
 </div>
 </div>

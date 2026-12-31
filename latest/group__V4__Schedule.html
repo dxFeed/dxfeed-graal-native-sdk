@@ -25,7 +25,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;3.21.2</span>
+   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;4.0.0</span>
    </div>
   </td>
  </tr>
@@ -112,7 +112,7 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('group__V4__Sch
 </div><!--header-->
 <div class="contents">
 
-<p>The v4 functions and type names of the group <a class="el" href="group__Schedule.html" title="Schedule">Schedule</a>. Every function returns <a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> and writes its result to a <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> parameter, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>.  
+<p>The functions of the group <a class="el" href="group__Schedule.html" title="Schedule">Schedule</a> and the v4 names of its types. Every function returns <a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> and writes its result to a <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> parameter, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>.  
 <a href="#details">More...</a></p>
 <table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-nested-classes" class="groupheader"><a id="nested-classes" name="nested-classes"></a>
@@ -129,20 +129,20 @@ Macros</h2></td></tr>
 <tr class="heading"><td colspan="2"><h2 id="header-typedef-members" class="groupheader"><a id="typedef-members" name="typedef-members"></a>
 Typedefs</h2></td></tr>
 <tr class="memitem:gacaff4ee56a5026b1b424138ce19fa303" id="r_gacaff4ee56a5026b1b424138ce19fa303"><td class="memItemLeft">typedef <a class="el" href="structdxfg__schedule__t.html">dxfg_schedule_t</a>&#160;</td><td class="memItemRight"><a class="el" href="#gacaff4ee56a5026b1b424138ce19fa303">dxfg_v4_schedule_t</a></td></tr>
-<tr class="memdesc:gacaff4ee56a5026b1b424138ce19fa303"><td class="mdescLeft">&#160;</td><td class="mdescRight">A handle of a Java Schedule object; release it with <a class="el" href="group__Javac.html#ga923b84ec33ec668fc59c89168c832dac">dxfg_JavaObjectHandler_release()</a>.     <br /></td></tr>
+<tr class="memdesc:gacaff4ee56a5026b1b424138ce19fa303"><td class="mdescLeft">&#160;</td><td class="mdescRight">A handle of a Java Schedule object; release it with <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a>.     <br /></td></tr>
 <tr class="memitem:ga4bffb519b61c49b175c52c8413de226f" id="r_ga4bffb519b61c49b175c52c8413de226f"><td class="memItemLeft">typedef <a class="el" href="group__Schedule.html#ga2308eb6e98a8cb125e567db7a6726b93">dxfg_session_type_t</a>&#160;</td><td class="memItemRight"><a class="el" href="#ga4bffb519b61c49b175c52c8413de226f">dxfg_v4_session_type_t</a></td></tr>
 <tr class="memitem:gaa7f9a9a17af9b6c3e492de3be88b0fa1" id="r_gaa7f9a9a17af9b6c3e492de3be88b0fa1"><td class="memItemLeft">typedef <a class="el" href="structdxfg__session__t.html">dxfg_session_t</a>&#160;</td><td class="memItemRight"><a class="el" href="#gaa7f9a9a17af9b6c3e492de3be88b0fa1">dxfg_v4_session_t</a></td></tr>
-<tr class="memdesc:gaa7f9a9a17af9b6c3e492de3be88b0fa1"><td class="mdescLeft">&#160;</td><td class="mdescRight">A handle of a Java Session object; release it with <a class="el" href="group__Schedule.html#ga0de7f8fa276f0bbf3242c2a920a03ca2">dxfg_Session_release()</a>.     <br /></td></tr>
+<tr class="memdesc:gaa7f9a9a17af9b6c3e492de3be88b0fa1"><td class="mdescLeft">&#160;</td><td class="mdescRight">A handle of a Java Session object; release it with <a class="el" href="#ga9fecccade5c70e8ac2f7ad4dfba43e38">dxfg_v4_Session_release()</a>.     <br /></td></tr>
 <tr class="memitem:ga78987a3c5ef61202b75c41f55f0c17f4" id="r_ga78987a3c5ef61202b75c41f55f0c17f4"><td class="memItemLeft">typedef <a class="el" href="structdxfg__session__list.html">dxfg_session_list</a>&#160;</td><td class="memItemRight"><a class="el" href="#ga78987a3c5ef61202b75c41f55f0c17f4">dxfg_v4_session_list</a></td></tr>
 <tr class="memitem:ga579ffc9f339970470e11ebeb30cfb323" id="r_ga579ffc9f339970470e11ebeb30cfb323"><td class="memItemLeft">typedef <a class="el" href="structdxfg__day__t.html">dxfg_day_t</a>&#160;</td><td class="memItemRight"><a class="el" href="#ga579ffc9f339970470e11ebeb30cfb323">dxfg_v4_day_t</a></td></tr>
-<tr class="memdesc:ga579ffc9f339970470e11ebeb30cfb323"><td class="mdescLeft">&#160;</td><td class="mdescRight">A handle of a Java Day object; release it with <a class="el" href="group__Schedule.html#gab45f4a12746048392ca6d35532a1e114">dxfg_Day_release()</a>.     <br /></td></tr>
+<tr class="memdesc:ga579ffc9f339970470e11ebeb30cfb323"><td class="mdescLeft">&#160;</td><td class="mdescRight">A handle of a Java Day object; release it with <a class="el" href="#ga9e6fb56f0a4b6d1c7048d90bd541f3f5">dxfg_v4_Day_release()</a>.     <br /></td></tr>
 <tr class="memitem:ga28456c8e67f8ffea0c54a8b1142e1176" id="r_ga28456c8e67f8ffea0c54a8b1142e1176"><td class="memItemLeft">typedef <a class="el" href="group__Schedule.html#ga58af82b72515c81ad868a6a83dfbfb45">dxfg_session_filter_function</a>&#160;</td><td class="memItemRight"><a class="el" href="#ga28456c8e67f8ffea0c54a8b1142e1176">dxfg_v4_session_filter_function</a></td></tr>
 <tr class="memitem:ga6664a6463ed66cea9ac3136a3f8e7ab0" id="r_ga6664a6463ed66cea9ac3136a3f8e7ab0"><td class="memItemLeft">typedef <a class="el" href="structdxfg__session__filter__t.html">dxfg_session_filter_t</a>&#160;</td><td class="memItemRight"><a class="el" href="#ga6664a6463ed66cea9ac3136a3f8e7ab0">dxfg_v4_session_filter_t</a></td></tr>
-<tr class="memdesc:ga6664a6463ed66cea9ac3136a3f8e7ab0"><td class="mdescLeft">&#160;</td><td class="mdescRight">A handle of a Java SessionFilter object; release it with <a class="el" href="group__Javac.html#ga923b84ec33ec668fc59c89168c832dac">dxfg_JavaObjectHandler_release()</a>.     <br /></td></tr>
+<tr class="memdesc:ga6664a6463ed66cea9ac3136a3f8e7ab0"><td class="mdescLeft">&#160;</td><td class="mdescRight">A handle of a Java SessionFilter object; release it with <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a>.     <br /></td></tr>
 <tr class="memitem:ga52719ddce135be6d19a715a5db52a969" id="r_ga52719ddce135be6d19a715a5db52a969"><td class="memItemLeft">typedef <a class="el" href="group__Schedule.html#ga99668ad9a8802ed40ec877f0d8b294b2">dxfg_session_filter_prepare_t</a>&#160;</td><td class="memItemRight"><a class="el" href="#ga52719ddce135be6d19a715a5db52a969">dxfg_v4_session_filter_prepare_t</a></td></tr>
 <tr class="memitem:ga8bed8ceca7f0e0b72bd18222705037a4" id="r_ga8bed8ceca7f0e0b72bd18222705037a4"><td class="memItemLeft">typedef <a class="el" href="group__Schedule.html#gab7ba22433afc5b70b8eeacd2f0963f9e">dxfg_day_filter_function</a>&#160;</td><td class="memItemRight"><a class="el" href="#ga8bed8ceca7f0e0b72bd18222705037a4">dxfg_v4_day_filter_function</a></td></tr>
 <tr class="memitem:gafbea4e60f5810caf50290ab30cfaa8d7" id="r_gafbea4e60f5810caf50290ab30cfaa8d7"><td class="memItemLeft">typedef <a class="el" href="structdxfg__day__filter__t.html">dxfg_day_filter_t</a>&#160;</td><td class="memItemRight"><a class="el" href="#gafbea4e60f5810caf50290ab30cfaa8d7">dxfg_v4_day_filter_t</a></td></tr>
-<tr class="memdesc:gafbea4e60f5810caf50290ab30cfaa8d7"><td class="mdescLeft">&#160;</td><td class="mdescRight">A handle of a Java DayFilter object; release it with <a class="el" href="group__Javac.html#ga923b84ec33ec668fc59c89168c832dac">dxfg_JavaObjectHandler_release()</a>.     <br /></td></tr>
+<tr class="memdesc:gafbea4e60f5810caf50290ab30cfaa8d7"><td class="mdescLeft">&#160;</td><td class="mdescRight">A handle of a Java DayFilter object; release it with <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a>.     <br /></td></tr>
 <tr class="memitem:ga2f949c8288c7d203303cbc8c422b609e" id="r_ga2f949c8288c7d203303cbc8c422b609e"><td class="memItemLeft">typedef <a class="el" href="group__Schedule.html#gaab3d160e2084d1c7e3ec7de181fd97f0">dxfg_day_filter_prepare_t</a>&#160;</td><td class="memItemRight"><a class="el" href="#ga2f949c8288c7d203303cbc8c422b609e">dxfg_v4_day_filter_prepare_t</a></td></tr>
 <tr class="memitem:ga28cae096e16f1287e5ea78016e37ffa4" id="r_ga28cae096e16f1287e5ea78016e37ffa4"><td class="memItemLeft">typedef int32_t(*)&#160;</td><td class="memItemRight"><a class="el" href="#ga28cae096e16f1287e5ea78016e37ffa4">dxfg_v4_day_filter_user_data_function</a>(<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="#ga579ffc9f339970470e11ebeb30cfb323">dxfg_v4_day_t</a> *day, void *userData)</td></tr>
 <tr class="memitem:gaa0c4bf7beee3bf53f578cb7ababeb136" id="r_gaa0c4bf7beee3bf53f578cb7ababeb136"><td class="memItemLeft">typedef int32_t(*)&#160;</td><td class="memItemRight"><a class="el" href="#gaa0c4bf7beee3bf53f578cb7ababeb136">dxfg_v4_session_filter_user_data_function</a>(<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="#gaa7f9a9a17af9b6c3e492de3be88b0fa1">dxfg_v4_session_t</a> *session, void *userData)</td></tr>
@@ -171,6 +171,10 @@ Functions</h2></td></tr>
 <tr class="memitem:ga5860b266413a70e437b5fee4891ac099" id="r_ga5860b266413a70e437b5fee4891ac099"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga5860b266413a70e437b5fee4891ac099">dxfg_v4_Schedule_getTradingVenuesByProfileHandle</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="group__V4__InstrumentProfile.html#ga5a02a83cb99181da96ef828d6380f010">dxfg_v4_instrument_profile_t</a> *instrumentProfile, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="group__V4__Javac.html#ga308b0e107c139f0c1f8775403b05c295">dxfg_v4_string_list</a> **venues)</td></tr>
 <tr class="memitem:gad7cf6f4e62de45db4fb44c31975d3856" id="r_gad7cf6f4e62de45db4fb44c31975d3856"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#gad7cf6f4e62de45db4fb44c31975d3856">dxfg_v4_Schedule_downloadDefaults</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, const char *downloadConfig)</td></tr>
 <tr class="memitem:ga817a7a90d7ec4bdaaf2b732395d6ca6e" id="r_ga817a7a90d7ec4bdaaf2b732395d6ca6e"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga817a7a90d7ec4bdaaf2b732395d6ca6e">dxfg_v4_Schedule_setDefaults</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, const char *data, int32_t size)</td></tr>
+<tr class="memitem:gaad54ddde95f1bb8af0e647e763bcf604" id="r_gaad54ddde95f1bb8af0e647e763bcf604"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#gaad54ddde95f1bb8af0e647e763bcf604">dxfg_v4_Schedule_verifySchedule</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, const char *scheduleDefinition, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="group__V4__Javac.html#ga308b0e107c139f0c1f8775403b05c295">dxfg_v4_string_list</a> **problems)</td></tr>
+<tr class="memdesc:gaad54ddde95f1bb8af0e647e763bcf604"><td class="mdescLeft">&#160;</td><td class="mdescRight">Checks a schedule definition against the current defaults without creating a schedule.  <br /></td></tr>
+<tr class="memitem:gabd53a3b04142a03c618edcf6f78f76ed" id="r_gabd53a3b04142a03c618edcf6f78f76ed"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#gabd53a3b04142a03c618edcf6f78f76ed">dxfg_v4_Schedule_verifyDefaults</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, const char *data, int32_t size, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="group__V4__Javac.html#ga308b0e107c139f0c1f8775403b05c295">dxfg_v4_string_list</a> **problems)</td></tr>
+<tr class="memdesc:gabd53a3b04142a03c618edcf6f78f76ed"><td class="mdescLeft">&#160;</td><td class="mdescRight">Checks the data of schedule defaults without setting them: the defaults in use stay the same.  <br /></td></tr>
 <tr class="memitem:gaf4738b1409a5a733905ade494d25ebdd" id="r_gaf4738b1409a5a733905ade494d25ebdd"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#gaf4738b1409a5a733905ade494d25ebdd">dxfg_v4_Schedule_getSessionByTime</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="#gacaff4ee56a5026b1b424138ce19fa303">dxfg_v4_schedule_t</a> *schedule, int64_t time, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="#gaa7f9a9a17af9b6c3e492de3be88b0fa1">dxfg_v4_session_t</a> **session)</td></tr>
 <tr class="memitem:ga51f22f7754f07996257f58de4fe55de7" id="r_ga51f22f7754f07996257f58de4fe55de7"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga51f22f7754f07996257f58de4fe55de7">dxfg_v4_Schedule_getDayByTime</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="#gacaff4ee56a5026b1b424138ce19fa303">dxfg_v4_schedule_t</a> *schedule, int64_t time, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="#ga579ffc9f339970470e11ebeb30cfb323">dxfg_v4_day_t</a> **day)</td></tr>
 <tr class="memitem:ga1de5620ddb38dcfe7d299f96fb017f09" id="r_ga1de5620ddb38dcfe7d299f96fb017f09"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga1de5620ddb38dcfe7d299f96fb017f09">dxfg_v4_Schedule_getDayById</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="#gacaff4ee56a5026b1b424138ce19fa303">dxfg_v4_schedule_t</a> *schedule, int32_t dayId, <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="#ga579ffc9f339970470e11ebeb30cfb323">dxfg_v4_day_t</a> **day)</td></tr>
@@ -231,7 +235,7 @@ Functions</h2></td></tr>
 <tr class="memitem:ga536213271715216a2e91e7a3100c78d7" id="r_ga536213271715216a2e91e7a3100c78d7"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga536213271715216a2e91e7a3100c78d7">dxfg_v4_session_list_release</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="#ga78987a3c5ef61202b75c41f55f0c17f4">dxfg_v4_session_list</a> *sessions)</td></tr>
 </table>
 <a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
-<div class="textblock"><p>The v4 functions and type names of the group <a class="el" href="group__Schedule.html" title="Schedule">Schedule</a>. Every function returns <a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> and writes its result to a <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> parameter, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </p>
+<div class="textblock"><p>The functions of the group <a class="el" href="group__Schedule.html" title="Schedule">Schedule</a> and the v4 names of its types. Every function returns <a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> and writes its result to a <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> parameter, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </p>
 </div><a name="doc-define-members" id="doc-define-members"></a><h2 id="header-doc-define-members" class="groupheader">Macro Definition Documentation</h2>
 <a id="ga3320f2644b7819e9d497a11067a7ab07" name="ga3320f2644b7819e9d497a11067a7ab07"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ga3320f2644b7819e9d497a11067a7ab07">&#9670;&#160;</a></span>DXFG_V4_FILTER_ANY</h2>
@@ -263,8 +267,8 @@ Functions</h2></td></tr>
 
 <p></p>
 <p>A custom day filter function: tests whether a day is an acceptable result of a search.</p>
-<p>The function is called by the search function that uses the filter (for example <a class="el" href="group__Schedule.html#ga29a39a7002d815bb2b72f5b603f7af5d">dxfg_Day_findNextDay()</a>), on the thread that called that search function, possibly several times during the call.</p>
-<p>The day handle is created for this call and the SDK does not release it afterwards: release it with <a class="el" href="group__Schedule.html#gab45f4a12746048392ca6d35532a1e114">dxfg_Day_release()</a> unless it is needed later.</p>
+<p>The function is called by the search function that uses the filter (for example <a class="el" href="#ga3bc6c870a401b38dd1a22973649ec16b">dxfg_v4_Day_findNextDay()</a>), on the thread that called that search function, possibly several times during the call.</p>
+<p>The day handle is created for this call and the SDK does not release it afterwards: release it with <a class="el" href="#ga9e6fb56f0a4b6d1c7048d90bd541f3f5">dxfg_v4_Day_release()</a> unless it is needed later.</p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramdir">[in]</td><td class="paramname">thread</td><td>The current GraalVM Isolate's thread. </td></tr>
@@ -306,7 +310,7 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 
 <p></p>
-<p>The predefined day filters, see <a class="el" href="group__Schedule.html#ga5873342b031e55a835e5dd7e819bbcc9">dxfg_DayFilter_getInstance()</a>.</p>
+<p>The predefined day filters, see <a class="el" href="#ga6d8ecfdafaef2ab899bf15df2bd854f9">dxfg_v4_DayFilter_getInstance()</a>.</p>
 <p>The days of the week are numbered from 1 (Monday) to 7 (Sunday).</p>
 <p><a href="https://docs.dxfeed.com/dxfeed/api/com/dxfeed/schedule/DayFilter.html">Javadoc</a>    </p>
 
@@ -324,7 +328,7 @@ Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p>A handle of a Java DayFilter object; release it with <a class="el" href="group__Javac.html#ga923b84ec33ec668fc59c89168c832dac">dxfg_JavaObjectHandler_release()</a>.    </p>
+<p>A handle of a Java DayFilter object; release it with <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a>.    </p>
 <p>A filter for days used by the search functions.</p>
 <p><a href="https://docs.dxfeed.com/dxfeed/api/com/dxfeed/schedule/DayFilter.html">Javadoc</a>    </p>
 
@@ -369,7 +373,7 @@ Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p>A handle of a Java Day object; release it with <a class="el" href="group__Schedule.html#gab45f4a12746048392ca6d35532a1e114">dxfg_Day_release()</a>.    </p>
+<p>A handle of a Java Day object; release it with <a class="el" href="#ga9e6fb56f0a4b6d1c7048d90bd541f3f5">dxfg_v4_Day_release()</a>.    </p>
 <p>A day is a continuous period of time about 24 hours long, aligned to the business hours of the schedule, so days start and end at various local times. Days do not overlap: they form a chain of adjacent periods, and the point on the border belongs to the day that starts there. A day consists of sessions and is a trading day if at least one of them is a trading session.</p>
 <p><a href="https://docs.dxfeed.com/dxfeed/api/com/dxfeed/schedule/Day.html">Javadoc</a>    </p>
 
@@ -387,7 +391,7 @@ Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p>A handle of a Java Schedule object; release it with <a class="el" href="group__Javac.html#ga923b84ec33ec668fc59c89168c832dac">dxfg_JavaObjectHandler_release()</a>.    </p>
+<p>A handle of a Java Schedule object; release it with <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a>.    </p>
 <p>A schedule describes the trading schedule of some class of instruments, for example NYSE stocks or CME corn futures. It splits the whole time scale into consecutive days.</p>
 <p><a href="https://docs.dxfeed.com/dxfeed/api/com/dxfeed/schedule/Schedule.html">Javadoc</a>    </p>
 
@@ -407,8 +411,8 @@ Functions</h2></td></tr>
 
 <p></p>
 <p>A custom session filter function: tests whether a session is an acceptable result of a search.</p>
-<p>The function is called by the search function that uses the filter (for example <a class="el" href="group__Schedule.html#gaee6a3a2b33722caac8983f37b14efd06">dxfg_Day_findFirstSession()</a>), on the thread that called that search function, possibly several times during the call.</p>
-<p>The session handle is created for this call and the SDK does not release it afterwards: release it with <a class="el" href="group__Schedule.html#ga0de7f8fa276f0bbf3242c2a920a03ca2">dxfg_Session_release()</a> unless it is needed later.</p>
+<p>The function is called by the search function that uses the filter (for example <a class="el" href="#gaf86edc78ee9d771334a80e14d21f4515">dxfg_v4_Day_findFirstSession()</a>), on the thread that called that search function, possibly several times during the call.</p>
+<p>The session handle is created for this call and the SDK does not release it afterwards: release it with <a class="el" href="#ga9fecccade5c70e8ac2f7ad4dfba43e38">dxfg_v4_Session_release()</a> unless it is needed later.</p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramdir">[in]</td><td class="paramname">thread</td><td>The current GraalVM Isolate's thread. </td></tr>
@@ -450,7 +454,7 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 
 <p></p>
-<p>The predefined session filters, see <a class="el" href="group__Schedule.html#ga185d947a0c1b698b54a2d196692c4d06">dxfg_SessionFilter_getInstance()</a>.</p>
+<p>The predefined session filters, see <a class="el" href="#ga220660a4a4b3f808511d6a4bf6970b8e">dxfg_v4_SessionFilter_getInstance()</a>.</p>
 <p><a href="https://docs.dxfeed.com/dxfeed/api/com/dxfeed/schedule/SessionFilter.html">Javadoc</a>    </p>
 
 </div>
@@ -467,7 +471,7 @@ Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p>A handle of a Java SessionFilter object; release it with <a class="el" href="group__Javac.html#ga923b84ec33ec668fc59c89168c832dac">dxfg_JavaObjectHandler_release()</a>.    </p>
+<p>A handle of a Java SessionFilter object; release it with <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a>.    </p>
 <p>A filter for sessions used by the search functions.</p>
 <p><a href="https://docs.dxfeed.com/dxfeed/api/com/dxfeed/schedule/SessionFilter.html">Javadoc</a>    </p>
 
@@ -528,7 +532,7 @@ Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p>A handle of a Java Session object; release it with <a class="el" href="group__Schedule.html#ga0de7f8fa276f0bbf3242c2a920a03ca2">dxfg_Session_release()</a>.    </p>
+<p>A handle of a Java Session object; release it with <a class="el" href="#ga9fecccade5c70e8ac2f7ad4dfba43e38">dxfg_v4_Session_release()</a>.    </p>
 <p>A session is a continuous period of time with the same rules for trading activity. It is either trading or non-trading and lies inside one day. Sessions do not overlap: they form a chain of adjacent periods, and the point on the border belongs to the session that starts there. A session may have zero duration (an empty session).</p>
 <p><a href="https://docs.dxfeed.com/dxfeed/api/com/dxfeed/schedule/Session.html">Javadoc</a>    </p>
 
@@ -2685,6 +2689,96 @@ Functions</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error. Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown.</dd></dl>
 <p>Java: <span class="tt">Schedule.setDefaults(byte[])</span>. </p>
+
+</div>
+</div>
+<a id="gabd53a3b04142a03c618edcf6f78f76ed" name="gabd53a3b04142a03c618edcf6f78f76ed"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#gabd53a3b04142a03c618edcf6f78f76ed">&#9670;&#160;</a></span>dxfg_v4_Schedule_verifyDefaults()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int32_t dxfg_v4_Schedule_verifyDefaults </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *</td>          <td class="paramname"><span class="paramname"><em>thread</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const char *</td>          <td class="paramname"><span class="paramname"><em>data</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">int32_t</td>          <td class="paramname"><span class="paramname"><em>size</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="group__V4__Javac.html#ga308b0e107c139f0c1f8775403b05c295">dxfg_v4_string_list</a> **</td>          <td class="paramname"><span class="paramname"><em>problems</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Checks the data of schedule defaults without setting them: the defaults in use stay the same. </p>
+<p>The problems are the ones of the data that <a class="el" href="#ga817a7a90d7ec4bdaaf2b732395d6ca6e">dxfg_v4_Schedule_setDefaults()</a> only writes to the log. The texts of the problems are for a person to read. They may change with the version of QD, so do not parse or compare them.</p>
+<p>The function does not check the schedules already created, which <a class="el" href="#ga817a7a90d7ec4bdaaf2b732395d6ca6e">dxfg_v4_Schedule_setDefaults()</a> updates: it does not report a schedule that cannot be updated with the data. It does not compare the date of the data with the one of the current defaults either: it reports no problem for older data, which <a class="el" href="#ga817a7a90d7ec4bdaaf2b732395d6ca6e">dxfg_v4_Schedule_setDefaults()</a> ignores.</p>
+<p>Java: <span class="tt">Schedule.verifyDefaults(byte[])</span> (<span class="tt">@Experimental</span> in QD).</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">thread</td><td>The current GraalVM Isolate's thread. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">data</td><td>The content of the default data; must not be NULL. Compressed data is detected by its header. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">size</td><td>The size of <span class="tt">data</span> in bytes; must not be negative. </td></tr>
+    <tr><td class="paramdir">[out]</td><td class="paramname">problems</td><td>The pointer to the variable that receives the list of the problems, empty (size 0) if there are none (release it with <a class="el" href="group__V4__Javac.html#ga07938203cc4ccb7d41411bb5cf836f40">dxfg_v4_string_list_release()</a>); must not be NULL. It is written only on success. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution, also when the data has problems, or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error: a NULL pointer, a negative size or data that <a class="el" href="#ga817a7a90d7ec4bdaaf2b732395d6ca6e">dxfg_v4_Schedule_setDefaults()</a> rejects (<span class="tt">IllegalArgumentException</span>), or data that cannot be decompressed (<span class="tt">IOException</span>). Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown.</dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000100">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="section since"><dt>Since</dt><dd>4.0.0 </dd></dl>
+
+</div>
+</div>
+<a id="gaad54ddde95f1bb8af0e647e763bcf604" name="gaad54ddde95f1bb8af0e647e763bcf604"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#gaad54ddde95f1bb8af0e647e763bcf604">&#9670;&#160;</a></span>dxfg_v4_Schedule_verifySchedule()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int32_t dxfg_v4_Schedule_verifySchedule </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *</td>          <td class="paramname"><span class="paramname"><em>thread</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const char *</td>          <td class="paramname"><span class="paramname"><em>scheduleDefinition</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> <a class="el" href="group__V4__Javac.html#ga308b0e107c139f0c1f8775403b05c295">dxfg_v4_string_list</a> **</td>          <td class="paramname"><span class="paramname"><em>problems</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Checks a schedule definition against the current defaults without creating a schedule. </p>
+<p>The problems are the ones that <a class="el" href="#ga313765ea2fd3bf6530da7448155d1e58">dxfg_v4_Schedule_getInstanceByDefinition()</a> only writes to the log: the schedule works, but a part of its definition is ignored or suspicious, e.g. it has an unknown key. The texts of the problems are for a person to read. They may change with the version of QD, so do not parse or compare them.</p>
+<p>The definition is exactly one schedule, <span class="tt">venue(properties)</span> with an optional venue. The function is stricter here than <a class="el" href="#ga313765ea2fd3bf6530da7448155d1e58">dxfg_v4_Schedule_getInstanceByDefinition()</a>, which uses the first parenthesized part of the trading hours of a profile: it rejects several schedules and any other text around the schedule, also a <span class="tt">;</span> or a space at the end.</p>
+<p>Java: <span class="tt">Schedule.verifySchedule(String)</span> (<span class="tt">@Experimental</span> in QD).</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">thread</td><td>The current GraalVM Isolate's thread. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">scheduleDefinition</td><td>The schedule definition, a null-terminated UTF-8 string; must not be NULL. </td></tr>
+    <tr><td class="paramdir">[out]</td><td class="paramname">problems</td><td>The pointer to the variable that receives the list of the problems, empty (size 0) if there are none (release it with <a class="el" href="group__V4__Javac.html#ga07938203cc4ccb7d41411bb5cf836f40">dxfg_v4_string_list_release()</a>); must not be NULL. It is written only on success. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd><a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> (0) on successful function execution, also when the definition has problems, or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> (-1) on error: a NULL pointer, a text that is not exactly one schedule or a definition that no schedule can be created from (<span class="tt">IllegalArgumentException</span>). Use <a class="el" href="group__V4__Exceptions.html#ga53dbde35fb19611839fd0ec91061f602" title="Writes the exception of the last failed function call of the calling thread and clears it.">dxfg_v4_get_and_clear_thread_exception()</a> to determine if an exception was thrown.</dd></dl>
+<dl class="experimental"><dt><b><a class="el" href="experimental.html#_experimental000099">Experimental</a></b></dt><dd>It may change or be removed in a minor release, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </dd></dl>
+<dl class="section since"><dt>Since</dt><dd>4.0.0 </dd></dl>
 
 </div>
 </div>

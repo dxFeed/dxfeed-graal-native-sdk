@@ -25,7 +25,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;3.21.2</span>
+   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;4.0.0</span>
    </div>
   </td>
  </tr>
@@ -112,7 +112,7 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('group__V4__Com
 </div><!--header-->
 <div class="contents">
 
-<p>The v4 functions and type names of the group <a class="el" href="group__Common.html" title="Common">Common</a>. Every function returns <a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> and writes its result to a <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> parameter, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>.  
+<p>The functions of the group <a class="el" href="group__Common.html" title="Common">Common</a> and the v4 names of its types. Every function returns <a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> and writes its result to a <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> parameter, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>.  
 <a href="#details">More...</a></p>
 <table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-typedef-members" class="groupheader"><a id="typedef-members" name="typedef-members"></a>
@@ -123,10 +123,10 @@ Typedefs</h2></td></tr>
 <tr class="heading"><td colspan="2"><h2 id="header-func-members" class="groupheader"><a id="func-members" name="func-members"></a>
 Functions</h2></td></tr>
 <tr class="memitem:ga3168e41325f67e4b60caacb9ea7b66fc" id="r_ga3168e41325f67e4b60caacb9ea7b66fc"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga3168e41325f67e4b60caacb9ea7b66fc">dxfg_v4_free</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, void *pointer)</td></tr>
-<tr class="memdesc:ga3168e41325f67e4b60caacb9ea7b66fc"><td class="mdescLeft">&#160;</td><td class="mdescRight">Frees a block of the unmanaged (GraalVM) memory that a function of the SDK allocated, e.g. the array of doubles that <a class="el" href="group__PriceIncrementsFunctions.html#gaabf9dac2b53c31e6e1d045ddfd03b653">dxfg_PriceIncrements_getPriceIncrements()</a> returns.  <br /></td></tr>
+<tr class="memdesc:ga3168e41325f67e4b60caacb9ea7b66fc"><td class="mdescLeft">&#160;</td><td class="mdescRight">Frees a block of the unmanaged (GraalVM) memory that a function of the SDK allocated.  <br /></td></tr>
 </table>
 <a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
-<div class="textblock"><p>The v4 functions and type names of the group <a class="el" href="group__Common.html" title="Common">Common</a>. Every function returns <a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> and writes its result to a <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> parameter, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </p>
+<div class="textblock"><p>The functions of the group <a class="el" href="group__Common.html" title="Common">Common</a> and the v4 names of its types. Every function returns <a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> and writes its result to a <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> parameter, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </p>
 </div><a name="doc-typedef-members" id="doc-typedef-members"></a><h2 id="header-doc-typedef-members" class="groupheader">Typedef Documentation</h2>
 <a id="ga83e7717f8e9a6c22f8205ae8711d76e3" name="ga83e7717f8e9a6c22f8205ae8711d76e3"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ga83e7717f8e9a6c22f8205ae8711d76e3">&#9670;&#160;</a></span>dxfg_v4_string_to_double_map_entry_t</h2>
@@ -141,7 +141,7 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 
 <p>A map entry that consists of a string and a double: an element of an array that represents a map from strings to doubles.    </p>
-<p>An array that a function returns (e.g. <a class="el" href="group__AdditionalUnderlyingsFunctions.html#gae4b09ecd9dd40393baeb03f4ea1c8678">dxfg_AdditionalUnderlyings_getMap()</a>) is allocated by the SDK together with the strings of the keys: release it with <a class="el" href="group__Common.html#ga89679b7394b02f500b65a39414712aed" title="Frees an array of string to double map entries that a function of the SDK returned.">dxfg_free_string_to_double_map_entries()</a>. An array that is passed to a function (e.g. <a class="el" href="group__AdditionalUnderlyingsFunctions.html#ga7dc4124b3eaafc6fab2a1837a9d615b1">dxfg_AdditionalUnderlyings_valueOf2()</a>) is only read by the SDK: the caller keeps its ownership.    </p>
+<p>An array in a list that a function returns (e.g. <a class="el" href="group__V4__Glossary.html#ga65c1793e8531091918f0262e198d7b52">dxfg_v4_AdditionalUnderlyings_getMap()</a>) is allocated by the SDK together with the strings of the keys: release the list with <a class="el" href="group__V4__Glossary.html#ga1dd798462b41cd105476a19358512e7c">dxfg_v4_string_to_double_map_entry_list_release()</a>. A list that is passed to a function (e.g. <a class="el" href="group__V4__Glossary.html#gaa06163263aba9281ff509b826e5a8c53">dxfg_v4_AdditionalUnderlyings_valueOfMap()</a>) is only read by the SDK: the caller keeps its ownership.    </p>
 
 </div>
 </div>
@@ -165,7 +165,7 @@ Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p>Frees a block of the unmanaged (GraalVM) memory that a function of the SDK allocated, e.g. the array of doubles that <a class="el" href="group__PriceIncrementsFunctions.html#gaabf9dac2b53c31e6e1d045ddfd03b653">dxfg_PriceIncrements_getPriceIncrements()</a> returns. </p>
+<p>Frees a block of the unmanaged (GraalVM) memory that a function of the SDK allocated. </p>
 <p>Only a block of memory that a function of the SDK allocated and documents to be released with this function can be passed. Do not use the memory after that.</p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">

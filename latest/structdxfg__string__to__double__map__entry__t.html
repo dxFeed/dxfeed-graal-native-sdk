@@ -25,7 +25,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;3.21.2</span>
+   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;4.0.0</span>
    </div>
   </td>
  </tr>
@@ -124,7 +124,7 @@ Data Fields</h2></td></tr>
 </table>
 <a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
 <div class="textblock"><p>A map entry that consists of a string and a double: an element of an array that represents a map from strings to doubles. </p>
-<p>An array that a function returns (e.g. <a class="el" href="group__AdditionalUnderlyingsFunctions.html#gae4b09ecd9dd40393baeb03f4ea1c8678">dxfg_AdditionalUnderlyings_getMap()</a>) is allocated by the SDK together with the strings of the keys: release it with <a class="el" href="group__Common.html#ga89679b7394b02f500b65a39414712aed" title="Frees an array of string to double map entries that a function of the SDK returned.">dxfg_free_string_to_double_map_entries()</a>. An array that is passed to a function (e.g. <a class="el" href="group__AdditionalUnderlyingsFunctions.html#ga7dc4124b3eaafc6fab2a1837a9d615b1">dxfg_AdditionalUnderlyings_valueOf2()</a>) is only read by the SDK: the caller keeps its ownership. </p>
+<p>An array in a list that a function returns (e.g. <a class="el" href="group__V4__Glossary.html#ga65c1793e8531091918f0262e198d7b52">dxfg_v4_AdditionalUnderlyings_getMap()</a>) is allocated by the SDK together with the strings of the keys: release the list with <a class="el" href="group__V4__Glossary.html#ga1dd798462b41cd105476a19358512e7c">dxfg_v4_string_to_double_map_entry_list_release()</a>. A list that is passed to a function (e.g. <a class="el" href="group__V4__Glossary.html#gaa06163263aba9281ff509b826e5a8c53">dxfg_v4_AdditionalUnderlyings_valueOfMap()</a>) is only read by the SDK: the caller keeps its ownership. </p>
 </div><a name="doc-variable-members" id="doc-variable-members"></a><h2 id="header-doc-variable-members" class="groupheader">Field Documentation</h2>
 <a id="a8961ad100da6effbe8d7034a646ec1f6" name="a8961ad100da6effbe8d7034a646ec1f6"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a8961ad100da6effbe8d7034a646ec1f6">&#9670;&#160;</a></span>key</h2>

@@ -25,7 +25,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;3.21.2</span>
+   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;4.0.0</span>
    </div>
   </td>
  </tr>
@@ -112,10 +112,6 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('group__PriceIn
 </div><!--header-->
 <div class="contents">
 <table class="memberdecls">
-<tr class="heading"><td colspan="2"><h2 id="header-groups" class="groupheader"><a id="groups" name="groups"></a>
-Topics</h2></td></tr>
-<tr class="memitem:PriceIncrementsFunctions" id="r_PriceIncrementsFunctions"><td class="memItemLeft">&#160;</td><td class="memItemRight"><a class="el" href="group__PriceIncrementsFunctions.html">PriceIncrements' functions</a></td></tr>
-</table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-nested-classes" class="groupheader"><a id="nested-classes" name="nested-classes"></a>
 Data Structures</h2></td></tr>
 <tr class="memitem:dxfg_5Fprice_5Fincrements_5Ft" id="r_dxfg_5Fprice_5Fincrements_5Ft"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structdxfg__price__increments__t.html">dxfg_price_increments_t</a></td></tr>
@@ -139,11 +135,10 @@ Typedefs</h2></td></tr>
 </div><div class="memdoc">
 <p>Represents rules for valid price quantization for a given instrument on a certain exchange. These rules are defined as a set of price ranges with associated price increments. Each price increment defines what price values are valid for corresponding price range - valid prices shall be divisible by corresponding price increment. </p>
 <p>All price ranges shall be mutually exclusive and they shall cover entire space from 0 to infinity. Therefore all ranges can be represented as a sequence of numbers where increments are interleaved with range limits, with extreme limits (0 and infinity) omitted for short. Negative space (from negative infinity to 0) uses symmetrical price ranges. </p>
-<p>There is a special value <a class="el" href="group__PriceIncrementsFunctions.html#ga151d1f921d1d1c272d6bc58e29332046" title="dxfg_PriceIncrements_EMPTY()">EMPTY</a> which is used to represent unknown or undefined rules. This value has empty textual representation and is considered to have sole increment with value 0. </p>
-<p>See <a class="el" href="group__PriceIncrementsFunctions.html#gaaaab15c91e3f1c55c2c688051f54aa00">dxfg_PriceIncrements_getText()</a> and <a class="el" href="group__PriceIncrementsFunctions.html#gaabf9dac2b53c31e6e1d045ddfd03b653">dxfg_PriceIncrements_getPriceIncrements()</a> for details about used formats and representations.</p>
+<p>There is a special value <a class="el" href="group__V4__Glossary.html#ga933e0e1bdf252afab8ad3a49d1b828aa" title="dxfg_v4_PriceIncrements_EMPTY()">EMPTY</a> which is used to represent unknown or undefined rules. This value has empty textual representation and is considered to have sole increment with value 0. </p>
+<p>See <a class="el" href="group__V4__Glossary.html#ga0360b90c4cc301bc8ed2e7afa0fbdf17">dxfg_v4_PriceIncrements_getText()</a> and <a class="el" href="group__V4__Glossary.html#gac26900c1b7d6451bf36308ea01cbaf80">dxfg_v4_PriceIncrements_getPriceIncrements()</a> for details about used formats and representations.</p>
 <p><b>NOTE:</b>This class produces precise results for decimal numbers with at most 14 significant digits and at most 14 digits after decimal point.</p>
-<p><a href="https://docs.dxfeed.com/dxfeed/api/com/dxfeed/glossary/PriceIncrements.html">https://docs.dxfeed.com/dxfeed/api/com/dxfeed/glossary/PriceIncrements.html</a></p>
-<dl class="section see"><dt>See also</dt><dd><a class="el" href="group__PriceIncrementsFunctions.html">PriceIncrements' functions</a> </dd></dl>
+<p><a href="https://docs.dxfeed.com/dxfeed/api/com/dxfeed/glossary/PriceIncrements.html">https://docs.dxfeed.com/dxfeed/api/com/dxfeed/glossary/PriceIncrements.html</a> </p>
 
 </div>
 </div>

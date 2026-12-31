@@ -25,7 +25,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;3.21.2</span>
+   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;4.0.0</span>
    </div>
   </td>
  </tr>
@@ -112,7 +112,7 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('dxfg__v4__logg
 </div><!--header-->
 <div class="contents">
 
-<p>The v4 functions of <a class="el" href="dxfg__logging_8h.html" title="dxFeed Graal Native SDK Logging functions and types declarations">dxfg_logging.h</a> and the v4 names of its types (see the group <a class="el" href="group__V4__Logging.html" title="Logging (v4)">Logging (v4)</a>).  
+<p>The functions of the group <a class="el" href="group__V4__Logging.html" title="Logging (v4)">Logging (v4)</a> and the v4 names of the types of <a class="el" href="dxfg__logging_8h.html" title="dxFeed Graal Native SDK Logging types declarations">dxfg_logging.h</a>.  
 <a href="#details">More...</a></p>
 <div class="textblock"><code>#include &quot;<a class="el" href="dxfg__logging_8h_source.html">dxfg_logging.h</a>&quot;</code><br />
 <code>#include &quot;<a class="el" href="dxfg__v4__common_8h_source.html">dxfg_v4_common.h</a>&quot;</code><br />
@@ -126,9 +126,9 @@ Typedefs</h2></td></tr>
 <tr class="memitem:ga87e04e7a7cf00f37e2883ccd9ca19f4d" id="r_ga87e04e7a7cf00f37e2883ccd9ca19f4d"><td class="memItemLeft">typedef <a class="el" href="group__Logging.html#gad073e2926c039c31b133b9c278e97fc1">dxfg_logging_level_t</a>&#160;</td><td class="memItemRight"><a class="el" href="group__V4__Logging.html#ga87e04e7a7cf00f37e2883ccd9ca19f4d">dxfg_v4_logging_level_t</a></td></tr>
 <tr class="memdesc:ga87e04e7a7cf00f37e2883ccd9ca19f4d"><td class="mdescLeft">&#160;</td><td class="mdescRight">The logging levels that can be used to control the logging output.     <br /></td></tr>
 <tr class="memitem:ga1f8102bc384767b75d266b5ab70b4723" id="r_ga1f8102bc384767b75d266b5ab70b4723"><td class="memItemLeft">typedef <a class="el" href="structdxfg__logging__listener__t.html">dxfg_logging_listener_t</a>&#160;</td><td class="memItemRight"><a class="el" href="group__V4__Logging.html#ga1f8102bc384767b75d266b5ab70b4723">dxfg_v4_logging_listener_t</a></td></tr>
-<tr class="memdesc:ga1f8102bc384767b75d266b5ab70b4723"><td class="mdescLeft">&#160;</td><td class="mdescRight">A handle of a Java InterceptableLoggingListener object, a wrapper of a listener that allows to intercept the logged messages; release it with <a class="el" href="group__Javac.html#ga923b84ec33ec668fc59c89168c832dac">dxfg_JavaObjectHandler_release()</a>.     <br /></td></tr>
+<tr class="memdesc:ga1f8102bc384767b75d266b5ab70b4723"><td class="mdescLeft">&#160;</td><td class="mdescRight">A handle of a Java InterceptableLoggingListener object, a wrapper of a listener that allows to intercept the logged messages; release it with <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a>.     <br /></td></tr>
 <tr class="memitem:gabbd01649bd49716ecf289038368559f9" id="r_gabbd01649bd49716ecf289038368559f9"><td class="memItemLeft">typedef <a class="el" href="group__Logging.html#ga4d5799b62ce4c03da38da085b81fa35e">dxfg_logging_listener_function_t</a>&#160;</td><td class="memItemRight"><a class="el" href="group__V4__Logging.html#gabbd01649bd49716ecf289038368559f9">dxfg_v4_logging_listener_function_t</a></td></tr>
-<tr class="memdesc:gabbd01649bd49716ecf289038368559f9"><td class="mdescLeft">&#160;</td><td class="mdescRight">The function of a <a class="el" href="structdxfg__logging__listener__t.html" title="A handle of a Java InterceptableLoggingListener object, a wrapper of a listener that allows to interc...">dxfg_logging_listener_t</a>: called for every message that is logged while the listener is installed and the level of the message is not below the logging level (see <a class="el" href="group__Logging.html#ga1369a7a767c57ff7f232ddada51bc62d" title="Sets the logging level for the listener or the console or the log file.">dxfg_logging_set_log_level()</a>).     <br /></td></tr>
+<tr class="memdesc:gabbd01649bd49716ecf289038368559f9"><td class="mdescLeft">&#160;</td><td class="mdescRight">The function of a <a class="el" href="structdxfg__logging__listener__t.html" title="A handle of a Java InterceptableLoggingListener object, a wrapper of a listener that allows to interc...">dxfg_logging_listener_t</a>: called for every message that is logged while the listener is installed and the level of the message is not below the logging level (see <a class="el" href="group__V4__Logging.html#ga4602991066c2ed75b1b37d76b90f9776" title="Sets the logging level for the listener or the console or the log file.">dxfg_v4_logging_set_log_level()</a>).     <br /></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-func-members" class="groupheader"><a id="func-members" name="func-members"></a>
 Functions</h2></td></tr>
@@ -142,7 +142,7 @@ Functions</h2></td></tr>
 <tr class="memdesc:ga28abfdc98785a948ae4b2426d4bb5b54"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets the logging level for the err file.  <br /></td></tr>
 </table>
 <a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
-<div class="textblock"><p>The v4 functions of <a class="el" href="dxfg__logging_8h.html" title="dxFeed Graal Native SDK Logging functions and types declarations">dxfg_logging.h</a> and the v4 names of its types (see the group <a class="el" href="group__V4__Logging.html" title="Logging (v4)">Logging (v4)</a>). </p>
+<div class="textblock"><p>The functions of the group <a class="el" href="group__V4__Logging.html" title="Logging (v4)">Logging (v4)</a> and the v4 names of the types of <a class="el" href="dxfg__logging_8h.html" title="dxFeed Graal Native SDK Logging types declarations">dxfg_logging.h</a>. </p>
 </div></div><!-- contents -->
 </div><!-- doc-content -->
 <div id="page-nav" class="page-nav-panel">

@@ -24,6 +24,34 @@ var wrapper_guide =
       [ "The API description", "wrapper_versioning.html#wrapper_versioning_description", null ],
       [ "Migrating to the v4 functions", "wrapper_versioning.html#wrapper_versioning_migration", null ]
     ] ],
+    [ "Migrating to 4.0.0", "wrapper_migration_4.html", [
+      [ "Take the replacement, not the name", "wrapper_migration_4.html#wrapper_migration_4_names", null ],
+      [ "The removed headers", "wrapper_migration_4.html#wrapper_migration_4_headers", null ],
+      [ "The removed functions", "wrapper_migration_4.html#wrapper_migration_4_table", [
+        [ "dxfg_candlewebservice.h", "wrapper_migration_4.html#autotoc_md0", null ],
+        [ "dxfg_catch_exception.h", "wrapper_migration_4.html#autotoc_md1", null ],
+        [ "dxfg_common.h", "wrapper_migration_4.html#autotoc_md2", null ],
+        [ "dxfg_endpoint.h", "wrapper_migration_4.html#autotoc_md3", null ],
+        [ "dxfg_event_model.h", "wrapper_migration_4.html#autotoc_md4", null ],
+        [ "dxfg_events.h", "wrapper_migration_4.html#autotoc_md5", null ],
+        [ "dxfg_feed.h", "wrapper_migration_4.html#autotoc_md6", null ],
+        [ "dxfg_glossary.h", "wrapper_migration_4.html#autotoc_md7", null ],
+        [ "dxfg_indexed_event_tx_model.h", "wrapper_migration_4.html#autotoc_md8", null ],
+        [ "dxfg_ipf.h", "wrapper_migration_4.html#autotoc_md9", null ],
+        [ "dxfg_javac.h", "wrapper_migration_4.html#autotoc_md10", null ],
+        [ "dxfg_logging.h", "wrapper_migration_4.html#autotoc_md11", null ],
+        [ "dxfg_ondemand.h", "wrapper_migration_4.html#autotoc_md12", null ],
+        [ "dxfg_orcs.h", "wrapper_migration_4.html#autotoc_md13", null ],
+        [ "dxfg_publisher.h", "wrapper_migration_4.html#autotoc_md14", null ],
+        [ "dxfg_qds.h", "wrapper_migration_4.html#autotoc_md15", null ],
+        [ "dxfg_schedule.h", "wrapper_migration_4.html#autotoc_md16", null ],
+        [ "dxfg_subscription_controller.h", "wrapper_migration_4.html#autotoc_md17", null ],
+        [ "dxfg_subscription.h", "wrapper_migration_4.html#autotoc_md18", null ],
+        [ "dxfg_system.h", "wrapper_migration_4.html#autotoc_md19", null ],
+        [ "dxfg_v4_endpoint.h", "wrapper_migration_4.html#autotoc_md20", null ],
+        [ "dxfg_v4_tape.h", "wrapper_migration_4.html#autotoc_md21", null ]
+      ] ]
+    ] ],
     [ "Delivery of data", "wrapper_delivery.html", [
       [ "Event queues", "wrapper_delivery.html#wrapper_delivery_queue", null ],
       [ "Executors", "wrapper_delivery.html#wrapper_delivery_executors", null ],

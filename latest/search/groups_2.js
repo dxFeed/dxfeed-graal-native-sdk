@@ -1,14 +1,12 @@
 var searchData=
 [
-  ['candlewebservice_0',['CandleWebService',['../group__CandleWebService.html',1,'']]],
-  ['candlewebservice_20v4_1',['CandleWebService (v4)',['../group__V4__CandleWebService.html',1,'']]],
-  ['cfi_2',['CFI',['../group__CFI.html',1,'']]],
-  ['cfi_20attribute_3',['CFI.Attribute',['../group__CFIAttribute.html',1,'']]],
-  ['cfi_20attribute_20functions_4',['CFI.Attribute&apos; functions',['../group__CFIAttributeFunctions.html',1,'']]],
-  ['cfi_20functions_5',['CFI&apos; functions',['../group__CFIFunctions.html',1,'']]],
-  ['cfi_20value_6',['CFI.Value',['../group__CFIValue.html',1,'']]],
-  ['cfi_20value_20functions_7',['CFI.Value&apos; functions',['../group__CFIValueFunctions.html',1,'']]],
-  ['common_8',['Common',['../group__Common.html',1,'']]],
-  ['common_20v4_9',['Common (v4)',['../group__V4__Common.html',1,'']]],
-  ['connectors_20v4_10',['Message connectors (v4)',['../group__V4__MessageConnector.html',1,'']]]
+  ['endpoint_0',['Endpoint',['../group__Endpoint.html',1,'']]],
+  ['endpoint_20v4_1',['Endpoint (v4)',['../group__V4__Endpoint.html',1,'']]],
+  ['event_20queue_20v4_2',['Event queue (v4)',['../group__V4__EventQueue.html',1,'']]],
+  ['eventmodel_3',['EventModel',['../group__EventModel.html',1,'']]],
+  ['eventmodel_20v4_4',['EventModel (v4)',['../group__V4__EventModel.html',1,'']]],
+  ['events_20v4_5',['Events (v4)',['../group__V4__Events.html',1,'']]],
+  ['exceptions_6',['Exceptions',['../group__Exceptions.html',1,'']]],
+  ['exceptions_20v4_7',['Exceptions (v4)',['../group__V4__Exceptions.html',1,'']]],
+  ['experimental_8',['experimental',['../group__V4__FeedFilter.html',1,'Feed filter (v4, experimental)'],['../group__V4__Qtp.html',1,'QTP writer (v4, experimental)']]]
 ];

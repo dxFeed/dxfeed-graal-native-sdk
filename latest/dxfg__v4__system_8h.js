@@ -17,6 +17,7 @@ var dxfg__v4__system_8h =
     [ "DXFG_V4_FEATURE_MESSAGE_CONNECTORS", "group__V4__System.html#ga9d4a7c677cef2f7f5a0e0a23fed0012f", null ],
     [ "DXFG_V4_FEATURE_ORCS_REQUEST_TIMEOUTS", "group__V4__System.html#ga2850bc06e255211c800606c063ca23de", null ],
     [ "DXFG_V4_FEATURE_RUNTIME_STATISTICS", "group__V4__System.html#gaee725d60e625e3ccb1e4874296cf1e70", null ],
+    [ "DXFG_V4_FEATURE_SCHEDULE_VERIFICATION", "group__V4__System.html#gaeca9f59e70ca88302b596a5350b56464", null ],
     [ "DXFG_V4_FEATURE_SHARED_EVENT_QUEUE", "group__V4__System.html#gad1d9a26203f86a4889b8f64899a377d4", null ],
     [ "DXFG_V4_FEATURE_TAPE_WRITER", "group__V4__System.html#ga14b57f4c0ed9931f79816bf0ef949d58", null ],
     [ "DXFG_V4_FEATURE_TIME_SERIES_TX_MODEL_EVENT_PEEK", "group__V4__System.html#ga01ee98b18304011b23875d4b68f22338", null ],

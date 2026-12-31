@@ -68,6 +68,8 @@ var dxfg__v4__schedule_8h =
     [ "dxfg_v4_Schedule_getTradingVenues", "group__V4__Schedule.html#gaff27f18d8fe23b9e6bce6c4f05cd14b7", null ],
     [ "dxfg_v4_Schedule_getTradingVenuesByProfileHandle", "group__V4__Schedule.html#ga5860b266413a70e437b5fee4891ac099", null ],
     [ "dxfg_v4_Schedule_setDefaults", "group__V4__Schedule.html#ga817a7a90d7ec4bdaaf2b732395d6ca6e", null ],
+    [ "dxfg_v4_Schedule_verifyDefaults", "group__V4__Schedule.html#gabd53a3b04142a03c618edcf6f78f76ed", null ],
+    [ "dxfg_v4_Schedule_verifySchedule", "group__V4__Schedule.html#gaad54ddde95f1bb8af0e647e763bcf604", null ],
     [ "dxfg_v4_Session_containsTime", "group__V4__Schedule.html#gadab1bd28e4757344fe59601171d302bc", null ],
     [ "dxfg_v4_Session_equals", "group__V4__Schedule.html#ga94cd41c512f01d8a376aec9520f935d5", null ],
     [ "dxfg_v4_Session_findNextSession", "group__V4__Schedule.html#ga35bfe212a2f4e12d4ab770e9e6c67245", null ],

@@ -1,9 +1,7 @@
 var searchData=
 [
-  ['parts_0',['Network parts',['../wrapper_tape.html#wrapper_tape_network',1,'']]],
-  ['passes_1',['What the caller passes',['../wrapper_ownership.html#wrapper_ownership_passed',1,'']]],
-  ['pools_2',['Events and pools',['../wrapper_nettest.html#wrapper_nettest_events',1,'']]],
-  ['prometheus_20and_20grafana_3',['Prometheus and Grafana',['../wrapper_nettest.html#wrapper_nettest_monitoring',1,'']]],
-  ['prove_4',['prove',['../wrapper_kit.html#wrapper_kit_limits',1,'What the kit cannot prove'],['../wrapper_nettest.html#wrapper_nettest_tests',1,'What the tests of a tool prove']]],
-  ['proves_5',['What the kit proves',['../wrapper_kit.html#wrapper_kit_proves',1,'']]]
+  ['metrics_0',['Metrics',['../wrapper_nettest.html#wrapper_nettest_metrics',1,'']]],
+  ['migrating_20to_204_200_200_1',['Migrating to 4.0.0',['../wrapper_migration_4.html',1,'wrapper_guide']]],
+  ['migrating_20to_20the_20v4_20functions_2',['Migrating to the v4 functions',['../wrapper_versioning.html#wrapper_versioning_migration',1,'']]],
+  ['moving_20from_20the_20tape_20functions_3',['Moving from the tape functions',['../wrapper_tape.html#wrapper_tape_migration',1,'']]]
 ];

@@ -25,7 +25,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;3.21.2</span>
+   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;4.0.0</span>
    </div>
   </td>
  </tr>
@@ -135,9 +135,9 @@ Data Fields</h2></td></tr>
 <p>So a non-string attachment loses its type when it passes through C: if the event is published back (or forwarded to another endpoint), the Java receivers get the string instead of the original object.</p>
 <p>The C API does not support arbitrary Java attachments: C can neither create nor read them. For a string payload prefer <a class="el" href="structdxfg__text__message__t.html" title="The text message event: a notification with a text.">dxfg_text_message_t</a> and <a class="el" href="structdxfg__text__configuration__t.html" title="The text configuration event: a text with a version.">dxfg_text_configuration_t</a> (TextMessage, TextConfiguration): their <span class="tt">text</span> is a plain string that passes both ways without loss.</p>
 <p>Memory:</p><ul>
-<li>The events that the SDK gives to the caller (to a listener, from <a class="el" href="group__Feed.html#gad089809007fbcfc3e8f6c1e72f8c82fc" title="Fills the given event with the last event for its type and symbol.">dxfg_DXFeed_getLastEvent()</a>, a promise, etc.) own their strings: the SDK frees them with the event (after the listener returns, or with <a class="el" href="dxfg__events_8h.html#abc759b9ca2cdec617b5ce1ddeec24d08">dxfg_EventType_release()</a> and <a class="el" href="dxfg__events_8h.html#a7041220ca29d0ac47b69e7f253e07850">dxfg_CList_EventType_release()</a>). Copy the attachment to keep it longer.</li>
-<li>The events that the caller allocates itself and passes to the SDK (<a class="el" href="group__Publisher.html#ga3e16206c40030e305f290532ba1e1013">dxfg_DXPublisher_publishEvents()</a>, etc.) are only read: the SDK copies the attachment during the call, the caller allocates and frees it.</li>
-<li><a class="el" href="dxfg__events_8h.html#abc759b9ca2cdec617b5ce1ddeec24d08">dxfg_EventType_release()</a> of an event created by <a class="el" href="dxfg__events_8h.html#a2a9cb02c8962cf82b8e5308c003272c8">dxfg_EventType_new()</a> frees its strings with the SDK's allocator. If the caller sets the attachment of such an event to its own string, it resets the attachment to NULL before the release and frees the string itself (the allocators of the caller and of the SDK may differ, e.g. on Windows). </li>
+<li>The events that the SDK gives to the caller (to a listener, from <a class="el" href="group__V4__Feed.html#ga4e12ecede76f9d75bc097a2a1e0cd820" title="Gets the last event for the type and symbol of the given event.">dxfg_v4_DXFeed_getLastEvent()</a>, a promise, etc.) own their strings: the SDK frees them with the event (after the listener returns, or with <a class="el" href="group__V4__Events.html#gaacb7bf712cc7bfd825a547f603b6116d">dxfg_v4_EventType_release()</a> and <a class="el" href="group__V4__Events.html#ga873aa7d596a19e38cb86addc6ea1da18">dxfg_v4_event_type_list_release()</a>). Copy the attachment to keep it longer.</li>
+<li>The events that the caller allocates itself and passes to the SDK (<a class="el" href="group__V4__Publisher.html#ga2f2e622cc39f8d22bb67789724abb715">dxfg_v4_DXPublisher_publishEvents()</a>, etc.) are only read: the SDK copies the attachment during the call, the caller allocates and frees it.</li>
+<li><a class="el" href="group__V4__Events.html#gaacb7bf712cc7bfd825a547f603b6116d">dxfg_v4_EventType_release()</a> of an event created by <a class="el" href="group__V4__Events.html#ga8620e4baf77bffb5a3a9a2f8178f0429">dxfg_v4_EventType_new()</a> frees its strings with the SDK's allocator. If the caller sets the attachment of such an event to its own string, it resets the attachment to NULL before the release and frees the string itself (the allocators of the caller and of the SDK may differ, e.g. on Windows). </li>
 </ul>
 </div><a name="doc-variable-members" id="doc-variable-members"></a><h2 id="header-doc-variable-members" class="groupheader">Field Documentation</h2>
 <a id="ae28ea46affac94fc21a02cd24bd2b45b" name="ae28ea46affac94fc21a02cd24bd2b45b"></a>

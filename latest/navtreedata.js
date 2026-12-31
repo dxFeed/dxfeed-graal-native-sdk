@@ -26,7 +26,6 @@ var NAVTREE =
 [
   [ "dxFeed Graal Native SDK", "index.html", [
     [ "Wrapper guide", "wrapper_guide.html", "wrapper_guide" ],
-    [ "Deprecated List", "deprecated.html", null ],
     [ "Experimental declarations", "experimental.html", null ],
     [ "Topics", "topics.html", "topics" ],
     [ "Data Structures", "annotated.html", [
@@ -54,17 +53,15 @@ var NAVTREE =
 var NAVTREEINDEX =
 [
 "annotated.html",
-"functions_vars_v.html",
-"group__EventModel.html#ga81a764ae6de38aa247795ee6649fc6f7",
-"group__InstrumentProfile.html#gaa70be58d556009d80fc6f6ce2c10cf05",
-"group__Schedule.html#ga4b29a7713c7e920aebb784dd4de1e9ab",
-"group__V4__EventModel.html#ga5909adfd24c2c0a33afdc2a60075562c",
-"group__V4__Glossary.html#ga481e556b146da1bc470c8d418871cc7b",
-"group__V4__Javac.html#ga2108c355f46a22d104a4b2a3f1850234",
-"group__V4__Qtp.html#gafd1b94486c334d8f83afb985243aed98",
-"structdxfg__candle__t.html#a87703056d7202627209f7618b244d9b3",
-"structdxfg__order__base__t.html#ade24726bb30bf85914e0fc358fbc410c",
-"structdxfg__v4__double__list.html#a94fc7a31414c9b91494ce71dea14a0af"
+"globals_r.html",
+"group__V4__CandleWebService.html#ga06abbc79c0bcae4a538ad362adb387af",
+"group__V4__Events.html#gab8b11bd4659a6b10a217e30ae9a1e34b",
+"group__V4__InstrumentProfile.html#ga66caf12192ec620cca76b38449ae3262",
+"group__V4__OnDemand.html#ga5c1a0a1a5ba4227434cfac31e55a3b51",
+"group__V4__SubscriptionController.html#ga37a2d74a916721660c80d25da94815d3",
+"structdxfg__market__maker__t.html#a4b3a9152c2eb7d58b1a6dd5acdf6d03d",
+"structdxfg__theo__price__t.html#aa15f052355c827c4b920f2c6ac9f583b",
+"wrapper_nettest.html#wrapper_nettest_tests"
 ];
 
 const SYNCONMSG = 'click to disable panel synchronization';

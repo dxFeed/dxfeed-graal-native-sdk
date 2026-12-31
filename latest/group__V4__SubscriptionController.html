@@ -25,7 +25,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;3.21.2</span>
+   <div id="projectname">dxFeed Graal Native SDK<span id="projectnumber">&#160;4.0.0</span>
    </div>
   </td>
  </tr>
@@ -112,15 +112,15 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('group__V4__Sub
 </div><!--header-->
 <div class="contents">
 
-<p>The v4 functions and type names of the group <a class="el" href="group__SubscriptionController.html" title="SubscriptionController">SubscriptionController</a>. Every function returns <a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> and writes its result to a <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> parameter, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>.  
+<p>The functions of the group <a class="el" href="group__SubscriptionController.html" title="SubscriptionController">SubscriptionController</a> and the v4 names of its types. Every function returns <a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> and writes its result to a <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> parameter, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>.  
 <a href="#details">More...</a></p>
 <table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-typedef-members" class="groupheader"><a id="typedef-members" name="typedef-members"></a>
 Typedefs</h2></td></tr>
 <tr class="memitem:gae3d27de390714a66060225ab49145a7d" id="r_gae3d27de390714a66060225ab49145a7d"><td class="memItemLeft">typedef <a class="el" href="structdxfg__feed__t.html">dxfg_feed_t</a>&#160;</td><td class="memItemRight"><a class="el" href="#gae3d27de390714a66060225ab49145a7d">dxfg_v4_feed_t</a></td></tr>
-<tr class="memdesc:gae3d27de390714a66060225ab49145a7d"><td class="mdescLeft">&#160;</td><td class="mdescRight">A handle of a Java DXFeed object; release it with <a class="el" href="group__Javac.html#ga923b84ec33ec668fc59c89168c832dac">dxfg_JavaObjectHandler_release()</a>.     <br /></td></tr>
+<tr class="memdesc:gae3d27de390714a66060225ab49145a7d"><td class="mdescLeft">&#160;</td><td class="mdescRight">A handle of a Java DXFeed object; release it with <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a>.     <br /></td></tr>
 <tr class="memitem:gab34735728b1694a1ee1811fe371082c6" id="r_gab34735728b1694a1ee1811fe371082c6"><td class="memItemLeft">typedef <a class="el" href="structdxfg__subscription__controller__t.html">dxfg_subscription_controller_t</a>&#160;</td><td class="memItemRight"><a class="el" href="#gab34735728b1694a1ee1811fe371082c6">dxfg_v4_subscription_controller_t</a></td></tr>
-<tr class="memdesc:gab34735728b1694a1ee1811fe371082c6"><td class="mdescLeft">&#160;</td><td class="mdescRight">A handle of a Java SubscriptionController object; release it with <a class="el" href="group__Javac.html#ga923b84ec33ec668fc59c89168c832dac">dxfg_JavaObjectHandler_release()</a>.     <br /></td></tr>
+<tr class="memdesc:gab34735728b1694a1ee1811fe371082c6"><td class="mdescLeft">&#160;</td><td class="mdescRight">A handle of a Java SubscriptionController object; release it with <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a>.     <br /></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-func-members" class="groupheader"><a id="func-members" name="func-members"></a>
 Functions</h2></td></tr>
@@ -136,7 +136,7 @@ Functions</h2></td></tr>
 <tr class="memitem:ga38a6c1eaf7016cd9f6391f8afe24af25" id="r_ga38a6c1eaf7016cd9f6391f8afe24af25"><td class="memItemLeft">int32_t&#160;</td><td class="memItemRight"><a class="el" href="#ga38a6c1eaf7016cd9f6391f8afe24af25">dxfg_v4_SubscriptionController_setExecutor</a> (<a class="el" href="graal__isolate_8h.html#aa00ad74821ed5cfab0f750c01e7255b2">graal_isolatethread_t</a> *thread, <a class="el" href="group__V4__IndexedEventTxModel.html#gab34735728b1694a1ee1811fe371082c6">dxfg_v4_subscription_controller_t</a> *subscriptionController, <a class="el" href="group__V4__Feed.html#ga23f297b8ff84137123986598c4967b82">dxfg_v4_executor_t</a> *executor)</td></tr>
 </table>
 <a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
-<div class="textblock"><p>The v4 functions and type names of the group <a class="el" href="group__SubscriptionController.html" title="SubscriptionController">SubscriptionController</a>. Every function returns <a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> and writes its result to a <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> parameter, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </p>
+<div class="textblock"><p>The functions of the group <a class="el" href="group__SubscriptionController.html" title="SubscriptionController">SubscriptionController</a> and the v4 names of its types. Every function returns <a class="el" href="group__Common.html#ga1f963123e29eb44994e0b7e10161527a">DXFG_EXECUTE_SUCCESSFULLY</a> or <a class="el" href="group__Common.html#gaf4d4784150d58e6f47e3b4856ccccebe">DXFG_EXECUTE_FAIL</a> and writes its result to a <a class="el" href="group__Common.html#gabe09f48f000ac537e4be758d089abb7d">DXFG_OUT</a> parameter, see <a class="el" href="group__V4__Conventions.html" title="The v4 functions">The v4 functions</a>. </p>
 </div><a name="doc-typedef-members" id="doc-typedef-members"></a><h2 id="header-doc-typedef-members" class="groupheader">Typedef Documentation</h2>
 <a id="gae3d27de390714a66060225ab49145a7d" name="gae3d27de390714a66060225ab49145a7d"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#gae3d27de390714a66060225ab49145a7d">&#9670;&#160;</a></span>dxfg_v4_feed_t</h2>
@@ -150,8 +150,8 @@ Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p>A handle of a Java DXFeed object; release it with <a class="el" href="group__Javac.html#ga923b84ec33ec668fc59c89168c832dac">dxfg_JavaObjectHandler_release()</a>.    </p>
-<p>Get the feed of the default endpoint with <a class="el" href="group__Feed.html#gaf58305d5eae803a500d155403c5aab00" title="Returns the feed of the default endpoint of the process.">dxfg_DXFeed_getInstance()</a> or the feed of an endpoint with <a class="el" href="group__Endpoint.html#gabcaa6f329546a0d1c0f550fce6b679b2" title="Returns the feed of the endpoint.">dxfg_DXEndpoint_getFeed()</a>. Releasing the handle does not close the endpoint of the feed.</p>
+<p>A handle of a Java DXFeed object; release it with <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a>.    </p>
+<p>Get the feed of the default endpoint with <a class="el" href="group__V4__Feed.html#ga8fde471e92c0921fda0d3961afbf3fdf" title="Returns the feed of the default endpoint of the process.">dxfg_v4_DXFeed_getInstance()</a> or the feed of an endpoint with <a class="el" href="group__V4__Endpoint.html#ga1eeba1150db30e64e68041a0d3c85f3f" title="Returns the feed of the endpoint.">dxfg_v4_DXEndpoint_getFeed()</a>. Releasing the handle does not close the endpoint of the feed.</p>
 <p><a href="https://docs.dxfeed.com/dxfeed/api/com/dxfeed/api/DXFeed.html">Javadoc</a>    </p>
 
 </div>
@@ -168,8 +168,8 @@ Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p>A handle of a Java SubscriptionController object; release it with <a class="el" href="group__Javac.html#ga923b84ec33ec668fc59c89168c832dac">dxfg_JavaObjectHandler_release()</a>.    </p>
-<p>Get it with <a class="el" href="group__Subscription.html#gaa67b8155c911b2e2632d96e98593c4dd">dxfg_DXFeedSubscription_getSubscriptionController()</a> or from a model. Releasing the handle does not affect the subscription.</p>
+<p>A handle of a Java SubscriptionController object; release it with <a class="el" href="group__V4__Javac.html#gae64ce3845e693eacc91198a12693d938">dxfg_v4_JavaObjectHandler_release()</a>.    </p>
+<p>Get it with <a class="el" href="group__V4__Subscription.html#ga14b0d7ab785b76b193aa21f5ef6fdd98">dxfg_v4_DXFeedSubscription_getSubscriptionController()</a> or from a model. Releasing the handle does not affect the subscription.</p>
 <p><a href="https://docs.dxfeed.com/dxfeed/api/com/dxfeed/api/SubscriptionController.html">Javadoc</a>    </p>
 
 </div>

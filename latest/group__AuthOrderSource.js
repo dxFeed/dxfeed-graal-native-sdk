@@ -1,6 +1,5 @@
 var group__AuthOrderSource =
 [
-    [ "AuthOrderSource' functions", "group__AuthOrderSourceFunctions.html", "group__AuthOrderSourceFunctions" ],
     [ "dxfg_auth_order_source_t", "structdxfg__auth__order__source__t.html", [
       [ "handler", "structdxfg__auth__order__source__t.html#ae8666c608597404b914d86404af65979", null ]
     ] ],
